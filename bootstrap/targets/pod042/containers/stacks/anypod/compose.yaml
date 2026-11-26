@@ -17,7 +17,7 @@ services:
       TRUSTED_PROXIES: '["10.42.0.0/16"]'
       YT_CHANNEL: nightly
     volumes:
-      - /mnt/black-box/docker/anypod/anypod/config/feeds.yaml:/config/feeds.yaml
+      - /mnt/black-box/docker/anypod/anypod/config/feeds.yaml:/config/feeds.yaml:ro
       - /mnt/black-box/docker/anypod/anypod/cookies/cookies.txt:/cookies/cookies.txt
       - /mnt/ark/media/anypod/data:/data
       - /mnt/black-box/docker/anypod/db:/data/db
