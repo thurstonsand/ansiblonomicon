@@ -1,13 +1,18 @@
-import type { ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
+import {
+  type ExtensionCommandContext,
+  type KeybindingsManager,
+  rawKeyHint,
+  type Theme,
+} from "@earendil-works/pi-coding-agent";
 import type { Focusable, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
-import { matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
+import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { cycleSummary, cycleVerbosity, formatCodexSettings } from "./command.js";
 import { shouldApplyCodexSettings } from "./request.js";
 import { type CodexSettings, loadCodexSettingsState, saveCodexSettings } from "./settings.js";
 
 export async function showCodexPanel(ctx: ExtensionCommandContext): Promise<void> {
   await ctx.ui.custom<void>(
-    (tui, theme, _keybindings, done) => new CodexPanel(tui, theme, ctx, done),
+    (tui, theme, keybindings, done) => new CodexPanel(tui, theme, keybindings, ctx, done),
     {
       overlay: true,
       overlayOptions: {
@@ -37,6 +42,7 @@ class CodexPanel implements Focusable {
   constructor(
     private readonly tui: TUI,
     private readonly theme: Theme,
+    private readonly keybindings: KeybindingsManager,
     private readonly ctx: ExtensionCommandContext,
     private readonly done: (result: undefined) => void,
   ) {
@@ -46,7 +52,7 @@ class CodexPanel implements Focusable {
   invalidate(): void {}
 
   handleInput(data: string): void {
-    if (matchesKey(data, "escape") || data === "q" || data === "Q") {
+    if (this.keybindings.matches(data, "tui.select.cancel") || data === "q" || data === "Q") {
       this.done(undefined);
       return;
     }
@@ -127,13 +133,9 @@ class CodexPanel implements Focusable {
       ),
     );
     lines.push(this.renderRow(innerWidth, ""));
+    const closeKeys = ["q", ...this.keybindings.getKeys("tui.select.cancel")].join("/");
     lines.push(
-      this.renderControlRow(
-        innerWidth,
-        lines.length,
-        "q",
-        `${this.theme.fg("dim", "q/Esc")} close`,
-      ),
+      this.renderControlRow(innerWidth, lines.length, "q", rawKeyHint(closeKeys, "close")),
     );
 
     lines.push(this.theme.fg("border", `╰${"─".repeat(innerWidth)}╯`));
