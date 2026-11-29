@@ -19,6 +19,27 @@ resource "cloudflare_zero_trust_access_application" "truenas_app" {
   ]
 }
 
+# The more specific path wins over the admin application above, so executor.sh reaches anypod's
+# MCP endpoint and nothing else behind that application.
+resource "cloudflare_zero_trust_access_application" "anypod_mcp" {
+  account_id                 = local.account_id
+  name                       = "anypod MCP"
+  type                       = "self_hosted"
+  http_only_cookie_attribute = true
+  app_launcher_visible       = false
+  allowed_idps               = [cloudflare_zero_trust_access_identity_provider.google.id]
+  destinations = [
+    { type = "public", uri = "anypod.${local.zone_name}/admin/mcp" },
+  ]
+  policies = [
+    { id = cloudflare_zero_trust_access_policy.home_network_bypass.id, precedence = 1 },
+    { id = cloudflare_zero_trust_access_policy.warp_bypass.id, precedence = 2 },
+    { id = cloudflare_zero_trust_access_policy.service_auth.id, precedence = 3 },
+    { id = cloudflare_zero_trust_access_policy.executor_service_auth.id, precedence = 4 },
+    { id = cloudflare_zero_trust_access_policy.admin_access.id, precedence = 5 },
+  ]
+}
+
 # Bypass Access for home network (by public IP)
 # IP is derived from the home-ip DNS record, which ddclient keeps updated
 resource "cloudflare_zero_trust_access_policy" "home_network_bypass" {
