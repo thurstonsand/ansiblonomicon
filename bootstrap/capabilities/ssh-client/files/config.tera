@@ -77,6 +77,10 @@ Host cupertino
   IdentitiesOnly yes
 {% elif vars.ssh_client_host == "pod042" %}
 
+Match originalhost pod153 !exec "~/.local/libexec/ssh-lan-reachable 10.10.10.53 22"
+  HostName pod153-ssh.thurstons.house
+  ProxyCommand cloudflared access ssh --hostname %h
+
 Host pod153
   HostName 10.10.10.53
   User thurstonsand
@@ -92,6 +96,10 @@ Host pod153-ts
   UserKnownHostsFile ~/.ssh/known_hosts ~/.ssh/pod153.known_hosts
 {% else %}
 
+Match originalhost pod153 !exec "~/.local/libexec/ssh-lan-reachable 10.10.10.53 22"
+  HostName pod153-ssh.thurstons.house
+  ProxyCommand cloudflared access ssh --hostname %h
+
 Host pod153
   HostName 10.10.10.53
   User thurstonsand
@@ -99,6 +107,15 @@ Host pod153
   UserKnownHostsFile ~/.ssh/known_hosts ~/.ssh/pod153.known_hosts
   IdentityFile ~/.ssh/1Password/SHA256_xQTTgUrxzVzEf6EIQNWj_5RpVmoVzSa4kfqSLz4RcfQ.pub
   IdentitiesOnly yes
+
+Host pod153-remote
+  HostName pod153-ssh.thurstons.house
+  User thurstonsand
+  HostKeyAlias pod153
+  UserKnownHostsFile ~/.ssh/known_hosts ~/.ssh/pod153.known_hosts
+  IdentityFile ~/.ssh/1Password/SHA256_xQTTgUrxzVzEf6EIQNWj_5RpVmoVzSa4kfqSLz4RcfQ.pub
+  IdentitiesOnly yes
+  ProxyCommand cloudflared access ssh --hostname %h
 
 Host pod153-ts
   HostName 100.97.62.24

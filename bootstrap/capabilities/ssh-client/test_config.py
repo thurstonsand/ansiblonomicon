@@ -33,6 +33,10 @@ class SSHConfigTests(unittest.TestCase):
                 targets.append(
                     ("pod042", "10.10.10.42", "22", "pod042-ssh.thurstons.house")
                 )
+            if host != "pod153":
+                targets.append(
+                    ("pod153", "10.10.10.53", "22", "pod153-ssh.thurstons.house")
+                )
             for reachable in (True, False):
                 predicate = shutil.which("true" if reachable else "false")
                 assert predicate

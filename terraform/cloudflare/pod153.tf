@@ -18,10 +18,14 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "pod153" {
     cloudflare_zero_trust_access_application.pod153_mcp,
     cloudflare_zero_trust_access_application.pod153_nurb,
     cloudflare_zero_trust_access_application.pod153_evidence,
+    cloudflare_zero_trust_access_application.recovery_ssh_access,
   ]
 
   config = {
-    ingress = [
+    ingress = concat([for app in local.all_ssh_tunnel_apps : {
+      hostname = "${app.host}.${local.zone_name}"
+      service  = "ssh://${app.ip}:${app.port}"
+      } if app.tunnel == "pod153"], [
       # RemCTL rejects Host headers other than its loopback address.
       {
         hostname       = "pod153-mcp.${local.zone_name}"
@@ -65,7 +69,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "pod153" {
         service  = "http://127.0.0.1:8766"
       },
       { service = "http_status:404" },
-    ]
+    ])
   }
 }
 

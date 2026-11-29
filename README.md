@@ -126,13 +126,14 @@ The earlier Nix-to-Ansible/chezmoi migration is documented in [nixonomicon/docs/
 
 ## Hosts
 
-SSH aliases are configured by the [SSH client capability](bootstrap/capabilities/ssh-client/README.md), which owns `~/.ssh/config` and `ssh-smart-proxy` without pruning unrelated SSH state. Infrastructure aliases use the proxy for LAN access with Cloudflare Access fallback. pod042 also answers on Tailscale as `pod042-ts`, and `pod042-remote` forces the Cloudflare path when the LAN probe needs bypassing. pod042 alone receives its GitHub key pair through two scoped secrets. Run `mise ssh-client` or `mise laptop -t ssh-client`.
+SSH aliases are configured by the [SSH client capability](bootstrap/capabilities/ssh-client/README.md), which owns `~/.ssh/config` and its LAN reachability probe without pruning unrelated SSH state. `pod042`, `pod153`, and `haos` connect directly on the LAN and fall back to Cloudflare Access when the LAN is unreachable; `udmp` is LAN-only. pod042 and pod153 also answer on Tailscale as `pod042-ts` and `pod153-ts`. On the laptops, `pod042-remote` and `pod153-remote` force the Cloudflare path when the LAN probe needs bypassing. pod042 and pod153 receive their shared GitHub key pair through two scoped secrets. Run `mise ssh-client` or `mise laptop -t ssh-client`.
 
 | Target                                            | Alias        | Description             |
 | ------------------------------------------------- | ------------ | ----------------------- |
 | `10.10.10.42:22` / `pod042-ssh.thurstons.house`   | `ssh pod042` | Debian 13 NAS           |
+| `10.10.10.53:22` / `pod153-ssh.thurstons.house`   | `ssh pod153` | Headless MacBook server |
 | `192.168.1.89:22222` / `haos-ssh.thurstons.house` | `ssh haos`   | Home Assistant OS       |
-| `192.168.1.1:22` / `udmp-ssh.thurstons.house`     | `ssh udmp`   | UniFi Dream Machine Pro |
+| `10.10.20.1:22`                                   | `ssh udmp`   | UniFi Dream Machine Pro |
 
 ## Platform Support
 

@@ -6,6 +6,10 @@ locals {
   team_name = "thurstonshouse"
 
   tunnel_cname_target = "${cloudflare_zero_trust_tunnel_cloudflared.home.id}.cfargotunnel.com"
+  tunnel_cname_targets = {
+    home   = local.tunnel_cname_target
+    pod153 = "${cloudflare_zero_trust_tunnel_cloudflared.pod153.id}.cfargotunnel.com"
+  }
 
   home_ip = sensitive(cloudflare_dns_record.home_ip.content)
 
@@ -41,16 +45,19 @@ locals {
     { host = "pod042-kvm", service = "https://10.10.10.34", no_tls_verify = true },
   ]
 
-  # SSH endpoints exposed through Cloudflare Access.
+  # SSH endpoints exposed through Cloudflare Access, each served by the named tunnel's connector.
   ssh_tunnel_apps = [
-    { host = "haos-ssh", ip = "192.168.1.89", port = 22222 },
-    { host = "udmp-ssh", ip = "192.168.1.1", port = 22 },
+    { host = "haos-ssh", tunnel = "home", ip = "192.168.1.89", port = 22222 },
+    { host = "udmp-ssh", tunnel = "home", ip = "192.168.1.1", port = 22 },
   ]
 
   recovery_ssh_tunnel_apps = [
-    { host = "pod042-ssh", ip = "10.10.10.42", port = 22 },
-    { host = "pod042-kvm-ssh", ip = "10.10.10.34", port = 22 },
+    { host = "pod042-ssh", tunnel = "home", ip = "10.10.10.42", port = 22 },
+    { host = "pod042-kvm-ssh", tunnel = "home", ip = "10.10.10.34", port = 22 },
+    { host = "pod153-ssh", tunnel = "pod153", ip = "127.0.0.1", port = 22 },
   ]
+
+  all_ssh_tunnel_apps = concat(local.ssh_tunnel_apps, local.recovery_ssh_tunnel_apps)
 
   # Public HTTPS hosts that should advertise host-scoped HSTS.
   # Intentionally omit DNS-only / externally hosted records (for example ha.* via Nabu Casa)

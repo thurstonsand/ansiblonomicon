@@ -30,10 +30,10 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "home" {
         service        = app.service
         origin_request = merge(local.tunnel_origin_request_defaults, { no_tls_verify = app.no_tls_verify })
       }],
-      [for app in concat(local.ssh_tunnel_apps, local.recovery_ssh_tunnel_apps) : {
+      [for app in local.all_ssh_tunnel_apps : {
         hostname = "${app.host}.${local.zone_name}"
         service  = "ssh://${app.ip}:${app.port}"
-      }],
+      } if app.tunnel == "home"],
       [{ service = "http_status:404" }],
     )
   }
@@ -64,15 +64,12 @@ resource "cloudflare_dns_record" "internal_tunnel_app" {
 
 # DNS records for SSH tunnel apps
 resource "cloudflare_dns_record" "tunnel_ssh_app" {
-  for_each = {
-    for app in concat(local.ssh_tunnel_apps, local.recovery_ssh_tunnel_apps) :
-    app.host => app
-  }
+  for_each = { for app in local.all_ssh_tunnel_apps : app.host => app }
 
   zone_id = local.zone_id
   name    = each.key
   type    = "CNAME"
-  content = local.tunnel_cname_target
+  content = local.tunnel_cname_targets[each.value.tunnel]
   proxied = true
   ttl     = 1
 }
