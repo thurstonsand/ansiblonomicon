@@ -1270,8 +1270,8 @@ description = "Format and autofix the pi extensions, then type-check"
 depends = ["bootstrap:agent-deps"]
 run = "./scripts/pi-lint.sh --format"
 
-[tasks."amp:guidance"]
-description = "Render Amp's hosted global guidance for an agent to apply"
+[tasks."amp:settings"]
+description = "Render Amp's account settings as manage_amp values for an agent to apply"
 run = '''
 set -e
 home=$(mktemp -d)
@@ -1279,10 +1279,9 @@ trap 'rm -rf "$home"' EXIT
 HOME="$home" AMP_GUIDANCE=1 MISE_ENV=agent-instructions \
   MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$MISE_PROJECT_ROOT" \
   mise -C "$MISE_PROJECT_ROOT/bootstrap/targets/pod153" bootstrap --only dotfiles --yes >/dev/null
-guidance="$home/.codex/AGENTS.md"
-length=$(wc -m < "$guidance")
-[ "$length" -le 8000 ] || { echo "Amp guidance is $length characters; the limit is 8000" >&2; exit 1; }
-cat "$guidance"
+uv run --project "$MISE_PROJECT_ROOT" --no-sync python \
+  "$MISE_PROJECT_ROOT/bootstrap/capabilities/agent-harness/render_amp_settings.py" \
+  --guidance "$home/.codex/AGENTS.md"
 '''
 
 [tasks."capabilities:check"]

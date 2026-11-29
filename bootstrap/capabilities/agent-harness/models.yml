@@ -222,6 +222,22 @@ models:
 # =============================================================================
 # Models name tiers above through their `agent_harness.aliases.amp`.
 amp:
+  # Amp account settings, kept server-side. `default` is what new threads
+  # start on and what Puck and Spaces run. After changing this section or
+  # instructions/AGENTS.md.tera, run `mise run amp:settings`; in an Amp
+  # thread, read its keys with manage_amp and update only those that differ.
+  # No CLI or CI path can apply them.
+  account:
+    default:
+      model: anthropic.opus
+      effort: high
+    top_models:
+      - anthropic.opus
+      - anthropic.fable
+      - openai.gpt_astra
+      - openai.gpt_sol
+    puck_speed: standard
+    puck_instructions: null
   plugins:
     code-review:
       instructions: ../../../agents/project-management/agents/code-review.md
