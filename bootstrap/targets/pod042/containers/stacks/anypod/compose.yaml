@@ -1,6 +1,6 @@
 services:
   anypod:
-    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.1
+    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.2
     init: true
     restart: unless-stopped
     environment:
