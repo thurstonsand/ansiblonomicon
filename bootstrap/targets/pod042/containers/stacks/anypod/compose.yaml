@@ -1,6 +1,6 @@
 services:
   anypod:
-    image: ghcr.io/thurstonsand/anypod:nightly
+    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.1
     init: true
     restart: unless-stopped
     environment:
@@ -17,7 +17,8 @@ services:
       TRUSTED_PROXIES: '["10.42.0.0/16"]'
       YT_CHANNEL: nightly
     volumes:
-      - /mnt/black-box/docker/anypod/anypod/config/feeds.yaml:/config/feeds.yaml:ro
+      # anypod rewrites feeds.yaml in place when its admin API or MCP tools change the config.
+      - /mnt/black-box/docker/anypod/anypod/config:/config
       - /mnt/black-box/docker/anypod/anypod/cookies/cookies.txt:/cookies/cookies.txt
       - /mnt/ark/media/anypod/data:/data
       - /mnt/black-box/docker/anypod/db:/data/db
