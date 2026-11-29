@@ -1,5 +1,5 @@
-import { defineApp, defineProvider, header, object, router, secrets, string, toolAnnotations, withApprovals } from "apps";
-import { mcpHealth, mcpRouter } from "apps/mcp";
+import { ProviderError, decodeJson, defineApp, defineProvider, header, object, router, secrets, string, toolAnnotations, withApprovals } from "apps";
+import { mcpRouter } from "apps/mcp";
 import { always } from "apps/operations/approval";
 
 const HOST = "anypod.thurstons.house";
@@ -21,7 +21,20 @@ const anypod = defineProvider({
       ],
     }),
   },
-  health: (check) => mcpHealth(check, { url: ENDPOINT, headers: check.account.headers() }),
+  // mcpHealth also probes without credentials and expects a refusal it can read. Cloudflare Access
+  // answers that probe with a redirect to its login page, so the check pings the server instead.
+  async health({ account, fetch, signal }) {
+    const response = await fetch(ENDPOINT, {
+      method: "POST",
+      redirect: "manual",
+      signal,
+      headers: { ...account.headers(), "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+    });
+    if (response.status === 403 || (response.status >= 300 && response.status < 400))
+      throw new ProviderError({ reason: "unauthorized", status: response.status });
+    await decodeJson(response, object({ jsonrpc: string() }));
+  },
 });
 
 export default defineApp({ user: { accounts: { anypod } } }, async ({ user, cache, signal }) => {
