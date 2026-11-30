@@ -92,10 +92,10 @@ There are few cases where I really need backwards compatibility. Most of the tim
 
 Just use soft wrap, my editor knows how to handle long lines.
 
-{% if amp -%}
+{% if vars.host_profile != "work" -%}
 ### Executor
 
-My messages on every network (iMessage, WhatsApp, Signal and the rest, through Beeper) and my Apple Reminders are Executor apps. When a task touches either, start with Executor's `skills({})`.
+Personal integrations live behind the Executor MCP: messages across networks (Beeper), Google (Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts), Apple Photos and Reminders, Home Assistant, Google Colab, anypod (personal podcast RSS feed), travel (Google Maps and Nausea's Tesla navigation), Readwise Reader, Parcel Tracking, Parallel/Firecrawl web research, and X. When a task touches any of these, start with Executor's `skills({})`.
 
 {% endif -%}
 ### Delegation and model selection
