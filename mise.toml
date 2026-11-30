@@ -877,6 +877,13 @@ export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CO
 mode=--yes
 [ -z "${usage_check:-}" ] || mode=--dry-run
 mise -C "$MISE_PROJECT_ROOT/bootstrap/targets/$host" bootstrap --only dotfiles "$mode"
+if [ -e "$MISE_PROJECT_ROOT/bootstrap/targets/$host/mise.antigravity-t3.toml" ]; then
+  if [ -n "${usage_check:-}" ] && [ ! -e "$HOME/.gemini/antigravity-cli/mcp_oauth_tokens.json" ]; then
+    printf 'would seed ~/.gemini/antigravity-cli/mcp_oauth_tokens.json (0600) and link T3 Antigravity config\n'
+  else
+    MISE_ENV=antigravity-t3 mise -C "$MISE_PROJECT_ROOT/bootstrap/targets/$host" bootstrap --only dotfiles --force-dotfiles "$mode"
+  fi
+fi
 '''
 
 [tasks."reconcile:laptop"]

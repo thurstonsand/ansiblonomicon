@@ -76,6 +76,7 @@ FULL_CAPABILITIES = (
     "terminal-theme-personal",
     "ssh-client-pod042",
     "agent-instructions",
+    "antigravity-t3",
     "t3-systemd",
     "t3-instances",
 )
@@ -191,6 +192,7 @@ def run_local(capability: str | None, check_mode: bool) -> None:
     root_capabilities = {
         "agent-harness",
         "agent-instructions",
+        "antigravity-t3",
         "vcs",
         "ssh-client",
         "ssh-client-pod042",
