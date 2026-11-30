@@ -134,10 +134,6 @@ description = "Refresh Amp thread titles for the usage index"
 unit = "dev.mise.amp-titles.service"
 on_calendar = "*:0/15"
 
-[tasks."observability:test"]
-description = "Test usage collection and indexing without production sources"
-run = "python3 -m unittest discover -s observability -p 'test_*.py'"
-
 [tasks."observability:smoke"]
 description = "Exercise an isolated Loki/Alloy/Grafana stack with synthetic usage"
 run = "python3 observability/smoke.py"

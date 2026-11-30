@@ -37,7 +37,7 @@ def main() -> None:
         "config.alloy",
         "datasources.yaml",
         "cpa_collector.py",
-        "test_cpa_collector.py",
+        "cpa_fixture.py",
         "usage_index.py",
         "usage.html",
         "ledger.html",
@@ -91,7 +91,7 @@ def main() -> None:
             "cpa-fixture": {
                 "image": "python:3.13-alpine",
                 "user": user,
-                "command": ["python", "-B", "/app/test_cpa_collector.py", "--serve"],
+                "command": ["python", "-B", "/app/cpa_fixture.py"],
                 "volumes": [f"{root}:/app:ro"],
                 "networks": ["ingress"],
             },

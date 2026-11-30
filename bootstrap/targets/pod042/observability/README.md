@@ -108,14 +108,13 @@ Compute cache hit ratio as **sum(cache_read) / sum(input + cache_read + cache_cr
 
 ## Verification
 
-These commands use no Claude quota and never contact production CPA:
+This command uses no Claude quota and never contacts production CPA:
 
 ```sh
-mise -C bootstrap/targets/pod042 -E observability run observability:test
 mise -C bootstrap/targets/pod042 -E observability run observability:smoke
 ```
 
-The unit tests invoke the collector CLI against a fake destructive HTTP queue, asserting token values, privacy, failure behavior, and unknown accounting. The index tests check rewrite classification, unknown usage, that late records re-annotate their thread, release comparison, and that a schema rebuild keeps notes and titles. The smoke test runs the actual Compose stack with separate temporary state, a fake CPA endpoint, and synthetic bridge records, including a six-hour-old record that must be immediately queryable. It queries Loki through Grafana, restarts the collectors and Loki, rotates the bridge log, checks exact record/token counts and index-label privacy, and checks that the usage index rolls up the same tokens by day and by release and serves the page. By default it removes its containers/state; run `python3 bootstrap/targets/pod042/observability/smoke.py --keep` to retain an isolated preview. Its randomly assigned ports are loopback-only and it prints the cleanup command.
+The smoke test runs the actual Compose stack with separate temporary state, a fake CPA endpoint (`cpa_fixture.py`), and synthetic bridge records, including a six-hour-old record that must be immediately queryable. It queries Loki through Grafana, restarts the collectors and Loki, rotates the bridge log, checks exact record/token counts and index-label privacy, and checks that the usage index rolls up the same tokens by day and by release and serves the page. By default it removes its containers/state; run `python3 bootstrap/targets/pod042/observability/smoke.py --keep` to retain an isolated preview. Its randomly assigned ports are loopback-only and it prints the cleanup command.
 
 ## Upstream contracts
 

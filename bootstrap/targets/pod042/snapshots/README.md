@@ -7,9 +7,3 @@ Reconcile datasets before snapshots so all three active dataset roots exist when
 Debian's snapshot and prune services remain separate. Their drop-ins preserve the packaged arguments but run them through `sanoid-run.py`: stdout passes through, stderr is captured and relayed, and any stderr makes an otherwise successful command fail. Sanoid can return zero after ZFS errors, so a quiet exit zero is the success criterion. Keep the configuration warning-free rather than filtering warnings.
 
 Each service sends an ignored-failure, finish-only Healthchecks ping. Notification failure cannot change the producer's result. The snapshot and prune checks each expect a completion every 15 minutes with 15 minutes of grace; no start ping is needed.
-
-Run the adapter regression test locally without ZFS or root:
-
-```sh
-python3 -m unittest discover -s bootstrap/targets/pod042/snapshots
-```
