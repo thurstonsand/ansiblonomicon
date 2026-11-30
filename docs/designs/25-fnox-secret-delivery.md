@@ -43,11 +43,11 @@ Fresh Debian pod042 needs unattended identity and external Hark delivery before 
 
 Physical hostname selection is exact after removing an FQDN suffix:
 
-| Short hostname | Profile |
-| --- | --- |
-| `pod153` | `macos` |
-| `ML-DFC6YK6VJQ` | `work` |
-| `pod042` | `pod042` |
+| Short hostname  | Profile  |
+| --------------- | -------- |
+| `pod153`        | `macos`  |
+| `ML-DFC6YK6VJQ` | `work`   |
+| `pod042`        | `pod042` |
 
 The next planned physical target is `omarchy`. Add its exact hostname and credentials when it is provisioned; do not map unknown Linux machines to it or create an empty active profile in advance.
 

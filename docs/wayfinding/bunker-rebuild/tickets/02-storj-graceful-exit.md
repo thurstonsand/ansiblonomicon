@@ -14,7 +14,7 @@ Wind down the storj node (5.2T on `capacity`) before the move. Time-sensitive: g
 Steps to establish and drive:
 
 - Confirm node eligibility for graceful exit and the current exit procedure/duration.
-- Distinguish the *node* (hosting others' data, earning) from any *backup data Thurston stores on storj* — do not cancel or break the backup side until [Cloud backup replacement](04-backup-replacement.md) lands.
+- Distinguish the _node_ (hosting others' data, earning) from any _backup data Thurston stores on storj_ — do not cancel or break the backup side until [Cloud backup replacement](04-backup-replacement.md) lands.
 - Trigger the exit, monitor to completion, then retire the `storj_node` catalog app declaration and reclaim `capacity/storj-node`.
 
 Resolution records what was done, dates, and any held-back escrow outcome.

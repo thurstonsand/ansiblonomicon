@@ -22,7 +22,7 @@ git diff --staged
 git log --oneline -5
 ```
 
-Read the diff carefully. Understand *why* the change was made, not just what changed. If you made the changes yourself, you already have this context, so use it.
+Read the diff carefully. Understand _why_ the change was made, not just what changed. If you made the changes yourself, you already have this context, so use it.
 
 ## Commit Message Format
 
@@ -49,7 +49,7 @@ One or two sentences explaining the motivation. What was broken, missing, or req
 
 ### Approach
 
-What you did and, critically, *why you did it that way*. Include:
+What you did and, critically, _why you did it that way_. Include:
 
 - Design decisions that weren't obvious
 - Patterns chosen and why (especially if the codebase has multiple precedents)

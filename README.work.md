@@ -22,16 +22,16 @@ The untracked `bootstrap/capabilities/agent-harness/local/ML-DFC6YK6VJQ/` holds 
 
 `data.toml` fields:
 
-| Field                | Consumed by                                                     |
-| -------------------- | --------------------------------------------------------------- |
-| `[work_models]`      | Pi models/settings, Claude Code overlay                         |
-| `[work_gateway]`     | Pi providers (endpoint and provider names)                      |
-| `inferenceBudgetUrl` | Native Pi renderer (`powerlineCustom.budget.url`)               |
-| `costsDashboardUrl`  | Native Pi renderer (`powerlineCustom.budget.costsUrl`)          |
-| `jiraBrowseUrl`      | Pi footer settings                                              |
-| `piWorkPackages`     | Pi packages prepended to the work set                           |
-| `piLibrarianSources` | pi-librarian's work code hosts and their token variables        |
-| `[[mcp_servers]]`    | Claude, Codex, and Pi MCP registration                          |
+| Field                | Consumed by                                              |
+| -------------------- | -------------------------------------------------------- |
+| `[work_models]`      | Pi models/settings, Claude Code overlay                  |
+| `[work_gateway]`     | Pi providers (endpoint and provider names)               |
+| `inferenceBudgetUrl` | Native Pi renderer (`powerlineCustom.budget.url`)        |
+| `costsDashboardUrl`  | Native Pi renderer (`powerlineCustom.budget.costsUrl`)   |
+| `jiraBrowseUrl`      | Pi footer settings                                       |
+| `piWorkPackages`     | Pi packages prepended to the work set                    |
+| `piLibrarianSources` | pi-librarian's work code hosts and their token variables |
+| `[[mcp_servers]]`    | Claude, Codex, and Pi MCP registration                   |
 
 Keep credentials out of these files. `ANTHROPIC_AUTH_TOKEN` remains a SecretRef in `fnox.work.toml`, and `mise agent-config` resolves it only for rendering private mode-0600 outputs. Run `mise agent-config --check` to preview changes without writing.
 
@@ -114,12 +114,12 @@ The work account is not in `admin`, so in-app updaters such as Sparkle cannot re
 
 ## Work-Local Config
 
-| File                                                        | Purpose                                                     |
-| ----------------------------------------------------------- | ----------------------------------------------------------- |
-| `bootstrap/targets/ML-DFC6YK6VJQ/language-tools.local.toml` | Native private language-tool additions                      |
-| `mise.local.toml`                                           | Work-only exclusions for project tools                      |
+| File                                                        | Purpose                                |
+| ----------------------------------------------------------- | -------------------------------------- |
+| `bootstrap/targets/ML-DFC6YK6VJQ/language-tools.local.toml` | Native private language-tool additions |
+| `mise.local.toml`                                           | Work-only exclusions for project tools |
 
-`mise.local.toml` disables `markdownlint-cli2`, which Homebrew supplies because Artifactory lacks the required npm release. It also disables tools this host does not use: `gcloud`, which only personal Google Cloud and scrypted work needs and whose installer rejects the corporate TLS-inspection certificate; `npm:mcp-remote`, whose only consumer is the Cloudflare skill's Amp-only MCP declaration; and `npm:wrangler`, because Cloudflare work does not happen here. It replaces `workers:typecheck` and `pi:check` with no-ops so `mise run check` stays green: the first needs Wrangler, and the second needs npm packages Artifactory does not carry. `language-tools.local.toml` is required before `language-tools` runs; an empty file explicitly confirms there are no private extras. The native task validates this inventory and applies the private Python-index configuration before running package managers.
+`mise.local.toml` disables tools this host does not use: `gcloud`, which only personal Google Cloud and scrypted work needs and whose installer rejects the corporate TLS-inspection certificate; `npm:mcp-remote`, whose only consumer is the Cloudflare skill's Amp-only MCP declaration; and `npm:wrangler`, because Cloudflare work does not happen here. It replaces `workers:typecheck` and `pi:check` with no-ops so `mise run check` stays green: the first needs Wrangler, and the second needs npm packages Artifactory does not carry. `language-tools.local.toml` is required before `language-tools` runs; an empty file explicitly confirms there are no private extras. The native task validates this inventory and applies the private Python-index configuration before running package managers.
 
 ```toml
 [tools.ruby]

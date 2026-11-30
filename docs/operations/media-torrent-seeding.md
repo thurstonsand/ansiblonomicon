@@ -64,10 +64,10 @@ Private trackers should keep explicit seed criteria. Known private trackers:
 
 Previously used private tracker seed criteria:
 
-| Tracker | Seed ratio | Seed time | Pack seed time |
-| --- | ---: | ---: | ---: |
-| AnimeBytes | `1` | `262800` | `262800` |
-| Blutopia | `1` | unset | unset |
+| Tracker    | Seed ratio | Seed time | Pack seed time |
+| ---------- | ---------: | --------: | -------------: |
+| AnimeBytes |        `1` |  `262800` |       `262800` |
+| Blutopia   |        `1` |     unset |          unset |
 
 Private trackers have also been configured through a Prowlarr private app profile with RSS and automatic search disabled, interactive search enabled. Verify current live settings before changing this; do not assume.
 

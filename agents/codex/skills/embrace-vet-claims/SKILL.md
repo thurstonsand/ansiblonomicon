@@ -88,7 +88,9 @@ Keep the process running and respond to its JSON events:
 The runner uses the live Nuxt app's existing Pinia instance for the disabled invoice-date input:
 
 ```js
-document.querySelector('#__nuxt').__vue_app__.config.globalProperties.$pinia._s.get('submit-claim')
+document
+  .querySelector("#__nuxt")
+  .__vue_app__.config.globalProperties.$pinia._s.get("submit-claim");
 ```
 
 Do not rediscover the store by importing Nuxt chunks and invoking unknown exports. Those functions can navigate away from the claim.

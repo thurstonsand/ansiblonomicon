@@ -14,7 +14,7 @@ What should carry the Bunker's alerts — backup failures/staleness, ZFS scrub a
 Survey against primary sources (project docs/repos, pricing pages):
 
 - Push-notification platforms: ntfy (self-hosted + hosted), Gotify, Pushover, hark.
-- Dead-man's-switch / heartbeat monitoring: Healthchecks.io (hosted + self-hosted), Uptime Kuma push monitors — the pattern where *silence* alerts, which backup jobs need.
+- Dead-man's-switch / heartbeat monitoring: Healthchecks.io (hosted + self-hosted), Uptime Kuma push monitors — the pattern where _silence_ alerts, which backup jobs need.
 - Aggregation/routing layers: Apprise as a many-backend fan-out.
 - The incumbent pattern: plain Discord webhook (pod042's choice) — what it lacks vs the above.
 - Weigh: self-hosted on the very machine being monitored (conflict of interest for host-down alerts), phone delivery quality, systemd/cron integration ergonomics (curl-ability), maintenance burden.

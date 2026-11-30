@@ -35,6 +35,7 @@ Create a Markdown file that defines what the `/review` command does.
 
 ```markdown my-marketplace/plugins/review-plugin/commands/review.md theme={null}
 Review the code I've selected or the recent changes for:
+
 - Potential bugs or edge cases
 - Security concerns
 - Performance issues

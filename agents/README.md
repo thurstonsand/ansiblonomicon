@@ -72,7 +72,7 @@ cd /tmp/mp-skills && git diff <synced-to> main -- skills/<path>
 Read the commit subjects first. Treat prose, punctuation, and formatting passes as substantive. Then pick the lightest level that works:
 
 1. **Verbatim**: the skill is self-contained and needs no change. Add it to `include_skills`.
-2. **Light edit**: copy upstream's text verbatim, then make the smallest edits that fit it here. A diff against upstream shows only those edits.
+2. **Light edit**: copy upstream's text verbatim, then make the smallest edits that fit it here. A diff against upstream shows only those edits and Biome's Markdown formatting.
 3. **Adapted**: migrate concepts rather than text, where upstream's wording conflicts with this repo's structure, harness-neutral deployment, or a deliberate local workflow decision. Keep as much upstream wording as the intent allows.
 
 Then update the table and add a log entry below.

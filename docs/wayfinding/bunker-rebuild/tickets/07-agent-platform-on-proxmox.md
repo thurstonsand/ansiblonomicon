@@ -51,7 +51,7 @@ Grilled 2026-08-19, two rounds plus a naming coda. Signed off.
 
 **Network: A+ — port-subdomain caddy route.** One caddy block, written once: `<port>.<instance>.thurstons.house` proxies to the instance's bridge IP on that port — any HTTP server any agent starts is instantly reachable with a name and HTTPS, workers included. Instances stay on the private incus bridge; ticket 13's single-access-port model holds. ssh + raw TCP via ProxyJump through the host (chezmoi-deployed ssh config). No hostname exists inside raw TCP — `postgres://` can't route by name; TLS-SNI routing via caddy-l4 noted as a someday-plugin path.
 
-*Amendment (ticket 18 research)*: a TLS wildcard matches one label, so `*.thurstons.house` cannot cover `<port>.<instance>.thurstons.house` — the caddy route needs a per-instance wildcard cert (`*.pascal.thurstons.house`), practical via the existing DNS-01 setup but declared per instance. Raw TCP's real answer is WARP CIDR routing per [Raw TCP auto-expose](18-raw-tcp-auto-expose.md).
+_Amendment (ticket 18 research)_: a TLS wildcard matches one label, so `*.thurstons.house` cannot cover `<port>.<instance>.thurstons.house` — the caddy route needs a per-instance wildcard cert (`*.pascal.thurstons.house`), practical via the existing DNS-01 setup but declared per instance. Raw TCP's real answer is WARP CIDR routing per [Raw TCP auto-expose](18-raw-tcp-auto-expose.md).
 
 **Follow-up ticket seeded — external auto-expose**: wildcard cloudflared ingress (`*.<instance>.thurstons.house` → caddy) + wildcard Cloudflare Access app in `terraform/cloudflare` puts every agent port behind Access externally with zero per-server config; `cloudflared access tcp` covers raw TCP from outside.
 

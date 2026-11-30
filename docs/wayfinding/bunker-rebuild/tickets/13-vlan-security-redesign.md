@@ -12,7 +12,7 @@ The move is the opportunity to rework the home network's segmentation from scrat
 
 Branches to settle:
 
-- Tier inventory: today's tiers (trusted/iot/external/personal) grew organically around the NAS's macvlan networks. What is the right set when designed for the *house* — e.g. infrastructure (bunker, router, APs), personal, iot, guest, and whether a DMZ tier is warranted at all.
+- Tier inventory: today's tiers (trusted/iot/external/personal) grew organically around the NAS's macvlan networks. What is the right set when designed for the _house_ — e.g. infrastructure (bunker, router, APs), personal, iot, guest, and whether a DMZ tier is warranted at all.
 - The cloudflared calculus: tunnel-published services (ghost, seerr, anypod) have no inbound exposure — do they need zone separation, or is the true inbound surface only the direct-IP shortlist (`storj.thurstons.house`, plex direct, torrent peering)?
 - Where the bunker host itself lives, and which VLANs may reach caddy:443 — the interlock with [Service runtime topology](05-service-runtime-topology.md).
 - Enforcement split: UDMP firewall rules (L3, inter-VLAN) vs caddy `remote_ip` matchers (L7, per-service). What belongs where.

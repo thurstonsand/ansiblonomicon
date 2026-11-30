@@ -90,7 +90,12 @@ The client and daemon are no longer written in the same language, so the wire fo
 Each request is newline-delimited JSON with a discriminator plus command-specific fields. The implementation still uses one concrete type per command: the decoder reads the small envelope first, switches on `command`, then decodes the payload into the matching request type.
 
 ```json
-{"command":"move","reply":false,"tty":"/dev/ttys016","direction":"right"}
+{
+  "command": "move",
+  "reply": false,
+  "tty": "/dev/ttys016",
+  "direction": "right"
+}
 ```
 
 Examples:

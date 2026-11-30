@@ -6,7 +6,7 @@ Status: Superseded by [Agent Switchboard](https://github.com/thurstonsand/agent-
 
 A hard restart (power loss, forced reboot, kernel panic) kills every active
 agent session with no warning. Claude Code and Pi each keep durable transcripts
-on disk, but after a crash there is no list of *which* sessions were live or how
+on disk, but after a crash there is no list of _which_ sessions were live or how
 to resume them. We want a recoverable record: at minimum a list of session ids
 and their working directories, written continuously so the last pre-crash state
 survives.
@@ -65,16 +65,16 @@ byte-identical `bootId`. The unified reader's `(bootId, pid)` dedup and the
 prior-boot recovery check both depend on this. Pi reads them from the extension
 process directly — `node:child_process` for `sysctl` on macOS, `node:fs` for
 `/proc/sys/kernel/random/boot_id` on Linux. A wall-clock or `os.uptime()`-derived
-boot epoch would *not* be comparable with Claude's UUID and must not be used.
+boot epoch would _not_ be comparable with Claude's UUID and must not be used.
 
 ### Lifecycle
 
-| Event (Claude hook) | Action |
-| --- | --- |
-| `SessionStart` (startup/resume/clear/compact) | Write/refresh own file. |
-| `Stop` | Refresh own file (keeps `cwd` + `updatedAt` current). |
-| `SessionEnd` (deliberate quit) | Soft-delete own file. |
-| `SessionEnd` (any other reason) | Keep the file as a recoverable orphan. |
+| Event (Claude hook)                           | Action                                                |
+| --------------------------------------------- | ----------------------------------------------------- |
+| `SessionStart` (startup/resume/clear/compact) | Write/refresh own file.                               |
+| `Stop`                                        | Refresh own file (keeps `cwd` + `updatedAt` current). |
+| `SessionEnd` (deliberate quit)                | Soft-delete own file.                                 |
+| `SessionEnd` (any other reason)               | Keep the file as a recoverable orphan.                |
 
 `SessionEnd` is **not** an unconditional delete: Claude fires it on abrupt
 termination too, and deleting then would defeat recovery. The discriminator is
@@ -108,20 +108,20 @@ that contract on Pi
 takes more work than on Claude, because Pi cannot tell the two apart through the
 event alone.
 
-| Event (Pi extension) | Action |
-| --- | --- |
-| `session_start` reason `startup`/`new` | Install signal hooks once. Do **not** write a record yet — the session has no transcript on disk until its first assistant message persists; defer to `agent_start`. |
-| `session_start` reason `resume`/`fork` | Install signal hooks once, then write/refresh the record: these carry prior history, so a transcript already exists. |
-| `session_start` reason `reload` | Install signal hooks once. The existing record stays in place (same `getSessionId()`), so no rewrite is needed. |
-| `agent_start` | Write/refresh the record. The agent loop has begun, so a transcript is expected from here on — this is the meaningful "a transcript will exist" signal for a fresh session. Pi's auto-title is not set on the first loop, so the record is nameless until the second turn's `agent_start` picks it up; a session that crashes within its only turn stays recoverable but nameless. |
-| `session_shutdown` reason `new`/`resume`/`fork` | Soft-delete: the `sessionId` is replaced in-process; the successor's `session_start` writes the new id. |
-| `session_shutdown` reason `reload` | Keep: same `sessionId` continues, and the following `session_start` rewrites it. |
-| `session_shutdown` reason `quit`, **no** signal seen | Soft-delete: deliberate in-app quit (`/quit`, Ctrl-D, Ctrl-C ×2). |
-| `session_shutdown` reason `quit`, **after** SIGHUP/SIGTERM | Keep as orphan: tab close, `kill`, or a normal reboot. |
+| Event (Pi extension)                                       | Action                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session_start` reason `startup`/`new`                     | Install signal hooks once. Do **not** write a record yet — the session has no transcript on disk until its first assistant message persists; defer to `agent_start`.                                                                                                                                                                                                               |
+| `session_start` reason `resume`/`fork`                     | Install signal hooks once, then write/refresh the record: these carry prior history, so a transcript already exists.                                                                                                                                                                                                                                                               |
+| `session_start` reason `reload`                            | Install signal hooks once. The existing record stays in place (same `getSessionId()`), so no rewrite is needed.                                                                                                                                                                                                                                                                    |
+| `agent_start`                                              | Write/refresh the record. The agent loop has begun, so a transcript is expected from here on — this is the meaningful "a transcript will exist" signal for a fresh session. Pi's auto-title is not set on the first loop, so the record is nameless until the second turn's `agent_start` picks it up; a session that crashes within its only turn stays recoverable but nameless. |
+| `session_shutdown` reason `new`/`resume`/`fork`            | Soft-delete: the `sessionId` is replaced in-process; the successor's `session_start` writes the new id.                                                                                                                                                                                                                                                                            |
+| `session_shutdown` reason `reload`                         | Keep: same `sessionId` continues, and the following `session_start` rewrites it.                                                                                                                                                                                                                                                                                                   |
+| `session_shutdown` reason `quit`, **no** signal seen       | Soft-delete: deliberate in-app quit (`/quit`, Ctrl-D, Ctrl-C ×2).                                                                                                                                                                                                                                                                                                                  |
+| `session_shutdown` reason `quit`, **after** SIGHUP/SIGTERM | Keep as orphan: tab close, `kill`, or a normal reboot.                                                                                                                                                                                                                                                                                                                             |
 
 **The hard part: Pi collapses tab-close and deliberate-quit into one reason.**
 Unlike Claude (which tags abrupt endings as `other`, distinct from its
-quit reasons), Pi funnels both deliberate quits *and* signal-driven shutdowns
+quit reasons), Pi funnels both deliberate quits _and_ signal-driven shutdowns
 (SIGHUP/SIGTERM from a tab close or a normal restart) through a single teardown
 that always emits `reason: "quit"`. The only discriminator is the OS signal,
 which Pi consumes internally (`shutdown({ fromSignal })`) and does **not** expose
@@ -130,13 +130,13 @@ on `SessionShutdownEvent`.
 This matters because a **normal restart does not `kill -9`** the sessions — the
 terminal close / launchd shutdown arrives as SIGHUP/SIGTERM, which Pi catches and
 treats as a graceful `reason: "quit"`. A naive "delete on every quit" recorder
-would therefore *cleanly delete every record on reboot* — the exact loss this
+would therefore _cleanly delete every record on reboot_ — the exact loss this
 feature exists to prevent.
 
 The recorder recovers the missing signal itself. Pi registers its SIGTERM/SIGHUP
 handlers **exactly once** at init (guarded by `isInitialized`; never
 re-registered per session) and drives the whole `session_shutdown` emission
-*synchronously* inside that handler. So a listener **prepended ahead of Pi's**
+_synchronously_ inside that handler. So a listener **prepended ahead of Pi's**
 (via `process.prependListener` on the first `session_start`, done once) runs
 first and sets a `viaSignal` flag before our shutdown handler reads it. On
 `reason: "quit"` we delete only when `viaSignal` is false. SIGINT is left alone —
@@ -157,7 +157,7 @@ Soft-deleted records stay on disk with `deletedAt` set. They are hidden from
 
 Pi-specific bindings:
 
-- **`pid`** is `process.pid`. The recorder runs *inside* the Pi process, so —
+- **`pid`** is `process.pid`. The recorder runs _inside_ the Pi process, so —
   unlike Claude's hook subprocess — there is no `os.getppid()` indirection.
 - **`sessionId`** is `ctx.sessionManager.getSessionId()`; **`transcript`** is
   `ctx.sessionManager.getSessionFile()`; **`cwd`** is `ctx.cwd`.
@@ -186,7 +186,7 @@ shape so a unified reader can reason about lineage uniformly if needed.
 
 `/clear` (verified empirically on Claude Code 2.1.165) fires
 `SessionEnd(reason=clear)` on the outgoing session, then
-`SessionStart(source=clear)` on a new session in the *same* process under a new
+`SessionStart(source=clear)` on a new session in the _same_ process under a new
 `sessionId`. Because `clear` is a deliberate-exit reason, the `SessionEnd` hides
 the outgoing record before the successor writes its own. The writer keeps a
 verbose debug log at `/tmp/claude-session-recovery.log` for retuning if these
@@ -274,7 +274,7 @@ The only read of config in the CLI is the explicit maintenance surface:
 `r`'s `ValidArgsFunction` filters the recovery tree to visible orphaned records
 — current directory by default, all directories under `--all` — newest-first. It
 offers each record's `sessionId` and, when present, its `name` as alternate
-candidates; the completion *description* carries `<tool> · <name> ·
+candidates; the completion _description_ carries `<tool> · <name> ·
 <relative-age>` (and `· <cwd>` under `--all`) so the picker is legible.
 Soft-deleted history is deliberately not completed, but an explicit argument
 that uniquely matches a historical `name` or `sessionId` still resolves to that

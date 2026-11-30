@@ -29,28 +29,28 @@ Cover the transitions from AT&T Wi-Fi to a direct wired UDMP session; factory re
 
 The UDM Pro's official numbering is not symmetric:
 
-| Port | Cutover use |
-| --- | --- |
-| UDMP 1 | Bunker access and physical recovery |
-| UDMP 2 | YoRHa access and wired test client |
-| UDMP 9 | Temporary RJ45 Internet from a BGW620 LAN port |
-| UDMP 10 | SFP+ Internet containing the WAS-110, required to link at 10 Gb/s full duplex |
+| Port    | Cutover use                                                                    |
+| ------- | ------------------------------------------------------------------------------ |
+| UDMP 1  | Bunker access and physical recovery                                            |
+| UDMP 2  | YoRHa access and wired test client                                             |
+| UDMP 9  | Temporary RJ45 Internet from a BGW620 LAN port                                 |
+| UDMP 10 | SFP+ Internet containing the WAS-110, required to link at 10 Gb/s full duplex  |
 | UDMP 11 | SFP+ LAN to a Pro Max 24 PoE SFP+ port over the existing 10G DAC or fiber pair |
 
 Choose the switch's permanent port numbers later when the house is wired. For this cutover, record which 2.5 GbE PoE port powers the U7 Pro Max and which 1 GbE access port manages the Power Distribution Pro. The switch uplink and AP port use native Bunker and allow every VLAN; the PDU port is a Bunker access port.
 
 ### Timeouts and stop conditions
 
-| Layer | Wait before intervention | Success | Failure action |
-| --- | --- | --- | --- |
-| UDMP factory reset or reboot | 15 minutes | Setup or local login page responds | Record display/LED state. Permit one power cycle only if the unit is unresponsive; otherwise stop on BGW Wi-Fi. |
-| Switch, PDU, or AP reset/adoption | 10 minutes each | Device reports Online, not Adopting, Updating, or Managed by Other | Check power and link once; repeat the physical reset once only if old ownership remains. Do not start PON work. |
-| Required firmware update | Vendor progress plus 20 minutes | Device returns Online and stays there for 10 minutes | Stop on BGW service. Do not update another device. |
-| WAS-110 configuration reboot | 15 minutes | LCT responds and the host link is 10G/full | Reseat the stick once with fiber still disconnected; stop if LCT or 10G does not recover. |
-| PON activation | 15 minutes | O5.1 Associated, acceptable optics, no active LOS/LODS, and valid extended VLAN tables | Capture once and roll back. O7 is immediate fiber removal, not a 15-minute wait. |
-| Direct DHCP after valid PON | 5 minutes | Port 10 receives a direct public IPv4 lease | Capture once, renew DHCP once, wait five more minutes, then roll back. |
-| BGW rollback | 15 minutes after returning fiber | BGW fiber operational, port 9 healthy, and wired Internet restored | Join retained BGW Wi-Fi, inspect `http://192.168.10.254`, and stop bypass work until supplied-gateway service is restored. |
-| Final UDMP reboot | 15 minutes | Port 10, O5.1, valid VLAN state, public DHCP, DNS, and Internet all recover without intervention | Capture once and roll back immediately. No second reboot. |
+| Layer                             | Wait before intervention         | Success                                                                                          | Failure action                                                                                                             |
+| --------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| UDMP factory reset or reboot      | 15 minutes                       | Setup or local login page responds                                                               | Record display/LED state. Permit one power cycle only if the unit is unresponsive; otherwise stop on BGW Wi-Fi.            |
+| Switch, PDU, or AP reset/adoption | 10 minutes each                  | Device reports Online, not Adopting, Updating, or Managed by Other                               | Check power and link once; repeat the physical reset once only if old ownership remains. Do not start PON work.            |
+| Required firmware update          | Vendor progress plus 20 minutes  | Device returns Online and stays there for 10 minutes                                             | Stop on BGW service. Do not update another device.                                                                         |
+| WAS-110 configuration reboot      | 15 minutes                       | LCT responds and the host link is 10G/full                                                       | Reseat the stick once with fiber still disconnected; stop if LCT or 10G does not recover.                                  |
+| PON activation                    | 15 minutes                       | O5.1 Associated, acceptable optics, no active LOS/LODS, and valid extended VLAN tables           | Capture once and roll back. O7 is immediate fiber removal, not a 15-minute wait.                                           |
+| Direct DHCP after valid PON       | 5 minutes                        | Port 10 receives a direct public IPv4 lease                                                      | Capture once, renew DHCP once, wait five more minutes, then roll back.                                                     |
+| BGW rollback                      | 15 minutes after returning fiber | BGW fiber operational, port 9 healthy, and wired Internet restored                               | Join retained BGW Wi-Fi, inspect `http://192.168.10.254`, and stop bypass work until supplied-gateway service is restored. |
+| Final UDMP reboot                 | 15 minutes                       | Port 10, O5.1, valid VLAN state, public DHCP, DNS, and Internet all recover without intervention | Capture once and roll back immediately. No second reboot.                                                                  |
 
 ### Phase 0: preserve the old state and prepare the BGW620
 
@@ -106,21 +106,20 @@ Choose the switch's permanent port numbers later when the house is wired. For th
 
 4. **Replace the default LAN with Bunker.** In Network, open **Settings > Networks**, edit the factory network, and set:
 
-   | Field | Value |
-   | --- | --- |
-   | Name | `Bunker` |
-   | VLAN | None, native untagged |
-   | Gateway/subnet | `10.10.10.1/24` |
-   | DHCP | Server, `.100` through `.249` |
-   | DNS | Automatic/upstream |
-   | IPv6 | Disabled |
+   | Field          | Value                         |
+   | -------------- | ----------------------------- |
+   | Name           | `Bunker`                      |
+   | VLAN           | None, native untagged         |
+   | Gateway/subnet | `10.10.10.1/24`               |
+   | DHCP           | Server, `.100` through `.249` |
+   | DNS            | Automatic/upstream            |
+   | IPv6           | Disabled                      |
 
    Apply once. The Mac will lose its default lease; renew Ethernet DHCP and reopen the console at `https://10.10.10.1`.
 
 5. **Create YoRHa.** At **Settings > Networks > Create New Virtual Network**, set name `YoRHa`, VLAN 20, gateway `10.10.20.1/24`, DHCP `.100` through `.249`, automatic DNS, and IPv6 disabled.
 
 6. **Create the zone contract.** At Network 9.4 or later, use **Settings > Zones**; on Network 9.3 use **Settings > Policy Engine > Zones**. Create custom Bunker and YoRHa zones, assign each same-named network to its zone, and create:
-
    - `YoRHa to Bunker`: allow all, stateful.
    - `Bunker to YoRHa`: block all.
    - preserve the required default access from both zones to Gateway services and External Internet.
@@ -139,18 +138,18 @@ Choose the switch's permanent port numbers later when the house is wired. For th
 
 12. **Exercise the zone policy.** Record the Mac's YoRHa address without committing it, reach the AP's Bunker address from the Mac, then run a temporary listener:
 
-   ```sh
-   python3 -m http.server 18080 --bind YORHA_MAC_IP >/tmp/yorha-policy-test.log 2>&1 &
-   listener_pid=$!
-   ```
+```sh
+python3 -m http.server 18080 --bind YORHA_MAC_IP >/tmp/yorha-policy-test.log 2>&1 &
+listener_pid=$!
+```
 
-   Open **UniFi Devices > U7 Pro Max > Settings > Debug**, then from the AP shell run:
+Open **UniFi Devices > U7 Pro Max > Settings > Debug**, then from the AP shell run:
 
-   ```sh
-   wget -T 3 -O- http://YORHA_MAC_IP:18080/
-   ```
+```sh
+wget -T 3 -O- http://YORHA_MAC_IP:18080/
+```
 
-   The Bunker-originated request must time out or be rejected, and the `Bunker to YoRHa` block-policy counter must increase. Stop the listener with `kill "$listener_pid"`. A failed request without a policy-counter increase is inconclusive because the Mac firewall could have rejected it; diagnose before PON work.
+The Bunker-originated request must time out or be rejected, and the `Bunker to YoRHa` block-policy counter must increase. Stop the listener with `kill "$listener_pid"`. A failed request without a policy-counter increase is inconclusive because the Mac firewall could have rejected it; diagnose before PON work.
 
 ### Phase 2: prepare the direct WAN without moving fiber
 
@@ -171,7 +170,6 @@ Choose the switch's permanent port numbers later when the house is wired. For th
    Correlate `WAN_IF` to physical port 10 in Port Manager. Require `Speed: 10000Mb/s`, full duplex, and `Link detected: yes`. Correct the interface route or reseat the stick once; never move fiber while LCT or the 10G host link is absent.
 
 4. **Apply the BGW620 profile.** In LuCI open `https://192.168.11.1/cgi-bin/luci/admin/8311/config` as `root` and enter values directly from 1Password:
-
    - **PON:** supplied BGW620 ONT ID; Equipment ID `iONT620700X`; Hardware Version `BGW620-700_2.5`; both software fields `BGW620_<captured software version>`; Sync Circuit Pack Version enabled; MIB file `/etc/mibs/prx300_1U.ini`.
    - **ISP Fixes:** Fix VLANs enabled.
    - **Device:** Ethtool Speed Settings `10000`.

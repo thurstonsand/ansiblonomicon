@@ -10,9 +10,9 @@ Observed facts are stated plainly. Where I reason past the data I say **Inferenc
 
 Three findings decide ticket 13's shape.
 
-**The current "reverse proxy" is the UDMP itself.** Caddy serves exactly one static site (`thurstons.house` → `/srv`); every other service is reached at its own container IP on its own VLAN, resolved by a UDMP local-DNS record. So today's per-service access control *is* the VLAN membership. Moving to one caddy is not a refinement of the current model — it replaces it wholesale.
+**The current "reverse proxy" is the UDMP itself.** Caddy serves exactly one static site (`thurstons.house` → `/srv`); every other service is reached at its own container IP on its own VLAN, resolved by a UDMP local-DNS record. So today's per-service access control _is_ the VLAN membership. Moving to one caddy is not a refinement of the current model — it replaces it wholesale.
 
-**Half the firewall rules are container plumbing that dissolves on contact with the new model.** Of the 23 custom policies, nine name a Docker macvlan MAC as source. Seven of those nine are container-to-same-host traffic that only left the machine because macvlan forced it out onto the wire and back. They vanish. Two survive as host-to-host and get *coarser*, which is the honest cost of the change.
+**Half the firewall rules are container plumbing that dissolves on contact with the new model.** Of the 23 custom policies, nine name a Docker macvlan MAC as source. Seven of those nine are container-to-same-host traffic that only left the machine because macvlan forced it out onto the wire and back. They vanish. Two survive as host-to-host and get _coarser_, which is the honest cost of the change.
 
 **The only thing bridges genuinely cannot express is blast-radius containment for the internet-published set.** The `External` VLAN (192.168.5.0/24, zone "Soft External") has no SSID, no DHCP client, no human device — it exists solely so that seerr, ghost, anypod, cli-proxy-api, and cloudflared sit in a zone that cannot reach `Internal` or `Personal`. `remote_ip` matchers control who reaches a service; they say nothing about where a compromised service may go. That is the one decision ticket 13 has to make deliberately rather than inherit.
 
@@ -22,15 +22,15 @@ Three findings decide ticket 13's shape.
 
 Live, from `GET /proxy/network/api/s/default/rest/networkconf` and `ip -br a` on the router:
 
-| Name | VLAN | Subnet | Router iface | DHCP pool | mDNS | Zone |
-| --- | --- | --- | --- | --- | --- | --- |
-| Default | untagged | 192.168.1.0/24 | `br0` | .6–.224 | on | Internal |
-| IoT | 2 | 192.168.3.0/24 | `br2` | .6–.224 | on | IoT |
-| External | 3 | 192.168.5.0/24 | `br3` | .6–.224 | on | Soft External |
-| Personal | 4 | 192.168.6.0/24 | `br4` | .6–.224 | on | Personal |
-| WireGuard Server | — | 192.168.4.0/24 | `wgsrv1` | .6–.254 | — | Vpn |
-| Thurston's House (Identity VPN) | — | 10.100.0.0/16 | `uid-wg` | — | — | Vpn |
-| Mullvad (WAN client) | — | 10.64.104.181/32 | `wgclt1` | — | — | External |
+| Name                            | VLAN     | Subnet           | Router iface | DHCP pool | mDNS | Zone          |
+| ------------------------------- | -------- | ---------------- | ------------ | --------- | ---- | ------------- |
+| Default                         | untagged | 192.168.1.0/24   | `br0`        | .6–.224   | on   | Internal      |
+| IoT                             | 2        | 192.168.3.0/24   | `br2`        | .6–.224   | on   | IoT           |
+| External                        | 3        | 192.168.5.0/24   | `br3`        | .6–.224   | on   | Soft External |
+| Personal                        | 4        | 192.168.6.0/24   | `br4`        | .6–.224   | on   | Personal      |
+| WireGuard Server                | —        | 192.168.4.0/24   | `wgsrv1`     | .6–.254   | —    | Vpn           |
+| Thurston's House (Identity VPN) | —        | 10.100.0.0/16    | `uid-wg`     | —         | —    | Vpn           |
+| Mullvad (WAN client)            | —        | 10.64.104.181/32 | `wgclt1`     | —         | —    | External      |
 
 Every DHCP pool stops at `.224`, and the NAS's macvlan `iprange` on each network is `.224/27` (`ansible/playbooks/truenas.yml`). The carve-out is deliberate and it holds: no DHCP lease has ever collided with a container.
 
@@ -38,12 +38,12 @@ This maps to `lan:` in `ansible/inventory/targets/group_vars/truenas.yml` exactl
 
 Wi-Fi (`rest/wlanconf`) — note which network has no SSID:
 
-| SSID | Network |
-| --- | --- |
-| Taskmaster | Default |
-| Phantom Zone | Default |
-| Fortress of Solitude | IoT |
-| Ellery Queen | Personal |
+| SSID                 | Network  |
+| -------------------- | -------- |
+| Taskmaster           | Default  |
+| Phantom Zone         | Default  |
+| Fortress of Solitude | IoT      |
+| Ellery Queen         | Personal |
 
 **`External` has no SSID and no wired port profile.** The only port profile besides "All" is `NAS` (`rest/portconf`: `forward: all`, native network Default) — i.e. the NAS uplink is a trunk carrying every VLAN tagged, with Default untagged. That trunk exists for exactly one reason: to let `br0.2/3/4` on the NAS parent the three macvlan networks.
 
@@ -131,37 +131,37 @@ All 23 custom policies, live. Hit counters are the controller's; `null` means th
 
 #### Zone-wide grants
 
-| Policy | Effect | Hits | What it protects |
-| --- | --- | --- | --- |
-| Allow All Traffic: Internal → IoT | full | 981990 | Nothing — it *un*-protects. Declares Default the trusted tier. |
-| Allow All Traffic: Internal → Soft External | full | 22895 | Same. Lets a laptop on Default hit any container's web UI directly. |
-| Allow All Traffic: Internal → Personal | full | 1015781 | Same. This is how sonarr/radarr/homepage are reached today. |
+| Policy                                      | Effect | Hits    | What it protects                                                    |
+| ------------------------------------------- | ------ | ------- | ------------------------------------------------------------------- |
+| Allow All Traffic: Internal → IoT           | full   | 981990  | Nothing — it _un_-protects. Declares Default the trusted tier.      |
+| Allow All Traffic: Internal → Soft External | full   | 22895   | Same. Lets a laptop on Default hit any container's web UI directly. |
+| Allow All Traffic: Internal → Personal      | full   | 1015781 | Same. This is how sonarr/radarr/homepage are reached today.         |
 
 Everything below is a hole cut in the default-deny that applies to the other three tiers.
 
 **Smart-home holes** (all retire with HAOS + scrypted)
 
-| Policy | Src → Dst | Hits | What it protects |
-| --- | --- | --- | --- |
-| Allow MQTT Devices | IoT (any) → HA `192.168.1.89` :1883,8883 | 42411 | Lets IoT sensors publish to Home Assistant *and nothing else on Default*. The single most load-bearing IoT hole. |
-| Google Devices => HomeAssistant | Personal, 4 MACs → HA | 375092 | Chromecast/Nest speakers call HA for media + voice. Named MACs so a compromised random Personal device can't. |
-| Allow Matter Devices | IoT, 3 thermostat MACs → HA | null | Matter/Thread commissioning path to HA. |
-| HA Voice => HA | IoT, `20:f8:3b:09:5b:fb` → HA | null | Voice satellite → HA. MAC absent from the client DB; dead. |
-| HA => Home Devices | Internal, HA MAC → 8 IPs across 3 VLANs | null | HA reaching down into devices it controls. Redundant: Internal → * is already allowed. |
-| HA -> IoT Devices | Internal, HA MAC → IoT (any) | null | Same redundancy. |
-| Scrypted => Apple Home | Personal, `aa:83:cc:9f:fc:1e` → HomePods/AppleTV | null | HomeKit bridging. MAC is scrypted's pre-pinning random MAC; the live container is `02:42:c0:a8:06:e8`. **Dead rule.** |
-| Frigate -> Scrypted | IoT `02:42:c0:a8:03:e3` → scrypted | null | Camera detection feed. Frigate no longer exists. **Dead rule.** |
-| Allow Printer | Personal (any) → printer `192.168.3.51` | null | The one Personal → IoT hole: phones and laptops can print, and reach nothing else in IoT. Survives the rebuild unchanged; nothing to do with caddy. |
+| Policy                          | Src → Dst                                        | Hits   | What it protects                                                                                                                                    |
+| ------------------------------- | ------------------------------------------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Allow MQTT Devices              | IoT (any) → HA `192.168.1.89` :1883,8883         | 42411  | Lets IoT sensors publish to Home Assistant _and nothing else on Default_. The single most load-bearing IoT hole.                                    |
+| Google Devices => HomeAssistant | Personal, 4 MACs → HA                            | 375092 | Chromecast/Nest speakers call HA for media + voice. Named MACs so a compromised random Personal device can't.                                       |
+| Allow Matter Devices            | IoT, 3 thermostat MACs → HA                      | null   | Matter/Thread commissioning path to HA.                                                                                                             |
+| HA Voice => HA                  | IoT, `20:f8:3b:09:5b:fb` → HA                    | null   | Voice satellite → HA. MAC absent from the client DB; dead.                                                                                          |
+| HA => Home Devices              | Internal, HA MAC → 8 IPs across 3 VLANs          | null   | HA reaching down into devices it controls. Redundant: Internal → * is already allowed.                                                              |
+| HA -> IoT Devices               | Internal, HA MAC → IoT (any)                     | null   | Same redundancy.                                                                                                                                    |
+| Scrypted => Apple Home          | Personal, `aa:83:cc:9f:fc:1e` → HomePods/AppleTV | null   | HomeKit bridging. MAC is scrypted's pre-pinning random MAC; the live container is `02:42:c0:a8:06:e8`. **Dead rule.**                               |
+| Frigate -> Scrypted             | IoT `02:42:c0:a8:03:e3` → scrypted               | null   | Camera detection feed. Frigate no longer exists. **Dead rule.**                                                                                     |
+| Allow Printer                   | Personal (any) → printer `192.168.3.51`          | null   | The one Personal → IoT hole: phones and laptops can print, and reach nothing else in IoT. Survives the rebuild unchanged; nothing to do with caddy. |
 
 **Container holes** — the ones that matter for ticket 13
 
-| Policy | Src → Dst | Hits | What it protects |
-| --- | --- | --- | --- |
-| Overseerr => Arr Apps | Soft External `192.168.5.227` (+ a stale MAC) → `.229/.230/.231/.237` on 7878, 8989, 9696 | 154253 | Seerr may drive the arr APIs and *only* those ports on *only* those four hosts. Without it Soft External → Personal is fully blocked. |
-| Overseerr => Plex | Soft External `.227` → `192.168.1.68:32400` | 27910 | Seerr's Plex library sync. One host, one port, into the trusted tier. |
-| Homepage -> Truenas | Personal `192.168.6.225` → `192.168.1.68` | null | Dashboard widgets scraping the NAS. A Personal → Internal hole for one source. |
-| External SSH Access | Soft External `192.168.5.225` (cloudflared) → group `SSH Hosts` = `192.168.1.68, .89, .1, .90` | 7 | The `*-ssh.thurstons.house` tunnel ingresses. This is how `ssh udmp` works from off-network. Cloudflared reaches four boxes on the trusted tier and nothing else. |
-| Crabwalk -> Moltbot | Personal `192.168.6.238` → openclaw `192.168.1.90` | null | Container → separate machine. Container is gone. **Dead rule.** |
+| Policy                | Src → Dst                                                                                      | Hits   | What it protects                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Overseerr => Arr Apps | Soft External `192.168.5.227` (+ a stale MAC) → `.229/.230/.231/.237` on 7878, 8989, 9696      | 154253 | Seerr may drive the arr APIs and _only_ those ports on _only_ those four hosts. Without it Soft External → Personal is fully blocked.                             |
+| Overseerr => Plex     | Soft External `.227` → `192.168.1.68:32400`                                                    | 27910  | Seerr's Plex library sync. One host, one port, into the trusted tier.                                                                                             |
+| Homepage -> Truenas   | Personal `192.168.6.225` → `192.168.1.68`                                                      | null   | Dashboard widgets scraping the NAS. A Personal → Internal hole for one source.                                                                                    |
+| External SSH Access   | Soft External `192.168.5.225` (cloudflared) → group `SSH Hosts` = `192.168.1.68, .89, .1, .90` | 7      | The `*-ssh.thurstons.house` tunnel ingresses. This is how `ssh udmp` works from off-network. Cloudflared reaches four boxes on the trusted tier and nothing else. |
+| Crabwalk -> Moltbot   | Personal `192.168.6.238` → openclaw `192.168.1.90`                                             | null   | Container → separate machine. Container is gone. **Dead rule.**                                                                                                   |
 
 Four of the twenty-three rules are provably dead (source MAC or container no longer exists), and several more can never match because the device moved tier: `Allow Matter Devices` names three thermostats in the **IoT** zone, but all three are live on **Default** (`192.168.1.86/.155/.221`); `Google Devices => HomeAssistant` names the Nest Hub in **Personal**, but it is live at `192.168.1.79`. That is the cruft [ticket 15](../tickets/15-udmp-declarative-rebuild.md) is aimed at, quantified.
 
@@ -169,21 +169,21 @@ Four of the twenty-three rules are provably dead (source MAC or container no lon
 
 Port forwards (`rest/portforward`, confirmed in `iptables-save -t nat`):
 
-| Name | WAN | → | Note |
-| --- | --- | --- | --- |
-| plex | 32400 tcp+udp | 192.168.1.68:32400 | with hairpin MASQUERADE for `br0` sources |
-| storj | 28967 tcp+udp | 192.168.1.68:28967 | retires with the node |
-| xbox tcp | 80 | 192.168.6.220:80 | |
-| xbox udp | 88,500,3544,4500 | 192.168.6.220 | |
-| xbox udp/tcp | 53,3074 | 192.168.6.220 | |
+| Name         | WAN              | →                  | Note                                      |
+| ------------ | ---------------- | ------------------ | ----------------------------------------- |
+| plex         | 32400 tcp+udp    | 192.168.1.68:32400 | with hairpin MASQUERADE for `br0` sources |
+| storj        | 28967 tcp+udp    | 192.168.1.68:28967 | retires with the node                     |
+| xbox tcp     | 80               | 192.168.6.220:80   |                                           |
+| xbox udp     | 88,500,3544,4500 | 192.168.6.220      |                                           |
+| xbox udp/tcp | 53,3074          | 192.168.6.220      |                                           |
 
 **That is the entire inbound surface.** Three notes.
 
-*The 20460 forward does not exist.* [Ticket 06](../tickets/06-plex-catalog-to-compose.md) records Plex remote access on manual external port 20460. Live, the forward is 32400→32400 and Plex's `Preferences.xml` has `ManualPortMappingMode="1"` with no `ManualPortMappingPort` key — i.e. the default 32400. `customConnections="http://192.168.1.68:32400"`. Ticket 06's resolution should be corrected: rebuild a **32400** forward, not 20460.
+_The 20460 forward does not exist._ [Ticket 06](../tickets/06-plex-catalog-to-compose.md) records Plex remote access on manual external port 20460. Live, the forward is 32400→32400 and Plex's `Preferences.xml` has `ManualPortMappingMode="1"` with no `ManualPortMappingPort` key — i.e. the default 32400. `customConnections="http://192.168.1.68:32400"`. Ticket 06's resolution should be corrected: rebuild a **32400** forward, not 20460.
 
-*Torrent peering has no forward.* qbittorrent's 57412 appears in the compose file and nowhere in the router's NAT table. Peering is inbound-via-Mullvad through gluetun's tunnel, so the WAN side of the UDMP never sees it. **Inference**, but a well-supported one: the compose puts qbittorrent in `network_mode: service:gluetun`, and gluetun is the only thing that could be receiving peers.
+_Torrent peering has no forward._ qbittorrent's 57412 appears in the compose file and nowhere in the router's NAT table. Peering is inbound-via-Mullvad through gluetun's tunnel, so the WAN side of the UDMP never sees it. **Inference**, but a well-supported one: the compose puts qbittorrent in `network_mode: service:gluetun`, and gluetun is the only thing that could be receiving peers.
 
-*`storj.thurstons.house` is not an exposure — it is an IP tracker.* The record is `proxied = false`, ddclient keeps it pointed at the WAN address, and `terraform/cloudflare/locals.tf` reads it back as `home_ip` to build the Cloudflare Access **"Home Network Bypass"** policy (`zero_trust.tf`). The only service ever bound behind it was the storj node on 28967. So ddclient's reprieve in ticket 05 is correct, but the reason is different from the one recorded: the record survives because Zero Trust policy depends on it, not because something is served on it. After storj retires, nothing listens on that name.
+_`storj.thurstons.house` is not an exposure — it is an IP tracker._ The record is `proxied = false`, ddclient keeps it pointed at the WAN address, and `terraform/cloudflare/locals.tf` reads it back as `home_ip` to build the Cloudflare Access **"Home Network Bypass"** policy (`zero_trust.tf`). The only service ever bound behind it was the storj node on 28967. So ddclient's reprieve in ticket 05 is correct, but the reason is different from the one recorded: the record survives because Zero Trust policy depends on it, not because something is served on it. After storj retires, nothing listens on that name.
 
 Everything else published is Cloudflare Tunnel, no inbound port at all: `seerr`, `anypod`, `blog`, `cli-proxy-api`, `openclaw`, plus four `*-ssh` hostnames (`terraform/cloudflare/locals.tf`).
 
@@ -202,13 +202,13 @@ The proposed model: bridges, no per-container LAN IPs, one caddy terminating HTT
 
 **What it is.** The `External` VLAN exists for one purpose: seerr, ghost, ghost_mysql, anypod, bgutil, cli-proxy-api, and cloudflared sit in a zone that is default-denied toward `Internal` and `Personal`, with two named exceptions (seerr→arr ports, seerr→plex:32400) and one for cloudflared (SSH to four hosts). These are the processes most likely to be compromised — they parse hostile input from the internet.
 
-**Why caddy cannot cover it.** `remote_ip` is an *ingress* matcher. It decides who may talk to a service. Containment is about *egress* — where a compromised service may talk to. A caddy matcher is not in that path at all. Under bridges, every container's traffic leaves the bunker SNAT'd to the bunker's single host IP, so the router cannot tell ghost from sonarr from the host itself. A hole punched for one is a hole for all.
+**Why caddy cannot cover it.** `remote_ip` is an _ingress_ matcher. It decides who may talk to a service. Containment is about _egress_ — where a compromised service may talk to. A caddy matcher is not in that path at all. Under bridges, every container's traffic leaves the bunker SNAT'd to the bunker's single host IP, so the router cannot tell ghost from sonarr from the host itself. A hole punched for one is a hole for all.
 
 **Alternatives, in order of cost.**
 
-1. *Accept it, and put the bunker in a restricted tier.* The published set has no inbound LAN exposure today either — it is all cloudflared, and cloudflared's own inbound is a tunnel. If the bunker as a whole lives in a tier that may reach the internet and almost nothing on the LAN, the containment moves from "per-container" to "per-host" and the loss is bounded. Docker's own inter-network isolation still separates the stacks from each other on the bridge side.
-2. *Keep one macvlan attachment for the published set only.* Two macvlan networks instead of four, no change to the caddy model for everything else. This is the surgical escape hatch, and it costs the trunk port staying a trunk.
-3. *A second runtime boundary* — the published stacks in their own LXC/VM with its own IP. Buys real separation without macvlan, at the cost of the substrate decision in ticket 05.
+1. _Accept it, and put the bunker in a restricted tier._ The published set has no inbound LAN exposure today either — it is all cloudflared, and cloudflared's own inbound is a tunnel. If the bunker as a whole lives in a tier that may reach the internet and almost nothing on the LAN, the containment moves from "per-container" to "per-host" and the loss is bounded. Docker's own inter-network isolation still separates the stacks from each other on the bridge side.
+2. _Keep one macvlan attachment for the published set only._ Two macvlan networks instead of four, no change to the caddy model for everything else. This is the surgical escape hatch, and it costs the trunk port staying a trunk.
+3. _A second runtime boundary_ — the published stacks in their own LXC/VM with its own IP. Buys real separation without macvlan, at the cost of the substrate decision in ticket 05.
 
 The counter-argument for option 1 is strong and worth putting to the user directly: the current separation buys little, because `Internal → Soft External` is fully open, so a compromise of anything on Default reaches the published containers anyway, and the trusted tier is where the NAS, HAOS, openclaw, the Macs, and the phones all live. The zone is a one-way wall with the valuables on the open side.
 
@@ -218,15 +218,15 @@ The counter-argument for option 1 is strong and worth putting to the user direct
 
 **Why caddy cannot cover it.** mDNS is UDP multicast to 224.0.0.251. There is no hostname, no TLS, no HTTP. It is a property of the L2 domain and the router's reflector.
 
-**What actually changes.** Nothing *for containers*, because after HAOS and scrypted retire, no container needs to announce or discover on a client VLAN. Both of the historical cases were smart-home bridges (scrypted advertising HomeKit accessories, frigate discovering cameras) and both retire. Plex's GDM discovery already only works within the host's own VLAN and clients use `plex.direct`/32400 explicitly — no regression.
+**What actually changes.** Nothing _for containers_, because after HAOS and scrypted retire, no container needs to announce or discover on a client VLAN. Both of the historical cases were smart-home bridges (scrypted advertising HomeKit accessories, frigate discovering cameras) and both retire. Plex's GDM discovery already only works within the host's own VLAN and clients use `plex.direct`/32400 explicitly — no regression.
 
-**The real note for ticket 13**: a container on a Docker bridge is structurally incapable of joining a VLAN's multicast domain. If any *future* workload needs to advertise itself over mDNS to a client VLAN, macvlan is the only answer within this architecture. Worth writing down as the standing rule rather than rediscovering it. And the reflector's current configuration — unfiltered, all four bridges, both directions — is itself a segmentation hole that a whole-house redesign should reconsider: it lets any VLAN enumerate every other VLAN's services by name.
+**The real note for ticket 13**: a container on a Docker bridge is structurally incapable of joining a VLAN's multicast domain. If any _future_ workload needs to advertise itself over mDNS to a client VLAN, macvlan is the only answer within this architecture. Worth writing down as the standing rule rather than rediscovering it. And the reflector's current configuration — unfiltered, all four bridges, both directions — is itself a segmentation hole that a whole-house redesign should reconsider: it lets any VLAN enumerate every other VLAN's services by name.
 
 ### 3. Non-HTTP services that must keep host ports
 
 Caddy is an HTTP(S) gateway. These are not HTTP, or are HTTP with a protocol wrapper caddy would break:
 
-- **Plex 32400** — host port + WAN forward, unchanged. `plex.direct` certificate pinning and the plex.tv direct-connection handshake mean this cannot live behind a general-purpose proxy for the remote-access path. Keep it a host port. (The *local* path could go through caddy, but there is no reason to split it.)
+- **Plex 32400** — host port + WAN forward, unchanged. `plex.direct` certificate pinning and the plex.tv direct-connection handshake mean this cannot live behind a general-purpose proxy for the remote-access path. Keep it a host port. (The _local_ path could go through caddy, but there is no reason to split it.)
 - **Torrent peering (gluetun)** — its own network namespace and its own tunnel. Untouched by the caddy question, and the reason gluetun keeps a distinct network identity regardless of what the rest of the stack does.
 - **SSH 22 / 22222** — served by cloudflared as `ssh://` tunnel ingress, not HTTP.
 - **MQTT 1883/8883** — retires with HAOS. The rule carrying 42411 hits goes away with it.
@@ -241,21 +241,21 @@ Nine custom policies name a Docker macvlan MAC. Their fate:
 
 - `Overseerr => Arr Apps` (154253 hits) — seerr and the four arr apps all land on the bunker. Container-to-container over a Docker bridge; the router never sees it. Replace with Docker network membership.
 - `Overseerr => Plex` (27910 hits) — same host once Plex is a compose stack on the bunker.
-- `Homepage -> Truenas` — homepage's target *is* the bunker.
+- `Homepage -> Truenas` — homepage's target _is_ the bunker.
 - `Scrypted => Apple Home`, `Frigate -> Scrypted` — already dead, and both services retire.
 
 **Survive but get coarser — and this is the one real regression.**
 
-- `External SSH Access` — cloudflared → `192.168.1.68, .89, .1, .90`. Two of those (`.1` the router, `.90` openclaw) stay separate machines. The rule becomes `bunker-host → {udmp, openclaw}`, which means *every* container on the bunker inherits SSH reach to the router and openclaw, not just cloudflared.
+- `External SSH Access` — cloudflared → `192.168.1.68, .89, .1, .90`. Two of those (`.1` the router, `.90` openclaw) stay separate machines. The rule becomes `bunker-host → {udmp, openclaw}`, which means _every_ container on the bunker inherits SSH reach to the router and openclaw, not just cloudflared.
 - `Crabwalk -> Moltbot` — same shape (container → openclaw), currently dead, but it is the pattern that will recur.
 
-**The general statement.** Under macvlan, the router could distinguish 18 principals on the NAS. Under bridges it can distinguish one. Any rule of the form "only *this* container may reach *that* off-host thing" degrades to "the bunker may reach that thing." There is no caddy feature that recovers this, because caddy is not in the path of a container's outbound connection.
+**The general statement.** Under macvlan, the router could distinguish 18 principals on the NAS. Under bridges it can distinguish one. Any rule of the form "only _this_ container may reach _that_ off-host thing" degrades to "the bunker may reach that thing." There is no caddy feature that recovers this, because caddy is not in the path of a container's outbound connection.
 
 **Alternatives.** (a) Accept: the surviving cases are two, both toward machines under the same administration. (b) Move the target onto the bunker — openclaw's agent platform is already slated to land there ([ticket 07](../tickets/07-agent-platform-on-proxmox.md)), which would delete the problem rather than solve it. (c) Per-container egress control on the host itself — docker network scoping plus host nftables keyed on the bridge subnet. This is the technically correct answer and it moves enforcement from the UDMP into the bunker's own config, which the repo can reconcile. Worth raising in ticket 13 as the enforcement-split question it already lists.
 
 ### 5. Things the audit found that are not about caddy at all, but belong to ticket 13
 
-- **Default is not a tier, it is a junk drawer.** The trusted 192.168.1.0/24 holds the router, the NAS, HAOS, openclaw, pod042, five APs, a KVM, a camera — *and* Apple TV, three HomePods, a Google Home Max, a Nest Hub, three Nest thermostats, a Denon receiver, two Macs, an iPhone, and assorted watches. `Internal → *` is fully open. Any of those consumer devices is a pivot into every other tier. This, not the container VLANs, is the segmentation problem in the house.
+- **Default is not a tier, it is a junk drawer.** The trusted 192.168.1.0/24 holds the router, the NAS, HAOS, openclaw, pod042, five APs, a KVM, a camera — _and_ Apple TV, three HomePods, a Google Home Max, a Nest Hub, three Nest thermostats, a Denon receiver, two Macs, an iPhone, and assorted watches. `Internal → *` is fully open. Any of those consumer devices is a pivot into every other tier. This, not the container VLANs, is the segmentation problem in the house.
 - **Two of four macvlan networks are empty** (`trusted`, `iot`) and two of four VLANs would be empty of humans without containers (`External` entirely). The tier inventory ticket 13 wants to design is smaller than the current one, not larger.
 - **The NAS trunk port exists solely to serve macvlan.** Drop macvlan and the `NAS` port profile becomes an access port on one VLAN — a real simplification for the physical rebuild.
 - **Rule cruft is measurable**: 4 provably dead rules, 3 more that can never match because their devices changed tier, 6 stale local-DNS records, 2 duplicate `remote`/`remotedock` entries. Hard evidence for ticket 15's wipe-and-redeclare.

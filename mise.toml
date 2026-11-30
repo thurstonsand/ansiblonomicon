@@ -20,7 +20,7 @@ stylua = "2.6.0"
 opentofu = "1.13.2"
 gcloud = "587.0.0"
 hk = "2.10.0"
-markdownlint-cli2 = "0.24.0"
+biome = "2.6.9"
 # hk's actions step runs jactionlint, which runs shellcheck over every `run:` script. Renovate does
 # not know mise's `jactionlint` shorthand, so the backend is spelled out.
 "aqua:jdx/jactionlint" = "2.5.0"
@@ -1196,12 +1196,12 @@ description = "Apply jactionlint's safe fixes to GitHub Actions workflows"
 run = "hk fix --all --step jactionlint"
 
 [tasks."docs:lint"]
-description = "Lint Markdown"
-run = "markdownlint-cli2"
+description = "Check Markdown with Biome"
+run = "biome check"
 
 [tasks."docs:lint:fix"]
-description = "Autofix Markdown lint findings"
-run = "markdownlint-cli2 --fix"
+description = "Format Markdown with Biome"
+run = "biome check --write"
 
 [tasks."python:lint"]
 description = "Report ruff lint findings"

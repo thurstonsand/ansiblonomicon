@@ -36,15 +36,15 @@ KVM API certificate verification is enabled by default. The appliance presents a
 
 Read a project's definition from its compose source in the repo, never the installed copy. Reserve `sudo` for the case where you suspect the host has drifted from the declaration.
 
-| Task | Command |
-| --- | --- |
-| All projects | `docker compose ls` |
+| Task           | Command                                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| All projects   | `docker compose ls`                                                                                      |
 | Project status | `docker ps --filter label=com.docker.compose.project=<project> --format 'table {{.Names}}\t{{.Status}}'` |
-| All containers | `docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'` |
-| Logs | `docker logs --since 30m <container>` |
-| Inspect | `docker inspect <container>` |
-| Execute | `docker exec -i <container> <command>` |
-| Restart | `docker restart <container>` |
+| All containers | `docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'`                                         |
+| Logs           | `docker logs --since 30m <container>`                                                                    |
+| Inspect        | `docker inspect <container>`                                                                             |
+| Execute        | `docker exec -i <container> <command>`                                                                   |
+| Restart        | `docker restart <container>`                                                                             |
 
 Do not edit installed definitions or `.env` files. Change the source declaration, run a focused check, then reconcile the `containers` capability. A manual container restart is diagnostic or immediate recovery only; reflect any enduring fix in Compose.
 

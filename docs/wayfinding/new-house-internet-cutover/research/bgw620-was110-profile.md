@@ -10,12 +10,12 @@ The existing gateway's observed XGS-PON evidence is sufficient to use this path.
 
 These are separate values with different jobs. Mixing them produces a particularly unhelpful outage.
 
-| Belongs on | Value | Source and use | Repository rule |
-| --- | --- | --- | --- |
-| WAS-110 PON profile | The **PON Serial Number, ONT ID** from the BGW620-700 bottom label | Identifies the emulated ONT to the OLT. This is the value the documented profile says to replace with the supplied gateway's label value. | Secret. Store only in the approved secret store or an offline cutover worksheet. |
-| WAS-110 PON profile | Equipment ID `iONT620700X`; Hardware Version `BGW620-700_2.5`; Sync Circuit Pack Version enabled; MIB File `/etc/mibs/prx300_1U.ini`; **Fix VLANs** enabled | Exact current PON.wiki BGW620-700 profile values. | The constants are not credentials, but do not put a live profile export in the repository. |
-| WAS-110 PON profile | Software Version A and B `BGW620_<Current software version>` | On the BGW620 update page, copy the supplied gateway's **Current software version** into PON.wiki's generator. It prefixes `BGW620_`; apply the resulting value to both fields. | Do not record the gateway's observed firmware release in this document or commit it with an identity export. |
-| UDMP Internet WAN | The BGW620-700's **WAN MAC address** | Clone this onto the physical SFP+ WAN interface that carries the WAS-110. AT&T DHCP keys the lease to this MAC, not to the stick's PON serial. | Secret and live service identifier. Do not add it to UniFi exports, Ansible, notes, screenshots, or commits. |
+| Belongs on          | Value                                                                                                                                                       | Source and use                                                                                                                                                                  | Repository rule                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| WAS-110 PON profile | The **PON Serial Number, ONT ID** from the BGW620-700 bottom label                                                                                          | Identifies the emulated ONT to the OLT. This is the value the documented profile says to replace with the supplied gateway's label value.                                       | Secret. Store only in the approved secret store or an offline cutover worksheet.                             |
+| WAS-110 PON profile | Equipment ID `iONT620700X`; Hardware Version `BGW620-700_2.5`; Sync Circuit Pack Version enabled; MIB File `/etc/mibs/prx300_1U.ini`; **Fix VLANs** enabled | Exact current PON.wiki BGW620-700 profile values.                                                                                                                               | The constants are not credentials, but do not put a live profile export in the repository.                   |
+| WAS-110 PON profile | Software Version A and B `BGW620_<Current software version>`                                                                                                | On the BGW620 update page, copy the supplied gateway's **Current software version** into PON.wiki's generator. It prefixes `BGW620_`; apply the resulting value to both fields. | Do not record the gateway's observed firmware release in this document or commit it with an identity export. |
+| UDMP Internet WAN   | The BGW620-700's **WAN MAC address**                                                                                                                        | Clone this onto the physical SFP+ WAN interface that carries the WAS-110. AT&T DHCP keys the lease to this MAC, not to the stick's PON serial.                                  | Secret and live service identifier. Do not add it to UniFi exports, Ansible, notes, screenshots, or commits. |
 
 PON.wiki instructs the operator to take the ONT serial from the label and gives the remaining PON-tab values above. It separately requires cloning the BGW620 MAC to the router's DHCP WAN physical interface, because AT&T can retain the prior lease for roughly 30 minutes. The WAS-110 is an SFU ONT, not a router. It does not perform the UDMP's DHCP client, NAT, or MAC cloning. [PON.wiki BGW620 profile configuration](https://pon.wiki/guides/masquerade-as-the-att-inc-bgw620-700-with-the-was-110/#configure-ont-settings) [PON.wiki BGW620 pre-configuration and router tips](https://pon.wiki/guides/masquerade-as-the-att-inc-bgw620-700-with-the-was-110/#pre-configuration)
 
@@ -41,13 +41,13 @@ Configure the UDMP's SFP+ port as the DHCP Internet WAN carrying the WAS-110, cl
 
 The stick's Local Craft Terminal is `192.168.11.1/24` on the WAN side. Keep `192.168.11.0/24` distinct from every UDMP LAN, including Bunker and YoRHa. In UniFi Network 9.4 or later, create an interface route after assigning the SFP+ port to WAN:
 
-| Field | Value |
-| --- | --- |
-| Name | `WAS-110` |
-| Device | Gateway |
-| Type | Interface |
-| Value | The SFP+ WAN carrying the stick |
-| Destination | `192.168.11.0/24` |
+| Field       | Value                           |
+| ----------- | ------------------------------- |
+| Name        | `WAS-110`                       |
+| Device      | Gateway                         |
+| Type        | Interface                       |
+| Value       | The SFP+ WAN carrying the stick |
+| Destination | `192.168.11.0/24`               |
 
 The current PON.wiki UniFi OS instructions place this at **Settings > Policy Table > Create New Policy > Route**. On Network 9.3 it is **Settings > Policy Engine > Policy-Based Routes > Create Route**, and on 9.2 or earlier it is **Settings > Routing > Static Routes**. Ubiquiti's current policy-route documentation confirms that a route can target a specific WAN interface. Select the actual SFP WAN interface if the UI names it WAN2 or otherwise differs from the guide's generic `WAN`. [PON.wiki Accessing the ONT, UniFi OS](https://pon.wiki/guides/accessing-the-ont/#static-route-restricted-environments) [Ubiquiti policy-based routing](https://help.ui.com/hc/en-us/articles/12566175125783-UniFi-Gateway-Policy-Based-Routing)
 

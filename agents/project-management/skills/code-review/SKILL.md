@@ -1,6 +1,6 @@
 ---
 name: code-review
-description: "Review a change. Use when the user wants to review a branch, a commit range, work-in-progress changes, or asks to \"review since X\"."
+description: 'Review a change. Use when the user wants to review a branch, a commit range, work-in-progress changes, or asks to "review since X".'
 ---
 
 # Code Review

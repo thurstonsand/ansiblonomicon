@@ -38,8 +38,8 @@ Emitters publish domain intent, not presentation. Events are namespaced under `g
 
 ```ts
 pi.events.emit("glimpseui:attention:request", {
-  attentionId,        // stable id for the blocking operation, often event.toolCallId
-  label,              // optional short label, e.g. a permission rule label
+  attentionId, // stable id for the blocking operation, often event.toolCallId
+  label, // optional short label, e.g. a permission rule label
 });
 
 pi.events.emit("glimpseui:attention:resolve", { attentionId });
@@ -80,7 +80,9 @@ pi.events.emit("glimpseui:attention:request", {
 try {
   const decision = await showPermissionGate(ctx, prompt.title, prompt.body);
 } finally {
-  pi.events.emit("glimpseui:attention:resolve", { attentionId: event.toolCallId });
+  pi.events.emit("glimpseui:attention:resolve", {
+    attentionId: event.toolCallId,
+  });
 }
 ```
 

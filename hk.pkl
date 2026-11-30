@@ -14,11 +14,9 @@ local linters = new Mapping<String, Step> {
   ["ruff-check"] = (Builtins.ruff) {}
   ["ruff-format"] = (Builtins.ruff_format) {}
 
-  ["markdownlint"] {
-    glob = "**/*.md"
-    exclude = "**/node_modules/**"
-    check = "markdownlint-cli2 --no-globs {{files}}"
-    fix = "markdownlint-cli2 --no-globs --fix {{files}}"
+  // biome.json leaves the Pi packages' Markdown to their own Biome, through the pi step.
+  ["biome"] = (Builtins.biome) {
+    glob = List("**/*.md")
   }
 
   // stylua resolves stylua.toml from its own cwd, and this repo's lives beside
@@ -40,8 +38,10 @@ local linters = new Mapping<String, Step> {
     glob = List(
       "bootstrap/capabilities/agent-harness/configuration/assets/pi/extensions/**/*.ts",
       "bootstrap/capabilities/agent-harness/configuration/assets/pi/extensions/**/*.json",
+      "bootstrap/capabilities/agent-harness/configuration/assets/pi/extensions/**/*.md",
       "bootstrap/capabilities/agent-harness/configuration/assets/pi/permissions/**/*.ts",
-      "bootstrap/capabilities/agent-harness/configuration/assets/pi/permissions/**/*.json"
+      "bootstrap/capabilities/agent-harness/configuration/assets/pi/permissions/**/*.json",
+      "bootstrap/capabilities/agent-harness/configuration/assets/pi/permissions/**/*.md"
     )
     exclude = "**/node_modules/**"
     // The lint scripts discover their own packages and lint each in full; they

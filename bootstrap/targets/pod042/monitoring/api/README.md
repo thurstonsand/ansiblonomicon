@@ -12,13 +12,13 @@ The adapter verifies the declared Hark integration's ID, name, and kind before w
 
 The child receives these returned credentials in its environment:
 
-| Check | Environment variable |
-| --- | --- |
-| `pod042-heartbeat` | `POD042_HEARTBEAT_PING_URL` |
-| `pod042-scrub-ark` | `POD042_SCRUB_ARK_PING_URL` |
+| Check                    | Environment variable              |
+| ------------------------ | --------------------------------- |
+| `pod042-heartbeat`       | `POD042_HEARTBEAT_PING_URL`       |
+| `pod042-scrub-ark`       | `POD042_SCRUB_ARK_PING_URL`       |
 | `pod042-scrub-black-box` | `POD042_SCRUB_BLACK_BOX_PING_URL` |
-| `pod042-sanoid` | `POD042_SANOID_PING_URL` |
-| `pod042-sanoid-prune` | `POD042_SANOID_PRUNE_PING_URL` |
+| `pod042-sanoid`          | `POD042_SANOID_PING_URL`          |
+| `pod042-sanoid-prune`    | `POD042_SANOID_PRUNE_PING_URL`    |
 
 The adapter removes `HEALTHCHECKS_API_KEY`, `OP_*`, `FNOX_*`, and both fnox-host scope markers before executing the child. Other host environment values remain available. It never stores credentials or provider responses on disk. The caller must keep child output secret-safe; native bootstrap persists only these scoped ping URLs in root-owned mode-0600 secret files.
 

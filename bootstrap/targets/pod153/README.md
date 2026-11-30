@@ -6,11 +6,11 @@ NotesCTL, MailCTL, and PhotoCTL come from [Club MacStories downloads](https://ww
 
 PhotoCTL and its private endpoint setup are prerequisites for `mise server`. NotesCTL and MailCTL are paused; their installers, permissions, and private configuration stay in place for a later restart.
 
-| CLI | Private `mcp-http.json` on pod153 | Loopback port | Executor status |
-| --- | --- | --- | --- |
-| NotesCTL | `~/Library/Application Support/NotesCTL/mcp-http.json` | 7363 | Paused |
-| MailCTL | `~/.config/mailctl/mcp-http.json` | 7365 | Paused |
-| PhotoCTL | `~/.config/photoctl/mcp-http.json` | 7366 | `photos` |
+| CLI      | Private `mcp-http.json` on pod153                      | Loopback port | Executor status |
+| -------- | ------------------------------------------------------ | ------------- | --------------- |
+| NotesCTL | `~/Library/Application Support/NotesCTL/mcp-http.json` | 7363          | Paused          |
+| MailCTL  | `~/.config/mailctl/mcp-http.json`                      | 7365          | Paused          |
+| PhotoCTL | `~/.config/photoctl/mcp-http.json`                     | 7366          | `photos`        |
 
 Keep these files when reinstalling. If recreating an endpoint, use the vendor's `ensure_http_config(port=…)` with the port above. Run PhotoCTL's setup in the logged-in GUI session so it can store its token in the login Keychain; leave Beeper Images on 7364. Grant protected access only to the signed Capability Host apps.
 

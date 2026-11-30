@@ -14,7 +14,7 @@ This doc consolidates the decisions charted in [docs/wayfinding/pod042/](../wayf
 
 OpenClaw (design docs 10, and the openclaw playbook) was an agent-gateway VM: a custom Telegram/web gateway wired to agent harnesses. It was unstable, seldom used, and a pain to maintain — the playbook accreted (sid pinning, inline op bootstrap, legacy cleanup tasks) and the gateway was bespoke infrastructure with a maintenance bill. It has been shut down (VM stopped, autostart off, image retained on the `capacity` pool as reference until deletion).
 
-What is actually wanted is a **dev box**: a light Linux VM to offload dev tasks to, with first-class network connectivity (including driving the NAS's Docker daemon), that keeps *itself* current and healthy so it can be ignored for weeks and trusted when needed.
+What is actually wanted is a **dev box**: a light Linux VM to offload dev tasks to, with first-class network connectivity (including driving the NAS's Docker daemon), that keeps _itself_ current and healthy so it can be ignored for weeks and trusted when needed.
 
 ## Goals
 
@@ -38,7 +38,7 @@ What is actually wanted is a **dev box**: a light Linux VM to offload dev tasks 
 - **Discord webhook** — outbound-only alert channel: converge failures, repair reports, fingerprint-repeat alerts (with thread links)
 - **`DOCKER_HOST=ssh://truenas`** — docker/compose CLI on pod042, daemon on the NAS; bind mounts only under the symmetric path
 - **`/mnt/performance/pod042`** — one dataset visible at the identical path on both NAS and VM (NFS)
-- **The agent vault (1Password)** — read *and write* via service account; the agent self-provisions credentials (`op item create` + `.secrets.jsonc` ref)
+- **The agent vault (1Password)** — read _and write_ via service account; the agent self-provisions credentials (`op item create` + `.secrets.jsonc` ref)
 - **This repo's `main`** — the box's desired state; the repair agent may push to it
 
 ## Design Decisions
@@ -49,7 +49,7 @@ Boring base, fresh tools elsewhere: mise/uv/npm/cargo/go own fast-moving tooling
 
 ### 2. Self-management: systemd-owned loop, Amp as executor
 
-A daily systemd timer runs: git fetch/reset to `origin/main` → `uv run poe pod042` → post-converge verify script (units active incl. runner, docker context reachable, NFS mounted, disk headroom). Failure of either triggers **one** repair run: `amp -x --stream-json` with full autonomy — box changes and pushes to `main` both allowed ("yolo, i can always revert"). Bounded by failure fingerprint: a repeat of the same failure alerts without spending agent credits until human ack or a new commit. Record: journald + a state dir. Amp auto-updates itself; systemd restarts the runner in a maintenance window. Amp's cloud Automations are *not* the scheduler — research could not prove they target a specific self-hosted runner; `amp --headless` is employee-gated and unusable. ([loop ticket](../wayfinding/pod042/tickets/05-self-management-loop.md), [Amp research](../wayfinding/pod042/assets/amp-capabilities.md))
+A daily systemd timer runs: git fetch/reset to `origin/main` → `uv run poe pod042` → post-converge verify script (units active incl. runner, docker context reachable, NFS mounted, disk headroom). Failure of either triggers **one** repair run: `amp -x --stream-json` with full autonomy — box changes and pushes to `main` both allowed ("yolo, i can always revert"). Bounded by failure fingerprint: a repeat of the same failure alerts without spending agent credits until human ack or a new commit. Record: journald + a state dir. Amp auto-updates itself; systemd restarts the runner in a maintenance window. Amp's cloud Automations are _not_ the scheduler — research could not prove they target a specific self-hosted runner; `amp --headless` is employee-gated and unusable. ([loop ticket](../wayfinding/pod042/tickets/05-self-management-loop.md), [Amp research](../wayfinding/pod042/assets/amp-capabilities.md))
 
 ### 3. Docker: SSH context to the NAS daemon, symmetric-path storage
 
@@ -69,7 +69,7 @@ New MAC, static 192.168.1.94 via cloud-init; `.90` stays with the dormant OpenCl
 
 ### 7. Repo shape: fresh playbook, audited cherry-picks, three new roles
 
-`ansible/playbooks/pod042.yml` + `pod042.config.yml` + a local inventory target + `poe pod042`. Carried roles — **each audited at porting time, not blind-copied**: sshd, sessions, agent_harness, chezmoi (remap openclaw conditionals), language_tools (fresh curated list; audit OpenClaw's apt/tool set for what earns a slot), shpool, tmux plugins, terminal_theme (mirror). Dropped: motd, openclaw_monitors, the gateway, sid pinning. system_maintenance is *transformed, not carried*: apt upgrade folds into the converge loop rather than a parallel timer. New roles, judged against role-bloat at build time: `op_service_account`, `converge_loop`, `amp` (install + resident runner + the arbitrary-directory runner tool from the [runner-tool prototype](../wayfinding/pod042/tickets/11-arbitrary-directory-runner-tool.md)); docker context + NFS mount stay inline playbook tasks. A pod042-specific agent skill for provisioning global tools is worth authoring alongside agent_harness.
+`ansible/playbooks/pod042.yml` + `pod042.config.yml` + a local inventory target + `poe pod042`. Carried roles — **each audited at porting time, not blind-copied**: sshd, sessions, agent_harness, chezmoi (remap openclaw conditionals), language_tools (fresh curated list; audit OpenClaw's apt/tool set for what earns a slot), shpool, tmux plugins, terminal_theme (mirror). Dropped: motd, openclaw_monitors, the gateway, sid pinning. system_maintenance is _transformed, not carried_: apt upgrade folds into the converge loop rather than a parallel timer. New roles, judged against role-bloat at build time: `op_service_account`, `converge_loop`, `amp` (install + resident runner + the arbitrary-directory runner tool from the [runner-tool prototype](../wayfinding/pod042/tickets/11-arbitrary-directory-runner-tool.md)); docker context + NFS mount stay inline playbook tasks. A pod042-specific agent skill for provisioning global tools is worth authoring alongside agent_harness.
 
 ### 8. Execution locality and bootstrap handoff
 

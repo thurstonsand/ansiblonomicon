@@ -12,19 +12,19 @@ Two things do have to change: the `PreferredNetworkInterface="br0"` preference (
 
 `docker inspect ix-plex-plex-1` on the live host:
 
-| Field | Value |
-| --- | --- |
-| Image | `plexinc/pms-docker:plexpass` (digest `sha256:8aeb4a98…`, built 2021-04-14) |
-| Compose project | `ix-plex`, rendered at `/mnt/.ix-apps/app_configs/plex/versions/1.3.12/templates/rendered/docker-compose.yaml` |
-| Network | `host` |
-| Container user | `0:0`, with `PLEX_UID=3001` / `PLEX_GID=3001` |
-| Extra groups | `44` (video), `107` (render), `568` (apps) |
-| Devices | `/dev/dri` → `/dev/dri`, `rwm` |
-| Limits | `NanoCpus` 4e9, `Memory` 4 GiB, `MemorySwap` 8 GiB |
-| Caps | drop `ALL`, add `CHOWN DAC_OVERRIDE FOWNER KILL SETGID SETUID`; `no-new-privileges` |
-| Env | `TZ=America/New_York`, `UMASK=002`, `CHANGE_CONFIG_DIR_OWNERSHIP=true`, `NVIDIA_VISIBLE_DEVICES=void`, `PLEX_CLAIM=claim-…` |
-| Restart | `unless-stopped` |
-| Healthcheck | `/healthcheck.sh` (baked into the image) |
+| Field           | Value                                                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Image           | `plexinc/pms-docker:plexpass` (digest `sha256:8aeb4a98…`, built 2021-04-14)                                                 |
+| Compose project | `ix-plex`, rendered at `/mnt/.ix-apps/app_configs/plex/versions/1.3.12/templates/rendered/docker-compose.yaml`              |
+| Network         | `host`                                                                                                                      |
+| Container user  | `0:0`, with `PLEX_UID=3001` / `PLEX_GID=3001`                                                                               |
+| Extra groups    | `44` (video), `107` (render), `568` (apps)                                                                                  |
+| Devices         | `/dev/dri` → `/dev/dri`, `rwm`                                                                                              |
+| Limits          | `NanoCpus` 4e9, `Memory` 4 GiB, `MemorySwap` 8 GiB                                                                          |
+| Caps            | drop `ALL`, add `CHOWN DAC_OVERRIDE FOWNER KILL SETGID SETUID`; `no-new-privileges`                                         |
+| Env             | `TZ=America/New_York`, `UMASK=002`, `CHANGE_CONFIG_DIR_OWNERSHIP=true`, `NVIDIA_VISIBLE_DEVICES=void`, `PLEX_CLAIM=claim-…` |
+| Restart         | `unless-stopped`                                                                                                            |
+| Healthcheck     | `/healthcheck.sh` (baked into the image)                                                                                    |
 
 Binds:
 
@@ -41,7 +41,7 @@ So the "ix-apps internals" question resolves to: `/mnt/.ix-apps` holds the docke
 
 `/mnt/performance/apps/plex/config/Library/Application Support/Plex Media Server/` — 29 GB total, owned `appsvm` (uid 3001, gid 3001):
 
-- `Preferences.xml` — `MachineIdentifier`, `ProcessedMachineIdentifier`, `PlexOnlineToken`, `CertificateUUID`. This file *is* the server's identity.
+- `Preferences.xml` — `MachineIdentifier`, `ProcessedMachineIdentifier`, `PlexOnlineToken`, `CertificateUUID`. This file _is_ the server's identity.
 - `Plug-in Support/Databases/com.plexapp.plugins.library.db` (63 MB) — libraries, watch state, users. Plus `.blobs.db` (121 MB) and the rolling `-2026-08-NN` nightly backups Plex keeps itself. Note live `-wal` / `-shm` files: **stop the container before copying anything**, or the copy is a torn database.
 - `Metadata/` (2.5 GB), `Media/` (25 GB — thumbnails/BIF), `Plug-in Support/`, `Scanners/`, `Codecs/`, `Drivers/` — regenerable but expensive; keep them.
 
@@ -56,7 +56,7 @@ library sections   /data/movies (id 1), /data/tv (id 2)
 
 Library paths are `/data/...`, i.e. container-relative. As long as the new compose keeps `/mnt/capacity/watch/media → /data`, no library repathing is needed.
 
-Preferences that encode the *old* host and need attention:
+Preferences that encode the _old_ host and need attention:
 
 - `PreferredNetworkInterface="br0"` — TrueNAS's bridge. Proxmox's is `vmbr0`. **Must be cleared or corrected**, or Plex binds/advertises against an interface that doesn't exist.
 - `customConnections="http://192.168.1.68:32400"` — fine if the host keeps `.68`; otherwise update.
@@ -65,13 +65,13 @@ Preferences that encode the *old* host and need attention:
 
 ## Prior art: nixonomicon
 
-Negative result. The public `thurstonsand/nixonomicon` never ran Plex outside the catalog app — no `pms-docker`/`plexmediaserver` reference anywhere in the tree or in all 168 commits of history; the only mention is `nas/stacks/watchtower/compose.yaml`, which *excludes* `ix-plex-plex-1` from watchtower updates. That exclusion is itself the useful artifact: it confirms Plex has always been intentionally outside the auto-update path, because the `plexpass` image self-updates (below).
+Negative result. The public `thurstonsand/nixonomicon` never ran Plex outside the catalog app — no `pms-docker`/`plexmediaserver` reference anywhere in the tree or in all 168 commits of history; the only mention is `nas/stacks/watchtower/compose.yaml`, which _excludes_ `ix-plex-plex-1` from watchtower updates. That exclusion is itself the useful artifact: it confirms Plex has always been intentionally outside the auto-update path, because the `plexpass` image self-updates (below).
 
 The reusable prior art is `nas/stacks/frigate/compose.yaml`, which does iGPU passthrough in plain compose the same way we need:
 
 ```yaml
-    devices:
-      - /dev/dri:/dev/dri # Intel iGPU acceleration
+devices:
+  - /dev/dri:/dev/dri # Intel iGPU acceleration
 ```
 
 ## The image, and how `plexpass` works
@@ -95,7 +95,7 @@ The same script also generates `MachineIdentifier`/`ProcessedMachineIdentifier` 
 
 ### `CHANGE_CONFIG_DIR_OWNERSHIP`
 
-Default `true`. The script only walks `/config` if `Preferences.xml` is *not* already owned by the plex uid:
+Default `true`. The script only walks `/config` if `Preferences.xml` is _not_ already owned by the plex uid:
 
 ```bash
 if [ ! "$(stat -c %u "${prefFile}")" = "$(id -u plex)" ]; then
@@ -115,7 +115,7 @@ Consequences:
 - `devices: - /dev/dri:/dev/dri` is the whole ask. Host devices today: `card0` `0:44`, `renderD128` `0:107`, driver `i915` on `pci-0000:00:02.0`.
 - Hardware transcoding also requires Plex Pass (`myPlexSubscription=1`, current) and `HardwareAcceleratedCodecs="1"` (already set).
 
-Caveat worth naming: current logs show `TPU: hardware transcoding: final decoder: , final encoder:` — empty — on the few recent transcode requests, which are audio-only/VAD work. **There is no recent evidence in the logs of a real hardware video transcode.** Capture a known-good baseline *before* teardown (step 1 below), otherwise a post-cutover failure is unattributable.
+Caveat worth naming: current logs show `TPU: hardware transcoding: final decoder: , final encoder:` — empty — on the few recent transcode requests, which are audio-only/VAD work. **There is no recent evidence in the logs of a real hardware video transcode.** Capture a known-good baseline _before_ teardown (step 1 below), otherwise a post-cutover failure is unattributable.
 
 ## Host networking
 

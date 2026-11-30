@@ -28,26 +28,26 @@ Stop Sanoid's timer and verify snapshot/prune jobs and all consumers are inactiv
 
 Unmount each source before renaming it, checking its GUID and the newly exposed mount stub. Docker child stubs must be empty before their paths can receive ordinary directories. Archive the sources with filesystem `zfs rename -u`, using these non-colliding names outside Sanoid's configured roots:
 
-| Source | Archive | Ordinary directory |
-| --- | --- | --- |
-| `ark/anypod` | `ark/legacy/consolidated-20260906-anypod` | `/mnt/ark/media/anypod` |
+| Source                    | Archive                                         | Ordinary directory             |
+| ------------------------- | ----------------------------------------------- | ------------------------------ |
+| `ark/anypod`              | `ark/legacy/consolidated-20260906-anypod`       | `/mnt/ark/media/anypod`        |
 | `black-box/docker/anypod` | `black-box/legacy/consolidated-20260906-anypod` | `/mnt/black-box/docker/anypod` |
-| `black-box/docker/plex` | `black-box/legacy/consolidated-20260906-plex` | `/mnt/black-box/docker/plex` |
+| `black-box/docker/plex`   | `black-box/legacy/consolidated-20260906-plex`   | `/mnt/black-box/docker/plex`   |
 
 The existing reconciliation helper already classifies these archives under `legacy`; it needs no new archive exception. Apply its local readonly, canmount=off and mountpoint=none policy after the GUID-preserving renames. Retain every snapshot and reservation, including snapshots taken after the original migration. Stage-to-final directory renames are individually atomic, not a transaction across all three copies. On interruption inspect the root-private ledger and actual GUIDs rather than replaying a one-shot copy or cutover.
 
 ## Accounting
 
-| Source | Destination or disposition |
-| --- | --- |
-| `ark/watch/media/{movies,podcasts,tv}` and `downloads` | One `ark/media` filesystem; one cp invocation preserves download/library hardlinks |
-| `ark/watch/anypod`, except `data/db` | Ordinary directory `ark/media/anypod`, preserving its internal tree |
-| `ark/watch/anypod/data/db` | `black-box/docker/anypod/db`; the bulk copy has no second writable database |
-| Old `black-box/docker` | Fresh `black-box/docker`, preserving dormant configs without activating services |
-| `black-box/apps/plex` | `black-box/docker/plex`, retaining `config/` placement |
-| ark root's Frigate recordings, Ollama data and installer ISO | Deleted from the pool root after the active consumers passed |
-| Watch Ghost/MySQL data, trash, recycle, copy, transcode and smb | Deleted with `ark/legacy` after service migration passed |
-| Storj, old home/app/runtime datasets and guest zvols | Deleted with the two legacy trees after their consumers were retired |
+| Source                                                          | Destination or disposition                                                         |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `ark/watch/media/{movies,podcasts,tv}` and `downloads`          | One `ark/media` filesystem; one cp invocation preserves download/library hardlinks |
+| `ark/watch/anypod`, except `data/db`                            | Ordinary directory `ark/media/anypod`, preserving its internal tree                |
+| `ark/watch/anypod/data/db`                                      | `black-box/docker/anypod/db`; the bulk copy has no second writable database        |
+| Old `black-box/docker`                                          | Fresh `black-box/docker`, preserving dormant configs without activating services   |
+| `black-box/apps/plex`                                           | `black-box/docker/plex`, retaining `config/` placement                             |
+| ark root's Frigate recordings, Ollama data and installer ISO    | Deleted from the pool root after the active consumers passed                       |
+| Watch Ghost/MySQL data, trash, recycle, copy, transcode and smb | Deleted with `ark/legacy` after service migration passed                           |
+| Storj, old home/app/runtime datasets and guest zvols            | Deleted with the two legacy trees after their consumers were retired               |
 
 On 2026-09-09 the operator accepted that none of the quarantined data was worth retaining after the active containers and Home Assistant passed. The held migration and consolidation snapshots were released, both legacy trees and the stale pool-root contents were permanently deleted, and root-only snapshots were removed. Active child datasets and their Sanoid snapshots were not part of the deletion. The historical migration tooling and record remain because they explain the provenance of the live layout; they are not a restore path.
 

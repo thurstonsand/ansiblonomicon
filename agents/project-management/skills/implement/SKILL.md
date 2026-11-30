@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Execute an implementation workflow on an agreed plan, design, or requested code change: implement, code review, verify, and hand back evidence. Load before the first edit whenever the user approves building (\"go\", \"yes\", \"build it for real\") or asks for a fix, upgrade, or port, including tasks delegated from another thread. Not for mockups or while the plan is still being refined."
+description: 'Execute an implementation workflow on an agreed plan, design, or requested code change: implement, code review, verify, and hand back evidence. Load before the first edit whenever the user approves building ("go", "yes", "build it for real") or asks for a fix, upgrade, or port, including tasks delegated from another thread. Not for mockups or while the plan is still being refined.'
 ---
 
 # Implement

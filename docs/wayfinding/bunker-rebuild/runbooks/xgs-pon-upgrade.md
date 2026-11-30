@@ -1,6 +1,6 @@
 # XGS-PON stick firmware upgrade — human runbook
 
-For when `scripts/upgrade-xgs-pon.sh` fails or the house stays offline. The stick is a WAS-110 running 8311 community firmware (basic), upgrading v2.8.0 → v2.8.3 via the supplementary (`local-upgrade.tar`) path — the one pon.wiki calls safe. The Azores *web* upgrader is the soft-brick one; we do not use it.
+For when `scripts/upgrade-xgs-pon.sh` fails or the house stays offline. The stick is a WAS-110 running 8311 community firmware (basic), upgrading v2.8.0 → v2.8.3 via the supplementary (`local-upgrade.tar`) path — the one pon.wiki calls safe. The Azores _web_ upgrader is the soft-brick one; we do not use it.
 
 Facts you need:
 

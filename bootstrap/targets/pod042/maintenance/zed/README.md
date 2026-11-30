@@ -22,16 +22,16 @@ All notifications call `/usr/local/bin/storage-alert`, not the checkout or a cre
 
 All eight devices receive health monitoring and scheduled self-tests through whole-device `/dev/disk/by-id` paths. No device scan, KVM device, optical device, or partition is declared. Times use the physical host's America/New_York timezone. Smartd polls within the scheduled hour rather than guaranteeing the exact minute, and long tests take precedence over same-hour short tests.
 
-| Serial | Daily short hour | Monthly long day and hour |
-| --- | --- | --- |
-| 9LKV5DUG | 02 | 04 at 02 |
-| Y6GRJ1YD | 03 | 07 at 03 |
-| Y6GTBAUC | 04 | 10 at 04 |
-| 7LG2VNYK | 05 | 13 at 05 |
-| ZTM0M2V7 | 06 | 16 at 06 |
-| S6P6NL0W307869J | 07 | 19 at 07 |
-| S6S1NS0T644144F | 08 | 22 at 08 |
-| S59ANM0W427759V | 09 | 25 at 09 |
+| Serial          | Daily short hour | Monthly long day and hour |
+| --------------- | ---------------- | ------------------------- |
+| 9LKV5DUG        | 02               | 04 at 02                  |
+| Y6GRJ1YD        | 03               | 07 at 03                  |
+| Y6GTBAUC        | 04               | 10 at 04                  |
+| 7LG2VNYK        | 05               | 13 at 05                  |
+| ZTM0M2V7        | 06               | 16 at 06                  |
+| S6P6NL0W307869J | 07               | 19 at 07                  |
+| S6S1NS0T644144F | 08               | 22 at 08                  |
+| S59ANM0W427759V | 09               | 25 at 09                  |
 
 Physical probes confirmed self-test support on all eight drives. One NVMe rejected smartctl 7.4's namespace-specific self-test log request; the broadcast namespace succeeded. The official 7.5 backport fixed that lookup and added NVMe scheduling to smartd. Both logs read successfully with unmodified commands after the upgrade. Long tests supersede the same-hour short, and smartd skips a scheduled test while another remains in progress.
 

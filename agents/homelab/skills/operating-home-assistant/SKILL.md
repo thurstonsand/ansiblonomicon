@@ -35,14 +35,14 @@ An entity ID belongs to every system that stores it, not only to Home Assistant.
 
 Before changing an ID, find every consumer:
 
-| Consumer | How to find it |
-| --- | --- |
-| Automations, scripts, scenes, helpers | `ha_search` over each type |
-| Dashboards, including custom card config | cross-dashboard search, then the repo copy under `docs/operations/house-dashboard/` |
-| Integration options: HomeKit Bridge include filter, other bridges and exposure filters | the config entry sweep below, because no search tool reads options |
-| Google Assistant and Assist exposure | entity registry options from `ha_get_entity` |
-| YAML configuration, templates and themes | `ha_read_file` over `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`, and every file `ha_list_files` finds under `packages/`, `custom_templates/`, `themes/` and `dashboards/` |
-| Apple Home and Google Home | invisible from here; see below |
+| Consumer                                                                               | How to find it                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Automations, scripts, scenes, helpers                                                  | `ha_search` over each type                                                                                                                                                                            |
+| Dashboards, including custom card config                                               | cross-dashboard search, then the repo copy under `docs/operations/house-dashboard/`                                                                                                                   |
+| Integration options: HomeKit Bridge include filter, other bridges and exposure filters | the config entry sweep below, because no search tool reads options                                                                                                                                    |
+| Google Assistant and Assist exposure                                                   | entity registry options from `ha_get_entity`                                                                                                                                                          |
+| YAML configuration, templates and themes                                               | `ha_read_file` over `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`, and every file `ha_list_files` finds under `packages/`, `custom_templates/`, `themes/` and `dashboards/` |
+| Apple Home and Google Home                                                             | invisible from here; see below                                                                                                                                                                        |
 
 Put the consequences in front of the user before acting. HomeKit identifies an accessory by its entity ID. A new ID makes Apple Home see a new accessory, so its room, scenes and automations there need redoing by hand. Display-name changes preserve identity; check name-dependent consumers as described above.
 

@@ -16,13 +16,13 @@ One finding is independent of the decision: **the Ansible `alerting` role silent
 
 Same VM, same minute, each tool starting from an identical reset state (`rig/reset.sh`: packages purged, files removed, mock registry wiped). Ansible scoped with `--tags alerting,sanoid,scrub,smartd,zed`; pyinfra running `deploy.py`. Both target localhost, so neither pays SSH.
 
-| | Ansible 12 | pyinfra 3.10 | ratio |
-| --- | --- | --- | --- |
-| full converge from bare host | 18.9 s | 5.3 s | 3.6x |
-| no-op re-run | 11.5 s | 0.87 s | 13x |
-| dry run with diffs | 9.8 s | 0.87 s | 11x |
-| partial run (scrub only) | 3.9 s | 0.36 s | 11x |
-| units of work | 60 tasks, 31 changed | 41 ops, 39 changed | — |
+|                              | Ansible 12           | pyinfra 3.10       | ratio |
+| ---------------------------- | -------------------- | ------------------ | ----- |
+| full converge from bare host | 18.9 s               | 5.3 s              | 3.6x  |
+| no-op re-run                 | 11.5 s               | 0.87 s             | 13x   |
+| dry run with diffs           | 9.8 s                | 0.87 s             | 11x   |
+| partial run (scrub only)     | 3.9 s                | 0.36 s             | 11x   |
+| units of work                | 60 tasks, 31 changed | 41 ops, 39 changed | —     |
 
 The gap is not the work; it is the overhead. Ansible re-forks a Python interpreter per task and re-gathers facts per play; pyinfra runs the deploy in one local process and batches its fact reads. The 11.5 s no-op is what a `--tags` cycle costs today on a machine that has nothing to do.
 
@@ -94,7 +94,7 @@ Origin: .../roles/zfs_maintenance/tasks/sanoid.yml:2:3
     [@local] Error: executed 0 commands
 ```
 
-pyinfra shows the tool's own output and the operation's label, but no source location. Ansible points at the file and line. Neither is confusing; Ansible is more precise about *where*, pyinfra more direct about *what*.
+pyinfra shows the tool's own output and the operation's label, but no source location. Ansible points at the file and line. Neither is confusing; Ansible is more precise about _where_, pyinfra more direct about _what_.
 
 The nicest failure in the trial is pyinfra's `DeployError` — the `assert` analog guarding the alerting credentials — because it is a plain Python exception raised in deploy code:
 
@@ -185,12 +185,12 @@ DEFAULTS = {
 
 Blunter, more explicit, and it makes the dependency's actual nature visible: it was never about ordering, only about defaults. `parts/scrub.py` runs standalone with correct paths and no alerting operations, which is the property the Ansible dependency exists to provide.
 
-**Handlers become `_if` on a normal operation.** The trap the docs warn about is real: deploy code runs in a *prepare* pass before anything is executed, so `if op.changed:` in the deploy body reads pre-deploy state and is wrong. The correct form defers the check to execute time:
+**Handlers become `_if` on a normal operation.** The trap the docs warn about is real: deploy code runs in a _prepare_ pass before anything is executed, so `if op.changed:` in the deploy body reads pre-deploy state and is wrong. The correct form defers the check to execute time:
 
 ```yaml
 # ansible: notify a named handler, then force it to run before the next task needs it
 - name: Install the storage-alert zedlets
-  ansible.builtin.template: {...}
+  ansible.builtin.template: { ... }
   loop: "{{ zfs_maintenance_zed_events }}"
   notify: Restart zed
 ```
@@ -264,7 +264,7 @@ Detected, applied once, silent thereafter. The Ansible role can be fixed the sam
 
 Four, all cheap once known, all discovered the hard way:
 
-- **`name` is reserved** for operations *and* for `@deploy` functions — it is the global argument that labels them. A check's own name has to travel as `check=`.
+- **`name` is reserved** for operations _and_ for `@deploy` functions — it is the global argument that labels them. A check's own name has to travel as `check=`.
 - **`requires_command()` receives the fact's arguments**, so its signature must mirror `command()`'s or you get a `TypeError` from inside pyinfra's fact machinery.
 - **Jinja defaults differ.** Ansible sets `trim_blocks`; pyinfra does not. `sanoid.conf.j2` needs `jinja_env_kwargs={"trim_blocks": True}` to render identically. pyinfra uses `StrictUndefined`, which is the better default and the reason the undefined-variable failure above is a hard error.
 - **`systemctl enable smartd` fails on Debian** — it is an `Alias=` of `smartmontools.service`, and systemd refuses to operate on a linked unit. Ansible's `systemd_service` module resolves the alias; pyinfra passes the name to systemctl unchanged. The prototype uses the canonical name.

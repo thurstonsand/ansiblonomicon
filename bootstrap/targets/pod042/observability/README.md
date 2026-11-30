@@ -21,12 +21,12 @@ Only the CPA adapter and the usage index are custom code. Alloy tails JSONL, att
 
 ## Collected evidence
 
-| Source | Evidence | What it can answer |
-| --- | --- | --- |
-| Bridge `request_complete` | Request/thread/runtime IDs, request kind, requested/served model, release version, duration, outcome, four usage buckets | Which identified threads or anonymous calls dominate observed tokens? Which models are actually served? Did a release change cache reuse? |
-| Bridge nested `executions` and diagnostics | Existing query spawn/reuse/rebuild reasons, configuration fingerprints, SDK result observations | Does a cache-read drop coincide with a lifecycle or configuration change? A rebuild alone is not a cache miss. |
-| CPA `usage` | Execution/request/session/parent IDs, provider/model, hashed client key, latency/TTFT, outcome, validated token breakdown | Which callers/models dominate proxy usage? Does an explicitly identified session cache well? |
-| CPA collector notices | Starts, five-minute successful-poll heartbeat, errors/recovery, rejected record count | Was collection running? Is a quiet period trustworthy or potentially a gap? |
+| Source                                     | Evidence                                                                                                                  | What it can answer                                                                                                                        |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Bridge `request_complete`                  | Request/thread/runtime IDs, request kind, requested/served model, release version, duration, outcome, four usage buckets  | Which identified threads or anonymous calls dominate observed tokens? Which models are actually served? Did a release change cache reuse? |
+| Bridge nested `executions` and diagnostics | Existing query spawn/reuse/rebuild reasons, configuration fingerprints, SDK result observations                           | Does a cache-read drop coincide with a lifecycle or configuration change? A rebuild alone is not a cache miss.                            |
+| CPA `usage`                                | Execution/request/session/parent IDs, provider/model, hashed client key, latency/TTFT, outcome, validated token breakdown | Which callers/models dominate proxy usage? Does an explicitly identified session cache well?                                              |
+| CPA collector notices                      | Starts, five-minute successful-poll heartbeat, errors/recovery, rejected record count                                     | Was collection running? Is a quiet period trustworthy or potentially a gap?                                                               |
 
 Both sources use `usage.input` (uncached), `usage.cache_read`, `usage.cache_creation`, and `usage.output`. CPA accepts its canonical schema-v2 non-overlapping buckets; reasoning is a subset of output, not another additive bucket. Unsupported/incomplete accounting keeps `usage: null`, not fabricated zeroes. Validated schema-v2 `token_breakdown` retains known buckets and unclassified remainder even when accounting is incomplete; this is supporting evidence, not another additive usage source.
 

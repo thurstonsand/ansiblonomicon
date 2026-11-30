@@ -125,10 +125,16 @@ if (config.fast) {
   payload.service_tier = "priority";
 }
 
-payload.text = { ...(isObject(payload.text) ? payload.text : {}), verbosity: config.verbosity };
+payload.text = {
+  ...(isObject(payload.text) ? payload.text : {}),
+  verbosity: config.verbosity,
+};
 
 if (isObject(payload.reasoning)) {
-  payload.reasoning = { ...payload.reasoning, summary: config.reasoningSummary };
+  payload.reasoning = {
+    ...payload.reasoning,
+    summary: config.reasoningSummary,
+  };
 }
 ```
 

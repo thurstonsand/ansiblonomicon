@@ -14,12 +14,12 @@ Three separate tools currently sit between a fresh terminal and useful work here
 
 **Shell entry.** direnv has no on-disk cache, so every new terminal re-executes `.envrc` in a freshly forked Homebrew bash. Measured in a directory with identical contents and the same 85-variable `.env`:
 
-| configuration | shell startup | over baseline |
-| --- | --- | --- |
-| neither tool | 135 ms | — |
-| mise: env, tools, gated bootstrap hook | 195 ms | +60 ms |
-| direnv: env only, no `uv sync` | 225 ms | +90 ms |
-| direnv: this repo's actual `.envrc` | ~285 ms | ~+150 ms |
+| configuration                          | shell startup | over baseline |
+| -------------------------------------- | ------------- | ------------- |
+| neither tool                           | 135 ms        | —             |
+| mise: env, tools, gated bootstrap hook | 195 ms        | +60 ms        |
+| direnv: env only, no `uv sync`         | 225 ms        | +90 ms        |
+| direnv: this repo's actual `.envrc`    | ~285 ms       | ~+150 ms      |
 
 direnv loses on the stripped-down configuration that does no work at all, because forking bash costs more than reading TOML. Inside `.envrc`, the work splits as `uv sync --dev` 40 ms, two `hostname -s` subshells 16 ms, `git config --local` 8 ms, and stat guards 3 ms. Only the first is avoidable, and mise's `sources`/`outputs` task caching avoids it for free.
 
@@ -132,15 +132,15 @@ enter = "mise run --quiet bootstrap"
 
 hk steps invoke binaries on mise's PATH directly. They do not dispatch to mise tasks, which is where this design diverges from both sibling repos and is the subject of Design Decision 5. Each step declares `glob`, a non-mutating `check`, and where applicable a `fix` plus `stage`.
 
-| step | glob | commit-time cost |
-| --- | --- | --- |
-| ansible | `ansible/**/*.{yml,yaml}` | ~1.4 s per role |
-| ruff-check | `**/*.py` | 0.05 s |
-| ruff-format | `**/*.py` | fast |
-| stylua | `**/*.lua` | fast |
-| basedpyright | none, project-wide | 1.1 s |
-| pi / amp / session-recovery | their subtrees | only when touched |
-| go | the two subprojects | ~0.5 s each |
+| step                        | glob                      | commit-time cost  |
+| --------------------------- | ------------------------- | ----------------- |
+| ansible                     | `ansible/**/*.{yml,yaml}` | ~1.4 s per role   |
+| ruff-check                  | `**/*.py`                 | 0.05 s            |
+| ruff-format                 | `**/*.py`                 | fast              |
+| stylua                      | `**/*.lua`                | fast              |
+| basedpyright                | none, project-wide        | 1.1 s             |
+| pi / amp / session-recovery | their subtrees            | only when touched |
+| go                          | the two subprojects       | ~0.5 s each       |
 
 The two `wrangler deploy --dry-run` calls are excluded: they need the network, and a hook that fails because Cloudflare is having a bad afternoon is a hook that gets disabled.
 
@@ -215,12 +215,12 @@ The reach was the only argument against. `hook.<name>.command` needs Git 2.54 an
 
 The seam had to land somewhere, and the evidence decided it. Running `uv sync` under a mise-provided Python, varying only the preference variable:
 
-| `UV_PYTHON_PREFERENCE` | interpreter the venv ends up on |
-| --- | --- |
-| unset | mise's |
-| `only-system` | mise's |
-| `only-managed` (today's) | **uv's own download** |
-| `UV_PYTHON` pinned | mise's |
+| `UV_PYTHON_PREFERENCE`   | interpreter the venv ends up on |
+| ------------------------ | ------------------------------- |
+| unset                    | mise's                          |
+| `only-system`            | mise's                          |
+| `only-managed` (today's) | **uv's own download**           |
+| `UV_PYTHON` pinned       | mise's                          |
 
 The third row is the one that mattered. mise creates `.venv` on its interpreter, announces it, and `uv sync` then silently rebuilds the venv on a Python it downloaded itself. The variable exists to keep the venv off Homebrew's Python, because a `brew upgrade` relinks the interpreter and breaks ansible-core's module loader mid-run. mise owning the interpreter achieves that goal directly, which leaves the variable doing nothing but introducing a second authority.
 
@@ -250,12 +250,12 @@ The cost is honest: `config_roots` will contain two paths that read as Ansible r
 
 A sub-agent investigation established that ansible-lint runs `ansible-playbook --syntax-check` only on lintables of kind playbook, role, or pattern. Proven by planting `scope_probe.invalid_module:` in a role task: passing the task file exits clean, passing the role directory reports `syntax-check[unknown-module]`.
 
-| invocation | time | syntax check |
-| --- | --- | --- |
-| `roles/foo/tasks/main.yml` | 1.5 s | no |
-| `roles/foo` | 1.8 s | yes, plus defaults, handlers, meta, vars |
-| `playbooks/truenas.yml` | 1.9 s | yes, follows imports and role refs |
-| whole tree | 11.3 s | everything |
+| invocation                 | time   | syntax check                             |
+| -------------------------- | ------ | ---------------------------------------- |
+| `roles/foo/tasks/main.yml` | 1.5 s  | no                                       |
+| `roles/foo`                | 1.8 s  | yes, plus defaults, handlers, meta, vars |
+| `playbooks/truenas.yml`    | 1.9 s  | yes, follows imports and role refs       |
+| whole tree                 | 11.3 s | everything                               |
 
 Normalizing to the role directory costs about 0.3 s and restores the coverage. `meta/main.yml` normalizes too, since direct meta linting also lacks role syntax-check. The largest role here, `agent_harness` at 12 YAML files, lints in 2.3 s.
 
@@ -349,7 +349,7 @@ This is what makes the namespaced task names pay for themselves: `mise re<TAB>` 
 - [x] Phase 2: Go subprojects become config roots
   - Goal: `shp` and `sessions` own their toolchains; `just` leaves the dev-tool list.
   - Files: `ansible/roles/{shp,sessions}/files/*/mise.toml` (new), the two justfiles (deleted), root `mise.toml`
-  - Work: `monorepo_root` and `[monorepo] config_roots`, both verified against mise's live JSON schema and neither needing `MISE_EXPERIMENTAL`. `task_config.cascade` is real but cascades task *configuration* rather than tasks, and root has no `[task_config]` to cascade, so it is omitted as inert. Each subproject gets `fmt`, `fmt:check`, `lint`, `test`, `build`, `install`, `deps:update`, and `check`, pinning its own `go` and `golangci-lint`. `install` and `deps:update` exist because Ansible calls them: the `shp` and `sessions` roles were themselves `just` callers, which this plan missed.
+  - Work: `monorepo_root` and `[monorepo] config_roots`, both verified against mise's live JSON schema and neither needing `MISE_EXPERIMENTAL`. `task_config.cascade` is real but cascades task _configuration_ rather than tasks, and root has no `[task_config]` to cascade, so it is omitted as inert. Each subproject gets `fmt`, `fmt:check`, `lint`, `test`, `build`, `install`, `deps:update`, and `check`, pinning its own `go` and `golangci-lint`. `install` and `deps:update` exist because Ansible calls them: the `shp` and `sessions` roles were themselves `just` callers, which this plan missed.
   - Validation: `mise run //ansible/roles/shp/files/shp:check` and the sessions equivalent both pass. The Ansible build path still works: `uv run poe laptop -t shp --check`.
 
 - [x] Phase 3: task surface

@@ -458,7 +458,6 @@ Thin wrappers around TrueNAS SCALE's `midclt` CLI, executed via SSH. Action plug
 **Scope:**
 
 1. **Core TrueNAS configuration ("NAS as code"):**
-
    - Shares: SMB shares/service, NFS shares/service ✅
    - Ops: periodic snapshot tasks, scrub tasks, SMART tests ✅
    - Services: cifs, nfs, ssh, ups, smartd ✅
@@ -466,7 +465,6 @@ Thin wrappers around TrueNAS SCALE's `midclt` CLI, executed via SSH. Action plug
    - _Not yet implemented:_ datasets (compression, quotas, recordsize), users, groups, hostname, system dataset, certificates
 
 2. **Container/app lifecycle:**
-
    - Deploy Docker Compose stacks from Git-controlled definitions ✅
    - Render .env files from 1Password secrets (via Jinja2 templates) ✅
    - Lifecycle via SSH (docker compose up -d) ✅

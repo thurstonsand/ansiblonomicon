@@ -42,17 +42,17 @@ Log in by posting to `/checkLogin.cgi` and keeping the cookie jar. System Manage
 
 Settings/Registration is `/p_paper_select.html`, which carries the whole settings menu in its sidebar. The pages worth knowing:
 
-| Page | Holds |
-| --- | --- |
-| `/p_timer.html` | Auto Sleep Time, auto shutdown, sleep exit time |
-| `/m_network.html` | index of every network page below |
-| `/m_network_airprint.html` | Use AirPrint, printer name, location |
-| `/m_network_wirelesslan.html` | SSID, channel, security, Power Save Mode |
-| `/m_network_escl.html` | AirScan |
-| `/m_network_ipp_print.html` | IPP and IPPS |
-| `/m_network_multicast.html` | Canon's own discovery response, not mDNS |
-| `/m_network_sleep_notif.html` | the UDP broadcast Canon's app uses to wake it |
-| `/firewall.html`, `/m_security.html` | address filters and TLS |
+| Page                                 | Holds                                           |
+| ------------------------------------ | ----------------------------------------------- |
+| `/p_timer.html`                      | Auto Sleep Time, auto shutdown, sleep exit time |
+| `/m_network.html`                    | index of every network page below               |
+| `/m_network_airprint.html`           | Use AirPrint, printer name, location            |
+| `/m_network_wirelesslan.html`        | SSID, channel, security, Power Save Mode        |
+| `/m_network_escl.html`               | AirScan                                         |
+| `/m_network_ipp_print.html`          | IPP and IPPS                                    |
+| `/m_network_multicast.html`          | Canon's own discovery response, not mDNS        |
+| `/m_network_sleep_notif.html`        | the UDP broadcast Canon's app uses to wake it   |
+| `/firewall.html`, `/m_security.html` | address filters and TLS                         |
 
 Most pages are read-only over HTTP. Wireless settings in particular can only be changed at the panel: Menu > Preferences > Network > Wireless LAN Settings.
 

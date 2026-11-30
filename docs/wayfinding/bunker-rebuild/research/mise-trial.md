@@ -16,14 +16,14 @@ Two findings are worth reading even if the trial goes nowhere. mise runs the dep
 
 Same VM, same minute, each tool starting from an identical reset (`rig/reset.sh`). Ansible scoped with `--tags alerting,sanoid,scrub,smartd,zed`; pyinfra running `deploy.py`; mise running `mise run converge`. All three target localhost.
 
-| | Ansible 12 | pyinfra 3.10 | mise 2026.8.14 |
-| --- | --- | --- | --- |
-| full converge from bare host | 19.0 s | 5.3 s | **4.5 s** |
-| no-op re-run | 12.1 s | 0.85 s | **0.74 s** |
-| check/dry run with file diffs | 10.2 s | 0.86 s | **0.45 s** |
-| partial run (scrub only) | 4.2 s | 0.35 s | **0.25 s** |
-| plan-only (no state read at all) | — | — | 0.03 s |
-| units of work | 68 tasks, 32 changed | 41 ops, 39 changed | 42 resources, 41 changed |
+|                                  | Ansible 12           | pyinfra 3.10       | mise 2026.8.14           |
+| -------------------------------- | -------------------- | ------------------ | ------------------------ |
+| full converge from bare host     | 19.0 s               | 5.3 s              | **4.5 s**                |
+| no-op re-run                     | 12.1 s               | 0.85 s             | **0.74 s**               |
+| check/dry run with file diffs    | 10.2 s               | 0.86 s             | **0.45 s**               |
+| partial run (scrub only)         | 4.2 s                | 0.35 s             | **0.25 s**               |
+| plan-only (no state read at all) | —                    | —                  | 0.03 s                   |
+| units of work                    | 68 tasks, 32 changed | 41 ops, 39 changed | 42 resources, 41 changed |
 
 The Ansible numbers are higher than ticket 19's because `alerting/tasks/check.yml` grew a GET and a `set_fact` per check when the drift bug was fixed — eight more tasks, and Ansible pays a forked interpreter for each.
 
@@ -137,7 +137,7 @@ Four repetitions of one line. Ansible's linear play order gives this away.
 
 Three seams, all found by building it.
 
-**Precedence runs the wrong way for roles.** In Ansible, `defaults/main.yml` is the lowest layer and `group_vars` overrides it. In mise, a unit's config is *deeper* than the root's and therefore *higher* precedence, so a bare default in a unit clobbers the host fact. Measured:
+**Precedence runs the wrong way for roles.** In Ansible, `defaults/main.yml` is the lowest layer and `group_vars` overrides it. In mise, a unit's config is _deeper_ than the root's and therefore _higher_ precedence, so a bare default in a unit clobbers the host fact. Measured:
 
 ```toml
 # root mise.toml            [env] ZED_THROTTLE_SECONDS = "1200"   ← host fact
@@ -245,7 +245,7 @@ $ ZFS_ZED_THROTTLE_SECONDS=1200 RECONCILE_CHECK=1 mise run //units/zfs-maintenan
     +  if (( now - last < 1200 )); then
 ```
 
-Change reporting is a shared ledger file plus a `depends_post` task, which is the one mise feature that fits reconciliation exactly: it runs after the parent *and its whole dependency subtree*, which is where a recap belongs.
+Change reporting is a shared ledger file plus a `depends_post` task, which is the one mise feature that fits reconciliation exactly: it runs after the parent _and its whole dependency subtree_, which is where a recap belongs.
 
 ```text
 UNIT                     ok  changed   failed
@@ -271,7 +271,7 @@ Drift on an API-backed resource works, and reports better than either alternativ
 
 ### What stays lost
 
-**`sources`/`outputs` freshness is not merely unhelpful here, it is wrong.** It compares repository inputs against declared outputs and skips the task when the outputs are newer. Point `outputs` at a deployed file and hand-editing that file makes it *more* fresh, so the drift is preserved rather than corrected:
+**`sources`/`outputs` freshness is not merely unhelpful here, it is wrong.** It compares repository inputs against declared outputs and skips the task when the outputs are newer. Point `outputs` at a deployed file and hand-editing that file makes it _more_ fresh, so the drift is preserved rather than corrected:
 
 ```text
 $ echo "corrupted by hand" > out.txt
@@ -297,12 +297,12 @@ Any reconciliation built on `sources` would be a system that stops fixing things
 
 ### Authoring cost, honestly
 
-| | Ansible | pyinfra | mise |
-| --- | --- | --- | --- |
-| role/unit definitions | 468 lines YAML | 513 lines Python | 260 lines (unit configs + tasks) |
-| reusable machinery you maintain | 0 | 184 lines (facts + operations) | 343 lines (runtime + check lib) |
-| templates | 13 files | 13 files, 3 renamed | 13 files, renamed variables |
-| retirement | 34 lines | not implemented | 29 lines |
+|                                 | Ansible        | pyinfra                        | mise                             |
+| ------------------------------- | -------------- | ------------------------------ | -------------------------------- |
+| role/unit definitions           | 468 lines YAML | 513 lines Python               | 260 lines (unit configs + tasks) |
+| reusable machinery you maintain | 0              | 184 lines (facts + operations) | 343 lines (runtime + check lib)  |
+| templates                       | 13 files       | 13 files, 3 renamed            | 13 files, renamed variables      |
+| retirement                      | 34 lines       | not implemented                | 29 lines                         |
 
 Per reconciled resource, mise is the tersest of the three at the call site and the only one with a fixed cost you pay up front. 343 lines is roughly two days of careful work plus whatever the third host teaches you. Ansible's equivalent is maintained by Red Hat.
 

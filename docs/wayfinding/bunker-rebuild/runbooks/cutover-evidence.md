@@ -35,14 +35,14 @@ Rig: Lima VM `pod042test` (arm64 Debian 13, real kernel, ZFS via zfs-dkms, file-
 
 ## Not provable before move day (and how each is covered)
 
-| Surface | Why untestable | Coverage |
-| --- | --- | --- |
-| Real pool import/rename | Pools exist once | Confirm-gated wizard stage with `zpool import` preview; `premove-final` snapshots; metadata-only operation |
-| QuickSync `/dev/dri` | No iGPU in rig | bringup battery check + acceptance-lap transcode test |
-| smartd | `ConditionVirtualization=no` | Live check added to bringup battery |
-| plex/arr images | amd64-only | Compose render/deploy path proven; images are the production ones on real hardware |
-| host_network role | Would sever rig connectivity | Structure replicated byte-for-byte from live NAS topology (verified against `ip -d link` output); macvlan creation proven over dummies |
-| NVMe visibility post-VMD-off | BIOS setting | Pools are ZFS-labeled; device path changes are irrelevant to import |
+| Surface                      | Why untestable               | Coverage                                                                                                                               |
+| ---------------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Real pool import/rename      | Pools exist once             | Confirm-gated wizard stage with `zpool import` preview; `premove-final` snapshots; metadata-only operation                             |
+| QuickSync `/dev/dri`         | No iGPU in rig               | bringup battery check + acceptance-lap transcode test                                                                                  |
+| smartd                       | `ConditionVirtualization=no` | Live check added to bringup battery                                                                                                    |
+| plex/arr images              | amd64-only                   | Compose render/deploy path proven; images are the production ones on real hardware                                                     |
+| host_network role            | Would sever rig connectivity | Structure replicated byte-for-byte from live NAS topology (verified against `ip -d link` output); macvlan creation proven over dummies |
+| NVMe visibility post-VMD-off | BIOS setting                 | Pools are ZFS-labeled; device path changes are irrelevant to import                                                                    |
 
 ## Known first-run behaviors (expected, not failures)
 
