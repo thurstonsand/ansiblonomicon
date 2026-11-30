@@ -34,7 +34,9 @@ TIME_MACHINE = "smb://thurstonsand@pod042.thurstons.house/timemachine"
 # backed-up .git, so its worktrees hold nothing else worth copying hourly.
 # T3 rewrites its 2 GB state database every hour, and it holds only agent
 # session history. Toolchains, package stores, and editor plugins reinstall
-# from their managers.
+# from their managers. hybridsearchd rewrites its 1 GB search index twice a
+# day and, unlike Mail's index, does not mark it excluded; the UUID is its
+# daemon container's.
 TIME_MACHINE_SKIPPED = [
     str(Path.home() / name)
     for name in (
@@ -75,6 +77,7 @@ TIME_MACHINE_SKIPPED = [
         "Library/Application Support/BeeperTexts",
         "Pictures/Photos Library.photoslibrary",
         "Library/Photos/Libraries/Syndication.photoslibrary",
+        "Library/Daemon Containers/FC566277-91D2-492C-9D59-1D22D932EFB6/Data/Library/HybridSearch",
     )
 ]
 # Backups run hourly; the daily reconcile failing is what tells someone they stopped.
