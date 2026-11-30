@@ -2,7 +2,6 @@ goLocalImports = ""
 goplsBuildFlags = ""
 scm = []
 pypiIndex = []
-mcp_servers = []
 uvIndexStrategy = ""
 anthropicAuthToken = ""
 anthropicBaseUrl = ""
@@ -11,11 +10,19 @@ costsDashboardUrl = ""
 jiraBrowseUrl = ""
 piWorkPackages = []
 
-[[host_defaults."pod153".mcp_servers]]
+[[mcp_servers]]
+name = "executor"
+transport = "http"
+url = "https://mcp.executor.sh/mcp"
+harnesses = ["claude", "codex", "agy", "pi"]
+hosts = ["pod153", "pod042", "no9-type-s"]
+
+[[mcp_servers]]
 name = "cua-driver"
 command = "/Users/thurstonsand/.local/bin/cua-driver"
 args = ["mcp"]
 harnesses = ["claude"]
+hosts = ["pod153"]
 
 [marketplaces.claude-plugins-official]
 github = "anthropics/claude-plugins-official"

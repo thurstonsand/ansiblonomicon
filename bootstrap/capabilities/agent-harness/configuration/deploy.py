@@ -69,6 +69,7 @@ MCP_FIELDS = {
     "tool_timeout_sec",
     "description",
     "harnesses",
+    "hosts",
     "env_vars",
     "omit_tools_from",
     "supports_parallel_tool_calls",
@@ -123,28 +124,28 @@ def _merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
 
 def load_data(repo: Path, hostname: str) -> dict[str, Any]:
     defaults = tomllib.loads((Path(__file__).parent / "data.toml").read_text())
-    host_defaults = defaults.pop("host_defaults", {})
-    if not isinstance(host_defaults, dict) or not isinstance(
-        host_defaults.get(hostname, {}), dict
-    ):
-        raise ValueError("host_defaults and each host entry must be mappings")
-    defaults = _merge(defaults, cast(dict[str, Any], host_defaults.get(hostname, {})))
+    if not isinstance(defaults.get("mcp_servers", []), list):
+        raise ValueError("mcp_servers must be a list")
     models = yaml.safe_load(
         (repo / "bootstrap/capabilities/agent-harness/models.yml").read_text()
     )
     if not isinstance(models, dict):
         raise ValueError("agent configuration data sources must be mappings")
     data = _merge(defaults, models)
+    data.setdefault("mcp_servers", [])
     local = repo / "bootstrap/capabilities/agent-harness/local" / hostname / "data.toml"
     if local.exists():
         raw = tomllib.loads(local.read_text())
+        local_mcp = raw.pop("mcp_servers", None)
         data = _merge(data, raw)
+        if local_mcp is not None:
+            if not isinstance(local_mcp, list):
+                raise ValueError("mcp_servers must be a list")
+            data["mcp_servers"] = [*data["mcp_servers"], *local_mcp]
     if not isinstance(data.get("models"), dict) or not isinstance(
         data.get("fonts"), dict
     ):
         raise ValueError("models and fonts must be mappings")
-    if not isinstance(data.get("mcp_servers", []), list):
-        raise ValueError("mcp_servers must be a list")
     _load_module(Path(__file__).parent, "marketplace_plugins").conform(data)
     if hostname == WORK_HOST:
         for key in ("work_gateway", "work_models"):
@@ -257,22 +258,39 @@ def _plugin_mcp(home: Path) -> list[dict[str, Any]]:
     return servers
 
 
-def _mcp_servers(home: Path, data: dict[str, Any]) -> list[dict[str, Any]]:
+def _mcp_servers(
+    home: Path, data: dict[str, Any], hostname: str
+) -> list[dict[str, Any]]:
     """Merge plugin servers with declared ones; a declared name overrides fields."""
     servers = {item["name"]: item for item in _plugin_mcp(home)}
     for item in data["mcp_servers"]:
         if not isinstance(item, dict) or not isinstance(item.get("name"), str):
             raise ValueError("each mcp_servers entry requires a string name")
-        name = item["name"]
-        servers[name] = _merge(servers[name], item) if name in servers else item
-    for item in servers.values():
         unknown = set(item) - MCP_FIELDS
         if unknown:
             raise ValueError(f"MCP server {item['name']} has unsupported {unknown}")
+        if "hosts" in item:
+            hosts = item["hosts"]
+            if (
+                not isinstance(hosts, list)
+                or not all(isinstance(host, str) for host in hosts)
+                or not set(hosts) <= HOST_CONFIGS.keys()
+            ):
+                raise ValueError(f"unknown MCP server hosts: {item}")
+            if hostname not in hosts:
+                continue
+        name = item["name"]
+        servers[name] = _merge(servers[name], item) if name in servers else item
+    for item in servers.values():
         transport = item.get("transport", "stdio")
         if transport not in {"stdio", "sse", "http"}:
             raise ValueError(f"unsupported MCP transport: {transport}")
-        if not set(item.get("harnesses", [])) <= RENDERERS.keys():
+        harnesses = item.get("harnesses")
+        if harnesses is not None and (
+            not isinstance(harnesses, list)
+            or not all(isinstance(harness, str) for harness in harnesses)
+            or not set(harnesses) <= RENDERERS.keys()
+        ):
             raise ValueError(f"unknown MCP server harness: {item}")
         codex_only = CODEX_MCP_FIELDS & set(item)
         if codex_only and item.get("harnesses") != ["codex"]:
@@ -716,7 +734,7 @@ def reconcile(
     if hostname not in HOST_CONFIGS:
         raise ValueError(f"unsupported agent configuration host: {hostname}")
     data = load_data(repo, hostname)
-    data["mcp_servers"] = _mcp_servers(home, data)
+    data["mcp_servers"] = _mcp_servers(home, data, hostname)
     harnesses = target_harnesses(repo, hostname)
     if not check:
         _load_module(Path(__file__).parent, "librarian").update(home, hostname)
