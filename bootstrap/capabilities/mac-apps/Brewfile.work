@@ -72,7 +72,6 @@ brew "yaml-language-server"
 # Linters
 brew "hadolint"
 brew "markdown-toc"
-brew "markdownlint-cli2"
 brew "pyright"
 brew "ruff"
 brew "shellcheck"

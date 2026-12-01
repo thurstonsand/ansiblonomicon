@@ -1,6 +1,6 @@
 # User tools capability
 
-Native mise owns the remaining shared CLI configuration and standalone helpers: LazyGit, SourceKit-LSP, Vim, markdownlint, a terminal-title helper, plus stable links to the repository's `fnox-host` and MCP credential launchers. Personal hosts additionally receive GitHub CLI and Rustup configuration; work intentionally receives neither.
+Native mise owns the remaining shared CLI configuration and standalone helpers: LazyGit, SourceKit-LSP, Vim, a terminal-title helper, plus stable links to the repository's `fnox-host` and MCP credential launchers. Personal hosts additionally receive GitHub CLI and Rustup configuration; work intentionally receives neither.
 
 It also links small desktop application files to their sources. Every laptop receives Go's local-only telemetry mode: `mise.mac.toml` places it for both Macs, and the Omarchy target owns its Linux path. `mise.mac-personal.toml` gives pod153 herdr endpoints and retires the LinearMouse, NextDNS, and mactop files its desktop apps used; the Omarchy target declares its own herdr endpoints.
 

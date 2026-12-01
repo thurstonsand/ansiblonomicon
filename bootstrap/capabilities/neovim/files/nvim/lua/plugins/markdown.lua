@@ -1,14 +1,34 @@
 return {
+  -- Biome owns Markdown: its LSP reports diagnostics, and it formats wherever a biome.json
+  -- applies, so this drops the lang.markdown extra's markdownlint-cli2 linter, formatter and Mason install.
   {
     "mfussenegger/nvim-lint",
     optional = true,
-    opts = {
-      linters = {
-        ["markdownlint-cli2"] = {
-          prepend_args = { "--config", vim.env.HOME .. "/.markdownlint-cli2.yaml" },
-        },
-      },
-    },
+    opts = function(_, opts)
+      opts.linters_by_ft.markdown = nil
+    end,
+  },
+  {
+    "stevearc/conform.nvim",
+    optional = true,
+    opts = function(_, opts)
+      -- biome-check requires a biome.json; Prettier formats Markdown everywhere else.
+      local function formatters(bufnr)
+        local biome = require("conform").get_formatter_info("biome-check", bufnr).available
+        return { biome and "biome-check" or "prettier", "markdown-toc" }
+      end
+      for _, ft in ipairs({ "markdown", "markdown.mdx" }) do
+        opts.formatters_by_ft[ft] = formatters
+      end
+    end,
+  },
+  {
+    "mason-org/mason.nvim",
+    opts = function(_, opts)
+      opts.ensure_installed = vim.tbl_filter(function(tool)
+        return tool ~= "markdownlint-cli2"
+      end, opts.ensure_installed)
+    end,
   },
   {
     "neovim/nvim-lspconfig",

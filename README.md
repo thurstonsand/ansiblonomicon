@@ -36,7 +36,7 @@ Shared Zsh startup files, no9-type-s's bash startup files, and static Starship c
 
 The [terminal-tools capability](bootstrap/capabilities/terminal-tools/README.md) owns tmux configuration, Ghostty configuration and helpers, and personal-host TPM installation. Run `mise terminal-tools` or `mise laptop -t tmux`, adding `--check` for a preview. Full reconciliation supplies software prerequisites first; focused runs assume they are installed.
 
-The [user-tools capability](bootstrap/capabilities/user-tools/README.md) owns shared LazyGit, SourceKit-LSP, Vim and markdownlint configuration plus standalone helpers. Personal hosts also receive GitHub CLI and Rustup settings, and laptops receive Go telemetry and herdr endpoints. Run `mise user-tools` or `mise laptop -t user-tools`, adding `--check` for a nonmutating preview.
+The [user-tools capability](bootstrap/capabilities/user-tools/README.md) owns shared LazyGit, SourceKit-LSP and Vim configuration plus standalone helpers. Personal hosts also receive GitHub CLI and Rustup settings, and laptops receive Go telemetry and herdr endpoints. Run `mise user-tools` or `mise laptop -t user-tools`, adding `--check` for a nonmutating preview.
 
 ### VCS client configuration
 
