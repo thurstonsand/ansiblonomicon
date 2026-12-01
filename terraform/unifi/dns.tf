@@ -18,6 +18,7 @@ locals {
     "sonarr.thurstons.house",
     "thurstons.house",
     "torrent.thurstons.house",
+    "unblock.thurstons.house",
     "usage.thurstons.house",
     "www.thurstons.house",
   ])

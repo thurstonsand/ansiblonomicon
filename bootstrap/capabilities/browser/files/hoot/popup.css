@@ -1,0 +1,114 @@
+@font-face {
+  font-family: "Fraunces";
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/fraunces-italic-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Space Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/space-mono-400.woff2") format("woff2");
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 280px;
+  height: 342px;
+  overflow: hidden;
+  background: #0b0d26;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+@media (min-width: 300px) {
+  html,
+  body {
+    width: 100%;
+    height: auto;
+    min-height: 342px;
+  }
+}
+
+.scene {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 280 / 342;
+  background: radial-gradient(
+    120% 90% at 25% 0%,
+    #2c3274 0%,
+    #161b48 55%,
+    #0b0d26 100%
+  );
+  overflow: hidden;
+}
+
+.scene svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lbl {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font: 500 13px/1 "Fraunces", Georgia, serif;
+  font-style: italic;
+  color: #ece8ff;
+  background: rgba(8, 10, 34, 0.78);
+  padding: 6px 11px 6px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.lbl i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.lbl .lc {
+  width: 4ch;
+  font-family: "Space Mono", ui-monospace, monospace;
+  font-style: normal;
+  font-size: 12px;
+  color: #f2b01e;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lbl .lc:empty {
+  display: none;
+}
+
+.grace {
+  position: absolute;
+  left: 90px;
+  right: 90px;
+  bottom: 22px;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 1px;
+  display: none;
+}
+
+.grace i {
+  display: block;
+  height: 100%;
+  background: #ffd36b;
+  border-radius: 1px;
+}

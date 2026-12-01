@@ -1,0 +1,30 @@
+services:
+  nextdns-pause:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    pull_policy: build
+    restart: unless-stopped
+    init: true
+    user: "1000:3000"
+    labels:
+      com.centurylinklabs.watchtower.enable: "false"
+    environment:
+      NEXTDNS_API_KEY: "${NEXTDNS_API_KEY:?required}"
+      NEXTDNS_PROFILE_ID: "${NEXTDNS_PROFILE_ID:?required}"
+      STATE_PATH: "/data/state.json"
+    volumes:
+      - /mnt/black-box/docker/nextdns-pause:/data
+    networks:
+      ingress: {}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/nextdns-pause", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  ingress:
+    external: true
+    name: ingress

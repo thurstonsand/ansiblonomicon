@@ -1,6 +1,18 @@
 # Browser
 
-Owns Lucky, a Chrome extension that turns address-bar searches into an AI "I'm Feeling Lucky": the query goes to Kagi's Search API, OpenAI's Decisions API picks the result you most likely meant, and the tab goes straight there. It also owns `check_chrome_shortcuts.py`, which checks a host's saved Chrome extension shortcuts against its `chrome-shortcuts.toml`; [docs/chrome.md](../../../docs/chrome.md) covers applying them.
+Owns two unpacked MV3 browser extensions — **Lucky** and **Hoot** — plus `check_chrome_shortcuts.py`, which checks a host's saved Chrome extension shortcuts against its `chrome-shortcuts.toml`; [docs/chrome.md](../../../docs/chrome.md) covers applying them.
+
+## Hoot (NextDNS 5-minute bypass)
+
+`files/hoot/` is a shared Chrome + iOS Safari Manifest V3 extension that talks to `https://unblock.thurstons.house` (`nextdns-pause` on `pod042`). Clicking the toolbar icon opens Hoot and starts a ~1 s cancel window (tap Hoot or close the popup to cancel before anything is sent); after that it pauses NextDNS blocklists for 5 minutes, waits for the UDMP's 5 s DNS TTL, and reloads the active tab with cache bypassed. Tap the burning candle to end early. Off home Wi-Fi (`GET /status` network failure or `403`), the toolbar icon grays out and opening the popup shows Hoot in the distant house window without triggering a bypass.
+
+- **Chrome install:** `chrome://extensions/` → **Developer mode** → **Load unpacked** → select `bootstrap/capabilities/browser/files/hoot`.
+- **iOS Safari:** run `./bootstrap/capabilities/browser/build_hoot_ios.sh` on `pod153` (wraps `files/hoot` via `xcrun safari-web-extension-converter` and signs under team `6JMB7W6NB4`; pass `--install <udid>` to deploy directly to a paired iPhone on YoRHa).
+- **Tests:** `node --test bootstrap/capabilities/browser/hoot_client.test.js`.
+
+## Lucky
+
+Lucky turns address-bar searches into an AI "I'm Feeling Lucky": the query goes to Kagi's Search API, OpenAI's Decisions API picks the result you most likely meant, and the tab goes straight there.
 
 Run `mise browser`, or `mise omarchy -t browser` on no9-type-s. It renders Lucky's config on hosts that link `mise.browser.toml`, and checks shortcuts on hosts that declare `chrome-shortcuts.toml`. Lucky's render writes `files/lucky/config.json` with mode `0600`; Git ignores it. The file holds `KAGI_API_KEY`, `OPENAI_API_KEY`, and the OpenAI models from `agent-harness/models.yml`: `gpt_luna` makes the decision and `gpt_sol` writes notes. Chrome loads the extension unpacked from the checkout, so a reconcile only needs to render the config. pod042 registers the task for its desktop Chromium, outside its full reconcile.
 

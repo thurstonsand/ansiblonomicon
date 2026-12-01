@@ -157,6 +157,21 @@ owner = "root"
 group = "docker"
 mode = "0750"
 
+[bootstrap.directories."/etc/ansiblonomicon/containers/nextdns-pause"]
+owner = "root"
+group = "docker"
+mode = "0750"
+
+[bootstrap.directories."/etc/ansiblonomicon/containers/nextdns-pause/src"]
+owner = "root"
+group = "docker"
+mode = "0750"
+
+[bootstrap.directories."/mnt/black-box/docker/nextdns-pause"]
+owner = "thurstonsand"
+group = "media"
+mode = "0700"
+
 [bootstrap.directories."/etc/ansiblonomicon/containers/plex"]
 owner = "root"
 group = "docker"
@@ -488,6 +503,76 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/compose.yaml"]
+source = "containers/stacks/nextdns-pause/compose.yaml"
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/Dockerfile"]
+source = "containers/stacks/nextdns-pause/Dockerfile"
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/.dockerignore"]
+source = "containers/stacks/nextdns-pause/.dockerignore"
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/Cargo.toml"]
+source = "containers/stacks/nextdns-pause/Cargo.toml"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/Cargo.lock"]
+source = "containers/stacks/nextdns-pause/Cargo.lock"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/src/lib.rs"]
+source = "containers/stacks/nextdns-pause/src/lib.rs"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/src/main.rs"]
+source = "containers/stacks/nextdns-pause/src/main.rs"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/src/nextdns.rs"]
+source = "containers/stacks/nextdns-pause/src/nextdns.rs"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/src/service.rs"]
+source = "containers/stacks/nextdns-pause/src/service.rs"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/src/state.rs"]
+source = "containers/stacks/nextdns-pause/src/state.rs"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/nextdns-pause/.env"]
+content = '''
+NEXTDNS_API_KEY="{{ secret(name="nextdns_api_key") }}"
+NEXTDNS_PROFILE_ID="{{ secret(name="nextdns_profile_id") }}"
+'''
+template = true
+owner = "root"
+group = "root"
+mode = "0600"
+
 [bootstrap.files."/etc/ansiblonomicon/containers/plex/compose.yaml"]
 source = "containers/stacks/plex/compose.yaml"
 owner = "root"
@@ -686,6 +771,20 @@ sudo = true
 pull = "always"
 wait = true
 wait_timeout = 120
+remove_orphans = true
+depends_on = ["service:docker"]
+
+[bootstrap.compose.nextdns-pause]
+project_dir = "/etc/ansiblonomicon/containers/nextdns-pause"
+files = ["compose.yaml"]
+env_files = [".env"]
+project_name = "nextdns-pause"
+state = "running"
+sudo = true
+pull = "missing"
+build = "always"
+wait = true
+wait_timeout = 300
 remove_orphans = true
 depends_on = ["service:docker"]
 
