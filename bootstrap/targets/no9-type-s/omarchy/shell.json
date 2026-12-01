@@ -6,7 +6,7 @@
     "suspend": 1800
   },
   "bar": {
-    "position": "right",
+    "position": "top",
     "transparent": true,
     "centerAnchor": "omarchy.clock",
     "layout": {
@@ -22,7 +22,9 @@
         {
           "id": "omarchy.indicators",
           "alwaysShow": true,
-          "items": ["StayAwake"]
+          "items": [
+            "StayAwake"
+          ]
         },
         {
           "id": "omarchy.clock",
@@ -42,13 +44,26 @@
       ],
       "right": [
         {
-          "id": "omarchy.tray"
+          "id": "omarchy.tray",
+          "hidden": [
+            "Arctis Sound Manager",
+            "1Password_status_icon_1",
+            "tray-icon tray app comail-tray",
+            "Beeper_status_icon_1"
+          ],
+          "pinned": [
+            "hex"
+          ]
         },
         {
           "id": "omarchy.agents"
         },
         {
           "id": "omarchy.network"
+        },
+        {
+          "id": "superwhisper.pods",
+          "showBatteryPercent": true
         },
         {
           "id": "omarchy.audio"

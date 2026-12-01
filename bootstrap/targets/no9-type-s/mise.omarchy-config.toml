@@ -18,6 +18,19 @@ mode = "0644"
 enabled = true
 on_change = "restart"
 
+# BlueZ's stock main.conf with Experimental on, whose advertisement monitor gives Pods the case battery, lid, and ear state of
+# AirPods that are away, and its auto connect.
+[bootstrap.files."/etc/bluetooth/main.conf"]
+source = "omarchy/bluetooth/main.conf"
+notify = ["bluetooth"]
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.services.bluetooth]
+enabled = true
+on_change = "restart"
+
 [bootstrap.services.superwhisper]
 scope = "user"
 state = "stopped"
@@ -141,6 +154,15 @@ if [ -n "$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/limine-entry
 fi
 '''
 
+# Omarchy's `omarchy bar` and similar commands save shell.json by moving a new file over it, which replaces the link with a plain
+# file; keep that edit before the dotfiles step relinks it. The shell's own settings UI writes through the link.
+[bootstrap.hooks.pre-dotfiles]
+run = '''
+if [ -f ~/.config/omarchy/shell.json ] && [ ! -L ~/.config/omarchy/shell.json ]; then
+  cp ~/.config/omarchy/shell.json "{{ config_root }}/omarchy/shell.json"
+fi
+'''
+
 [bootstrap.hooks.post-dotfiles]
 run = '''
 # Omarchy supplies CUPS. Keep a persistent queue so the printer's sleepy mDNS responder is not needed for discovery.
@@ -158,6 +180,13 @@ if [ ! -x ~/.local/share/t3code/T3-Code.AppImage ] || ! (
   grep -q '^X-AppImage-Version=.*-nightly\.' squashfs-root/t3code.desktop
 ) || omarchy pkg present t3code-bin || omarchy pkg present t3code-nightly-bin; then
   omarchy install ai t3-code nightly --no-launch
+fi
+# Pods has no Omarchy package yet. Its web installer installs or upgrades to the latest release, keeping pairing keys and settings.
+pods_latest=$(curl -fsS -o /dev/null -w '%{redirect_url}' https://github.com/superultrainc/pods/releases/latest)
+if [ "$(~/.local/bin/pods --version 2>/dev/null)" != "pods ${pods_latest##*/v}" ]; then
+  # Fetched before running, so a failed download stops the hook instead of piping nothing into sh.
+  pods_installer=$(curl -fsSL https://github.com/superultrainc/pods/releases/latest/download/install.sh)
+  printf '%s\n' "$pods_installer" | sh
 fi
 if [ "$(systemctl --user show amp-desktop-runner -p NeedDaemonReload --value)" = yes ]; then
   systemctl --user daemon-reload
