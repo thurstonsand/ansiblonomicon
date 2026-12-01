@@ -24,6 +24,7 @@ def _profile(hostname: str, data: dict[str, Any]) -> dict[str, str]:
             "claude_opus": "opus",
             "codex_explorer": wm["gpt_sol"]["version"],
             "pi_opus": wm["opus"]["pi_alias"],
+            "pi_sol": wm["gpt_sol"]["pi_alias"],
             "workhorse": _scores(9, 7, 6),
             "explorer": _scores(6, 5, 7),
         }
@@ -32,30 +33,36 @@ def _profile(hostname: str, data: dict[str, Any]) -> dict[str, str]:
         "claude_opus": anthropic["opus"]["agent_harness"]["aliases"]["claude"],
         "codex_explorer": openai["gpt_sol"]["version"],
         "pi_opus": anthropic["opus"]["agent_harness"]["aliases"]["pi"],
+        "pi_sol": openai["gpt_sol"]["agent_harness"]["aliases"]["pi"],
         "workhorse": _scores(9, 7, 8),
         "explorer": _scores(6, 5, 7),
     }
 
 
-def _pi(alias: str, effort: str) -> dict[str, Any]:
+def _pi(alias: str, effort: str, use: str) -> dict[str, Any]:
     provider, model = alias.split("/", 1)
     return {
         "harness": "pi",
         "provider": provider,
         "model": model,
         "effort": effort,
-        "use": "Use when pi is requested.",
+        "use": use,
     }
 
 
 def _presets(profile: dict[str, str]) -> list[dict[str, Any]]:
+    # swb's picker lists presets in this order, starting from the default.
     return [
+        {
+            **_pi(profile["pi_opus"], "high", f"{WORKHORSE} ({profile['workhorse']})"),
+            "default": True,
+        },
+        _pi(profile["pi_sol"], "high", "Use when pi on GPT Sol is requested."),
         {
             "harness": "claude",
             "model": profile["claude_opus"],
             "effort": "high",
-            "use": f"{WORKHORSE} ({profile['workhorse']})",
-            "default": True,
+            "use": "Use when Claude Code is requested.",
         },
         {
             "harness": "codex",
@@ -63,7 +70,6 @@ def _presets(profile: dict[str, str]) -> list[dict[str, Any]]:
             "effort": "low",
             "use": f"{EXPLORER} ({profile['explorer']})",
         },
-        _pi(profile["pi_opus"], "high"),
     ]
 
 
