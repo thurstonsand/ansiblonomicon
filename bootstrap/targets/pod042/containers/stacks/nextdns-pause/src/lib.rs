@@ -5,8 +5,9 @@ pub mod state;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -70,6 +71,55 @@ impl IntoResponse for ApiError {
     }
 }
 
+fn allowed_extension_origin(headers: &HeaderMap) -> Option<HeaderValue> {
+    let raw = headers.get(header::ORIGIN)?.to_str().ok()?;
+    let id = raw
+        .strip_prefix("safari-web-extension://")
+        .or_else(|| raw.strip_prefix("chrome-extension://"))?;
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return None;
+    }
+    HeaderValue::from_str(raw).ok()
+}
+
+// Safari iOS MV3 service workers enforce CORS on background fetches even when host_permissions
+// are declared, sending an Origin of safari-web-extension://<uuid>. Echo CORS strictly for
+// browser extension origins while continuing to reject all web origins.
+async fn extension_cors(req: Request, next: Next) -> Response {
+    let origin = allowed_extension_origin(req.headers());
+
+    if req.method() == Method::OPTIONS {
+        let Some(origin) = origin else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        let mut resp = StatusCode::NO_CONTENT.into_response();
+        let headers = resp.headers_mut();
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_METHODS,
+            HeaderValue::from_static("GET, POST, OPTIONS"),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_HEADERS,
+            HeaderValue::from_static("Content-Type, X-Requested-With"),
+        );
+        headers.insert(
+            header::ACCESS_CONTROL_MAX_AGE,
+            HeaderValue::from_static("86400"),
+        );
+        headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+        return resp;
+    }
+
+    let mut resp = next.run(req).await;
+    if let Some(origin) = origin {
+        let headers = resp.headers_mut();
+        headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+    }
+    resp
+}
+
 pub fn router(manager: Arc<PauseManager>) -> Router {
     Router::new()
         .route("/health", get(health))
@@ -77,6 +127,7 @@ pub fn router(manager: Arc<PauseManager>) -> Router {
         .route("/pause", post(pause))
         .route("/resume", post(resume))
         .with_state(manager)
+        .layer(middleware::from_fn(extension_cors))
 }
 
 async fn health() -> Json<HealthResponse> {

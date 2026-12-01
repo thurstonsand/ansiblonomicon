@@ -443,3 +443,89 @@ async fn ambiguous_5xx_pause_retains_snapshot_and_auto_restores() {
 
     assert_eq!(fake_state.lock().unwrap().privacy, initial);
 }
+
+#[tokio::test]
+async fn extension_cors_allows_safari_and_chrome_extension_origins_only() {
+    let (base_url, _) = start_fake_nextdns(sample_privacy()).await;
+    let dir = TempDir::new().unwrap();
+    let client = NextDnsClient::new(base_url, "abc123", "test-api-key").unwrap();
+    let app = router(PauseManager::new(client, test_config(&dir)));
+
+    let safari_origin = "safari-web-extension://12345678-1234-1234-1234-1234567890AB";
+
+    let (status, headers, _) = response_json(
+        app.clone()
+            .oneshot(
+                Request::get("/status")
+                    .header(header::ORIGIN, safari_origin)
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some(safari_origin)
+    );
+
+    let preflight = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/pause")
+                .header(header::ORIGIN, safari_origin)
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(preflight.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        preflight
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .and_then(|v| v.to_str().ok()),
+        Some(safari_origin)
+    );
+
+    // Web origins must never receive CORS headers or pass preflight.
+    let (status, headers, _) = response_json(
+        app.clone()
+            .oneshot(
+                Request::get("/status")
+                    .header(header::ORIGIN, "https://evil.example")
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+
+    let web_preflight = app
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/pause")
+                .header(header::ORIGIN, "https://evil.example")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(web_preflight.status(), StatusCode::FORBIDDEN);
+    assert!(
+        web_preflight
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+            .is_none()
+    );
+}
