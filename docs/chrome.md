@@ -48,6 +48,10 @@ Hold Control and press Tab to open the switcher on the most recent tab; release 
 
 The `browser` task renders the config for Lucky, the address-bar "I'm Feeling Lucky" extension, on no9-type-s and pod042. Make Kagi the default search engine and load it unpacked as [its README](../bootstrap/capabilities/browser/README.md) describes.
 
+## Hoot
+
+Hoot, the NextDNS 5-minute bypass, has no config to render, so the `browser` task leaves it alone. Load `bootstrap/capabilities/browser/files/hoot` unpacked in each profile that needs it, as [its README](../bootstrap/capabilities/browser/README.md#hoot-nextdns-5-minute-bypass) describes. Its ID derives from the checkout path; nothing depends on it, because `nextdns-pause` accepts any `chrome-extension://` origin. Clicking the toolbar owl starts a real bypass, so check a fresh install by hovering it instead: the tooltip reads "Hoot — Adblock on" once the service worker has reached `/status`.
+
 ## Agent browsing
 
 Browse drives the signed-in Chrome profile for coding agents. Mise installs its CLI, while Chrome Sync owns its Web Store extension. Pair each profile with the local relay once, following [Browser automation](../bootstrap/capabilities/agent-harness/README.md#browser-automation). The `browsing` skill supplies the agent workflow; passkey prompts still need native desktop interaction or a user handoff.
