@@ -734,6 +734,8 @@ def house_atlas_mode(
         "house-atlas-wall": p["muted_text"],
         "house-atlas-accent": p["accent"],
         "house-atlas-on-accent": p["bg"],
+        "house-atlas-heat": p["ember"],
+        "house-atlas-cool": p["accent"],
         "house-atlas-light": signals["amber"],
         "house-atlas-error": p["ember"],
         "house-atlas-warning": p["ember"],

@@ -42,13 +42,13 @@
             }
           },
           "placements": {
-            "climate.foyer_main_floor_thermostat": {
+            "climate.nest_learning_thermostat_4th_gen": {
               "floor": "main",
               "room": "foyer",
-              "x": 188.3,
-              "y": 227.1
+              "x": 190,
+              "y": 246
             },
-            "climate.landing_second_floor_thermostat": {
+            "climate.nest_learning_thermostat_4th_gen_2": {
               "floor": "second",
               "room": "landing",
               "x": 177,
@@ -94,8 +94,8 @@
               "glowPercent": 45,
               "floor": "main",
               "room": "living_room",
-              "x": 189.4,
-              "y": 205.8
+              "x": 195,
+              "y": 200
             },
             "light.living_room_floor_light_right": {
               "icon": "hue:signe-gradient-floor",
@@ -299,14 +299,17 @@
           "thermostats": [
             {
               "name": "Main · Foyer",
-              "entity": "climate.foyer_main_floor_thermostat"
+              "entity": "climate.nest_learning_thermostat_4th_gen",
+              "statusEntity": "climate.foyer_foyer"
             },
             {
               "name": "Second · Landing",
-              "entity": "climate.landing_second_floor_thermostat"
+              "entity": "climate.nest_learning_thermostat_4th_gen_2",
+              "statusEntity": "climate.landing_landing"
             }
           ],
-          "thermostatScale": [66, 76],
+          "thermostatScale": [66, 77],
+          "thermostatDeadband": 3,
           "lamps": [
             {
               "name": "Portable Lamp",
@@ -397,7 +400,7 @@
               "name": "Main",
               "width": 400,
               "height": 510,
-              "stairs": "<g class=\"stairs\" aria-hidden=\"true\"><path d=\"M194 240h40\"/><path d=\"M194 248h40\"/><path d=\"M194 256h40\"/><path d=\"M194 264h40\"/><path d=\"M194 272h40\"/><path d=\"M194 280h40\"/><path d=\"M194 288h40\"/><path d=\"M194 296h40\"/><path d=\"M194 304h40\"/><path d=\"M214.0 300V244m-3 4l3 -4l3 4\"/></g>",
+              "stairs": "<g class=\"stairs\" aria-hidden=\"true\"><path d=\"M206 240H234\"/><path d=\"M207 248H234\"/><path d=\"M204 256H234\"/><path d=\"M194 264h40\"/><path d=\"M194 272h40\"/><path d=\"M194 280h40\"/><path d=\"M194 288h40\"/><path d=\"M194 296h40\"/><path d=\"M194 304h40\"/><path d=\"M214.0 300V244m-3 4l3 -4l3 4\"/></g>",
               "rooms": [
                 {
                   "id": "screened_porch",

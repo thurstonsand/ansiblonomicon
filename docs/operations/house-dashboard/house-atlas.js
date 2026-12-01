@@ -207,13 +207,27 @@ class HouseAtlas extends HTMLElement {
     if (
       !config.thermostats?.length ||
       config.thermostats.some(
-        (zone) => !zone.entity?.startsWith("climate.") || !zone.name,
+        (zone) =>
+          !zone.entity?.startsWith("climate.") ||
+          !zone.name ||
+          (zone.statusEntity !== undefined &&
+            !zone.statusEntity?.startsWith("climate.")),
       )
     )
       throw new Error("House Atlas requires named climate thermostats.");
     const [low, high] = config.thermostatScale || [];
     if (!Number.isInteger(low) || !Number.isInteger(high) || low >= high)
       throw new Error("House Atlas requires a thermostatScale of [low, high].");
+    if (
+      config.thermostatDeadband !== undefined &&
+      (typeof config.thermostatDeadband !== "number" ||
+        !Number.isFinite(config.thermostatDeadband) ||
+        config.thermostatDeadband < 0 ||
+        config.thermostatDeadband >= high - low)
+    )
+      throw new Error(
+        "House Atlas thermostatDeadband must be smaller than the scale span.",
+      );
     if (
       (config.lamps || []).some(
         (lamp) =>
@@ -235,6 +249,10 @@ class HouseAtlas extends HTMLElement {
     const previous = this._hass;
     this._hass = hass;
     if (!this.config) return;
+    for (const [entity, pending] of this.pendingTargets) {
+      if (hass.states[entity]?.state !== pending.mode)
+        this.clearPending(entity);
+    }
     this.updateGlobal();
     this.updateControlRoom();
     this.updatePolaroids();
@@ -449,59 +467,200 @@ class HouseAtlas extends HTMLElement {
         `since ${this.pausedSince()} · drag off to resume`;
   }
 
-  zoneView(zone) {
+  thermostatAction(entity) {
+    const state = this._hass.states[entity];
+    const zone = this.config.thermostats.find((z) => z.entity === entity);
+    const status = zone?.statusEntity
+      ? this._hass.states[zone.statusEntity]
+      : null;
+    return (
+      state?.attributes?.hvac_action ||
+      (status && !["unavailable", "unknown"].includes(status.state)
+        ? status.attributes?.hvac_action
+        : null) ||
+      null
+    );
+  }
+
+  thermostatTicks() {
+    const [low, high] = this.config.thermostatScale;
+    return Array.from({ length: high - low + 1 }, (_, i) => {
+      const left = `${(i / (high - low)) * 100}%`;
+      const temp = low + i;
+      return `<span class="tick" data-temp="${temp}" style="left:${left}"></span><span class="tick-label" data-temp="${temp}" style="left:${left}">${temp}</span>`;
+    }).join("");
+  }
+
+  thermostatBodyMarkup(zone) {
+    const ticks = this.thermostatTicks();
+    return `<p class="offline" hidden></p>${[
+      ["temperature", "Target"],
+      ["target_temp_low", "Heat to"],
+      ["target_temp_high", "Cool to"],
+    ]
+      .map(
+        ([field, label]) =>
+          `<section class="setpoint" data-field="${field}" hidden><p class="setpoint-label"><span class="setpoint-name">${label}</span><span class="setpoint-value"></span></p><div class="rule"><button class="step" data-step="-1" aria-label="Lower ${escapeXml(zone.name)} ${label.toLowerCase()}">‹</button><div class="track"><div class="deadband-zone" hidden></div><div class="active-span" hidden></div><div class="ticks">${ticks}</div><div class="target-mark" role="slider" tabindex="0" aria-label="${escapeXml(zone.name)} ${label.toLowerCase()} temperature"><span class="grip"></span></div><div class="measured-mark" role="img"></div></div><button class="step" data-step="1" aria-label="Raise ${escapeXml(zone.name)} ${label.toLowerCase()}">›</button></div></section>`,
+      )
+      .join("")}`;
+  }
+
+  thermostatStepping(attributes = {}) {
+    const unit = this._hass.config.unit_system.temperature;
+    const step = attributes.target_temp_step || (unit === "°C" ? 0.5 : 1);
+    const deadband = Math.max(
+      step,
+      this.config.thermostatDeadband ?? (unit === "°C" ? 1.5 : 3),
+    );
+    return { unit, step, deadband };
+  }
+
+  zoneView(zone, field = "temperature") {
     const entity = this._hass.states[zone.entity];
     const attributes = entity?.attributes || {};
-    const unit = this._hass.config.unit_system.temperature;
+    const hvacAction = this.thermostatAction(zone.entity);
+    const { unit, step, deadband } = this.thermostatStepping(attributes);
     const pending = this.pendingTargets.get(zone.entity);
+    const targets = { ...attributes, ...pending?.values };
+    const [low, high] = this.config.thermostatScale;
+    const absMin = Math.max(low, attributes.min_temp ?? low);
+    const absMax = Math.min(high, attributes.max_temp ?? high);
+    const min = field === "target_temp_high" ? absMin + deadband : absMin;
+    const max = field === "target_temp_low" ? absMax - deadband : absMax;
+    const available =
+      !!entity && !["unavailable", "unknown"].includes(entity.state);
+    const role =
+      field === "target_temp_low" ||
+      (field === "temperature" && entity?.state === "heat")
+        ? "heat"
+        : field === "target_temp_high" ||
+            (field === "temperature" && entity?.state === "cool")
+          ? "cool"
+          : "";
     return {
       entity,
       attributes,
+      hvacAction,
       unit,
-      available: !!entity && !["unavailable", "unknown"].includes(entity.state),
+      role,
+      range: entity?.state === "heat_cool",
+      available,
+      adjustable: available && targets[field] != null && min <= max,
       current: attributes.current_temperature ?? null,
-      target: pending ? pending.value : (attributes.temperature ?? null),
-      pending: !!pending,
-      min: attributes.min_temp,
-      max: attributes.max_temp,
-      step: attributes.target_temp_step || (unit === "°C" ? 0.5 : 1),
+      target: targets[field] ?? null,
+      pending:
+        pending?.values[field] !== undefined &&
+        !(
+          pending.state === "sent" &&
+          attributes[field] === pending.values[field]
+        ),
+      min,
+      max,
+      absMin,
+      absMax,
+      step,
+      deadband,
     };
   }
 
-  setTarget(zone, value, delay) {
-    const view = this.zoneView(zone);
-    const [low, high] = this.config.thermostatScale;
-    const target = Math.min(
-      Math.min(view.max, high),
-      Math.max(
-        Math.max(view.min, low),
-        Math.round(value / view.step) * view.step,
-      ),
-    );
-    const pending = this.pendingTargets.get(zone.entity) || {};
+  setTarget(zone, field, value, delay) {
+    const view = this.zoneView(zone, field);
+    if (!view.adjustable) return;
+    const round = (n) => Number((Math.round(n / view.step) * view.step).toFixed(1));
+    const target = Math.min(view.max, Math.max(view.min, round(value)));
+    const existing = this.pendingTargets.get(zone.entity);
+    const pending = existing || {};
     clearTimeout(pending.commit);
     clearTimeout(pending.expiry);
-    pending.value = Number(target.toFixed(1));
+    const explicit = new Set(pending.explicit || []);
+    explicit.add(field);
+    const values = { ...pending.values, [field]: target };
+    if (view.range && field !== "temperature") {
+      const otherField =
+        field === "target_temp_low" ? "target_temp_high" : "target_temp_low";
+      const otherBase = explicit.has(otherField)
+        ? values[otherField]
+        : view.attributes[otherField];
+      if (field === "target_temp_low") {
+        if (otherBase != null && otherBase < target + view.deadband - 1e-6) {
+          values.target_temp_high = Math.min(
+            view.absMax,
+            round(target + view.deadband),
+          );
+        } else if (!explicit.has("target_temp_high")) {
+          delete values.target_temp_high;
+        }
+      } else {
+        if (otherBase != null && otherBase > target - view.deadband + 1e-6) {
+          values.target_temp_low = Math.max(
+            view.absMin,
+            round(target - view.deadband),
+          );
+        } else if (!explicit.has("target_temp_low")) {
+          delete values.target_temp_low;
+        }
+      }
+    }
+    pending.explicit = explicit;
+    pending.values = values;
+    pending.mode = view.entity.state;
     pending.state = "draft";
     if (delay !== null)
       pending.commit = setTimeout(() => this.commitTarget(zone.entity), delay);
     this.pendingTargets.set(zone.entity, pending);
-    this.updateControlRoom();
+    this.updateThermostats();
   }
 
   async commitTarget(entity) {
     const pending = this.pendingTargets.get(entity);
-    const { value } = pending;
+    if (!pending) return;
+    const values = pending.values;
+    const state = this._hass.states[entity];
+    const attributes = state.attributes;
+    const { deadband } = this.thermostatStepping(attributes);
+    const isRange = state.state === "heat_cool";
+    const targets = isRange
+      ? {
+          target_temp_low:
+            values.target_temp_low ?? attributes.target_temp_low,
+          target_temp_high:
+            values.target_temp_high ?? attributes.target_temp_high,
+        }
+      : { temperature: values.temperature };
+    if (
+      isRange &&
+      targets.target_temp_high - targets.target_temp_low < deadband - 1e-6
+    ) {
+      this.clearPending(entity);
+      return;
+    }
     pending.state = "sent";
     // Nest reports the new setpoint seconds after the call returns; release the preview if it never does.
     pending.expiry = setTimeout(() => this.clearPending(entity), 30000);
+    const reportedLow = attributes.target_temp_low;
+    const reportedHigh = attributes.target_temp_high;
+    // HA's Matter integration writes heating before cooling; raise cooling first so the device deadband passes.
+    const raiseHighFirst =
+      isRange &&
+      reportedLow != null &&
+      reportedHigh != null &&
+      targets.target_temp_high > reportedHigh &&
+      targets.target_temp_low > reportedHigh - deadband + 1e-6;
     try {
+      if (raiseHighFirst) {
+        await this._hass.callService("climate", "set_temperature", {
+          entity_id: entity,
+          target_temp_low: reportedLow,
+          target_temp_high: targets.target_temp_high,
+        });
+        if (this.pendingTargets.get(entity)?.values !== values) return;
+      }
       await this._hass.callService("climate", "set_temperature", {
         entity_id: entity,
-        temperature: value,
+        ...targets,
       });
     } catch (error) {
-      if (this.pendingTargets.get(entity)?.value === value)
+      if (this.pendingTargets.get(entity)?.values === values)
         this.clearPending(entity);
       this.showError(error);
     }
@@ -511,82 +670,112 @@ class HouseAtlas extends HTMLElement {
     clearTimeout(this.pendingTargets.get(entity)?.commit);
     clearTimeout(this.pendingTargets.get(entity)?.expiry);
     this.pendingTargets.delete(entity);
-    this.updateControlRoom();
+    this.updateThermostats();
   }
 
   wireThermostat(article, zone) {
-    for (const button of article.querySelectorAll(".step"))
-      button.addEventListener("click", () => {
-        const view = this.zoneView(zone);
-        this.setTarget(
-          zone,
-          view.target + Number(button.dataset.step) * view.step,
-          700,
-        );
-      });
-    article.querySelector(".hvac-mode").addEventListener("change", (event) =>
+    article.querySelector(".hvac-mode").addEventListener("change", (event) => {
+      const hvac_mode = event.target.value;
+      this.clearPending(zone.entity);
       this.perform("climate", "set_hvac_mode", zone.entity, {
-        hvac_mode: event.target.value,
-      }),
-    );
-    const mark = article.querySelector(".target-mark");
-    const track = article.querySelector(".track");
-    const valueAt = (event) => {
-      const rect = track.getBoundingClientRect();
-      const [low, high] = this.config.thermostatScale;
-      const share = (event.clientX - rect.left) / rect.width;
-      return low + Math.min(1, Math.max(0, share)) * (high - low);
-    };
-    let moved = false;
-    mark.addEventListener("keydown", (event) => {
-      const direction = {
-        ArrowLeft: -1,
-        ArrowDown: -1,
-        ArrowRight: 1,
-        ArrowUp: 1,
-      }[event.key];
-      if (!direction) return;
-      event.preventDefault();
-      const view = this.zoneView(zone);
-      this.setTarget(zone, view.target + direction * view.step, 700);
+        hvac_mode,
+      });
     });
-    mark.addEventListener("pointerdown", (event) => {
-      mark.setPointerCapture(event.pointerId);
-      article.classList.add("dragging");
-      moved = false;
-    });
-    mark.addEventListener("pointermove", (event) => {
-      if (!article.classList.contains("dragging")) return;
-      moved = true;
-      this.setTarget(zone, valueAt(event), null);
-    });
-    mark.addEventListener("pointerup", (event) => {
-      if (!article.classList.contains("dragging")) return;
-      article.classList.remove("dragging");
-      if (moved) this.setTarget(zone, valueAt(event), 0);
-    });
-    mark.addEventListener("pointercancel", () => {
-      article.classList.remove("dragging");
-      if (this.pendingTargets.get(zone.entity)?.state === "draft")
-        this.clearPending(zone.entity);
-    });
+    for (const control of article.querySelectorAll(".setpoint")) {
+      const field = control.dataset.field;
+      for (const button of control.querySelectorAll(".step"))
+        button.addEventListener("click", () => {
+          const view = this.zoneView(zone, field);
+          this.setTarget(
+            zone,
+            field,
+            view.target + Number(button.dataset.step) * view.step,
+            700,
+          );
+        });
+      const mark = control.querySelector(".target-mark");
+      const track = control.querySelector(".track");
+      const valueAt = (event) => {
+        const rect = track.getBoundingClientRect();
+        const [low, high] = this.config.thermostatScale;
+        const share = (event.clientX - rect.left) / rect.width;
+        return low + Math.min(1, Math.max(0, share)) * (high - low);
+      };
+      let moved = false;
+      mark.addEventListener("keydown", (event) => {
+        const direction = {
+          ArrowLeft: -1,
+          ArrowDown: -1,
+          ArrowRight: 1,
+          ArrowUp: 1,
+        }[event.key];
+        if (!direction) return;
+        event.preventDefault();
+        const view = this.zoneView(zone, field);
+        this.setTarget(zone, field, view.target + direction * view.step, 700);
+      });
+      mark.addEventListener("pointerdown", (event) => {
+        if (!this.zoneView(zone, field).adjustable) return;
+        mark.setPointerCapture(event.pointerId);
+        article.classList.add("dragging");
+        moved = false;
+      });
+      mark.addEventListener("pointermove", (event) => {
+        if (!article.classList.contains("dragging")) return;
+        moved = true;
+        this.setTarget(zone, field, valueAt(event), null);
+      });
+      mark.addEventListener("pointerup", (event) => {
+        if (!article.classList.contains("dragging")) return;
+        article.classList.remove("dragging");
+        if (moved) this.setTarget(zone, field, valueAt(event), 0);
+      });
+      mark.addEventListener("pointercancel", () => {
+        article.classList.remove("dragging");
+        if (this.pendingTargets.get(zone.entity)?.state === "draft")
+          this.clearPending(zone.entity);
+      });
+    }
   }
 
-  updateControlRoom() {
-    if (!this.controlRoom || !this._hass) return;
+  updateThermostats() {
+    if (!this._hass) return;
     const root = this.shadowRoot;
-    for (const article of root.querySelectorAll(".zone")) {
-      const zone = this.config.thermostats[article.dataset.zone];
+    for (const zone of this.config.thermostats) {
       const pending = this.pendingTargets.get(zone.entity);
       if (
         pending?.state === "sent" &&
-        this._hass.states[zone.entity]?.attributes.temperature === pending.value
+        Object.entries(pending.values).every(
+          ([field, value]) =>
+            this._hass.states[zone.entity]?.attributes[field] === value,
+        )
       ) {
         clearTimeout(pending.expiry);
         this.pendingTargets.delete(zone.entity);
       }
-      this.updateThermostat(article, this.zoneView(zone));
     }
+    const zones = this.controlRoom
+      ? root.querySelectorAll(".zone")
+      : root.querySelectorAll(".atlas-dialog.zone");
+    for (const article of zones) {
+      const zone = this.config.thermostats[article.dataset.zone];
+      this.updateThermostat(article, this.zoneView(zone));
+      for (const control of article.querySelectorAll(".setpoint")) {
+        const field = control.dataset.field;
+        const view = this.zoneView(zone, field);
+        control.hidden =
+          !view.available ||
+          (field === "temperature" ? view.range : !view.range);
+        if (!control.hidden) this.updateSetpoint(control, view);
+      }
+    }
+  }
+
+  updateControlRoom() {
+    if (!this._hass) return;
+    this.updateThermostats();
+    if (!this.controlRoom) return;
+    const root = this.shadowRoot;
     const paused = this._hass.states[this.config.override]?.state === "on";
     const policy = root.querySelector(".policy");
     policy.classList.toggle("paused", paused);
@@ -599,12 +788,10 @@ class HouseAtlas extends HTMLElement {
   }
 
   updateThermostat(article, view) {
-    const format = (value) =>
-      `${Number.isInteger(value) ? value : value.toFixed(1)}${view.unit}`;
     article.classList.toggle("unavailable", !view.available);
-    article.querySelector(".action").textContent = view.available
-      ? (view.attributes.hvac_action || "").replaceAll("_", " ")
-      : "Unavailable";
+    const action = article.querySelector(".action");
+    action.hidden = view.available;
+    action.textContent = view.available ? "" : "Unavailable";
     const modes = view.attributes.hvac_modes || [];
     const select = article.querySelector(".hvac-mode");
     if (select.dataset.modes !== modes.join()) {
@@ -617,37 +804,101 @@ class HouseAtlas extends HTMLElement {
         .join("");
     }
     select.hidden = !view.available || !modes.length;
-    select.value = view.entity.state;
+    select.value = view.entity?.state || "";
     const offline = article.querySelector(".offline");
     offline.hidden = view.available;
     if (!view.available) {
-      const since = new Date(view.entity.last_changed);
+      const since = new Date(view.entity?.last_changed);
       offline.textContent = `No reading since ${
         since.toDateString() === new Date().toDateString()
           ? since.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
           : since.toLocaleDateString([], { month: "short", day: "numeric" })
       }`;
     }
+  }
+
+  updateSetpoint(control, view) {
+    const format = (value) =>
+      `${Number.isInteger(value) ? value : value.toFixed(1)}${view.unit}`;
+    const field = control.dataset.field;
+    control.dataset.role = view.role;
+    const active =
+      (view.hvacAction === "heating" && view.role === "heat") ||
+      (view.hvacAction === "cooling" && view.role === "cool");
+    control.classList.toggle("active", active);
+    if (field === "temperature") {
+      control.querySelector(".setpoint-name").textContent =
+        view.role === "heat"
+          ? "Heat to"
+          : view.role === "cool"
+            ? "Cool to"
+            : "Target";
+    }
+    const valueEl = control.querySelector(".setpoint-value");
+    valueEl.hidden = !active || view.target === null;
+    valueEl.textContent =
+      active && view.target !== null ? format(view.target) : "";
     const values = [view.current, view.target].filter((v) => v !== null);
-    const rule = article.querySelector(".rule");
+    const rule = control.querySelector(".rule");
     rule.hidden = !view.available || !values.length;
     if (rule.hidden) return;
     const [low, high] = this.config.thermostatScale;
-    const at = (value) =>
-      `${Math.min(100, Math.max(0, ((value - low) / (high - low)) * 100))}%`;
-    const measured = article.querySelector(".measured-mark");
+    const clampShare = (value) =>
+      Math.min(100, Math.max(0, ((value - low) / (high - low)) * 100));
+    const at = (value) => `${clampShare(value)}%`;
+    const deadbandZone = control.querySelector(".deadband-zone");
+    if (field === "target_temp_low" && view.max < high) {
+      const start = clampShare(view.max);
+      deadbandZone.hidden = false;
+      deadbandZone.style.left = `${start}%`;
+      deadbandZone.style.width = `${100 - start}%`;
+    } else if (field === "target_temp_high" && view.min > low) {
+      const end = clampShare(view.min);
+      deadbandZone.hidden = false;
+      deadbandZone.style.left = "0%";
+      deadbandZone.style.width = `${end}%`;
+    } else {
+      deadbandZone.hidden = true;
+    }
+    for (const mark of control.querySelectorAll("[data-temp]")) {
+      const temp = Number(mark.dataset.temp);
+      const oob =
+        (field === "target_temp_low" && temp > view.max) ||
+        (field === "target_temp_high" && temp < view.min);
+      mark.classList.toggle("oob", oob);
+    }
+    const span = control.querySelector(".active-span");
+    const showSpan =
+      active &&
+      view.current !== null &&
+      view.target !== null &&
+      ((view.role === "heat" && view.current < view.target) ||
+        (view.role === "cool" && view.current > view.target));
+    if (showSpan) {
+      const a = clampShare(Math.min(view.current, view.target));
+      const b = clampShare(Math.max(view.current, view.target));
+      span.hidden = b <= a;
+      span.style.left = `${a}%`;
+      span.style.width = `${Math.max(0, b - a)}%`;
+    } else {
+      span.hidden = true;
+    }
+    const measured = control.querySelector(".measured-mark");
     measured.hidden = view.current === null;
     if (view.current !== null) {
       measured.style.left = at(view.current);
-      measured.setAttribute("aria-label", `Measured ${format(view.current)}`);
+      measured.setAttribute(
+        "aria-label",
+        `Measured ${format(view.current)}${active ? `, ${view.hvacAction}` : ""}`,
+      );
     }
-    const [lower, raise] = article.querySelectorAll(".step");
-    lower.disabled =
-      view.target === null || view.target <= Math.max(view.min, low);
-    raise.disabled =
-      view.target === null || view.target >= Math.min(view.max, high);
-    const target = article.querySelector(".target-mark");
+    const [lower, raise] = control.querySelectorAll(".step");
+    lower.disabled = !view.adjustable || view.target <= view.min;
+    raise.disabled = !view.adjustable || view.target >= view.max;
+    const target = control.querySelector(".target-mark");
     target.hidden = view.target === null;
+    target.tabIndex = view.adjustable ? 0 : -1;
+    target.setAttribute("aria-disabled", String(!view.adjustable));
     target.classList.toggle("pending", view.pending);
     if (view.target !== null) {
       target.style.left = at(view.target);
@@ -920,11 +1171,6 @@ class HouseAtlas extends HTMLElement {
   }
 
   render() {
-    const [low, high] = this.config.thermostatScale;
-    const ticks = Array.from({ length: high - low + 1 }, (_, i) => {
-      const left = `${(i / (high - low)) * 100}%`;
-      return `<span class="tick" style="left:${left}"></span><span class="tick-label" style="left:${left}">${low + i}</span>`;
-    }).join("");
     this.shadowRoot.innerHTML = `
       <style>
         :host {
@@ -941,6 +1187,8 @@ class HouseAtlas extends HTMLElement {
           --atlas-error: var(--house-atlas-error, var(--error-color));
           --atlas-warning: var(--house-atlas-warning, var(--warning-color));
           --atlas-secure: var(--house-atlas-secure, var(--success-color));
+          --atlas-heat: var(--house-atlas-heat, var(--atlas-error));
+          --atlas-cool: var(--house-atlas-cool, var(--atlas-accent));
           display: block; container-type: inline-size;
           position: relative; z-index: 0; isolation: isolate;
           background: var(--atlas-bg); color: var(--atlas-fg);
@@ -977,6 +1225,11 @@ class HouseAtlas extends HTMLElement {
         .scene-dock .scenes { gap: 4px; }
         .scene-dock .scene { background: transparent; padding: 0 10px; font-size: 12px; }
         .atlas-dialog { padding: 16px; color: var(--atlas-fg); background: var(--atlas-bg); border: 1px solid var(--atlas-border); border-radius: 12px; width: 340px; max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow: auto; box-shadow: 0 12px 48px #0005; }
+        .atlas-dialog.thermostat-dialog { width: 400px; }
+        .atlas-dialog.thermostat-dialog h2 { font-size: 20px; }
+        .atlas-dialog.thermostat-dialog .dialog-body { gap: 0; }
+        .atlas-dialog.thermostat-dialog .setpoint:is([data-field="temperature"], [data-field="target_temp_low"]) .setpoint-label { margin-top: 8px; }
+        .atlas-dialog.thermostat-dialog .more-info { margin-top: 6px; }
         .atlas-dialog:focus { outline: none; }
         .atlas-dialog::backdrop { background: #0003; }
         .atlas-dialog header { display: flex; align-items: center; gap: 8px; }
@@ -1067,18 +1320,29 @@ class HouseAtlas extends HTMLElement {
         .hvac-mode { appearance: none; height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--atlas-border); border-radius: 6px; background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 15px center/5px 5px no-repeat, linear-gradient(135deg, currentColor 50%, transparent 50%) right 10px center/5px 5px no-repeat, var(--atlas-bg); color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
         .hvac-mode:focus-visible { outline: 3px solid var(--atlas-accent); outline-offset: 2px; }
         .zone.unavailable .action { color: var(--atlas-error); }
+        .setpoint { --setpoint-color: var(--atlas-accent); }
+        .setpoint[data-role="heat"] { --setpoint-color: var(--atlas-heat); }
+        .setpoint[data-role="cool"] { --setpoint-color: var(--atlas-cool); }
+        .setpoint-label { display: flex; align-items: baseline; gap: .35em; margin: 16px 0 0; font-size: 12px; color: var(--atlas-muted); }
+        .setpoint-value { color: inherit; font-variant-numeric: tabular-nums; }
+        .setpoint.active .setpoint-label { color: var(--setpoint-color); font-weight: 600; }
         .rule { display: flex; align-items: flex-start; gap: 14px; padding: 18px 0 34px; }
         .track { position: relative; flex: 1; height: 40px; }
         .track::before { content: ""; position: absolute; left: 0; right: 0; top: 20px; border-top: 1px solid var(--atlas-wall); }
+        .deadband-zone { position: absolute; top: 10px; height: 11px; background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--atlas-wall) 18%, transparent), color-mix(in srgb, var(--atlas-wall) 18%, transparent) 3px, transparent 3px, transparent 6px); pointer-events: none; }
+        .active-span { position: absolute; top: 16px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--setpoint-color) 24%, transparent); pointer-events: none; }
         .tick { position: absolute; top: 10px; width: 1px; height: 10px; translate: -50% 0; background: var(--atlas-wall); }
+        .tick.oob { opacity: .35; }
         .tick-label { position: absolute; top: 25px; line-height: 1; translate: -50% 0; font-size: 11px; color: var(--atlas-muted); pointer-events: none; }
+        .tick-label.oob { opacity: .4; }
         .measured-mark { position: absolute; top: 0; width: 6px; height: 22px; translate: -50% 0; background: var(--atlas-fg); border-radius: 3px; pointer-events: none; }
+        .setpoint.active .measured-mark { background: var(--setpoint-color); }
         .target-mark { position: absolute; top: 0; width: 44px; height: 72px; translate: -50% 0; cursor: grab; touch-action: none; outline: none; }
-        .target-mark::before { content: ""; position: absolute; left: 50%; top: 20px; height: 22px; width: 2px; translate: -50% 0; background: var(--atlas-accent); }
-        .grip { position: absolute; left: 50%; top: 40px; width: 6px; height: 22px; translate: -50% 0; border-radius: 3px; background: var(--atlas-accent); transition: width .12s, box-shadow .12s; }
+        .target-mark::before { content: ""; position: absolute; left: 50%; top: 20px; height: 22px; width: 2px; translate: -50% 0; background: var(--setpoint-color); }
+        .grip { position: absolute; left: 50%; top: 40px; width: 6px; height: 22px; translate: -50% 0; border-radius: 3px; background: var(--setpoint-color); transition: width .12s, box-shadow .12s; }
         .target-mark:hover .grip { width: 8px; }
         .dragging .grip { width: 10px; box-shadow: 0 3px 8px rgb(0 0 0 / .3); }
-        .target-mark:focus-visible .grip { outline: 2px solid var(--atlas-accent); outline-offset: 3px; }
+        .target-mark:focus-visible .grip { outline: 2px solid var(--setpoint-color); outline-offset: 3px; }
         .target-mark.pending { opacity: .55; }
         .dragging .target-mark { cursor: grabbing; }
         .step { position: relative; flex: 0 0 30px; height: 30px; min-height: 0; margin-top: 5px; display: grid; place-items: center; padding: 0 0 2px; border: 1px solid var(--atlas-border); border-radius: 50%; background: var(--atlas-bg); font-size: 18px; line-height: 1; }
@@ -1172,7 +1436,7 @@ class HouseAtlas extends HTMLElement {
             ${this.config.thermostats
               .map(
                 (zone, index) =>
-                  `<article class="instrument zone" data-zone="${index}"><header class="instrument-head"><h2>${escapeXml(zone.name)}</h2><span class="action"></span><select class="hvac-mode" aria-label="${escapeXml(zone.name)} mode"></select></header><p class="offline" hidden></p><div class="rule"><button class="step" data-step="-1" aria-label="Lower ${escapeXml(zone.name)} target">‹</button><div class="track"><div class="ticks">${ticks}</div><div class="target-mark" role="slider" tabindex="0" aria-label="${escapeXml(zone.name)} target temperature"><span class="grip"></span></div><div class="measured-mark" role="img"></div></div><button class="step" data-step="1" aria-label="Raise ${escapeXml(zone.name)} target">›</button></div></article>`,
+                  `<article class="instrument zone" data-zone="${index}"><header class="instrument-head"><h2>${escapeXml(zone.name)}</h2><span class="action"></span><select class="hvac-mode" aria-label="${escapeXml(zone.name)} mode"></select></header>${this.thermostatBodyMarkup(zone)}</article>`,
               )
               .join("")}
             <article class="instrument policy"><header class="instrument-head"><h2>Auto-lock &amp; close</h2></header><p class="policy-doors"></p><button class="policy-toggle"></button></article>
@@ -1999,6 +2263,10 @@ class HouseAtlas extends HTMLElement {
       const active =
         available &&
         ["on", "playing", "open", "unlocked"].includes(state.state);
+      const hvacAction =
+        available && domain === "climate"
+          ? this.thermostatAction(entity)
+          : null;
       const color = !available
         ? "var(--atlas-error)"
         : domain === "light" && active
@@ -2007,14 +2275,22 @@ class HouseAtlas extends HTMLElement {
             : point.fallbackColor
               ? `rgb(${point.fallbackColor.join(",")})`
               : "#d5d2ca"
-          : ["lock", "cover"].includes(domain)
-            ? state.state === (domain === "lock" ? "locked" : "closed")
-              ? "var(--atlas-secure)"
-              : "var(--atlas-warning)"
-            : active
-              ? "var(--atlas-accent)"
-              : "var(--atlas-muted)";
+          : domain === "climate"
+            ? hvacAction === "heating"
+              ? "var(--atlas-heat)"
+              : hvacAction === "cooling"
+                ? "var(--atlas-cool)"
+                : "var(--atlas-muted)"
+            : ["lock", "cover"].includes(domain)
+              ? state.state === (domain === "lock" ? "locked" : "closed")
+                ? "var(--atlas-secure)"
+                : "var(--atlas-warning)"
+              : active
+                ? "var(--atlas-accent)"
+                : "var(--atlas-muted)";
       let status = available ? state.state.replaceAll("_", " ") : "Unavailable";
+      if (domain === "climate" && available && hvacAction)
+        status = hvacAction.replaceAll("_", " ");
       if (
         domain === "light" &&
         active &&
@@ -2210,7 +2486,11 @@ class HouseAtlas extends HTMLElement {
     dialog.onkeydown = (e) => e.stopPropagation();
     dialog.onclose = () => {
       dialog.remove();
-      if (this.deviceId === dialog.dataset.light) this.deviceId = null;
+      if (
+        this.deviceId === dialog.dataset.light ||
+        this.deviceId === dialog.dataset.thermostat
+      )
+        this.deviceId = null;
       this.updateRoomDevices();
       if (anchor?.isConnected && !this.shadowRoot.querySelector("dialog[open]"))
         anchor.focus({ preventScroll: true });
@@ -2228,13 +2508,50 @@ class HouseAtlas extends HTMLElement {
     };
     dialog.showModal();
     if (!this.keyboardNavigation) dialog.focus({ preventScroll: true });
-    if (!this.mobile && anchor) {
-      const rect = anchor.getBoundingClientRect();
-      dialog.style.margin = "0";
-      dialog.style.left = `${Math.max(12, Math.min(innerWidth - 352, rect.right + 12))}px`;
-      dialog.style.top = `${Math.max(12, Math.min(innerHeight - dialog.offsetHeight - 12, rect.top))}px`;
-    }
+    this.positionDialog(dialog, anchor);
     return dialog;
+  }
+
+  positionDialog(dialog, anchor) {
+    if (this.mobile || !anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    dialog.style.margin = "0";
+    dialog.style.left = `${Math.max(12, Math.min(innerWidth - dialog.offsetWidth - 12, rect.right + 12))}px`;
+    dialog.style.top = `${Math.max(12, Math.min(innerHeight - dialog.offsetHeight - 12, rect.top))}px`;
+  }
+
+  openThermostat(entity, anchor) {
+    const index = this.config.thermostats.findIndex(
+      (zone) => zone.entity === entity,
+    );
+    if (index === -1) return false;
+    if (
+      this.deviceId === entity &&
+      this.shadowRoot.querySelector(".atlas-dialog[data-thermostat]")
+    )
+      return true;
+    const zone = this.config.thermostats[index];
+    const dialog = this.openDialog(zone.name, anchor);
+    this.deviceId = entity;
+    dialog.classList.add("thermostat-dialog", "zone");
+    dialog.dataset.zone = String(index);
+    dialog.dataset.thermostat = entity;
+    const close = dialog.querySelector("header .close");
+    close.insertAdjacentHTML(
+      "beforebegin",
+      `<span class="action"></span><select class="hvac-mode" aria-label="${escapeXml(zone.name)} mode"></select>`,
+    );
+    const body = dialog.querySelector(".dialog-body");
+    body.innerHTML = `${this.thermostatBodyMarkup(zone)}<button class="mode more-info">More controls</button>`;
+    body.querySelector(".more-info").onclick = () => {
+      dialog.close();
+      this.moreInfo(entity);
+    };
+    this.wireThermostat(dialog, zone);
+    this.updateThermostats();
+    this.updateRoomDevices();
+    this.positionDialog(dialog, anchor);
+    return true;
   }
 
   moreInfo(entity) {
@@ -2292,6 +2609,7 @@ class HouseAtlas extends HTMLElement {
         dialog.style.top = `${Math.max(12, Math.min(innerHeight - dialog.offsetHeight - 12, anchor.getBoundingClientRect().top))}px`;
       return;
     }
+    if (this.openThermostat(entity, anchor)) return;
     if (!entity.startsWith("light.")) {
       this.moreInfo(entity);
       return;

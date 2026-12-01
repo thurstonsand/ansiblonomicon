@@ -1,4 +1,558 @@
 // Browser contract checks. Pass a disconnected preview card and its hass fixture.
+export async function checkThermostatControls(card, hass) {
+  const calls = [];
+  const fixture = {
+    ...hass,
+    states: structuredClone(hass.states),
+    callService: async (...args) => calls.push(args),
+  };
+  const root = card.shadowRoot;
+  const toggle = root.querySelector(".control-toggle");
+  const wasOpen = toggle.getAttribute("aria-pressed") === "true";
+  const zoneConfig = card.config.thermostats[0];
+  const entity = zoneConfig.entity;
+  const statusEntity = zoneConfig.statusEntity;
+  const zone = root.querySelector('.zone[data-zone="0"]');
+  const control = (field) => zone.querySelector(`[data-field="${field}"]`);
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 750));
+  const report = (state, attributes, statusAction = undefined) => {
+    fixture.states[entity] = {
+      entity_id: entity,
+      state,
+      last_changed: "2026-11-24T05:00:00Z",
+      attributes: {
+        min_temp: 50,
+        max_temp: 90,
+        current_temperature: 74,
+        hvac_modes: ["off", "heat", "cool", "heat_cool"],
+        ...attributes,
+      },
+    };
+    if (statusEntity && statusAction !== undefined) {
+      fixture.states[statusEntity] = {
+        entity_id: statusEntity,
+        state,
+        last_changed: "2026-11-24T05:00:00Z",
+        attributes: {
+          hvac_action: statusAction,
+        },
+      };
+    }
+    card.hass = { ...fixture };
+  };
+  try {
+    report(
+      "heat_cool",
+      { current_temperature: 69, target_temp_low: 73, target_temp_high: 76 },
+      "heating",
+    );
+    if (!wasOpen) toggle.click();
+    assert(
+      control("temperature")?.hidden &&
+        !control("target_temp_low")?.hidden &&
+        !control("target_temp_high")?.hidden,
+      "Heat/cool exposes separate lower and upper targets",
+    );
+    assert(
+      zone.querySelector(".action").hidden &&
+        zone.querySelector(".action").textContent === "",
+      "Available thermostats omit temperature and HVAC status from the header",
+    );
+    assert(
+      control("target_temp_low").dataset.role === "heat" &&
+        control("target_temp_high").dataset.role === "cool",
+      "Heat and cool rules carry distinct color roles",
+    );
+    assert(
+      !control("target_temp_low").querySelector(".deadband-zone").hidden &&
+        control("target_temp_low")
+          .querySelector('.tick[data-temp="75"]')
+          .classList.contains("oob") &&
+        !control("target_temp_low")
+          .querySelector('.tick[data-temp="74"]')
+          .classList.contains("oob") &&
+        !control("target_temp_high").querySelector(".deadband-zone").hidden &&
+        control("target_temp_high")
+          .querySelector('.tick[data-temp="68"]')
+          .classList.contains("oob") &&
+        !control("target_temp_high")
+          .querySelector('.tick[data-temp="69"]')
+          .classList.contains("oob"),
+      "Heat and cool rules shade the unreachable 3°F deadband ends",
+    );
+    if (statusEntity) {
+      assert(
+        control("target_temp_low").classList.contains("active") &&
+          !control("target_temp_low").querySelector(".active-span").hidden &&
+          !control("target_temp_low").querySelector(".setpoint-value").hidden &&
+          control("target_temp_low").querySelector(".setpoint-value")
+            .textContent === "73°F" &&
+          !control("target_temp_high").classList.contains("active") &&
+          control("target_temp_high").querySelector(".active-span").hidden &&
+          control("target_temp_high").querySelector(".setpoint-value").hidden &&
+          control("target_temp_high").querySelector(".setpoint-value")
+            .textContent === "",
+        "Heating hvac_action highlights the heat rule, span, and inline target while hiding cool target text",
+      );
+      report(
+        "heat_cool",
+        { current_temperature: 77, target_temp_low: 71, target_temp_high: 74 },
+        "cooling",
+      );
+      assert(
+        !control("target_temp_low").classList.contains("active") &&
+          control("target_temp_low").querySelector(".setpoint-value").hidden &&
+          control("target_temp_high").classList.contains("active") &&
+          !control("target_temp_high").querySelector(".active-span").hidden &&
+          !control("target_temp_high").querySelector(".setpoint-value")
+            .hidden &&
+          control("target_temp_high").querySelector(".setpoint-value")
+            .textContent === "74°F",
+        "Cooling hvac_action highlights the cool rule, span, and inline target while hiding heat target text",
+      );
+      report(
+        "heat_cool",
+        { current_temperature: 73, target_temp_low: 73, target_temp_high: 76 },
+        "idle",
+      );
+      assert(
+        !control("target_temp_low").classList.contains("active") &&
+          !control("target_temp_high").classList.contains("active") &&
+          control("target_temp_low").querySelector(".setpoint-value").hidden &&
+          control("target_temp_high").querySelector(".setpoint-value").hidden,
+        "Idle hvac_action clears active highlights and hides inline target text",
+      );
+    }
+    const valueNow = (field) =>
+      control(field).querySelector('[role="slider"]').getAttribute("aria-valuenow");
+    assert(
+      valueNow("target_temp_low") === "73" &&
+        valueNow("target_temp_high") === "76",
+      "Each range target positions its slider at the reported temperature",
+    );
+    control("target_temp_low").querySelector('[data-step="-1"]').click();
+    control("target_temp_high").querySelector('[data-step="-1"]').click();
+    await settle();
+    assert(
+      JSON.stringify(calls) ===
+        JSON.stringify([
+          [
+            "climate",
+            "set_temperature",
+            {
+              entity_id: entity,
+              target_temp_low: 72,
+              target_temp_high: 75,
+            },
+          ],
+        ]),
+      "Debounced downward edits to both endpoints send one range payload",
+    );
+    assert(
+      ["target_temp_low", "target_temp_high"].every((field) =>
+        control(field)
+          .querySelector('[role="slider"]')
+          .getAttribute("aria-valuetext")
+          .includes("setting"),
+      ),
+      "Both unacknowledged setpoints remain visibly pending",
+    );
+    report("heat_cool", { target_temp_low: 72, target_temp_high: 75 });
+    assert(
+      ["target_temp_low", "target_temp_high"].every(
+        (field) =>
+          !control(field)
+            .querySelector('[role="slider"]')
+            .getAttribute("aria-valuetext")
+            .includes("setting"),
+      ),
+      "Reported range acknowledges the preview",
+    );
+    // Raising heat within the 3°F deadband auto-pushes cool and writes cool before heat.
+    calls.length = 0;
+    report("heat_cool", { target_temp_low: 71, target_temp_high: 75 });
+    control("target_temp_low").querySelector('[data-step="1"]').click();
+    control("target_temp_low").querySelector('[data-step="1"]').click();
+    assert(
+      valueNow("target_temp_low") === "73" &&
+        valueNow("target_temp_high") === "76",
+      "Raising heat within the deadband previews the auto-pushed cool setpoint",
+    );
+    await settle();
+    assert(
+      JSON.stringify(calls) ===
+        JSON.stringify([
+          [
+            "climate",
+            "set_temperature",
+            {
+              entity_id: entity,
+              target_temp_low: 71,
+              target_temp_high: 76,
+            },
+          ],
+          [
+            "climate",
+            "set_temperature",
+            {
+              entity_id: entity,
+              target_temp_low: 73,
+              target_temp_high: 76,
+            },
+          ],
+        ]),
+      "Raising both setpoints writes cooling first so Matter accepts the deadband",
+    );
+    report("heat_cool", { target_temp_low: 73, target_temp_high: 76 });
+    // Stepping back before commit restores a non-explicit auto-pushed companion.
+    calls.length = 0;
+    report("heat_cool", { target_temp_low: 71, target_temp_high: 75 });
+    control("target_temp_low").querySelector('[data-step="1"]').click();
+    control("target_temp_low").querySelector('[data-step="1"]').click();
+    control("target_temp_low").querySelector('[data-step="-1"]').click();
+    assert(
+      valueNow("target_temp_low") === "72" &&
+        valueNow("target_temp_high") === "75",
+      "Stepping back before commit restores an auto-pushed companion",
+    );
+    await settle();
+    assert(
+      JSON.stringify(calls) ===
+        JSON.stringify([
+          [
+            "climate",
+            "set_temperature",
+            {
+              entity_id: entity,
+              target_temp_low: 72,
+              target_temp_high: 75,
+            },
+          ],
+        ]),
+      "Restored companion sends a single range payload without moving cool",
+    );
+    report("heat_cool", { target_temp_low: 72, target_temp_high: 75 });
+    calls.length = 0;
+    const slider = control("target_temp_low").querySelector('[role="slider"]');
+    for (let i = 0; i < 8; i++)
+      slider.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowRight",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    await settle();
+    assert(
+      JSON.stringify(calls) ===
+        JSON.stringify([
+          [
+            "climate",
+            "set_temperature",
+            {
+              entity_id: entity,
+              target_temp_low: 72,
+              target_temp_high: 77,
+            },
+          ],
+          [
+            "climate",
+            "set_temperature",
+            {
+              entity_id: entity,
+              target_temp_low: 74,
+              target_temp_high: 77,
+            },
+          ],
+        ]),
+      "Keyboard edits cap heat at scale high minus deadband while pushing cool to scale high",
+    );
+    report("heat_cool", { target_temp_low: 74, target_temp_high: 77 });
+    // Lowering cool within the deadband auto-pushes heat down in a single call.
+    calls.length = 0;
+    control("target_temp_high").querySelector('[data-step="-1"]').click();
+    await settle();
+    assert(
+      JSON.stringify(calls) ===
+        JSON.stringify([
+          [
+            "climate",
+            "set_temperature",
+            {
+              entity_id: entity,
+              target_temp_low: 73,
+              target_temp_high: 76,
+            },
+          ],
+        ]),
+      "Lowering cool within the deadband auto-pushes heat down in one call",
+    );
+    report("heat_cool", { target_temp_low: 73, target_temp_high: 76 });
+    report("heat", { temperature: 70 });
+    assert(
+      !control("temperature").hidden &&
+        control("temperature").dataset.role === "heat" &&
+        control("temperature").querySelector(".setpoint-name").textContent ===
+          "Heat to" &&
+        control("target_temp_low").hidden &&
+        control("target_temp_high").hidden,
+      "Single-target heat mode hides range controls and carries heat role",
+    );
+    control("temperature").querySelector('[data-step="1"]').click();
+    await settle();
+    assert(
+      JSON.stringify(calls.at(-1)) ===
+        JSON.stringify([
+          "climate",
+          "set_temperature",
+          {
+            entity_id: entity,
+            temperature: 71,
+          },
+        ]),
+      "Heat mode retains the single-temperature payload",
+    );
+    report("heat", { temperature: 71 });
+    report("cool", { temperature: 74 });
+    assert(
+      !control("temperature").hidden &&
+        control("temperature").dataset.role === "cool" &&
+        control("temperature").querySelector(".setpoint-name").textContent ===
+          "Cool to" &&
+        control("temperature").querySelector(".deadband-zone").hidden,
+      "Single-target cool mode carries cool role, Cool to label, and no deadband shading",
+    );
+    report("heat", { temperature: 71 });
+    calls.length = 0;
+    control("temperature").querySelector('[data-step="-1"]').click();
+    const mode = zone.querySelector(".hvac-mode");
+    mode.value = "cool";
+    mode.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    assert(
+      JSON.stringify(calls) ===
+        JSON.stringify([
+          [
+            "climate",
+            "set_hvac_mode",
+            {
+              entity_id: entity,
+              hvac_mode: "cool",
+            },
+          ],
+        ]),
+      "Changing mode cancels an uncommitted target instead of sending it to the new mode",
+    );
+    for (const state of ["cool", "unavailable"]) {
+      calls.length = 0;
+      report("heat", { temperature: 71 });
+      control("temperature").querySelector('[data-step="-1"]').click();
+      toggle.click();
+      report(state, { temperature: 69 });
+      await settle();
+      assert(
+        calls.length === 0,
+        `An incoming ${state} report cancels the draft even outside Control Room`,
+      );
+      toggle.click();
+    }
+    report("heat_cool", { min_temp: 75, max_temp: 77, target_temp_low: 75, target_temp_high: 77 });
+    calls.length = 0;
+    const cramped = control("target_temp_high");
+    assert(
+      cramped.querySelector('[data-step="-1"]').disabled &&
+        cramped
+          .querySelector('[role="slider"]')
+          .getAttribute("aria-disabled") === "true",
+      "Ranges narrower than the deadband disable adjustment",
+    );
+    cramped
+      .querySelector('[role="slider"]')
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+      );
+    await settle();
+    assert(
+      calls.length === 0,
+      "An unadjustable range cannot send a temperature command",
+    );
+    report("heat_cool", { target_temp_low: 70, target_temp_high: 75 });
+    control("target_temp_low").querySelector('[data-step="1"]').click();
+    report("heat_cool", { target_temp_low: 70, target_temp_high: 72 });
+    await settle();
+    assert(
+      calls.length === 0,
+      "A changed companion endpoint that breaks the deadband cancels send",
+    );
+    report("unavailable", {});
+    assert(
+      !zone.querySelector(".action").hidden &&
+        zone.querySelector(".action").textContent === "Unavailable" &&
+        [...zone.querySelectorAll(".setpoint")].every((el) => el.hidden) &&
+        zone.querySelector(".hvac-mode").hidden,
+      "Unavailable thermostats show Unavailable in the header and expose no controls",
+    );
+    // Test map thermostat icon tinting and shared map dialog outside Control Room.
+    if (card.controlRoom) toggle.click();
+    const prevFloor = card.floorId;
+    const placement = card.config.placements?.[entity];
+    if (placement && card.floorId !== placement.floor) {
+      root.querySelector(`[data-floor="${placement.floor}"]`)?.click();
+    }
+    const mapButton = root.querySelector(`[data-device="${entity}"]`);
+    assert(mapButton, "Configured thermostat renders on its floor map");
+    report(
+      "heat_cool",
+      { current_temperature: 69, target_temp_low: 71, target_temp_high: 75 },
+      "heating",
+    );
+    assert(
+      mapButton.style.getPropertyValue("--fixture-color") ===
+        "var(--atlas-heat)" &&
+        mapButton.getAttribute("aria-label").includes("heating") &&
+        mapButton.title.includes("heating"),
+      "Map thermostat icon tints ember red and reports heating while active",
+    );
+    report(
+      "heat_cool",
+      { current_temperature: 76, target_temp_low: 71, target_temp_high: 74 },
+      "cooling",
+    );
+    assert(
+      mapButton.style.getPropertyValue("--fixture-color") ===
+        "var(--atlas-cool)" &&
+        mapButton.getAttribute("aria-label").includes("cooling") &&
+        mapButton.title.includes("cooling"),
+      "Map thermostat icon tints steel blue and reports cooling while active",
+    );
+    report(
+      "heat_cool",
+      {
+        current_temperature: 69,
+        target_temp_low: 71,
+        target_temp_high: 75,
+        hvac_action: "heating",
+      },
+      "idle",
+    );
+    assert(
+      mapButton.style.getPropertyValue("--fixture-color") ===
+        "var(--atlas-heat)",
+      "Primary entity hvac_action takes precedence over statusEntity",
+    );
+    report(
+      "heat_cool",
+      { current_temperature: 72, target_temp_low: 71, target_temp_high: 75 },
+      "idle",
+    );
+    assert(
+      mapButton.style.getPropertyValue("--fixture-color") ===
+        "var(--atlas-muted)",
+      "Idle map thermostat icon stays muted",
+    );
+    report("unavailable", {}, "heating");
+    assert(
+      mapButton.style.getPropertyValue("--fixture-color") ===
+        "var(--atlas-error)",
+      "Unavailable map thermostat icon uses error tint",
+    );
+    const moreInfos = [];
+    const onMoreInfo = (e) => moreInfos.push(e.detail.entityId);
+    card.addEventListener("hass-more-info", onMoreInfo);
+    try {
+      calls.length = 0;
+      report(
+        "heat_cool",
+        {
+          current_temperature: 69,
+          target_temp_low: 71,
+          target_temp_high: 75,
+        },
+        "heating",
+      );
+      mapButton.click();
+      const dialog = root.querySelector(
+        `dialog.thermostat-dialog[open][data-thermostat="${entity}"]`,
+      );
+      assert(
+        dialog && moreInfos.length === 0,
+        "Activating a map thermostat opens the shared House Atlas dialog instead of native more-info",
+      );
+      const dialogLow = dialog.querySelector('[data-field="target_temp_low"]');
+      const dialogHigh = dialog.querySelector(
+        '[data-field="target_temp_high"]',
+      );
+      assert(
+        dialogLow.classList.contains("active") &&
+          dialogLow.querySelector(".setpoint-value").textContent === "71°F" &&
+          dialogHigh.querySelector(".setpoint-value").hidden,
+        "Map thermostat dialog renders the active inline target and cues",
+      );
+      dialogLow.querySelector('[data-step="1"]').click();
+      dialogLow.querySelector('[data-step="1"]').click();
+      await settle();
+      assert(
+        JSON.stringify(calls) ===
+          JSON.stringify([
+            [
+              "climate",
+              "set_temperature",
+              {
+                entity_id: entity,
+                target_temp_low: 71,
+                target_temp_high: 76,
+              },
+            ],
+            [
+              "climate",
+              "set_temperature",
+              {
+                entity_id: entity,
+                target_temp_low: 73,
+                target_temp_high: 76,
+              },
+            ],
+          ]),
+        "Map thermostat dialog enforces 3°F auto-push and Cool-before-Heat Matter write ordering",
+      );
+      report(
+        "heat_cool",
+        {
+          current_temperature: 69,
+          target_temp_low: 73,
+          target_temp_high: 76,
+        },
+        "heating",
+      );
+      assert(
+        !dialogLow
+          .querySelector('[role="slider"]')
+          .getAttribute("aria-valuetext")
+          .includes("setting"),
+        "Map thermostat dialog clears pending state on HA acknowledgement",
+      );
+      dialog.querySelector(".more-info").click();
+      assert(
+        !root.querySelector("dialog[open]") &&
+          JSON.stringify(moreInfos) === JSON.stringify([entity]),
+        "More controls closes the map thermostat dialog and opens native HA details",
+      );
+    } finally {
+      card.removeEventListener("hass-more-info", onMoreInfo);
+      if (card.floorId !== prevFloor)
+        root.querySelector(`[data-floor="${prevFloor}"]`)?.click();
+    }
+    return "PASS: deadband auto-push, ordered Matter writes, color roles, active HVAC cues, map dialog & icon tint, range/single modes, mode-change cancellation and unavailable state";
+  } finally {
+    root.querySelector("dialog[open]")?.close();
+    card.hass = hass;
+    if (card.controlRoom !== wasOpen) toggle.click();
+  }
+}
+
 export async function checkMapControls(card, hass) {
   const calls = [];
   const fixture = {
@@ -289,11 +843,13 @@ export async function checkMapControls(card, hass) {
     );
     fixture.states["light.living_room_floor_light_left"].state = "on";
     card.hass = { ...fixture };
-    const boundary = new DOMPoint(200, 217).matrixTransform(
+    const boundary = new DOMPoint(180, 195).matrixTransform(
       root.querySelector(".light-map").getScreenCTM(),
     );
     event(
-      root.querySelector('[data-device="climate.foyer_main_floor_thermostat"]'),
+      root.querySelector(
+        '[data-device="light.main_bedroom_fluff_floor_lamp"]',
+      ),
       "click",
       { detail: 1, clientX: boundary.x, clientY: boundary.y },
     );
@@ -305,7 +861,7 @@ export async function checkMapControls(card, hass) {
     assert(
       boundaryChoices.length === 2 &&
         boundaryChoices.some((b) =>
-          b.getAttribute("aria-label").includes("Foyer"),
+          b.getAttribute("aria-label").includes("Main Bedroom"),
         ) &&
         boundaryChoices.some((b) =>
           b.getAttribute("aria-label").includes("Living Room"),
