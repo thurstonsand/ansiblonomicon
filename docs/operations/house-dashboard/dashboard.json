@@ -750,12 +750,8 @@
                     "action": "lights",
                     "scenes": [
                       {
-                        "from": "06:00",
-                        "entity": "scene.thurston_office_blossom"
-                      },
-                      {
-                        "from": "18:00",
-                        "entity": "scene.thurston_office_tokyo"
+                        "from": "00:00",
+                        "entity": "script.thurston_office_lighting"
                       }
                     ]
                   }
