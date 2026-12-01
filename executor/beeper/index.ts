@@ -127,7 +127,8 @@ function cursor(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
-const CHAT_ID = "chat is a chat id from list_chats or search_messages.";
+const NetworkName = string({ description: "A network's name, such as iMessage or WhatsApp." }).optional();
+const OlderCursor = string({ description: 'The "older" cursor from the previous page.' }).optional();
 
 export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
   const headers = headersFor(app.accounts.beeper.fields);
@@ -282,22 +283,18 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
   const listChats = query(
     {
       description:
-        "List chats across every network, newest activity first: iMessage, WhatsApp, Signal, Telegram, Google Chat, Google Voice, Facebook, Instagram, Beeper. " +
-        "Each chat is one conversation on one network; the same person can have a chat on several networks. " +
-        "Inputs (all optional): query finds chats by participant name, or by chat title with by_title true; network limits to one network by name; " +
-        'type is "single" or "group"; unread_only lists only chats with unread messages and includes those messages; ' +
-        "include_low_priority and include_archived add chats the inbox hides; limit (default 20, max 100); " +
-        "older is the cursor from a previous page.",
+        "List chats, newest activity first. Without query, lists the inbox, which leaves out archived and low-priority chats. " +
+        "A reaction counts as activity and shows on the message it reacts to.",
       input: object({
-        query: string().optional(),
+        query: string({ description: "A participant's name, or the chat's title with by_title." }).optional(),
         by_title: boolean().optional(),
-        network: string().optional(),
-        type: string().optional(),
-        unread_only: boolean().optional(),
+        network: NetworkName,
+        type: string({ description: '"single" or "group".' }).optional(),
+        unread_only: boolean({ description: "Only chats with unread messages, each with those messages." }).optional(),
         include_low_priority: boolean().optional(),
         include_archived: boolean().optional(),
-        limit: number().optional(),
-        older: string().optional(),
+        limit: number({ description: "Default 20, max 100." }).optional(),
+        older: OlderCursor,
       }),
     },
     async (call, input) => {
@@ -337,10 +334,8 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
   const getMessages = query(
     {
       description:
-        "Read a chat's messages, oldest to newest, with reactions, replies, attachments and transcriptions. " +
-        `${CHAT_ID} Without a cursor, returns the latest messages; older is the "older" cursor from a previous call, ` +
-        "to read further back.",
-      input: object({ chat: string(), older: string().optional() }),
+        "Read a chat's latest messages, oldest to newest, with reactions, replies, attachments and voice note transcriptions.",
+      input: object({ chat_id: string(), older: OlderCursor }),
     },
     async (call, input) => {
       const params = new URLSearchParams();
@@ -349,8 +344,8 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
         params.set("direction", "before");
       }
       const [c, page, names] = await Promise.all([
-        chat(call, input.chat),
-        api(call, `/v1/chats/${path(input.chat)}/messages?${params}`, Page(Message)),
+        chat(call, input.chat_id),
+        api(call, `/v1/chats/${path(input.chat_id)}/messages?${params}`, Page(Message)),
         networks(call),
       ]);
       const messages = page.items.filter(visible).reverse();
@@ -365,21 +360,19 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
 
   const searchMessages = query(
     {
-      description:
-        "Search messages across every chat, newest first. Inputs (all optional): query matches all its words literally, so use the words the person would have written; " +
-        'chat limits to one chat id; network limits to one network by name; from is "me" or "others"; ' +
-        'after and before are ISO 8601 times; media is a list such as ["image"], ["video"], ["link"], ["file"] or ["any"]; ' +
-        "limit (default and max 20); older is the cursor from a previous page.",
+      description: "Search messages across every chat, newest first.",
       input: object({
-        query: string().optional(),
-        chat: string().optional(),
-        network: string().optional(),
-        from: string().optional(),
-        after: string().optional(),
-        before: string().optional(),
-        media: array(string()).optional(),
-        limit: number().optional(),
-        older: string().optional(),
+        query: string({
+          description: "Matches all its words literally, so use the words the person would have written.",
+        }).optional(),
+        chat_id: string().optional(),
+        network: NetworkName,
+        from: string({ description: '"me" or "others".' }).optional(),
+        after: string({ description: "An ISO 8601 time." }).optional(),
+        before: string({ description: "An ISO 8601 time." }).optional(),
+        media: array(string({ description: '"image", "video", "link", "file" or "any".' })).optional(),
+        limit: number({ description: "Default and max 20." }).optional(),
+        older: OlderCursor,
       }),
     },
     async (call, input) => {
@@ -388,7 +381,7 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
         excludeLowPriority: "false",
       });
       if (input.query) params.set("query", input.query);
-      if (input.chat) params.append("chatIDs", input.chat);
+      if (input.chat_id) params.append("chatIDs", input.chat_id);
       if (input.network) for (const id of await accountIDs(call, input.network)) params.append("accountIDs", id);
       if (input.from) params.set("sender", input.from);
       if (input.after) params.set("dateAfter", input.after);
@@ -419,10 +412,13 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
   const getImage = query(
     {
       description:
-        "See an image from a message: returns it as an image, scaled to at most 1568 px and stripped of metadata. " +
-        "For a video, returns its preview frame when the network sent one. " +
-        `${CHAT_ID} message is its id; index picks one of the message's attachments (default 0).`,
-      input: object({ chat: string(), message: string(), index: number().optional() }),
+        "See an image attachment, scaled to at most 1568 px and stripped of metadata. " +
+        "For a video, returns its preview frame when the network sent one.",
+      input: object({
+        chat_id: string(),
+        message_id: string(),
+        index: number({ description: "The attachment's index in the message; default 0." }).optional(),
+      }),
     },
     async (call, input) =>
       api(
@@ -433,25 +429,23 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
           width: number(),
           height: number(),
         }),
-        { method: "POST", body: { chat: input.chat, message: input.message, index: input.index ?? 0 } },
+        { method: "POST", body: { chat: input.chat_id, message: input.message_id, index: input.index ?? 0 } },
       ),
   );
 
   const uploadFile = mutation(
     {
       description:
-        "Get a link to upload a file for send_message to attach. name is the file name with extension, such as report.pdf. " +
-        "Returns a one-use link and a curl command; run it in a shell with the file's path, " +
-        'and the "upload" in its answer is the upload id. The link expires in ten minutes and takes files up to 100 MB.',
-      input: object({ name: string({ minLength: 1 }) }),
+        "Returns a one-use curl command; run it with the file's path to get an upload_id for send_message. " +
+        "It expires in ten minutes and takes files up to 100 MB.",
+      input: object({ filename: string({ minLength: 1 }) }),
     },
     async (call, input) => {
-      const link = await api(call, "/beeper/upload-links", object({ token: string(), expires: string() }), {
+      const link = await api(call, "/beeper/upload-links", object({ token: string() }), {
         method: "POST",
-        body: { name: input.name },
+        body: { name: input.filename },
       });
-      const url = `${BASE}/beeper/uploads/${link.token}`;
-      return { url, expires: link.expires, command: `curl -sS --fail-with-body -T <path to ${input.name}> '${url}'` };
+      return `curl -sS --fail-with-body -T <path to ${input.filename}> '${BASE}/beeper/uploads/${link.token}'`;
     },
   );
 
@@ -459,26 +453,23 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
 
   const sendMessage = mutation(
     {
-      description:
-        `Send a message: text, a file, or both. ${CHAT_ID} text accepts Markdown on networks with formatting. ` +
-        "file is an upload id from upload_file; one file per message. " +
-        "reply_to is a message id to reply to. Sends exactly where chat says; it never picks another network.",
+      description: "Send a message: text, a file, or both. It goes exactly where chat_id says, never to another network.",
       input: object({
-        chat: string(),
+        chat_id: string(),
         text: string({ minLength: 1 }).optional(),
-        file: string({ minLength: 1 }).optional(),
-        reply_to: string().optional(),
+        upload_id: string({ minLength: 1, description: "From upload_file." }).optional(),
+        reply_to_id: string().optional(),
       }),
       approval: always(),
     },
     async (call, input) => {
-      if (!input.text && !input.file) throw new Error("Send text, a file, or both.");
-      const result = await api(call, `/v1/chats/${path(input.chat)}/messages`, sent, {
+      if (!input.text && !input.upload_id) throw new Error("Send text, a file, or both.");
+      const result = await api(call, `/v1/chats/${path(input.chat_id)}/messages`, sent, {
         method: "POST",
         body: {
           ...(input.text && { text: input.text }),
-          ...(input.file && { attachment: { uploadID: input.file } }),
-          ...(input.reply_to && { replyToMessageID: input.reply_to }),
+          ...(input.upload_id && { attachment: { uploadID: input.upload_id } }),
+          ...(input.reply_to_id && { replyToMessageID: input.reply_to_id }),
         },
       });
       return { chat: result.chatID, message: result.pendingMessageID };
@@ -487,12 +478,12 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
 
   const react = mutation(
     {
-      description: `React to a message with an emoji, or take your reaction back with remove. ${CHAT_ID} message is its id.`,
-      input: object({ chat: string(), message: string(), emoji: string({ minLength: 1 }), remove: boolean().optional() }),
+      description: "React to a message with an emoji, or take your reaction back.",
+      input: object({ chat_id: string(), message_id: string(), emoji: string({ minLength: 1 }), remove: boolean().optional() }),
       approval: always(),
     },
     async (call, input) => {
-      const reactions = `/v1/chats/${path(input.chat, "messages", input.message, "reactions")}`;
+      const reactions = `/v1/chats/${path(input.chat_id, "messages", input.message_id, "reactions")}`;
       if (input.remove) {
         await call.fetch(`${BASE}${reactions}/${encodeURIComponent(input.emoji)}`, { method: "DELETE", headers, signal: call.signal }).then(ok);
       } else {
@@ -504,12 +495,12 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
 
   const editMessage = mutation(
     {
-      description: `Replace the text of a message you sent. ${CHAT_ID} message is its id. Networks allow edits only for a while after sending.`,
-      input: object({ chat: string(), message: string(), text: string({ minLength: 1 }) }),
+      description: "Replace the text of a message you sent. Networks allow this only for a while after sending, and not every network.",
+      input: object({ chat_id: string(), message_id: string(), text: string({ minLength: 1 }) }),
       approval: always(),
     },
     async (call, input) => {
-      await api(call, `/v1/chats/${path(input.chat, "messages", input.message)}`, object({ id: string() }), {
+      await api(call, `/v1/chats/${path(input.chat_id, "messages", input.message_id)}`, object({ id: string() }), {
         method: "PUT",
         body: { text: input.text },
       });
@@ -519,13 +510,13 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
 
   const deleteMessage = mutation(
     {
-      description: `Unsend a message you sent, for everyone. ${CHAT_ID} message is its id. Networks allow this only for a while after sending.`,
-      input: object({ chat: string(), message: string() }),
+      description: "Unsend a message you sent, for everyone. Networks allow this only for a while after sending, and not every network.",
+      input: object({ chat_id: string(), message_id: string() }),
       approval: always(),
     },
     async (call, input) => {
       await call
-        .fetch(`${BASE}/v1/chats/${path(input.chat, "messages", input.message)}`, { method: "DELETE", headers, signal: call.signal })
+        .fetch(`${BASE}/v1/chats/${path(input.chat_id, "messages", input.message_id)}`, { method: "DELETE", headers, signal: call.signal })
         .then(ok);
       return { ok: true };
     },
@@ -533,12 +524,12 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
 
   const markRead = mutation(
     {
-      description: `Mark a chat read, which the other people in it may see. ${CHAT_ID}`,
-      input: object({ chat: string() }),
+      description: "Mark a chat read, which the other people in it may see.",
+      input: object({ chat_id: string() }),
       approval: always(),
     },
     async (call, input) => {
-      await api(call, `/v1/chats/${path(input.chat)}/read`, object({ id: string() }), { method: "POST", body: {} });
+      await api(call, `/v1/chats/${path(input.chat_id)}/read`, object({ id: string() }), { method: "POST", body: {} });
       return { ok: true };
     },
   );
@@ -571,27 +562,19 @@ async function ok(response: Response) {
 }
 
 const INSTRUCTIONS = `
-These tools are Thurston's messages on every network, through Beeper. Every chat tool takes a chat id, and a chat is one conversation on one network.
+Thurston's messages on iMessage, WhatsApp, Signal, Telegram, Google Chat, Google Voice, Facebook, Instagram and Beeper. A chat is one conversation on one network, so one person often has several chats.
 
-Finding a chat
-- For a person, call list_chats with query set to their name. One person often has a chat on several networks, such as iMessage and WhatsApp; each comes back as its own chat with its network.
-- For a group by its name, use list_chats with query and by_title true. Add type "single" or "group" to narrow.
-- When the person's name matches several people, ask which one rather than guessing.
+Tools
+- list_chats finds a chat by person or group name, and with unread_only, what is new along with the messages.
+- get_messages reads a chat; search_messages finds words across chats.
+- get_image shows an image or video attachment.
+- send_message sends text, a file, or both; upload_file first uploads the file.
+- react, edit_message, delete_message and mark_read act on a message or chat.
 
-Choosing where to reply
-- Replying to a particular message: send in that message's chat, with reply_to when quoting it helps.
-- Otherwise, write in the chat with that person that has the most recent activity. Do not switch networks unless asked.
-
-Reading
-- What's new: list_chats with unread_only true returns each unread chat with its unread messages, so a separate read is rarely needed.
-- A chat's last_activity can be newer than its newest message: a reaction counts as activity and shows on the message it reacts to, under reactions.
-- get_messages returns the latest page; pass its older cursor to read further back.
-- search_messages finds words across all chats; filter with chat, network, from, after and before.
-- Attachments list an index; pass it to get_image to see an image. Voice notes carry a transcription when one exists.
+Choosing a chat
+- When a name matches several people, ask which one rather than guessing.
+- Reply in the chat of the message you are answering. Otherwise use the person's chat with the most recent activity, and switch networks only when asked.
 
 Sending
-- send_message, react, edit_message, delete_message and mark_read each ask Thurston to approve. Say what you will send and where before calling.
-- To send a file, upload it with upload_file first, then pass the upload id to send_message as file, with text as its caption if wanted: one file per message. iMessage shows the caption as its own message after the file.
-- upload_file returns a curl command that uploads a file from your machine, so its bytes never enter your context. Sending a file needs a shell to run it.
-- Edits and unsends work only for a short while after sending, and not on every network.
+- Every tool that sends or changes something asks Thurston to approve it. Say what you will send and where before calling.
 `.trim();

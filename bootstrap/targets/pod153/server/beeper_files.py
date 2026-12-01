@@ -14,7 +14,6 @@ import argparse
 import base64
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -185,8 +184,7 @@ def upload_link(body: dict[str, object], authorization: str) -> dict[str, object
         for expired in [t for t, link in LINKS.items() if link.expires <= now]:
             del LINKS[expired]
         LINKS[token] = Link(authorization, str(body["name"]), now + LINK_SECONDS)
-    expires = datetime.fromtimestamp(now + LINK_SECONDS, UTC)
-    return {"token": token, "expires": expires.isoformat(timespec="seconds")}
+    return {"token": token}
 
 
 def upload(token: str, length: int, read: Callable[[int], bytes]) -> dict[str, object]:
@@ -208,12 +206,7 @@ def upload(token: str, length: int, read: Callable[[int], bytes]) -> dict[str, o
         raise Failure(
             HTTPStatus.BAD_GATEWAY, f"Beeper refused the file: {uploaded.get('error')}"
         )
-    return {
-        "upload": uploaded["uploadID"],
-        "name": uploaded.get("fileName"),
-        "mime": uploaded.get("mimeType"),
-        "bytes": uploaded.get("fileSize"),
-    }
+    return {"upload_id": uploaded["uploadID"]}
 
 
 ROUTES = {"/beeper/images": image, "/beeper/upload-links": upload_link}
