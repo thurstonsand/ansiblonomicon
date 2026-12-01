@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 import time
 
-RESOLVER = Path("/etc/resolv.conf")
+RESOLVER = Path("/run/systemd/resolve/resolv.conf")
 DEADLINE_SECONDS = 120
 POLL_SECONDS = 0.5
 
@@ -33,7 +33,9 @@ def nameservers() -> list[str]:
     return [
         fields[1]
         for fields in (line.split() for line in RESOLVER.read_text().splitlines())
-        if len(fields) > 1 and fields[0] == "nameserver"
+        if len(fields) > 1
+        and fields[0] == "nameserver"
+        and not fields[1].startswith("127.")
     ]
 
 

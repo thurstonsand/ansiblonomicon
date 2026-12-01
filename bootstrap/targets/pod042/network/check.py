@@ -3,6 +3,7 @@
 
 import json
 from pathlib import Path
+import socket
 import subprocess
 from typing import Any, cast
 
@@ -15,6 +16,7 @@ GATEWAY = "10.10.10.1"
 TAILSCALE_ADDRESS = "100.64.249.18"
 TAILSCALE_DNS_NAME = "pod042.tail5f024.ts.net."
 TAILSCALE_TAGS = ["tag:pod042"]
+UPSTREAM_RESOLVER = Path("/run/systemd/resolve/resolv.conf")
 
 
 def output(*command: str) -> str:
@@ -178,6 +180,23 @@ def verify_tailscale(status: dict[str, Any], preferences: dict[str, Any]) -> lis
         errors.append("Tailscale must not use an exit node")
     if preferences.get("RunSSH") is not True:
         errors.append("Tailscale SSH must be enabled")
+    try:
+        resolved = {
+            info[4][0]
+            for info in socket.getaddrinfo(
+                TAILSCALE_DNS_NAME.rstrip("."), None, socket.AF_INET
+            )
+        }
+    except OSError as error:
+        errors.append(
+            f"Tailscale MagicDNS name {TAILSCALE_DNS_NAME} failed to resolve: {error}"
+        )
+    else:
+        if TAILSCALE_ADDRESS not in resolved:
+            errors.append(
+                f"Tailscale MagicDNS name {TAILSCALE_DNS_NAME} resolved to "
+                f"{sorted(resolved)}, not {TAILSCALE_ADDRESS}"
+            )
     return errors
 
 
@@ -186,7 +205,7 @@ def main() -> int:
         json.loads(output("/usr/sbin/ip", "-json", "link", "show")),
         json.loads(output("/usr/sbin/ip", "-json", "address", "show")),
         json.loads(output("/usr/sbin/ip", "-json", "route", "show", "table", "main")),
-        Path("/etc/resolv.conf").read_text(),
+        UPSTREAM_RESOLVER.read_text(),
         output("/usr/sbin/sysctl", "-n", "net.ipv4.ip_forward"),
         output("/usr/sbin/sysctl", "-n", "net.ipv6.conf.all.forwarding"),
         output("/usr/sbin/ethtool", INTERFACE),

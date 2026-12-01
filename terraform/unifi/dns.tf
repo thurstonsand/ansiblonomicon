@@ -8,6 +8,7 @@ locals {
     "logs.thurstons.house",
     "netdata.thurstons.house",
     "neutarr.thurstons.house",
+    "no9-type-s.thurstons.house",
     "nurb.thurstons.house",
     "plex.thurstons.house",
     "pod042.thurstons.house",

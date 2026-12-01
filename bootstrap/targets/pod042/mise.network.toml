@@ -4,10 +4,21 @@ run = [
   "mise bootstrap packages apply --update --yes",
 ]
 
+# On a fresh systemd-resolved install, dbus can reload before sysusers creates systemd-resolve,
+# leaving org.freedesktop.resolve1 unclaimed until dbus reloads and systemd-resolved restarts.
+[bootstrap.hooks.post-packages]
+run = '''
+if ! resolvectl status >/dev/null 2>&1; then
+  sudo -n /usr/bin/systemctl reload dbus.service
+  sudo -n /usr/bin/systemctl restart systemd-resolved.service
+fi
+'''
+
 [bootstrap.packages]
 "apt:ethtool" = "latest"
 "apt:ifupdown" = "latest"
 "apt:iproute2" = "latest"
+"apt:systemd-resolved" = "latest"
 "apt:tailscale" = "latest"
 # Diagnosis tools for the probe namespace. avahi-utils is deliberately absent: its
 # browser needs a daemon and D-Bus that the namespace does not have.
@@ -105,6 +116,34 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+[bootstrap.directories."/etc/systemd/resolved.conf.d"]
+owner = "root"
+group = "root"
+mode = "0755"
+
+# Pin the Bunker resolver globally so a systemd-resolved restart (e.g. unattended-upgrades)
+# never loses 10.10.10.1 between DHCP renewals, and keep mDNS/LLMNR off beside the Scanners beacon.
+[bootstrap.files."/etc/systemd/resolved.conf.d/10-pod042.conf"]
+content = '''
+[Resolve]
+DNS=10.10.10.1
+FallbackDNS=
+Domains=localdomain
+LLMNR=no
+MulticastDNS=no
+'''
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["systemd-resolved"]
+
+[bootstrap.files."/etc/systemd/system/tailscale-split-dns.service"]
+source = "network/tailscale-split-dns.service"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["tailscale-split-dns"]
+
 [bootstrap.services.forward-policy]
 state = "running"
 enabled = true
@@ -119,9 +158,19 @@ state = "running"
 enabled = true
 on_change = "restart"
 
+[bootstrap.services.systemd-resolved]
+state = "running"
+enabled = true
+on_change = "restart"
+
 [bootstrap.services.tailscaled]
 state = "running"
 enabled = true
+
+[bootstrap.services.tailscale-split-dns]
+state = "running"
+enabled = true
+on_change = "restart"
 
 [bootstrap.hooks.final]
 run = [
@@ -131,6 +180,7 @@ run = [
 if [ "$(sudo -n /usr/bin/tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["BackendState"])')" = "Running" ]; then
   sudo -n /usr/bin/tailscale up --reset --hostname=pod042 --accept-dns=false --accept-routes=false --advertise-tags=tag:pod042 --advertise-routes= --advertise-exit-node=false --exit-node= --exit-node-allow-lan-access=false --report-posture=false --ssh=true
   sudo -n /usr/bin/tailscale wait --timeout=15s
+  sudo -n /usr/bin/systemctl restart tailscale-split-dns.service
 fi
 ''',
   "sudo -n /usr/bin/python3 network/check.py",

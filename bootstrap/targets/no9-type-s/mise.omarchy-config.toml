@@ -170,6 +170,8 @@ if ! LC_ALL=C lpstat -v | grep -qxF 'device for Canon_MF650C: ipp://printer.thur
   sudo -n lpadmin -p Canon_MF650C -E -v ipp://printer.thurstons.house/ipp/print -m everywhere \
     -D 'Canon MF650C Series' -o printer-is-shared=false
 fi
+# Allow only pod042's ingress Caddy to reach T3 Code Desktop's LAN server so Network Access stays closed on other networks.
+sudo -n ufw allow proto tcp from 10.10.10.42 to any port 3773 comment 'pod042 Caddy to T3 Code' >/dev/null
 # Both channels share one AppImage path. Inspect its embedded version, not the launcher name, which self-updates leave unchanged.
 if [ ! -x ~/.local/share/t3code/T3-Code.AppImage ] || ! (
   set -e

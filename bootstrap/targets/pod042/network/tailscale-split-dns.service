@@ -1,0 +1,13 @@
+[Unit]
+Description=Route Tailscale MagicDNS domain through 100.100.100.100
+After=tailscaled.service systemd-resolved.service
+BindsTo=tailscaled.service
+PartOf=tailscaled.service systemd-resolved.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c '/usr/bin/tailscale wait --timeout=30s && /usr/bin/resolvectl default-route tailscale0 false && /usr/bin/resolvectl domain tailscale0 ~tail5f024.ts.net && /usr/bin/resolvectl dns tailscale0 100.100.100.100'
+
+[Install]
+WantedBy=multi-user.target tailscaled.service systemd-resolved.service

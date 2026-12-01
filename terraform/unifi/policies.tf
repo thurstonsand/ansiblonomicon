@@ -139,6 +139,29 @@ resource "unifi_firewall_policy" "pod042_to_scrypted" {
   }
 }
 
+# pod042's ingress Caddy terminates HTTPS for no9-type-s's T3 Code server.
+resource "unifi_firewall_policy" "pod042_to_no9_type_s" {
+  name                 = "pod042 to no9-type-s T3 Code"
+  action               = "ALLOW"
+  protocol             = "tcp"
+  ip_version           = "IPV4"
+  create_allow_respond = true
+
+  source = {
+    zone_id         = unifi_firewall_zone.bunker.id
+    matching_target = "IP"
+    ips             = [unifi_client.pod042.fixed_ip]
+  }
+
+  destination = {
+    zone_id            = unifi_firewall_zone.yorha.id
+    matching_target    = "IP"
+    ips                = [unifi_client.framework_omarchy.fixed_ip]
+    port               = "3773"
+    port_matching_type = "SPECIFIC"
+  }
+}
+
 resource "unifi_firewall_policy" "home_assistant_to_matic" {
   name                 = "Home Assistant to Matic"
   action               = "ALLOW"

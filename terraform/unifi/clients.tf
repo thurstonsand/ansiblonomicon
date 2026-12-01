@@ -78,6 +78,7 @@ resource "unifi_client" "thurston_ipad" {
 resource "unifi_client" "framework_omarchy" {
   mac            = "2c:ea:fc:6e:fc:9e"
   name           = "Framework Laptop - Omarchy"
+  fixed_ip       = "10.10.20.188"
   allow_existing = true
 }
 

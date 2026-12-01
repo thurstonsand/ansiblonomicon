@@ -186,6 +186,19 @@ owner = "root"
 group = "wheel"
 mode = "0644"
 
+# Tailscale keeps --accept-dns=false so override_local_dns does not replace 10.10.10.1 with NextDNS
+# and break local UniFi names; route only the tailnet domain to Tailscale's local MagicDNS responder.
+[bootstrap.directories."/etc/resolver"]
+owner = "root"
+group = "wheel"
+mode = "0755"
+
+[bootstrap.files."/etc/resolver/tail5f024.ts.net"]
+content = "nameserver 100.100.100.100\n"
+owner = "root"
+group = "wheel"
+mode = "0644"
+
 # Xcode's compilation cache otherwise keeps up to half the free disk, and agents
 # building every worktree filled it to 22 GB. Xcode and xcodebuild both read this.
 [bootstrap.macos.defaults."org.swift.swift-build"]
