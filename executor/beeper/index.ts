@@ -438,19 +438,40 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
   );
 
   const sent = object({ chatID: string(), pendingMessageID: string() });
+  const uploaded = object({ uploadID: string().optional(), error: string().optional() });
 
   const sendMessage = mutation(
     {
       description:
-        `Send a text message. ${CHAT_ID} text accepts Markdown on networks with formatting. ` +
+        `Send a message: text, a file, or both. ${CHAT_ID} text accepts Markdown on networks with formatting. ` +
+        "file is one attachment: name is its file name with extension, such as report.pdf, and data is its bytes in base64. " +
         "reply_to is a message id to reply to. Sends exactly where chat says; it never picks another network.",
-      input: object({ chat: string(), text: string({ minLength: 1 }), reply_to: string().optional() }),
+      input: object({
+        chat: string(),
+        text: string({ minLength: 1 }).optional(),
+        file: object({ name: string({ minLength: 1 }), data: string({ minLength: 1 }) }).optional(),
+        reply_to: string().optional(),
+      }),
       approval: always(),
     },
     async (call, input) => {
+      if (!input.text && !input.file) throw new Error("Send text, a file, or both.");
+      let attachment: { uploadID: string } | undefined;
+      if (input.file) {
+        const upload = await api(call, "/v1/assets/upload/base64", uploaded, {
+          method: "POST",
+          body: { content: input.file.data, fileName: input.file.name },
+        });
+        if (!upload.uploadID) throw new Error(`Beeper refused the file: ${upload.error ?? "no upload id"}`);
+        attachment = { uploadID: upload.uploadID };
+      }
       const result = await api(call, `/v1/chats/${path(input.chat)}/messages`, sent, {
         method: "POST",
-        body: { text: input.text, ...(input.reply_to && { replyToMessageID: input.reply_to }) },
+        body: {
+          ...(input.text && { text: input.text }),
+          ...(attachment && { attachment }),
+          ...(input.reply_to && { replyToMessageID: input.reply_to }),
+        },
       });
       return { chat: result.chatID, message: result.pendingMessageID };
     },
@@ -561,5 +582,6 @@ Reading
 
 Sending
 - send_message, react, edit_message, delete_message and mark_read each ask Thurston to approve. Say what you will send and where before calling.
+- To send a file, pass it to send_message as file, with text as its caption if wanted: one file per message. The bytes travel in the tool input as base64, so this suits small files you hold, such as a PDF or a photo, and files another tool returned inside execute, such as an email attachment's blob. iMessage shows the caption as its own message after the file.
 - Edits and unsends work only for a short while after sending, and not on every network.
 `.trim();
