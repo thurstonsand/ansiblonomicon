@@ -472,9 +472,14 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
           ...(input.reply_to_id && { replyToMessageID: input.reply_to_id }),
         },
       });
-      return { chat: result.chatID, message: result.pendingMessageID };
+      return { chat_id: result.chatID, message_id: result.pendingMessageID };
     },
   );
+
+  // send_message answers with a pending id, which deleting refuses; Beeper resolves either kind to the final id.
+  async function messageID(call: Call, chatID: string, id: string) {
+    return (await api(call, `/v1/chats/${path(chatID, "messages", id)}`, object({ id: string() }))).id;
+  }
 
   const react = mutation(
     {
@@ -483,7 +488,8 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
       approval: always(),
     },
     async (call, input) => {
-      const reactions = `/v1/chats/${path(input.chat_id, "messages", input.message_id, "reactions")}`;
+      const id = await messageID(call, input.chat_id, input.message_id);
+      const reactions = `/v1/chats/${path(input.chat_id, "messages", id, "reactions")}`;
       if (input.remove) {
         await call.fetch(`${BASE}${reactions}/${encodeURIComponent(input.emoji)}`, { method: "DELETE", headers, signal: call.signal }).then(ok);
       } else {
@@ -495,12 +501,14 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
 
   const editMessage = mutation(
     {
-      description: "Replace the text of a message you sent. Networks allow this only for a while after sending, and not every network.",
+      description:
+        "Replace the text of a message you sent, unless it has an attachment. Networks allow this only for a while after sending, and not every network.",
       input: object({ chat_id: string(), message_id: string(), text: string({ minLength: 1 }) }),
       approval: always(),
     },
     async (call, input) => {
-      await api(call, `/v1/chats/${path(input.chat_id, "messages", input.message_id)}`, object({ id: string() }), {
+      const id = await messageID(call, input.chat_id, input.message_id);
+      await api(call, `/v1/chats/${path(input.chat_id, "messages", id)}`, object({ id: string() }), {
         method: "PUT",
         body: { text: input.text },
       });
@@ -515,8 +523,9 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
       approval: always(),
     },
     async (call, input) => {
+      const id = await messageID(call, input.chat_id, input.message_id);
       await call
-        .fetch(`${BASE}/v1/chats/${path(input.chat_id, "messages", input.message_id)}`, { method: "DELETE", headers, signal: call.signal })
+        .fetch(`${BASE}/v1/chats/${path(input.chat_id, "messages", id)}`, { method: "DELETE", headers, signal: call.signal })
         .then(ok);
       return { ok: true };
     },
