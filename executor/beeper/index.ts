@@ -440,23 +440,12 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
   const uploadFile = mutation(
     {
       description:
-        "Upload a file for send_message to attach; returns its upload id. name is the file name with extension, such as report.pdf. " +
-        "With a shell, pass only name: this returns a one-use link and a curl command; run it with the file's path, " +
-        'and the "upload" in its answer is the id. The link expires in ten minutes and takes files up to 100 MB. ' +
-        "Without a shell, also pass data, the file's bytes in base64, for a small file or one another tool returned; this returns the id itself.",
-      input: object({ name: string({ minLength: 1 }), data: string({ minLength: 1 }).optional() }),
+        "Get a link to upload a file for send_message to attach. name is the file name with extension, such as report.pdf. " +
+        "Returns a one-use link and a curl command; run it in a shell with the file's path, " +
+        'and the "upload" in its answer is the upload id. The link expires in ten minutes and takes files up to 100 MB.',
+      input: object({ name: string({ minLength: 1 }) }),
     },
     async (call, input) => {
-      if (input.data) {
-        const upload = await api(
-          call,
-          "/v1/assets/upload/base64",
-          object({ uploadID: string().optional(), error: string().optional() }),
-          { method: "POST", body: { content: input.data, fileName: input.name } },
-        );
-        if (!upload.uploadID) throw new Error(`Beeper refused the file: ${upload.error ?? "no upload id"}`);
-        return { upload: upload.uploadID };
-      }
       const link = await api(call, "/beeper/upload-links", object({ token: string(), expires: string() }), {
         method: "POST",
         body: { name: input.name },
@@ -603,6 +592,6 @@ Reading
 Sending
 - send_message, react, edit_message, delete_message and mark_read each ask Thurston to approve. Say what you will send and where before calling.
 - To send a file, upload it with upload_file first, then pass the upload id to send_message as file, with text as its caption if wanted: one file per message. iMessage shows the caption as its own message after the file.
-- upload_file with only a name returns a curl command for a file on your machine, which keeps its bytes out of your context. Pass data in base64 only without a shell, or for a file another tool returned inside execute, such as an email attachment's blob.
+- upload_file returns a curl command that uploads a file from your machine, so its bytes never enter your context. Sending a file needs a shell to run it.
 - Edits and unsends work only for a short while after sending, and not on every network.
 `.trim();

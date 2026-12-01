@@ -40,11 +40,10 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "pod153" {
         service        = "http://127.0.0.1:7366"
         origin_request = merge(local.tunnel_origin_request_defaults, { http_host_header = "127.0.0.1:7366" })
       },
-      # Beeper Desktop's API for its chats, messages and accounts, and the upload an attachment
-      # goes through; not its setup routes or the downloads of files on pod153.
+      # Beeper Desktop's API for its chats, messages and accounts; not its setup or file routes.
       {
         hostname = "pod153-mcp.${local.zone_name}"
-        path     = "^/v1/((accounts|chats|messages)(/.*)?|assets/upload/base64)$"
+        path     = "^/v1/(accounts|chats|messages)(/.*)?$"
         service  = "http://127.0.0.1:23373"
       },
       # A sender's Matrix profile, for the Beeper app to name people who have left a chat.
