@@ -437,39 +437,58 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
       ),
   );
 
+  const uploadFile = mutation(
+    {
+      description:
+        "Upload a file for send_message to attach; returns its upload id. name is the file name with extension, such as report.pdf. " +
+        "With a shell, pass only name: this returns a one-use link and a curl command; run it with the file's path, " +
+        'and the "upload" in its answer is the id. The link expires in ten minutes and takes files up to 100 MB. ' +
+        "Without a shell, also pass data, the file's bytes in base64, for a small file or one another tool returned; this returns the id itself.",
+      input: object({ name: string({ minLength: 1 }), data: string({ minLength: 1 }).optional() }),
+    },
+    async (call, input) => {
+      if (input.data) {
+        const upload = await api(
+          call,
+          "/v1/assets/upload/base64",
+          object({ uploadID: string().optional(), error: string().optional() }),
+          { method: "POST", body: { content: input.data, fileName: input.name } },
+        );
+        if (!upload.uploadID) throw new Error(`Beeper refused the file: ${upload.error ?? "no upload id"}`);
+        return { upload: upload.uploadID };
+      }
+      const link = await api(call, "/beeper/upload-links", object({ token: string(), expires: string() }), {
+        method: "POST",
+        body: { name: input.name },
+      });
+      const url = `${BASE}/beeper/uploads/${link.token}`;
+      return { url, expires: link.expires, command: `curl -sS --fail-with-body -T <path to ${input.name}> '${url}'` };
+    },
+  );
+
   const sent = object({ chatID: string(), pendingMessageID: string() });
-  const uploaded = object({ uploadID: string().optional(), error: string().optional() });
 
   const sendMessage = mutation(
     {
       description:
         `Send a message: text, a file, or both. ${CHAT_ID} text accepts Markdown on networks with formatting. ` +
-        "file is one attachment: name is its file name with extension, such as report.pdf, and data is its bytes in base64. " +
+        "file is an upload id from upload_file; one file per message. " +
         "reply_to is a message id to reply to. Sends exactly where chat says; it never picks another network.",
       input: object({
         chat: string(),
         text: string({ minLength: 1 }).optional(),
-        file: object({ name: string({ minLength: 1 }), data: string({ minLength: 1 }) }).optional(),
+        file: string({ minLength: 1 }).optional(),
         reply_to: string().optional(),
       }),
       approval: always(),
     },
     async (call, input) => {
       if (!input.text && !input.file) throw new Error("Send text, a file, or both.");
-      let attachment: { uploadID: string } | undefined;
-      if (input.file) {
-        const upload = await api(call, "/v1/assets/upload/base64", uploaded, {
-          method: "POST",
-          body: { content: input.file.data, fileName: input.file.name },
-        });
-        if (!upload.uploadID) throw new Error(`Beeper refused the file: ${upload.error ?? "no upload id"}`);
-        attachment = { uploadID: upload.uploadID };
-      }
       const result = await api(call, `/v1/chats/${path(input.chat)}/messages`, sent, {
         method: "POST",
         body: {
           ...(input.text && { text: input.text }),
-          ...(attachment && { attachment }),
+          ...(input.file && { attachment: { uploadID: input.file } }),
           ...(input.reply_to && { replyToMessageID: input.reply_to }),
         },
       });
@@ -542,6 +561,7 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
         get_messages: getMessages,
         search_messages: searchMessages,
         get_image: getImage,
+        upload_file: uploadFile,
         send_message: sendMessage,
         react,
         edit_message: editMessage,
@@ -582,6 +602,7 @@ Reading
 
 Sending
 - send_message, react, edit_message, delete_message and mark_read each ask Thurston to approve. Say what you will send and where before calling.
-- To send a file, pass it to send_message as file, with text as its caption if wanted: one file per message. The bytes travel in the tool input as base64, so this suits small files you hold, such as a PDF or a photo, and files another tool returned inside execute, such as an email attachment's blob. iMessage shows the caption as its own message after the file.
+- To send a file, upload it with upload_file first, then pass the upload id to send_message as file, with text as its caption if wanted: one file per message. iMessage shows the caption as its own message after the file.
+- upload_file with only a name returns a curl command for a file on your machine, which keeps its bytes out of your context. Pass data in base64 only without a shell, or for a file another tool returned inside execute, such as an email attachment's blob.
 - Edits and unsends work only for a short while after sending, and not on every network.
 `.trim();

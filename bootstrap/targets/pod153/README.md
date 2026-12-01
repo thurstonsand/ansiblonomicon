@@ -12,7 +12,7 @@ PhotoCTL and its private endpoint setup are prerequisites for `mise server`. Not
 | MailCTL  | `~/.config/mailctl/mcp-http.json`                      | 7365          | Paused          |
 | PhotoCTL | `~/.config/photoctl/mcp-http.json`                     | 7366          | `photos`        |
 
-Keep these files when reinstalling. If recreating an endpoint, use the vendor's `ensure_http_config(port=…)` with the port above. Run PhotoCTL's setup in the logged-in GUI session so it can store its token in the login Keychain; leave Beeper Images on 7364. Grant protected access only to the signed Capability Host apps.
+Keep these files when reinstalling. If recreating an endpoint, use the vendor's `ensure_http_config(port=…)` with the port above. Run PhotoCTL's setup in the logged-in GUI session so it can store its token in the login Keychain; leave Beeper Files on 7364. Grant protected access only to the signed Capability Host apps.
 
 [The Apple Library Executor app](../../../executor/apple-library/) exposes Photos and Reminders. The `library` requirement uses a per-user account; Reminders uses an app account. The **pod153 MCP** item in 1Password's Agent vault holds the Cloudflare Access credentials and `notes_token`, `mail_token`, and `photos_token`. The pod153 tunnel requires Cloudflare Access in addition to each server's own bearer. App policy marks raw Photos CLI calls, non-read-only tools, and Photos requests that opt in to iCloud downloads for approval; MCP connections in Automatic mode accept those without prompting. PhotoCTL does not edit the Photos library.
 
