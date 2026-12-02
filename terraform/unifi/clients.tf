@@ -55,13 +55,13 @@ resource "unifi_client" "thurston_mbp" {
 }
 
 resource "unifi_client" "thurston_iphone" {
-  mac            = "16:15:12:57:9e:da"
-  name           = "Thurston's iPhone Air"
+  mac            = "e2:fb:bc:d5:7f:79"
+  name           = "Thurston's iPhone Duo"
   allow_existing = true
 }
 
 resource "unifi_client" "thurston_watch" {
-  mac            = "4a:d0:ba:a0:44:54"
+  mac            = "7e:f4:eb:1b:0e:d2"
   name           = "Thurston's Apple Watch Series 10"
   allow_existing = true
 }
