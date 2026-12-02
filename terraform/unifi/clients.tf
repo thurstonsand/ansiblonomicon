@@ -41,6 +41,12 @@ resource "unifi_client" "living_room_apple_tv" {
   allow_existing = true
 }
 
+resource "unifi_client" "living_room_google_tv_streamer" {
+  mac            = "b4:23:a2:b0:56:41"
+  name           = "Google TV Streamer - Living Room"
+  allow_existing = true
+}
+
 resource "unifi_client" "google_nest_hub" {
   mac            = "1c:f2:9a:51:d5:b1"
   name           = "Google Nest Hub - Thurston Office"

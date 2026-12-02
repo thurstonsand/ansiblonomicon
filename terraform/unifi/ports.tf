@@ -242,6 +242,17 @@ resource "unifi_device" "flex_2_5g_8_poe" {
   }
 }
 
+resource "unifi_device" "living_room_flex_2_5g_5" {
+  mac               = "74:f9:2c:98:d4:de"
+  name              = "USW Flex 2.5G 5 - Living Room"
+  allow_adoption    = true
+  forget_on_destroy = false
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
 resource "unifi_device" "pro_max_24_poe" {
   mac               = "f4:e2:c6:ab:91:02"
   name              = "USW Pro Max 24 PoE"
@@ -270,13 +281,6 @@ resource "unifi_device" "pro_max_24_poe" {
   }
 
   port_override {
-    index           = 6
-    name            = "Apple TV - Living Room"
-    poe_mode        = "off"
-    port_profile_id = unifi_port_profile.scanners_access.id
-  }
-
-  port_override {
     index           = 7
     name            = "pod153-kvm"
     poe_mode        = "auto"
@@ -295,6 +299,13 @@ resource "unifi_device" "pro_max_24_poe" {
     name            = "USW Flex 2.5G 8 PoE"
     poe_mode        = "auto"
     port_profile_id = unifi_port_profile.infrastructure_trunk.id
+  }
+
+  port_override {
+    index           = 20
+    name            = "USW Flex 2.5G 5 - Living Room"
+    poe_mode        = "auto"
+    port_profile_id = unifi_port_profile.scanners_access.id
   }
 
   port_override {

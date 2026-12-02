@@ -42,13 +42,13 @@
             }
           },
           "placements": {
-            "climate.nest_learning_thermostat_4th_gen": {
+            "climate.foyer_main_floor_thermostat": {
               "floor": "main",
               "room": "foyer",
               "x": 190,
               "y": 246
             },
-            "climate.nest_learning_thermostat_4th_gen_2": {
+            "climate.landing_second_floor_thermostat": {
               "floor": "second",
               "room": "landing",
               "x": 177,
@@ -202,7 +202,7 @@
               "icon": "hue:iris",
               "floor": "second",
               "room": "thurston_office",
-              "x": 57.1,
+              "x": 17.5,
               "y": 295.6
             },
             "light.thurston_office_wall_wash_left": {
@@ -274,8 +274,8 @@
               "x": 339.2,
               "y": 98
             },
-            "media_player.kitchen_display": {
-              "icon": "house:nest-hub",
+            "media_player.kitchen_homeview": {
+              "icon": "mdi:tablet-dashboard",
               "floor": "main",
               "room": "kitchen",
               "x": 364.4,
@@ -288,6 +288,13 @@
               "x": 31.7,
               "y": 209.9
             },
+            "media_player.thurston_office_nest_hub": {
+              "icon": "house:nest-hub",
+              "floor": "second",
+              "room": "thurston_office",
+              "x": 57.5,
+              "y": 330.6
+            },
             "switch.espresso_machine_power": {
               "icon": "mdi:coffee-maker",
               "floor": "main",
@@ -299,12 +306,12 @@
           "thermostats": [
             {
               "name": "Main · Foyer",
-              "entity": "climate.nest_learning_thermostat_4th_gen",
+              "entity": "climate.foyer_main_floor_thermostat",
               "statusEntity": "climate.foyer_foyer"
             },
             {
               "name": "Second · Landing",
-              "entity": "climate.nest_learning_thermostat_4th_gen_2",
+              "entity": "climate.landing_second_floor_thermostat",
               "statusEntity": "climate.landing_landing"
             }
           ],
@@ -606,8 +613,8 @@
                   "path": "M315 220H390V410H315V300H250V280H315Z",
                   "label": [352.5, 309.0],
                   "lines": ["Kitchen"],
-                  "entity": "media_player.kitchen_display",
-                  "mapNote": "Nest Hub",
+                  "entity": "media_player.kitchen_homeview",
+                  "mapNote": "HomeView",
                   "appliances": [
                     {
                       "entity": "switch.espresso_machine_power",
@@ -724,6 +731,8 @@
                   "power": [58, 210],
                   "group": "light.thurston_office",
                   "lines": ["Thurston", "Office"],
+                  "entity": "media_player.thurston_office_nest_hub",
+                  "mapNote": "Nest Hub",
                   "lights": [
                     "light.thurston_office_desk_lamp_left",
                     "light.thurston_office_desk_lamp_right",
