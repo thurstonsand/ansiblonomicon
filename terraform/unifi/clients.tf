@@ -28,6 +28,12 @@ resource "unifi_client" "homepod_mini" {
   allow_existing = true
 }
 
+resource "unifi_client" "kitchen_homeview" {
+  mac            = "d8:74:75:a3:73:87"
+  name           = "Apple HomeView - Kitchen"
+  allow_existing = true
+}
+
 resource "unifi_client" "living_room_apple_tv" {
   mac            = "64:c0:45:08:a9:bc"
   name           = "Apple TV - Living Room"
@@ -37,7 +43,19 @@ resource "unifi_client" "living_room_apple_tv" {
 
 resource "unifi_client" "google_nest_hub" {
   mac            = "1c:f2:9a:51:d5:b1"
-  name           = "Google Nest Hub"
+  name           = "Google Nest Hub - Thurston Office"
+  allow_existing = true
+}
+
+resource "unifi_client" "nest_thermostat_main_floor" {
+  mac            = "64:9d:38:86:5b:e7"
+  name           = "Nest Learning Thermostat 4th Gen - Main Floor"
+  allow_existing = true
+}
+
+resource "unifi_client" "nest_thermostat_second_floor" {
+  mac            = "64:9d:38:86:5c:5d"
+  name           = "Nest Learning Thermostat 4th Gen - Second Floor Landing"
   allow_existing = true
 }
 
