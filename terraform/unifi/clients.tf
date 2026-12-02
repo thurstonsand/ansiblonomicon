@@ -90,6 +90,12 @@ resource "unifi_client" "thurston_ipad" {
   allow_existing = true
 }
 
+resource "unifi_client" "thurston_galaxy_tab" {
+  mac            = "ae:68:1f:da:59:56"
+  name           = "Thurston's Galaxy Tab A11"
+  allow_existing = true
+}
+
 # The Framework dual-boot presents a different address per partition. Omarchy's
 # is burned-in; Windows keeps a fixed random address per network, so its record
 # holds only while Windows stays on YoRHa with "Random hardware addresses" On.
