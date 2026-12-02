@@ -15,6 +15,7 @@ OpenTofu owns:
 - The Village WPA2 Personal SSID on 2.4 GHz
 - name-only stable client records for every device of Thurston's on any network; other people's Lunar Tear devices are deliberately unnamed
 - reusable Bunker, YoRHa, Scanners, and The Village access profiles plus the infrastructure trunk profile
+- the `pod042` and `pod153` host port profiles, which tag client VLANs onto those two hosts' ports
 - stable device port assignments after physical adoption
 - the enabled Internet 1 failover and primary WAS-110 DHCP WAN, including priority, failover mode, and the sensitive cloned MAC
 - the `192.168.11.0/24` WAS-110 LCT interface route
@@ -53,6 +54,7 @@ The controller was factory-reset and bootstrapped behind the BGW620 on UDM port 
 - YoRHa may initiate toward Bunker, Lunar Tear, Scanners, and The Village, with automatic return traffic
 - Lunar Tear may initiate toward Scanners, with automatic return traffic
 - Bunker initiation toward YoRHa has an explicit logged block; the zone matrix denies other unapproved inter-zone initiation
+- pod153 is the one Bunker host that also sits on YoRHa. Xcode discovers a paired iPhone by Bonjour and connects to its IPv6 link-local address, so nothing routed, reflected, or permitted by a zone policy can stand in for sharing the phone's segment. Switch port 18 carries YoRHa tagged beside native Bunker through the `pod153` port profile, and the Mac's VLAN interface holds a link-local address only, with IPv4 off. It has no routable address on YoRHa, so the zone block still governs everything pod153 sends by IPv4; what it gains is link-local reach to YoRHa clients
 - Gateway mDNS Proxy uses Custom mode for YoRHa, Lunar Tear, Scanners, and The Village; Bunker remains excluded. Service scope contains the predefined Apple AirPlay and HomeKit groups plus the AirPrint, AirScan, Philips Hue, and explicit `_hap._tcp.local` HomeKit Accessory custom services. The gateway browses only service types a network lists when asked, and the Canon printer never answers, so `pod042 mDNS Beacon` on Scanners answers on its behalf. The printer also ignores multicast while asleep, so the beacon answers its records too while it still answers ping.
 
 The full physical cutover and rollback gates live in [`docs/wayfinding/new-house-internet-cutover/tickets/03-cutover-safety-gates.md`](../../docs/wayfinding/new-house-internet-cutover/tickets/03-cutover-safety-gates.md).
@@ -69,6 +71,7 @@ Known sharp edges:
 - DNS TTLs use canonical Go duration strings such as `5m0s`. A shorter spelling such as `5m` has the same value but plans an unnecessary update when importing a record.
 - YoRHa enables Proxy ARP to work around failed broadcast address resolution toward clients on the U7 Pro Max running 8.7.11. Unicast probes worked while broadcast probes missed clients; enabling Proxy ARP restored ordinary address resolution and LocalSend HTTPS access. Recheck broadcast delivery before removing the workaround after a firmware update.
 - The provider exposes both `unifi_network.firewall_zone_id` and `unifi_firewall_zone.network_ids`, which fight when both own membership. This module deliberately leaves `firewall_zone_id` unset; zones alone own membership here.
+- macOS cannot give a VLAN interface its own MAC, so pod153's adapter address appears on both Bunker and YoRHa, and the controller files the client under whichever it saw last, often YoRHa with no address. This is presentation only: the Bunker DHCP server still offers that MAC `10.10.10.53`, and the DNS record and the policies that match pod153 by address are unaffected.
 - mDNS membership is owned solely by `unifi_setting.site`'s `enabled_for_network_ids`. The controller writes it through a v2 endpoint and recomputes `unifi_network.multicast_dns` from it, so that attribute is computed-only as of 0.56.0-ansiblonomicon.7 and setting it is a plan error. Add a network to the list here, never to the network resource.
 - policy ordering is read-only. Confirm named allows precede named/default blocks in the UI after import or creation.
 - native Bunker may normalize VLAN 1 differently across controller versions. Conform HCL to a harmless imported representation; never apply a VLAN change merely to silence a plan.

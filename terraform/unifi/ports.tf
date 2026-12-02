@@ -50,6 +50,24 @@ resource "unifi_port_profile" "pod042" {
   tagged_vlan_mgmt      = "auto"
 }
 
+resource "unifi_port_profile" "pod153" {
+  name = "pod153"
+  # Xcode reaches a paired iPhone only by Bonjour and IPv6 link-local, neither of
+  # which crosses a router, so no reflection or zone policy can stand in for
+  # being on the phone's segment. pod153 therefore takes YoRHa tagged beside its
+  # native Bunker, and holds only a link-local address there. The controller
+  # expresses a tag allowlist as every other VLAN excluded.
+  forward               = "customize"
+  setting_preference    = "manual"
+  native_networkconf_id = unifi_network.bunker.id
+  tagged_vlan_mgmt      = "custom"
+  excluded_networkconf_ids = [
+    unifi_network.lunar_tear.id,
+    unifi_network.scanners.id,
+    unifi_network.the_village.id,
+  ]
+}
+
 resource "unifi_device" "udmp" {
   mac               = "e4:38:83:1a:a0:45"
   name              = "UDM Pro"
@@ -269,7 +287,7 @@ resource "unifi_device" "pro_max_24_poe" {
     index           = 18
     name            = "pod153"
     poe_mode        = "off"
-    port_profile_id = unifi_port_profile.bunker_access.id
+    port_profile_id = unifi_port_profile.pod153.id
   }
 
   port_override {

@@ -82,6 +82,13 @@ TIME_MACHINE_SKIPPED = [
 ]
 # Backups run hourly; the daily reconcile failing is what tells someone they stopped.
 TIME_MACHINE_STALE = timedelta(days=1)
+# Xcode finds a paired iPhone by Bonjour and reaches it at its IPv6 link-local
+# address, and neither crosses a router, so pod153 sits on YoRHa itself: the
+# switch tags that VLAN onto its Ethernet port. The leg holds a link-local
+# address and nothing else. An IPv4 address there would answer YoRHa clients
+# straight out the leg instead of back through the gateway that carried their
+# request, and the gateway drops a connection it has seen only half of.
+YORHA_LEG = ("YoRHa", "en10", "20")
 CUA_DRIVER = "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
 CUA_DRIVER_JOB = f"gui/{os.getuid()}/dev.mise.house.thurstons.cua-driver"
 SYSTEM_DAEMONS = {
@@ -200,6 +207,17 @@ def cua_driver_missing_grants() -> list[str]:
     ]
 
 
+def yorha_leg() -> str | None:
+    """The device carrying YoRHa's tag on Ethernet, once the VLAN exists."""
+    name, parent, tag = YORHA_LEG
+    vlan = re.search(
+        rf'^VLAN User Defined Name: {name}\nParent Device: {parent}\nDevice \("Hardware" Port\): (\w+)\nTag: {tag}$',
+        output("networksetup", "-listVLANs"),
+        re.MULTILINE,
+    )
+    return vlan[1] if vlan else None
+
+
 def ios_simulator_runtime() -> bool:
     runtimes = json.loads(output("xcrun", "simctl", "list", "runtimes", "--json"))
     return any(
@@ -254,6 +272,28 @@ def main() -> None:
                 [["sudo", "-n", "networksetup", "-setairportpower", "en0", "off"]],
             )
         )
+
+    # networksetup names a VLAN's service after the VLAN.
+    service = f"{YORHA_LEG[0]} Configuration"
+    link_local_only = [
+        ["sudo", "-n", "networksetup", "-setv4off", service],
+        ["sudo", "-n", "networksetup", "-setv6LinkLocal", service],
+    ]
+    leg = yorha_leg()
+    if leg is None:
+        changes.append(
+            (
+                "YoRHa leg",
+                [
+                    ["sudo", "-n", "networksetup", "-createVLAN", *YORHA_LEG],
+                    *link_local_only,
+                ],
+            )
+        )
+    else:
+        addressing = output("ipconfig", "getsummary", leg)
+        if "IPv4 :" in addressing or "ConfigMethod : LinkLocal" not in addressing:
+            changes.append(("YoRHa leg link-local only", link_local_only))
 
     current = ac_power()
     drift = {key: value for key, value in AC_POWER.items() if current.get(key) != value}
