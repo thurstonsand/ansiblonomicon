@@ -206,6 +206,28 @@ resource "unifi_firewall_policy" "home_assistant_to_ratgdo" {
   }
 }
 
+resource "unifi_firewall_policy" "home_assistant_to_opensprinkler" {
+  name                 = "Home Assistant to OpenSprinkler"
+  action               = "ALLOW"
+  protocol             = "tcp"
+  ip_version           = "IPV4"
+  create_allow_respond = true
+
+  source = {
+    zone_id         = unifi_firewall_zone.scanners.id
+    matching_target = "IP"
+    ips             = [unifi_client.home_assistant.fixed_ip]
+  }
+
+  destination = {
+    zone_id            = unifi_firewall_zone.the_village.id
+    matching_target    = "IP"
+    ips                = [unifi_client.opensprinkler.fixed_ip]
+    port               = "80"
+    port_matching_type = "SPECIFIC"
+  }
+}
+
 # Resideo does not publish the thermostats' HAP port, and they only advertise it
 # during a timed pairing window, so there is no port to pin here. The blast radius
 # is bounded the other way instead: one source address, two destination addresses.

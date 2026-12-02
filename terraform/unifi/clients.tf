@@ -251,6 +251,14 @@ resource "unifi_client" "breville_oracle_dual_boiler" {
   allow_existing = true
 }
 
+resource "unifi_client" "opensprinkler" {
+  mac              = "20:6e:f1:14:79:b4"
+  name             = "OpenSprinkler"
+  fixed_ip         = "10.10.50.100"
+  local_dns_record = "opensprinkler"
+  allow_existing   = true
+}
+
 resource "unifi_client" "nintendo_switch_2" {
   mac            = "e0:ef:bf:51:76:c0"
   name           = "Nintendo Switch 2"
