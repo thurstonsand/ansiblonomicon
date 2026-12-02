@@ -92,7 +92,7 @@ resource "unifi_client" "thurston_ipad" {
 
 resource "unifi_client" "thurston_galaxy_tab" {
   mac            = "ae:68:1f:da:59:56"
-  name           = "Thurston's Galaxy Tab A11"
+  name           = "Thurston's Galaxy Tab A11+"
   allow_existing = true
 }
 
