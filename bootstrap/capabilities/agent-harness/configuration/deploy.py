@@ -344,7 +344,18 @@ def _pi_mcp_output(data: dict[str, Any]) -> str | None:
         servers[item["name"]] = server
     if not servers:
         return None
-    return json.dumps({"mcpServers": servers}, indent=2, ensure_ascii=False) + "\n"
+    # Use the released copy while Pi's documented pi.dev schema URL returns 404.
+    return (
+        json.dumps(
+            {
+                "$schema": "https://raw.githubusercontent.com/earendil-works/pi/v1.8.0/packages/coding-agent/schemas/mcp.schema.json",
+                "mcpServers": servers,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n"
+    )
 
 
 def _agy_mcp_output(
