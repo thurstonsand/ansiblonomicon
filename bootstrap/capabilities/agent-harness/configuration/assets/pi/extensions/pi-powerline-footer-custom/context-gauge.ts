@@ -39,7 +39,7 @@ export class ContextGaugeStatus {
 
   sessionStart(event: SessionStartEvent, ctx: ExtensionContext): void {
     this.updateTask.reset();
-    this.reserveTokens = getCompactionReserveTokens(ctx.cwd);
+    this.reserveTokens = getCompactionReserveTokens(ctx.cwd, ctx.model);
     this.usageCache.reset();
     this.approximateUsage =
       event.reason === "reload" ? estimateUnknownContextUsage(ctx) : undefined;
@@ -47,6 +47,7 @@ export class ContextGaugeStatus {
   }
 
   modelSelect(ctx: ExtensionContext): void {
+    this.reserveTokens = getCompactionReserveTokens(ctx.cwd, ctx.model);
     this.refresh(ctx);
   }
 

@@ -1,3 +1,4 @@
+import type { Model } from "@earendil-works/pi-ai";
 import { getAgentDir, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 
@@ -48,6 +49,9 @@ export function getJiraSettings(): JiraSettings {
  * settings through one module. Read live (not memoized) since it is not part of
  * the powerlineCustom block.
  */
-export function getCompactionReserveTokens(cwd: string): number {
-  return SettingsManager.create(cwd, getAgentDir()).getCompactionReserveTokens();
+export function getCompactionReserveTokens(
+  cwd: string,
+  model: Pick<Model<string>, "provider" | "id"> | undefined,
+): number {
+  return SettingsManager.create(cwd, getAgentDir()).getCompactionReserveTokens(model);
 }

@@ -8,6 +8,8 @@ from typing import Any, cast
 WORK_HOST = "ML-DFC6YK6VJQ"
 OMARCHY_HOST = "no9-type-s"
 CHANGELOG_FALLBACK = "0.99.1"
+CLAUDE_COMPACTION_TOKENS = 400_000
+CLAUDE_TIERS = ("opus", "fable", "sonnet", "haiku")
 PERSONAL_PACKAGES = [
     "@thurstonsand/pi-permissions",
     "pi-sessions",
@@ -57,6 +59,31 @@ def _read_object(path: Path, *, strict: bool) -> dict[str, Any]:
 
 def _alias(models: Mapping[str, Any], provider: str, name: str) -> str:
     return str(models[provider][name]["agent_harness"]["aliases"]["pi"])
+
+
+def _claude_compaction_overrides(
+    hostname: str, models: Mapping[str, Any], data: Mapping[str, Any]
+) -> dict[str, dict[str, int]]:
+    # Claude models keep their real 1M window, so Pi neither mistakes a long reply for an
+    # overflow nor caps its output; the reserve alone moves their compaction to 400K.
+    if hostname == WORK_HOST:
+        provider = data["work_gateway"]["anthropic_provider"]
+        windows = {
+            f"{provider}/{str(tier['version']).removesuffix('[1m]')}": tier[
+                "context_window"
+            ]
+            for tier in (data["work_models"][name] for name in CLAUDE_TIERS)
+        }
+    else:
+        windows = {
+            _alias(models, "anthropic", name): models["anthropic"][name]["max_input"]
+            for name in CLAUDE_TIERS
+        }
+    return {
+        key: {"reserveTokens": window - CLAUDE_COMPACTION_TOKENS}
+        for key, window in windows.items()
+        if window > CLAUDE_COMPACTION_TOKENS
+    }
 
 
 def _profile(
@@ -211,6 +238,7 @@ def _settings(
             "enabled": True,
             "reserveTokens": 16384,
             "keepRecentTokens": 20000,
+            "modelOverrides": _claude_compaction_overrides(hostname, models, data),
         },
         "retry": {"enabled": True, "maxRetries": 3, "baseDelayMs": 2000},
         "terminal": {
