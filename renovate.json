@@ -118,9 +118,9 @@
       "minimumReleaseAge": null
     },
     {
-      "description": "The Pi extensions declare the Pi release they were checked against, so a Pi update raises the caret floor in package.json rather than only moving the lockfile under an older range.",
+      "description": "Pi updates move the lockfile and keep the Pi floor while a release fits the range. Raising the floor is a deliberate change, made with the code that needs it; scripts/ts-package-deps.sh raises it only when the installed Pi falls outside the range.",
       "matchPackageNames": ["@earendil-works/**"],
-      "rangeStrategy": "bump"
+      "rangeStrategy": "update-lockfile"
     },
     {
       "description": "@types/node describes the runtime, so it tracks the Node these packages run on rather than the newest DefinitelyTyped release. Types from a later major describe APIs that are not there and hide ones that were removed, and tsc believes them either way. Raise the ceiling when the toolchain in mise.toml moves.",

@@ -88,7 +88,9 @@ for dir in "${PACKAGE_DIRS[@]}"; do
     cd "$dir"
     npm install
 
-    mapfile -t HARNESS_DEPS < <(PI_VERSION="$PI_VERSION" node <<'NODE'
+    # A Pi range keeps its floor while the installed Pi fits it; `npm update` below
+    # moves the lockfile. Only a Pi outside the range raises the floor.
+    harness_deps="$(PI_VERSION="$PI_VERSION" node <<'NODE'
 const pkg = require("./package.json");
 const piNames = [
   "@earendil-works/pi-agent-core",
@@ -96,13 +98,21 @@ const piNames = [
   "@earendil-works/pi-coding-agent",
   "@earendil-works/pi-tui",
 ];
+const parse = (v) => v.split(".").map(Number);
+const [major, minor, patch] = parse(process.env.PI_VERSION);
 for (const name of piNames) {
-  if (pkg.dependencies?.[name] || pkg.devDependencies?.[name] || pkg.peerDependencies?.[name]) {
-    console.log(`${name}@${process.env.PI_VERSION}`);
-  }
+  const range = pkg.devDependencies?.[name];
+  if (!range) continue;
+  const floor = /^\^(\d+\.\d+\.\d+)$/.exec(range);
+  if (!floor) throw new Error(`${name}'s devDependency range ${range} is not ^X.Y.Z`);
+  const [fMajor, fMinor, fPatch] = parse(floor[1]);
+  const below = major !== fMajor ? major < fMajor : minor !== fMinor ? minor < fMinor : patch < fPatch;
+  if (below) throw new Error(`pi ${process.env.PI_VERSION} is older than ${name}'s floor ${range}; update Pi first`);
+  if (major !== fMajor) console.log(`${name}@${process.env.PI_VERSION}`);
 }
 NODE
-)
+)"
+    mapfile -t HARNESS_DEPS < <(printf '%s' "$harness_deps")
 
     AUX_DEPS=()
     if package_has_dependency typescript; then
@@ -143,4 +153,4 @@ while IFS= read -r config; do
   MIGRATED=$((MIGRATED + 1))
 done < <(find "${PI_ROOT_DIRS[@]}" -name biome.json -not -path '*/node_modules/*' | sort)
 
-echo "Updated $UPDATED TypeScript package(s) and $MIGRATED biome config(s). Pi harness deps pinned to pi ${PI_VERSION}, typebox to ${PI_TYPEBOX_VERSION}, @types/node to ${NODE_TYPES_VERSION}."
+echo "Updated $UPDATED TypeScript package(s) and $MIGRATED biome config(s). Pi ranges checked against pi ${PI_VERSION}, typebox pinned to ${PI_TYPEBOX_VERSION}, @types/node to ${NODE_TYPES_VERSION}."
