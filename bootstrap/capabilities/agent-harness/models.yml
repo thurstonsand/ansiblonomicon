@@ -63,8 +63,8 @@ models:
     haiku:
       version: "claude-haiku-5-5"
       display_name: "Claude Haiku 5.5"
-      max_input: 200000
-      max_output: 64000
+      max_input: 1000000
+      max_output: 128000
       vision: true
       supports_temperature: false
       agent_harness:
