@@ -231,7 +231,12 @@ def _settings(
         "defaultProvider": profile["provider"],
         "defaultModel": profile["model"],
         "defaultThinkingLevel": "high",
-        "showCacheMissNotices": True,
+        "notices": {
+            "cacheMisses": True,
+            "cacheWarming": True,
+            "compactionCosts": True,
+            "reasoningDrops": True,
+        },
         "tuiMode": "fullscreen",
         "fullscreenScrollbar": "auto",
         "compaction": {
