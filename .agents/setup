@@ -43,6 +43,8 @@ mise --no-env use --global --yes \
   opentofu@latest \
   stylua@latest \
   uv@latest
+mise --no-env trust --quiet
+mise --no-env install --yes
 
 python_bin="$(mise --no-env which python)"
 node_bin_dir="$(dirname "$(mise --no-env which node)")"
@@ -77,5 +79,3 @@ for package_lock in "${package_locks[@]}"; do
   printf '    npm ci: %s\n' "$package_dir"
   "$node_bin_dir/npm" --prefix "$package_dir" ci --no-audit --no-fund --silent
 done
-
-mise --no-env trust --quiet
