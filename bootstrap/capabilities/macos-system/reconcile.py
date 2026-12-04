@@ -144,7 +144,10 @@ def main() -> None:
     changed = [entry for entry in entries if entry.get("state") != "set"]
 
     changed_file = False
-    permissions_env = native_env(target, "permissions")
+    permissions_env = {
+        **native_env(target, "permissions"),
+        "MISE_SYSTEM_PACKAGES_SUDO": "true",
+    }
     if "permissions" in sections:
         file_status = run(
             ["mise", "-C", str(target), "bootstrap", "files", "status", "--json"],

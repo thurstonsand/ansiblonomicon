@@ -1,5 +1,11 @@
 min_version = "2026.9.11"
 
+# BeyondTrust's sudo plugin prompts on the terminal even under `sudo -n`, so the probe mise makes
+# before recording a run would ask for a password in every pass. Tasks that need root opt back
+# in with MISE_SYSTEM_PACKAGES_SUDO=true beside the askpass-sudo shim.
+[settings]
+system_packages.sudo = false
+
 [tools]
 python = "3.14"
 
