@@ -1,7 +1,9 @@
 services:
   anypod:
-    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.3
+    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.4
     init: true
+    # Transcription uses every core it can reach; this leaves half the machine free.
+    cpus: "8"
     restart: unless-stopped
     environment:
       BASE_URL: https://anypod.thurstons.house
@@ -9,6 +11,7 @@ services:
       LOG_FORMAT: json
       LOG_INCLUDE_STACKTRACE: "true"
       LOG_LEVEL: INFO
+      OPENAI_API_KEY: "${OPENAI_API_KEY:?required}"
       PGID: "3000"
       POT_PROVIDER_URL: http://bgutil-pot-provider:4416
       PUID: "1000"

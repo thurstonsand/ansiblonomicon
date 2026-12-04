@@ -32,6 +32,7 @@ nest_events_token = "NEST_EVENTS_TOKEN"
 netdata_claim_token = "NETDATA_CLAIM_TOKEN"
 nextdns_api_key = "NEXTDNS_API_KEY"
 nextdns_profile_id = "NEXTDNS_PROFILE_ID"
+openai_api_key = "OPENAI_API_KEY"
 pon_monitor_ping_url = "POD042_PON_MONITOR_PING_URL"
 prowlarr_api_key = "PROWLARR_API_KEY"
 qbittorrent_password = "QBITTORRENT_PASSWORD"
@@ -292,6 +293,15 @@ mode = "0600"
 
 [bootstrap.files."/etc/ansiblonomicon/containers/anypod/compose.yaml"]
 source = "containers/stacks/anypod/compose.yaml"
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/anypod/.env"]
+content = '''
+OPENAI_API_KEY="{{ secret(name="openai_api_key") }}"
+'''
+template = true
 owner = "root"
 group = "root"
 mode = "0600"
@@ -716,6 +726,7 @@ depends_on = ["service:docker"]
 [bootstrap.compose.anypod]
 project_dir = "/etc/ansiblonomicon/containers/anypod"
 files = ["compose.yaml"]
+env_files = [".env"]
 project_name = "anypod"
 state = "running"
 sudo = true
