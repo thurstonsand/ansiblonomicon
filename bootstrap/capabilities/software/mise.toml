@@ -52,6 +52,23 @@ fi
 "$cua" skills uninstall
 '''
 
+[tasks.bettertouchtool]
+run = '''
+set -eu
+app="$HOME/Applications/BetterTouchTool.app"
+[ ! -d "$app" ] || exit 0
+if [ -n "${SOFTWARE_CHECK:-}" ]; then
+  echo "bettertouchtool would be installed: $app" >&2
+  exit 0
+fi
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 --retry-delay 10 -o "$tmp/btt.zip" https://folivora.ai/releases/BetterTouchTool.zip
+ditto -x -k "$tmp/btt.zip" "$tmp"
+mkdir -p "$HOME/Applications"
+mv "$tmp/BetterTouchTool.app" "$app"
+'''
+
 [tasks.berkeley-mono]
 run = 'python3 software/berkeley_mono.py ${SOFTWARE_CHECK:+--check}'
 
