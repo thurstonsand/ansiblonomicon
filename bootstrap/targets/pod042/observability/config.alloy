@@ -46,6 +46,53 @@ loki.process "usage" {
   forward_to = [loki.write.local.receiver]
 }
 
+// anypod's metric events: one JSON object per line, nothing but what its allowlist sends.
+loki.source.file "anypod" {
+  targets = [
+    {__path__ = "/logs/anypod/anypod-metrics.jsonl", service_name = "anypod", host = "pod042"},
+  ]
+  file_match {
+    enabled = true
+    sync_period = "5s"
+  }
+  forward_to = [loki.process.anypod.receiver]
+}
+
+loki.process "anypod" {
+  stage.json {
+    expressions = {
+      timestamp   = "timestamp",
+      event       = "event",
+      level       = "level",
+      route       = "route",
+      feed_id     = "feed_id",
+      download_id = "download_id",
+      clip_id     = "clip_id",
+      run_id      = "run_id",
+    }
+  }
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+    action_on_failure = "skip"
+  }
+  stage.structured_metadata {
+    values = {
+      event       = "",
+      level       = "",
+      route       = "",
+      feed_id     = "",
+      download_id = "",
+      clip_id     = "",
+      run_id      = "",
+    }
+  }
+  stage.label_drop {
+    values = ["filename"]
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
 // Other hosts' Alloy pushes their own processed streams here, through Caddy at logs.thurstons.house.
 loki.source.api "remote" {
   http {

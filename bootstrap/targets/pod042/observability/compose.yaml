@@ -22,6 +22,8 @@ services:
     image: grafana/alloy:v1.21.2
     # The bridge's rotating records are private to UID 3456.
     user: "3456:3456"
+    # anypod's metric events are readable by the media group.
+    group_add: ["3000"]
     command: ["run", "--disable-reporting", "--storage.path=/var/lib/alloy", "--server.http.listen-addr=0.0.0.0:12345", "/etc/alloy/config.alloy"]
     restart: unless-stopped
     read_only: true
@@ -40,6 +42,12 @@ services:
       - type: bind
         source: ${OBSERVABILITY_STATE_DIR:-/mnt/black-box/docker/observability}/cpa
         target: /logs/cpa
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ANYPOD_METRICS_DIR:-/mnt/black-box/docker/anypod/metrics}
+        target: /logs/anypod
         read_only: true
         bind:
           create_host_path: false
