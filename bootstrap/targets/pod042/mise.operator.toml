@@ -80,15 +80,6 @@ dir = "/home/thurstonsand"
 run = [
   "mise install --yes",
   "mise upgrade --yes",
-  # Installed beside Node before mise owned them; delete once pod042 converges.
-  '''
-npm="$(dirname "$(mise which node)")/npm"
-root=$("$npm" root -g)
-for package in @earendil-works/pi-coding-agent agent-browser hunkdiff sideshow tuistory; do
-  if [ -d "$root/$package" ]; then "$npm" uninstall -g "$package"; fi
-done
-mise reshim
-''',
   'if [ -d "$(uv tool dir)/nurb" ]; then uv tool uninstall nurb; fi',
 ]
 

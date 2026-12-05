@@ -2,8 +2,7 @@
 node = "lts"
 npm = "latest"
 # Official Anomaly package, published with npm provenance; younger than the package-age gate.
-# Prune only unused agent-browser versions: another agent may still be running one.
-"npm:@opencode/browse" = { version = "latest", allow_low_downloads = true, postinstall = "mise prune --tools npm:agent-browser --yes" }
+"npm:@opencode/browse" = { version = "latest", allow_low_downloads = true }
 # Reviewed 2026-10-05: @pierre/theme lost npm provenance when a co-maintainer took
 # over publishing at 1.1.0; 2.0.0 is script-free, dependency-free theme JSON.
 # Drop the exclusion once @pierre/theme publishes with provenance again; a newer
