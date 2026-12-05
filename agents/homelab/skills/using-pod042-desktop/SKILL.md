@@ -72,15 +72,7 @@ The viewer can resize and rescale the output at any time, so check `wlr-randr` a
 
 ## Browser
 
-Chromium runs a dedicated profile paired with Browse. Load `browsing`, then use one named tab per task:
-
-```sh
-browse status --json
-browse tabs --action new --id my-task --url https://example.com
-browse snapshot my-task
-```
-
-Browse opens its own background tabs. Adopt a user's tab only after they lend it with the toolbar button. Read fields back after filling them and verify the resulting page state. For pairing or extension installation, follow the Browser automation section of `bootstrap/capabilities/agent-harness/README.md` in ansiblonomicon.
+Chromium runs a dedicated profile paired with Browse; drive its pages by following `browsing`. For pairing or extension installation, follow the Browser automation section of `bootstrap/capabilities/agent-harness/README.md` in ansiblonomicon.
 
 Browser chrome (address bar, bookmark dialogs, extension popups, permission prompts) sits outside the page; drive it with `grim` and the pointer, or Chromium's keyboard shortcuts. Typing into the address bar triggers inline autocomplete from history, so Return can land on a different page; paste the URL instead:
 
@@ -90,7 +82,5 @@ wtype -M ctrl l -m ctrl -s 200 -M ctrl v -m ctrl -s 200 -k Return   # -s waits m
 ```
 
 Browse removes password-manager overlays from controlled pages and cannot operate 1Password's passkey UI. When authorized to perform a login with native desktop controls, use a fresh tab outside Browse's control, complete and verify the login there, then resume Browse in a new tab. Otherwise hand the login to the user.
-
-Close only your task's tabs with `browse tabs --action close --tab my-task`; leave other agents' tabs and the user's alone.
 
 If Browse reports no browser, run `browse status` and check `systemctl --user status dev.mise.desktop-browser.service`. With no browser running, start that unit and check status again. A running browser may need its extension paired or reconnected; leave its process and profile locks alone. A missing environment file or Wayland socket is a persistent-session fault: diagnose `dev.mise.desktop-session.service` through `operating-pod042`. Restarting `dev.mise.amp-remote.service` interrupts every runner thread but leaves the desktop apps running.
