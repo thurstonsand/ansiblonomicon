@@ -1,6 +1,6 @@
 services:
   anypod:
-    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.4
+    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.5
     init: true
     # Transcription uses every core it can reach; this leaves half the machine free.
     cpus: "8"
@@ -11,6 +11,8 @@ services:
       LOG_FORMAT: json
       LOG_INCLUDE_STACKTRACE: "true"
       LOG_LEVEL: INFO
+      # Alloy tails this file into Loki as service_name="anypod".
+      METRICS_FILE: /metrics/anypod-metrics.jsonl
       OPENAI_API_KEY: "${OPENAI_API_KEY:?required}"
       PGID: "3000"
       POT_PROVIDER_URL: http://bgutil-pot-provider:4416
@@ -25,6 +27,7 @@ services:
       - /mnt/black-box/docker/anypod/anypod/cookies/cookies.txt:/cookies/cookies.txt
       - /mnt/ark/media/anypod/data:/data
       - /mnt/black-box/docker/anypod/db:/data/db
+      - /mnt/black-box/docker/anypod/metrics:/metrics
       - /etc/localtime:/etc/localtime:ro
     depends_on:
       bgutil-pot-provider:

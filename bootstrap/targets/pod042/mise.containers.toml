@@ -93,6 +93,12 @@ owner = "root"
 group = "docker"
 mode = "0750"
 
+# anypod appends its metric events here; Alloy reads them through the media group.
+[bootstrap.directories."/mnt/black-box/docker/anypod/metrics"]
+owner = "thurstonsand"
+group = "media"
+mode = "2750"
+
 [bootstrap.directories."/etc/ansiblonomicon/containers/arr-apps"]
 owner = "root"
 group = "docker"
