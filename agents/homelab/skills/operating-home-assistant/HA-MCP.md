@@ -2,7 +2,7 @@
 
 ## Finding tools
 
-- Import only names that `tool_search` returned
+- Call the exact `home-assistant` tool path returned by Executor search.
 - `ha_get_entity` takes `entity_id` or `unique_id` and returns registry metadata. Live state and attributes come from `ha_get_state`.
 - `ha_get_history` takes `entity_ids`, a list.
 

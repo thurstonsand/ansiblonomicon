@@ -1,15 +1,15 @@
 ---
 name: operating-home-assistant
-description: Operates Home Assistant through the `ha-mcp` MCP. Use before reading or changing anything in Home Assistant, including entities, devices, integrations, automations, dashboards, and its Apple Home and Google bridges.
+description: Operates Home Assistant through Executor. Use before reading or changing anything in Home Assistant, including entities, devices, integrations, automations, dashboards, and its Apple Home and Google bridges.
 ---
 
 # Operating Home Assistant
 
-Home Assistant runs as an appliance in an Incus VM on pod042. This repo owns only the VM. Everything inside it is live state, reached through the `ha-mcp`. The house dashboard additionally keeps a repo copy, described in `docs/operations/house-dashboard/README.md`.
+Home Assistant runs as an appliance in an Incus VM on pod042. This repo owns only the VM. Reach live state through Executor's `home-assistant` app, which proxies the authenticated HA-MCP tool catalog. The house dashboard additionally keeps a repo copy, described in `docs/operations/house-dashboard/README.md`.
 
-Before your first `ha-mcp` call, read [HA-MCP.md](HA-MCP.md): it lists the tool quirks that cost earlier sessions their time.
+Discover the app's tools with Executor search scoped to `home-assistant`. Before calling them, read [HA-MCP.md](HA-MCP.md) for upstream tool quirks.
 
-## Reaching Home Assistant outside the `ha-mcp`
+## Reaching Home Assistant outside Executor
 
 Home Assistant serves plain HTTP on port 80 at `10.10.40.42`, and remotely at `https://ha.thurstons.house` through Nabu Casa. Every request carries the token from `scripts/fnox-host get HOMEASSISTANT_API_KEY`, because Home Assistant notifies the user of each unauthenticated request as a failed login.
 

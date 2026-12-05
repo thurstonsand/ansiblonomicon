@@ -10,7 +10,7 @@
 - **UniFi provider fork**: `thurstonsand/terraform-provider-unifi`, which supplies controller fields absent upstream. Its `release` branch stays rebased on upstream; `terraform/unifi/README.md` covers how it reaches OpenTofu.
 - **Agent harness**: A coding agent runtime — Pi, Claude Code, Amp, Codex, Antigravity (`agy`). The native `agent-harness` capability reconciles their plugin catalogue; `agent-config` renders settings, instructions, and source assets for each runtime.
 - **Agent plugin**: A directory under `agents/` holding a themed set of skills, installable by any harness configured in this repo.
-- **Home Assistant**: An appliance managed outside the scope of this repo, aside from management of the VM itself via Incus on pod042. All other management is done through the `home-assistant` mcp.
+- **Home Assistant**: An appliance managed outside the scope of this repo, aside from management of the VM itself via Incus on pod042. Manage live state through Executor's `home-assistant` app.
 
 ## Hosts
 
