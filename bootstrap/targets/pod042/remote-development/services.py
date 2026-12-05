@@ -25,6 +25,7 @@ UNITS = (
     "dev.mise.1password.service",
 )
 T3_READY = Path(__file__).resolve().parents[1] / "t3/t3.py"
+BROWSE_UPGRADE = Path(__file__).resolve().parent / "browse-upgrade.mjs"
 
 
 def run(*command: str) -> None:
@@ -127,7 +128,9 @@ def main() -> None:
             "Apply: enable operator linger if absent; start the ChatGPT upgrade watch, "
             "restarting it on unit changes; stop any "
             "Herdr server systemd does not own, losing its panes, and restart Herdr on a "
-            "stale binary. Mise applies the Amp, Claude, Herdr, ChatGPT, and 1Password units."
+            "stale binary; restart a Browse relay not running its CLI's version and reload a Browse "
+            "extension with a newer staged version. Mise applies the Amp, Claude, Herdr, "
+            "ChatGPT, and 1Password units."
         )
         return
     if action == "apply":
@@ -176,6 +179,7 @@ def main() -> None:
             "restart" if herdr.binary_stale else "start",
             HERDR_UNIT,
         )
+        run("node", str(BROWSE_UPGRADE))
     if (
         output(
             "loginctl",
