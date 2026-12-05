@@ -12,6 +12,8 @@ Pods (AirPods battery, listening modes, and microphone) comes from its vendor's 
 
 T3 Code uses Omarchy's self-updating Nightly AppImage at `~/.local/share/t3code/T3-Code.AppImage`. The `omarchy-config` post-dotfiles hook checks its embedded version and replaces a Stable install in place, preserving `~/.t3`. Nightly follows its own update channel unless explicitly overridden in T3's settings. `agent-config` also applies the shared [Antigravity T3 symlinks](../../capabilities/t3/README.md#antigravity-customizations) via `mise.antigravity-t3.toml`. For Linked Environments from `pod042` and `pod153` over LAN without T3 Connect, `omarchy-config` opens UFW TCP `3773` to `10.10.10.42` only, and `pod042`'s ingress Caddy terminates HTTPS at `https://no9-type-s.thurstons.house`.
 
+Agents drive this desktop with hypruse and web pages with Browse; [Desktop automation](../../capabilities/agent-harness/README.md#desktop-automation) covers the setup and the known limits.
+
 `omarchy-config` declares the NetworkManager Wi-Fi profiles as templated keyfiles with fnox passphrases, so a reconcile reverts changes made through `nmcli` or the network panel.
 
 Hold **Caps Lock** and press **V** to open Omarchy's clipboard history. **Caps Lock + Brightness Down** powers off all displays without suspending once both keys are released; any keypress or pointer movement wakes them. Tap **Caps Lock** on its own to start a Compose sequence.

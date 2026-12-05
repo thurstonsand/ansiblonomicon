@@ -73,6 +73,21 @@ For CLI-only pairing, run `browse pair`, open the extension's Options, enter the
 
 Browse cannot operate 1Password's extension UI. Existing website sessions remain useful, but a new passkey login requires a user handoff or separately authorized native desktop interaction outside a Browse-controlled tab. On shared browsers, close only the task's own tabs.
 
+## Desktop automation
+
+On no9-type-s, agents drive the Hyprland desktop with [hypruse](https://github.com/IlyasKhallouki/hypruse): native GTK and Qt apps, file choosers, the Omarchy menu, windows, and workspaces. Web pages go through Browse instead. A 2026-12 trial against Cua Driver's Hyprland plugin and computer-use-linux picked it: it filled GTK3, GTK4, and Qt forms out of sight with no outside help, and it was the only tool that noticed dialogs landing on the human's workspace and moved them back itself.
+
+`loadout.toml` installs the AUR package. The catalogue copies the skill from inside the installed package, so it always matches the binary; an Arch Python bump moves `/usr/lib/python3.X/site-packages/hypruse` and fails the catalogue until the row follows. `[[mcp_servers]]` registers `/usr/bin/hypruse` for Claude Code, Codex, Pi, and Antigravity, and Amp drives the CLI through the skill. Do not run `hypruse init` or `hypruse skill install`; they write harness configuration this repo owns. The server runs in auto mode: `HYPRUSE_BACKGROUND=1` refuses even the `move_window` that would take a dialog off the human's workspace, so it deadlocks on every file chooser.
+
+No accessibility setting is declared for hypruse. GTK and Qt already expose their trees through the Superwhisper environment in `omarchy-config` (`NO_AT_BRIDGE=0`, `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`), and Chrome, Chromium, Brave Origin, and Obsidian get `--force-renderer-accessibility` from their flags files. With the session switch off, an Electron 44 window exposed its full page tree with that flag alone, and showed nothing with `ACCESSIBILITY_ENABLED=1` or without the flag, so `hypruse doctor`'s advice to run `hypruse a11y on` does not apply here. Another Electron app needs its own flags file. `hypruse a11y off` also clears `toolkit-accessibility`, which `omarchy-config` sets; reconcile that tag after using it.
+
+Known limits:
+
+- Text outside the US layout, such as accents, CJK, and emoji, cannot be typed into Chromium or Electron fields. The background route refuses it; `background=false` drops emoji, takes over the human's workspace, and leaves the main keymap in `error`, so every later key fails until focus changes. Set such fields through Browse, or hand them to the human.
+- Typing while the human types corrupts both streams; hypruse reports the loss but cannot prevent it.
+- New dialogs open on the human's workspace and take focus. hypruse warns, and `hypr move_window` returns them to the agent's workspaces (99 down to 90). Folio's path entry (Ctrl+L) only takes keys in the foreground.
+- `use_bind` cannot run Lua keybinds. Open the Omarchy menu with `hypruse launch omarchy-menu`; it reopens at its last route, so read the screen before pressing Return.
+
 ## Publishing Amp User Skills and Plugins
 
 `publish_amp_skills.py --repo . --output DIR` renders the `amp_publish` profile through the same `render_files` path the hosts use and writes only the Amp skills tree into an empty `DIR`: Git sources are cloned fresh into a throwaway cache (or `--cache DIR`, with `--cached` to skip the refresh), hook fragments are never emitted, and nothing under the operator home is read or written. `scripts/publish-amp-skills.sh` runs it and syncs the result into the hosted User Skills repository. A skill that names `amp` as an explicit target overrides the profile.

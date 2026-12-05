@@ -24,6 +24,13 @@ args = ["mcp"]
 harnesses = ["claude"]
 hosts = ["pod153"]
 
+# Auto mode: HYPRUSE_BACKGROUND=1 refuses to move a dialog off the human's workspace, so it deadlocks on file choosers.
+[[mcp_servers]]
+name = "hypruse"
+command = "/usr/bin/hypruse"
+harnesses = ["claude", "codex", "pi", "agy"]
+hosts = ["no9-type-s"]
+
 [marketplaces.claude-plugins-official]
 github = "anthropics/claude-plugins-official"
 

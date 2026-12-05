@@ -44,6 +44,16 @@ name = "cua-driver"
 skills = { "cua-driver" = "cua-driver" }
 target_agents = ["claude", "amp", "pi", "agy"]
 
+# hypruse ships its skill inside the installed package, so the copy matches the binary. An Arch Python bump moves the
+# path, and the catalogue fails on the missing directory until this version follows.
+[[sources]]
+local = "/usr/lib/python3.14/site-packages/hypruse"
+included_on = ["omarchy"]
+[[sources.plugins]]
+name = "hypruse"
+skills = { "hypruse" = "skill" }
+target_agents = ["claude", "amp", "codex", "pi", "agy"]
+
 [[sources]]
 local = "agents/pi"
 [[sources.plugins]]
