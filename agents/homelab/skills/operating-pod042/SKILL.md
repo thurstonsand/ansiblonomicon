@@ -60,7 +60,7 @@ The retained pod042 service-account token provides unattended Agent-vault access
 
 `dev.mise.claude-remote-control.service` needs the full-scope claude.ai login in `~/.claude/.credentials.json`, which lapses after about 28 days; `setup-token` credentials cannot run it. `env -u CLAUDE_CODE_OAUTH_TOKEN claude auth status` shows which login is in use, and `jq '.claudeAiOauth.refreshTokenExpiresAt / 1000 | todate' ~/.claude/.credentials.json` shows when it lapses. To renew it, follow `using-pod042-desktop` for the browser:
 
-1. `scripts/claude-login start` prints the authorize URL. Open it in a named Browse session in the desktop Chromium.
+1. `scripts/claude-login start` prints the authorize URL. Open it in a named Browse tab in the desktop Chromium.
 2. Press "Continue with Google", choose `thurstonsand@gmail.com`, press "Continue", then "Authorize".
 3. Pipe the code under "Paste this into Claude Code:" into `scripts/claude-login finish` without printing it. It finishes the login and restarts the server so it stops refreshing the replaced token. `scripts/claude-login cancel` abandons a started login.
 
