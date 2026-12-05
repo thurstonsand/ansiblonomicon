@@ -1,6 +1,6 @@
 services:
   anypod:
-    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.6
+    image: ghcr.io/thurstonsand/anypod:2.0.0-rc.7
     init: true
     # Transcription uses every core it can reach; this leaves half the machine free.
     cpus: "8"
