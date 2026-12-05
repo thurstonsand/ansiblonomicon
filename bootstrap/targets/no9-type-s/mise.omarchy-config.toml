@@ -73,21 +73,31 @@ group = "root"
 mode = "0644"
 
 [bootstrap.files."/etc/systemd/logind.conf.d/30-lid-sleep.conf"]
-content = "[Login]\nHandleLidSwitch=suspend-then-hibernate\n"
+content = "[Login]\nHandleLidSwitch=suspend\n"
 owner = "root"
 group = "root"
 mode = "0644"
 
-[bootstrap.directories."/etc/systemd/sleep.conf.d"]
+[bootstrap.files."/etc/systemd/sleep.conf.d/30-hibernate-delay.conf"]
+state = "absent"
+
+[bootstrap.files."/etc/systemd/system/systemd-suspend.service.d/40-lid-suspend-poweroff.conf"]
+content = """
+[Service]
+RuntimeDirectory=lid-suspend-poweroff
+ExecStartPre=-/usr/local/libexec/lid-suspend-poweroff arm 172800
+ExecStartPost=-/usr/local/libexec/lid-suspend-poweroff resume poweroff
+ExecStopPost=-/usr/local/libexec/lid-suspend-poweroff disarm
+"""
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/usr/local/libexec/lid-suspend-poweroff"]
+source = "omarchy/libexec/lid-suspend-poweroff"
 owner = "root"
 group = "root"
 mode = "0755"
-
-[bootstrap.files."/etc/systemd/sleep.conf.d/30-hibernate-delay.conf"]
-content = "[Sleep]\nHibernateDelaySec=36h\n"
-owner = "root"
-group = "root"
-mode = "0644"
 
 [bootstrap.files."/etc/tmpfiles.d/sleep-diagnostics.conf"]
 content = """
@@ -109,13 +119,19 @@ mode = "0644"
 state = "absent"
 
 [bootstrap.files."/etc/limine-entry-tool.d/egpu.conf"]
-source = "omarchy/limine-entry-tool.d/egpu.conf"
+state = "absent"
+
+[bootstrap.files."/etc/limine-entry-tool.d/crash-diagnostics.conf"]
+state = "absent"
+
+[bootstrap.files."/etc/cmdline.d/egpu.conf"]
+source = "omarchy/cmdline.d/egpu.conf"
 owner = "root"
 group = "root"
 mode = "0644"
 
-[bootstrap.files."/etc/limine-entry-tool.d/crash-diagnostics.conf"]
-source = "omarchy/limine-entry-tool.d/crash-diagnostics.conf"
+[bootstrap.files."/etc/cmdline.d/crash-diagnostics.conf"]
+source = "omarchy/cmdline.d/crash-diagnostics.conf"
 owner = "root"
 group = "root"
 mode = "0644"
@@ -146,11 +162,13 @@ sudo -n nmcli connection reload
 sudo -n udevadm control --reload-rules
 sudo -n udevadm trigger --property-match=ID_VENDOR_ID=35ef
 sudo -n udevadm trigger --subsystem-match=usb --property-match=DEVTYPE=usb_device
+sudo -n systemctl daemon-reload
 sudo -n systemctl reload systemd-logind
 sudo -n systemd-tmpfiles --create /etc/tmpfiles.d/sleep-diagnostics.conf
-# Initramfs and kernel command line changes only reach the next boot through a rebuilt UKI; a removed file shows as a newer directory.
-if [ -n "$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/limine-entry-tool.d -newer /boot/EFI/Linux/omarchy_linux-omarchy.efi -print -quit)" ]; then
-  sudo -n limine-update
+# Omarchy's boot entry index records the last successful publication. Check directories too so removals trigger a rebuild.
+changed=$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/cmdline.d -newer /var/lib/omarchy/boot/entries -print -quit) || exit
+if [ -n "$changed" ]; then
+  sudo -n omarchy-boot-rebuild || exit
 fi
 '''
 
@@ -193,8 +211,6 @@ fi
 if [ "$(systemctl --user show amp-desktop-runner -p NeedDaemonReload --value)" = yes ]; then
   systemctl --user daemon-reload
 fi
-# Flea owns the folder handler, Show in folder service, shortcuts, and file chooser routing.
-flea --default
 # Amp, WhatsApp, and the other Omarchy web apps follow the default browser. Profile-local extension setup is in docs/chrome.md.
 if [ "$(omarchy default browser)" != chrome ]; then
   omarchy default browser chrome
@@ -254,6 +270,7 @@ unit = "claude-auth-refresh"
 "~/.config/hypr/mouse.lua" = { source = "omarchy/hypr/mouse.lua", mode = "copy" }
 "~/.config/omarchy/shell.json" = { source = "omarchy/shell.json", mode = "symlink" }
 "~/.config/omarchy/extensions/omarchy-menu.jsonc" = { source = "omarchy/extensions/omarchy-menu.jsonc", mode = "symlink" }
+"~/.local/bin/reboot-into-windows" = { source = "omarchy/bin/reboot-into-windows", mode = "symlink" }
 "~/.config/omarchy/branding/about.txt" = { source = "omarchy/branding/about.txt", mode = "symlink" }
 "~/.config/omarchy/branding/screensaver.txt" = { source = "omarchy/branding/screensaver.txt", mode = "symlink" }
 "~/.config/omarchy/themes/city-ruins" = { source = "omarchy/themes/city-ruins", mode = "symlink" }
@@ -292,6 +309,7 @@ unit = "claude-auth-refresh"
 # LocalSend's own Autostart toggle reads and writes this path.
 "~/.config/autostart/localsend_app.desktop" = { source = "omarchy/autostart/localsend_app.desktop", mode = "symlink" }
 "~/.config/omarchy/defaults/agent" = { source = "omarchy/default-agent", mode = "symlink" }
+"~/.config/omarchy/defaults/dictation" = { content = "hex\n" }
 # Hex saves through the file symlink. Use OPENCODE_API_KEY for Jev routing, not the saved key field.
 "~/.local/share/hex/settings.json" = { source = "omarchy/hex/settings.json", mode = "symlink" }
 # Superwhisper replaces its files on save, which would break a file symlink; linking the directory keeps the replacement in the repo.

@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+
+entry=$(efibootmgr | awk '/^Boot[[:xdigit:]]{4}\*[[:space:]]+Windows Boot Manager([[:space:]]|$)/ {print substr($0, 5, 4)}')
+if [[ ! $entry =~ ^[[:xdigit:]]{4}$ ]]; then
+  omarchy-notification-send -u critical 'Cannot reboot into Windows' 'Expected exactly one active Windows Boot Manager firmware entry.'
+  exit 1
+fi
+
+omarchy-shell -q omarchy.polkit expect "/usr/bin/efibootmgr --bootnext $entry" 'Select Windows Boot Manager for the next restart only.'
+pkexec /usr/bin/efibootmgr --bootnext "$entry"
+omarchy system reboot --execute

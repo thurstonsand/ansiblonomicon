@@ -27,4 +27,9 @@
   // Example: replace the default About action by reusing the same id. Existing
   // fields are kept unless overridden.
   // "about": {"icon":"","label":"About","action":"omarchy-launch-or-focus-tui \"zsh -c 'fastfetch; read -k 1'\""},
+
+  // New rows append after the stock ones. Move Shutdown to keep Windows next to Reboot.
+  "system.shutdown": {"when":"false"},
+  "system.reboot-windows": {"icon":"󰍲","label":"Reboot to Windows","action":"\"$HOME/.local/bin/reboot-into-windows\""},
+  "system.shutdown-last": {"icon":"󰐥","label":"Shutdown","action":"omarchy-system shutdown"}
 }

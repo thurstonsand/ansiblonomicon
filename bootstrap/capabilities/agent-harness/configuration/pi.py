@@ -359,6 +359,12 @@ def _settings(
         "treeFilterMode": "default",
         "autocompleteMaxVisible": 7,
     }
+    if hostname == OMARCHY_HOST:
+        # Librarian already registers these tools; leave the other Omarchy extensions enabled.
+        settings["extensions"] = [
+            "-extensions/omarchy/extensions/web-fetch.ts",
+            "-extensions/omarchy/extensions/web-search.ts",
+        ]
     if hostname == WORK_HOST:
         settings["npmCommand"] = [
             "node",

@@ -5,9 +5,9 @@ no9-type-s drives an RTX 2070 in a Sonnet Breakaway Box 850T5 over Thunderbolt. 
 ## Boot
 
 - The NVIDIA modules load after Thunderbolt settles, not from the initramfs: `/etc/mkinitcpio.conf.d/nvidia.conf` is declared absent. Loaded from the initramfs, the driver bound a card attached at power-on before Thunderbolt had finished bringing it up; its display engine timed out (`Timed out waiting for core channel idle`), then the enclosure dropped off the bus under it.
-- `omarchy/limine-entry-tool.d/egpu.conf` sets `thunderbolt.host_reset=0`. The firmware tunnels an enclosure attached at power-on, and the kernel's default USB4 host router reset tears that tunnel down after the driver has the card ([NVIDIA/open-gpu-kernel-modules#974](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/974)). An AMD USB4 host saw soft lockups with this setting ([kernel bugzilla 221319](https://bugzilla.kernel.org/show_bug.cgi?id=221319)), so suspect it first if boot starts hanging.
-- `omarchy/limine-entry-tool.d/crash-diagnostics.conf` turns soft and hard lockups into a panic and a reboot 15 seconds later, keeps the panic's last messages in EFI variables (read them from `/sys/fs/pstore` on the next boot), and enlarges the kernel log so a driver's error flood does not push out the start of the boot.
-- Changes under `/etc/mkinitcpio.conf.d`, `/etc/modprobe.d`, or `/etc/limine-entry-tool.d` reach the next boot because `omarchy-config` reruns `limine-update` whenever one is newer than the UKI.
+- `omarchy/cmdline.d/egpu.conf` sets `thunderbolt.host_reset=0`. The firmware tunnels an enclosure attached at power-on, and the kernel's default USB4 host router reset tears that tunnel down after the driver has the card ([NVIDIA/open-gpu-kernel-modules#974](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/974)). An AMD USB4 host saw soft lockups with this setting ([kernel bugzilla 221319](https://bugzilla.kernel.org/show_bug.cgi?id=221319)), so suspect it first if boot starts hanging.
+- `omarchy/cmdline.d/crash-diagnostics.conf` turns soft and hard lockups into a panic and a reboot 15 seconds later, keeps the panic's last messages in EFI variables (read them from `/sys/fs/pstore` on the next boot), and enlarges the kernel log so a driver's error flood does not push out the start of the boot.
+- `omarchy-config` uses `omarchy-boot-rebuild` to publish systemd-boot images when `/etc/cmdline.d`, `/etc/mkinitcpio.conf.d`, or `/etc/modprobe.d` changes after the boot entry index was last published.
 
 ## Superwhisper
 

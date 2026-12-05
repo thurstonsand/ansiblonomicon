@@ -59,18 +59,51 @@ local function send_key(mods, key, delay)
 	end, { timeout = delay, type = "oneshot" })
 end
 
+local caps_held = false
+local display_off_pending, brightness_down_held = false, false
+
+-- Hyprland wakes the displays on key release too, so wait for both keys.
+local function blank_after_chord()
+	if display_off_pending and not caps_held and not brightness_down_held then
+		display_off_pending = false
+		hl.exec_cmd("omarchy brightness display off")
+	end
+end
+
 -- Replay a tap through the input method. send_key_state bypasses Fcitx, and
 -- forwarding the original press leaves Compose pending after the chord.
-o.bind_hold("code:66", nil, hl.dsp.submap("caps-compose"), nil, function()
-	if hl.get_current_submap() == "caps-compose" then
-		hl.dispatch(hl.dsp.submap("reset"))
-		hl.exec_cmd("wtype -P Multi_key -s 30 -p Multi_key")
+o.bind_hold(
+	"code:66",
+	nil,
+	function()
+		caps_held = true
+		hl.dispatch(hl.dsp.submap("caps-compose"))
+	end,
+	nil,
+	function()
+		caps_held = false
+		if hl.get_current_submap() == "caps-compose" then
+			hl.dispatch(hl.dsp.submap("reset"))
+			hl.exec_cmd("wtype -P Multi_key -s 30 -p Multi_key")
+		end
+		blank_after_chord()
 	end
-end)
+)
 hl.unbind("SUPER + CTRL + V")
+-- Hex handles the hold and double-tap on one key; keep Omarchy's backend but not its recording shortcuts.
+hl.unbind("ALT + SPACE")
+hl.unbind("ALT + Alt_R")
+hl.unbind("ISO_Level3_Shift")
 hl.define_submap("caps-compose", "reset", function()
 	o.bind("V", "Clipboard manager (hold Caps Lock)", { panel = "omarchy.clipboard" })
 	o.bind("Alt_R", "Hex Annotate (hold Caps Lock)", hl.dsp.global("anomaly.hex:capture"), { ignore_mods = true })
+	o.bind("XF86MonBrightnessDown", "Turn displays off (hold Caps Lock)", function()
+		display_off_pending, brightness_down_held = true, true
+	end)
+	hl.bind("XF86MonBrightnessDown", function()
+		brightness_down_held = false
+		blank_after_chord()
+	end, { release = true, transparent = true, non_consuming = true })
 	hl.bind("catchall", hl.dsp.no_op(), { non_consuming = true, ignore_mods = true })
 end)
 o.bind("Alt_R", "Hex dictation (hold or double-tap)", hl.dsp.global("anomaly.hex:dictation"), { ignore_mods = true })

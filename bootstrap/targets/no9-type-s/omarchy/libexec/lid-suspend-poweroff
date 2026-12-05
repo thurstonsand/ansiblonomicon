@@ -1,0 +1,95 @@
+#!/usr/bin/python3
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+LOGIN1 = "org.freedesktop.login1"
+WAKE_UNIT = "lid-suspend-poweroff-wake"
+
+
+def closed_on_battery():
+    properties = json.loads(
+        subprocess.check_output(
+            [
+                "busctl",
+                "--json=short",
+                "call",
+                LOGIN1,
+                "/org/freedesktop/login1",
+                "org.freedesktop.DBus.Properties",
+                "GetAll",
+                "s",
+                f"{LOGIN1}.Manager",
+            ]
+        )
+    )["data"][0]
+    return (
+        properties["LidClosed"]["data"]
+        and not properties["Docked"]["data"]
+        and not properties["OnExternalPower"]["data"]
+    )
+
+
+def suspended_seconds():
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+
+
+def main():
+    action = sys.argv[1]
+    baseline = Path(os.environ["RUNTIME_DIRECTORY"]) / "suspend-clock"
+    timer = f"{WAKE_UNIT}.timer"
+    if action == "arm":
+        if not closed_on_battery():
+            return
+        delay = int(sys.argv[2])
+        baseline.write_text(json.dumps([suspended_seconds(), delay]))
+        # The timer includes suspend entry; the shutdown threshold does not.
+        wake_after = delay + 10
+        subprocess.run(
+            [
+                "systemd-run",
+                "--quiet",
+                "--collect",
+                f"--unit={WAKE_UNIT}",
+                f"--on-active={wake_after}s",
+                "--timer-property=WakeSystem=yes",
+                "--timer-property=AccuracySec=1s",
+                "/usr/bin/true",
+            ],
+            check=True,
+        )
+        print(f"Lid suspend wake timer armed for {wake_after}s")
+    elif action == "resume" and baseline.exists():
+        mode = sys.argv[2]
+        before, delay = json.loads(baseline.read_text())
+        elapsed = suspended_seconds() - before
+        if elapsed < delay:
+            print(
+                f"Resumed after {elapsed:.1f}s asleep, before the lid suspend deadline"
+            )
+        elif closed_on_battery():
+            if mode == "log":
+                print(
+                    f"Lid suspend deadline reached after {elapsed:.1f}s asleep; test mode, no poweroff"
+                )
+            elif mode == "poweroff":
+                print(
+                    "Lid suspend deadline reached; requesting orderly poweroff",
+                    flush=True,
+                )
+                subprocess.run(["systemctl", "--no-block", "poweroff"], check=True)
+            else:
+                raise ValueError(f"Unknown resume mode: {mode}")
+        else:
+            print("Lid suspend deadline reached; lid, dock, or power state changed")
+    elif action == "disarm" and baseline.exists():
+        if subprocess.run(["systemctl", "is-active", "--quiet", timer]).returncode == 0:
+            subprocess.run(["systemctl", "stop", timer], check=True)
+        baseline.unlink()
+
+
+if __name__ == "__main__":
+    main()
