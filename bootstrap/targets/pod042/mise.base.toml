@@ -4,6 +4,7 @@
 "apt:git" = "latest"
 "apt:intel-microcode" = "latest"
 "apt:locales" = "latest"
+"apt:needrestart" = "latest"
 "apt:openssh-server" = "latest"
 "apt:sudo" = "latest"
 "apt:systemd-timesyncd" = "latest"
@@ -91,6 +92,15 @@ mode = "0644"
 
 [bootstrap.files."/etc/apt/apt.conf.d/50unattended-upgrades"]
 source = "base/50unattended-upgrades"
+owner = "root"
+group = "root"
+mode = "0644"
+
+# Unattended upgrades replace binaries and libraries under running services. needrestart's
+# dpkg hook restarts those services after every apt run; its defaults skip the ones a restart
+# would disrupt, such as networking, docker, dbus, logind, and user sessions.
+[bootstrap.files."/etc/needrestart/conf.d/ansiblonomicon.conf"]
+content = "$nrconf{restart} = 'a';\n"
 owner = "root"
 group = "root"
 mode = "0644"

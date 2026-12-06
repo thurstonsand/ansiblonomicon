@@ -7,6 +7,7 @@ import subprocess
 PACKAGES = (
     "intel-microcode",
     "locales",
+    "needrestart",
     "openssh-server",
     "systemd-timesyncd",
     "unattended-upgrades",
