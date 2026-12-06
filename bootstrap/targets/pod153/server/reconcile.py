@@ -2,6 +2,7 @@
 """Keep pod153 awake, reachable, and automatable with nobody at the keyboard."""
 
 import argparse
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 import json
 import os
@@ -91,6 +92,9 @@ TIME_MACHINE_STALE = timedelta(days=1)
 YORHA_LEG = ("YoRHa", "en10", "20")
 CUA_DRIVER = "/Applications/CuaDriver.app/Contents/MacOS/cua-driver"
 CUA_DRIVER_JOB = f"gui/{os.getuid()}/dev.mise.house.thurstons.cua-driver"
+# Apps agents need open: Browse and Codex drive Chrome, and the Beeper and Codex remote
+# connections are served by the apps themselves.
+KEPT_OPEN = ("Google Chrome", "Beeper Desktop", "ChatGPT")
 SYSTEM_DAEMONS = {
     "Remote Login": ("com.openssh.sshd", "/System/Library/LaunchDaemons/ssh.plist"),
     "Tailscale": (
@@ -179,6 +183,133 @@ def replaced_since_start(job: str, plist: Path) -> bool:
         file.is_file() and datetime.fromtimestamp(file.stat().st_ctime) > started
         for file in files
     )
+
+
+def app_pid(app: str) -> str | None:
+    found = subprocess.run(
+        ["pgrep", "-f", f"^/Applications/{app}.app/Contents/MacOS/{app}( |$)"],
+        text=True,
+        capture_output=True,
+    ).stdout.split()
+    return found[0] if found else None
+
+
+def mapped_replaced(pid: str, *roots: Path) -> bool:
+    """Whether a file the process mapped from under `roots` is no longer the file at that path.
+
+    Updaters write the new files beside the old ones and move them into place. macOS changes an
+    app executable's metadata each time it launches one, so ctime would always say yes.
+    """
+    mapped = output("lsof", "-w", "-p", pid, "-a", "-d", "txt", "-F", "in")
+    inode = None
+    for field in mapped.splitlines():
+        if field.startswith("i"):
+            inode = int(field[1:])
+        elif field.startswith(tuple(f"n{root}/" for root in roots)):
+            path = Path(field[1:])
+            if not path.exists() or path.stat().st_ino != inode:
+                return True
+    return False
+
+
+def staged_extensions() -> list[str]:
+    """Chrome extensions with a newer version downloaded than the one running.
+
+    Chrome installs an extension's update only once the extension goes idle, which an open
+    native messaging port (1Password's, Browse's) never allows; it installs it at startup.
+    """
+    profile = Path.home() / "Library/Application Support/Google/Chrome/Default"
+    settings = json.loads((profile / "Secure Preferences").read_text())["extensions"][
+        "settings"
+    ]
+    staged: list[str] = []
+    for id, extension in settings.items():
+        directory = profile / "Extensions" / id
+        if not directory.is_dir() or "manifest" not in extension:
+            continue
+        running = extension["manifest"]["version"]
+        downloaded = max(
+            (child.name.rsplit("_", 1)[0] for child in directory.iterdir()),
+            key=lambda version: [int(part) for part in version.split(".")],
+        )
+        if downloaded != running:
+            staged.append(f"{extension['manifest']['name']} {running} → {downloaded}")
+    return staged
+
+
+def stale_app(app: str, pid: str) -> str | None:
+    """Why a running app kept open for agents is not on the code installed for it.
+
+    Homebrew and Google's updater replace a bundle under the running app; Squirrel's ShipIt
+    stages Beeper's update and waits for the app to quit. None of them relaunches it.
+    """
+    if mapped_replaced(pid, Path(f"/Applications/{app}.app")):
+        return "its bundle was replaced"
+    if shipit_running(bundle_id(app)):
+        return "ShipIt holds an update until it quits"
+    if app != "Google Chrome":
+        return None
+    if staged := staged_extensions():
+        return f"extension updates wait for a restart: {', '.join(staged)}"
+    # Chrome starts a native messaging host for each extension port and keeps it while the
+    # port stays open, as 1Password's and Codex's do, so their apps' updates never reach it.
+    hosts = subprocess.run(
+        ["pgrep", "-P", pid, "-f", "chrome-extension://"],
+        text=True,
+        capture_output=True,
+    ).stdout.split()
+    if any(mapped_replaced(host, Path("/Applications"), Path.home()) for host in hosts):
+        return "a native messaging host runs a replaced binary"
+    return None
+
+
+def bundle_id(app: str) -> str:
+    info = Path(f"/Applications/{app}.app/Contents/Info.plist")
+    return plistlib.loads(info.read_bytes())["CFBundleIdentifier"]
+
+
+def shipit_running(bundle: str) -> bool:
+    return (
+        subprocess.run(
+            ["pgrep", "-f", f"/ShipIt {re.escape(bundle)}\\.ShipIt "],
+            capture_output=True,
+        ).returncode
+        == 0
+    )
+
+
+def wait_for(problem: Callable[[], str | None], seconds: int) -> None:
+    deadline = time.monotonic() + seconds
+    while (reason := problem()) is not None:
+        if time.monotonic() > deadline:
+            raise SystemExit(f"server: {reason}")
+        time.sleep(1)
+
+
+def restart_app(app: str, pid: str) -> None:
+    def quitting() -> str | None:
+        if subprocess.run(["kill", "-0", pid], capture_output=True).returncode == 0:
+            return f"{app} did not quit"
+        return None
+
+    def installing() -> str | None:
+        if shipit_running(bundle_id(app)):
+            return f"ShipIt did not finish installing {app}'s update"
+        return None
+
+    # Chrome records which extension versions run only after it has loaded them.
+    def reopening() -> str | None:
+        if (pid := app_pid(app)) is None:
+            return f"{app} did not reopen"
+        if reason := stale_app(app, pid):
+            return f"{app} restarted, but {reason}"
+        return None
+
+    subprocess.run(["osascript", "-e", f'quit app "{app}"'], check=True)
+    wait_for(quitting, 60)
+    wait_for(installing, 300)
+    subprocess.run(["open", "-g", "-a", app], check=True)
+    wait_for(reopening, 60)
 
 
 def cua_driver_missing_grants() -> list[str]:
@@ -392,6 +523,15 @@ def main() -> None:
                     [["launchctl", "kickstart", "-k", job]],
                 )
             )
+    # An agent's first browse call starts the relay, which serves that binary until it stops.
+    relay = json.loads(output("browse", "status", "--json"))["relay"]
+    if "version" in relay and relay["version"] != output("browse", "version").strip():
+        changes.append(
+            (
+                f"Browse relay {relay['version']} on its updated CLI",
+                [["browse", "restart"]],
+            )
+        )
     printer, uri = PRINTER
     device = subprocess.run(
         ["lpstat", "-v", printer], text=True, capture_output=True
@@ -489,6 +629,15 @@ def main() -> None:
             else:
                 subprocess.run(command, check=True)
         print(f"server: set {name}")
+    for app in KEPT_OPEN:
+        if (pid := app_pid(app)) is None or (reason := stale_app(app, pid)) is None:
+            continue
+        if args.check:
+            print(f"server: would restart {app}: {reason}")
+            continue
+        print(f"server: restarting {app}: {reason}")
+        restart_app(app, pid)
+        print(f"server: set {app} on its updated code")
     # A daemon restarted under a reconcile can come up without grants TCC still
     # holds for it; starting it again picks them up.
     if missing := cua_driver_missing_grants():
