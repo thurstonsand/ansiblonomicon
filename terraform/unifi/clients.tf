@@ -155,6 +155,22 @@ resource "unifi_client" "canon_printer" {
   allow_existing = true
 }
 
+resource "unifi_client" "prusa_core_one" {
+  mac              = "1c:8f:57:f3:2c:31"
+  name             = "Prusa CORE One"
+  fixed_ip         = "10.10.40.102"
+  local_dns_record = "prusa-core-one"
+  allow_existing   = true
+}
+
+resource "unifi_client" "prusa_buddy3d_camera" {
+  mac              = "6c:d5:52:d0:9f:bc"
+  name             = "Prusa Buddy3D Camera"
+  fixed_ip         = "10.10.40.216"
+  local_dns_record = "prusa-camera"
+  allow_existing   = true
+}
+
 # pod042's observation identities, one per client VLAN. They live in a network
 # namespace that holds no service and no route off its segment, so these answer
 # ARP and ICMP and nothing else. Naming them keeps the controller honest: one host
