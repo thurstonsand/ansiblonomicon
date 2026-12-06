@@ -25,6 +25,12 @@ program = "/usr/bin/open"
 args = ["-g", "-a", "ChatGPT"]
 run_at_load = true
 
+# Browse and Codex drive Chrome through its extensions, which run only while it is open.
+[bootstrap.macos.launchd.agents."house.thurstons.chrome"]
+program = "/usr/bin/open"
+args = ["-g", "-a", "Google Chrome"]
+run_at_load = true
+
 # Beeper Desktop serves its API on loopback only while it is open; the Beeper Executor app reaches it
 # through the pod153 tunnel.
 [bootstrap.macos.launchd.agents."house.thurstons.beeper"]
