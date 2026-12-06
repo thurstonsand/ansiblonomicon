@@ -152,7 +152,7 @@ resource "cloudflare_zero_trust_access_application" "pod153_uploads" {
 }
 
 # nurb runs whatever Python its parts say and its /api has no auth of its own, so Access admits
-# only Thurston and Amp's own token.
+# only Thurston, William, and the Amp and Executor service tokens.
 resource "cloudflare_zero_trust_access_service_token" "amp" {
   account_id = local.account_id
   name       = "Amp"
@@ -171,6 +171,22 @@ resource "cloudflare_zero_trust_access_policy" "amp_service_auth" {
   }
 }
 
+resource "cloudflare_zero_trust_access_policy" "nurb_users" {
+  account_id       = local.account_id
+  name             = "nurb Users"
+  decision         = "allow"
+  session_duration = "24h"
+
+  include = [
+    { email = { email = "williampwnswow@gmail.com" } },
+    { email = { email = "williamjsandberg@gmail.com" } },
+  ]
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
 resource "cloudflare_zero_trust_access_application" "pod153_nurb" {
   account_id                 = local.account_id
   name                       = "nurb"
@@ -182,7 +198,9 @@ resource "cloudflare_zero_trust_access_application" "pod153_nurb" {
   allowed_idps               = [cloudflare_zero_trust_access_identity_provider.google.id]
   policies = [
     { id = cloudflare_zero_trust_access_policy.amp_service_auth.id, precedence = 1 },
-    { id = cloudflare_zero_trust_access_policy.admin_access.id, precedence = 2 },
+    { id = cloudflare_zero_trust_access_policy.executor_service_auth.id, precedence = 2 },
+    { id = cloudflare_zero_trust_access_policy.admin_access.id, precedence = 3 },
+    { id = cloudflare_zero_trust_access_policy.nurb_users.id, precedence = 4 },
   ]
 }
 

@@ -26,3 +26,17 @@ run_at_load = true
 keep_alive = true
 throttle_interval = 5
 process_type = "Interactive"
+
+# William reaches his through his own T3 Connect account, linked with
+# `~/.local/share/t3/stable/t3 connect link --headless --base-dir ~/.t3-william`.
+[bootstrap.macos.launchd.agents.t3code-william]
+program = "~/.local/share/t3/stable/t3"
+args = ["serve", "--host", "127.0.0.1", "--port", "3775"]
+working_directory = "~/Develop/prusa"
+environment = { T3CODE_HOME = "/Users/thurstonsand/.t3-william", PATH = "/Users/thurstonsand/.local/bin:/Users/thurstonsand/.amp/bin:/Library/Frameworks/Python.framework/Versions/Current/bin:/Users/thurstonsand/.local/share/mise/shims:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+stdout_path = "~/Library/Logs/t3code-william.log"
+stderr_path = "~/Library/Logs/t3code-william.log"
+run_at_load = true
+keep_alive = true
+throttle_interval = 5
+process_type = "Interactive"

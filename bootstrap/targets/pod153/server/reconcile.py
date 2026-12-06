@@ -38,20 +38,24 @@ TIME_MACHINE = "smb://thurstonsand@pod042.thurstons.house/timemachine"
 # from their managers. hybridsearchd rewrites its 1 GB search index twice a
 # day and, unlike Mail's index, does not mark it excluded; the UUID is its
 # daemon container's.
+T3_HOMES = (".t3", ".t3-mike", ".t3-william")
 TIME_MACHINE_SKIPPED = [
     str(Path.home() / name)
     for name in (
         ".tart",
-        ".t3/worktrees",
-        ".t3-mike/worktrees",
-        ".t3/userdata/statev2.sqlite",
-        ".t3/userdata/statev2.sqlite-wal",
-        ".t3/userdata/statev2.sqlite-shm",
         ".t3/runtime/versions",
-        ".t3/tools",
-        ".t3/caches",
-        ".t3-mike/tools",
-        ".t3-mike/caches",
+        *(
+            f"{home}/{subpath}"
+            for home in T3_HOMES
+            for subpath in (
+                "worktrees",
+                "userdata/statev2.sqlite",
+                "userdata/statev2.sqlite-wal",
+                "userdata/statev2.sqlite-shm",
+                "tools",
+                "caches",
+            )
+        ),
         ".cache",
         ".npm",
         ".bun/install",
