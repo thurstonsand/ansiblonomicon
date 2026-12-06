@@ -31,7 +31,7 @@ Choose by where the browser runs, not by which agent harness is calling it:
 - **Personal hosts:** use the Browse CLI. Run `browse --help`, which matches the installed version, before the first browser command, and `browse <tool> --help` before the first use of each tool. `browse status` diagnoses an unavailable relay or extension. Mise owns CLI installation and upgrades (`mise upgrade npm:@opencode/browse`); the browser owns extension updates. Use CLI-only setup rather than adding MCP servers to harness-managed configuration.
 - **Amp orbs:** use their preinstalled agent-browser. Run `agent-browser skills get core` before the first browser command, then load specialized guides with `agent-browser skills get <name>` when needed. No Browse extension or personal browser pairing is required in an orb.
 
-Browse requires a running Chromium-family browser with its extension installed and paired. If setup is incomplete, report that boundary rather than silently switching tools. On pod042, load `using-pod042-desktop` for the shared browser and native desktop controls.
+Browse requires a running Chromium-family browser with its extension installed and paired. If setup is incomplete, report that boundary rather than silently switching tools. On pod042, the browser is the desktop Chromium in `dev.mise.desktop-browser.service`; when `browse status` finds no browser, start that unit and check again. Load `using-pod042-desktop` for browser chrome and other native desktop controls there.
 
 Give each task its own named tab, and pass its id as `--tab` to every tool. Browse opens tabs in the background, so other agents' tabs and the user's stay put:
 

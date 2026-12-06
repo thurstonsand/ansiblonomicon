@@ -1,11 +1,11 @@
 ---
 name: using-pod042-desktop
-description: Drives pod042's shared Desktop tab with browser automation, Wayland keyboard, mouse, clipboard, and screenshots. Use for GUI work or browsing on pod042.
+description: Drives pod042's shared Desktop tab with Wayland keyboard, mouse, clipboard, and screenshots. Use for GUI work on pod042, including browser chrome; web pages belong to `browsing`.
 ---
 
 # Using pod042's desktop
 
-Run on pod042 as `thurstonsand`. Amp's Desktop tab and the laptop's `pod042-desktop` viewer share one persistent labwc session, owned by `dev.mise.desktop-session.service` independently of Amp. The windows you drive are the windows the user watches. Control it with Browse for pages, and `wlrctl`, `wtype`, `wl-clipboard`, and `grim` for everything else. For service changes, use `operating-pod042` and read `bootstrap/targets/pod042/remote-development/README.md` in ansiblonomicon. ChatGPT and 1Password are ordinary windows on this desktop holding login state; interact with them only when the task names them.
+Run on pod042 as `thurstonsand`. Amp's Desktop tab and the laptop's `pod042-desktop` viewer share one persistent labwc session, owned by `dev.mise.desktop-session.service` independently of Amp. The windows you drive are the windows the user watches. Control it with `wlrctl`, `wtype`, `wl-clipboard`, and `grim`. For service changes, use `operating-pod042` and read `bootstrap/targets/pod042/remote-development/README.md` in ansiblonomicon. ChatGPT and 1Password are ordinary windows on this desktop holding login state; interact with them only when the task names them.
 
 Amp restarts reconnect the stream without restarting this compositor or its apps. Restarting `dev.mise.desktop-session.service` does restart the apps and locks 1Password. Use `labwc --reconfigure` for configuration changes that do not need a restart. Switch windows with Alt-Tab, Ctrl-Alt-Space's window menu, or `wlrctl toplevel focus`.
 
@@ -19,7 +19,7 @@ set -a
 set +a
 ```
 
-The gateway also republishes these values in Amp's generated environment file for tools that use that path. Amp's unused compositor is not the desktop to control.
+A missing environment file or Wayland socket means the persistent session has failed: diagnose `dev.mise.desktop-session.service` through `operating-pod042`. The gateway also republishes these values in Amp's generated environment file for tools that use that path. Amp's unused compositor is not the desktop to control.
 
 ## Windows
 
@@ -59,6 +59,13 @@ printf %s 'text' | wl-copy >/dev/null 2>&1   # wl-copy stays running to serve th
 wl-paste -n
 ```
 
+Chromium's address bar triggers inline autocomplete from history, so typing a URL and pressing Return can land on a different page; paste it instead:
+
+```sh
+printf %s 'https://example.com/' | wl-copy >/dev/null 2>&1
+wtype -M ctrl l -m ctrl -s 200 -M ctrl v -m ctrl -s 200 -k Return   # -s waits ms; without them a new tab drops the paste
+```
+
 Drive input only through `wtype` and `wlrctl`; each adds its own virtual device. The Waymote gateway's `/control` socket belongs to the user's viewer, and connecting to it takes input away from them.
 
 ## Screenshots
@@ -72,15 +79,4 @@ The viewer can resize and rescale the output at any time, so check `wlr-randr` a
 
 ## Browser
 
-Chromium runs a dedicated profile paired with Browse; drive its pages by following `browsing`. For pairing or extension installation, follow the Browser automation section of `bootstrap/capabilities/agent-harness/README.md` in ansiblonomicon.
-
-Browser chrome (address bar, bookmark dialogs, extension popups, permission prompts) sits outside the page; drive it with `grim` and the pointer, or Chromium's keyboard shortcuts. Typing into the address bar triggers inline autocomplete from history, so Return can land on a different page; paste the URL instead:
-
-```sh
-printf %s 'https://example.com/' | wl-copy >/dev/null 2>&1
-wtype -M ctrl l -m ctrl -s 200 -M ctrl v -m ctrl -s 200 -k Return   # -s waits ms; without them a new tab drops the paste
-```
-
-Browse removes password-manager overlays from controlled pages and cannot operate 1Password's passkey UI. When authorized to perform a login with native desktop controls, use a fresh tab outside Browse's control, complete and verify the login there, then resume Browse in a new tab. Otherwise hand the login to the user.
-
-If Browse reports no browser, run `browse status` and check `systemctl --user status dev.mise.desktop-browser.service`. With no browser running, start that unit and check status again. A running browser may need its extension paired or reconnected; leave its process and profile locks alone. A missing environment file or Wayland socket is a persistent-session fault: diagnose `dev.mise.desktop-session.service` through `operating-pod042`. Restarting `dev.mise.amp-remote.service` interrupts every runner thread but leaves the desktop apps running.
+For web pages in the desktop Chromium, follow `browsing`.
