@@ -271,9 +271,9 @@ mode = "0755"
 "/home/thurstonsand/.config/chromium-desktop/NativeMessagingHosts/com.openai.codexextension.json" = { source = "/home/thurstonsand/.config/chromium/NativeMessagingHosts/com.openai.codexextension.json", mode = "symlink" }
 "/home/thurstonsand/.config/chromium-desktop/NativeMessagingHosts/com.1password.1password.json" = { source = "remote-development/desktop/1password-native-messaging.json", mode = "symlink" }
 # User services must remain runnable while this checkout is unavailable.
-"/home/thurstonsand/.config/systemd/user/chatgpt-upgrade.path" = { source = "remote-development/chatgpt-upgrade.path", mode = "copy" }
-"/home/thurstonsand/.config/systemd/user/chatgpt-upgrade.service" = { source = "remote-development/chatgpt-upgrade.service", mode = "copy" }
-"/home/thurstonsand/.local/bin/chatgpt-upgrade" = { source = "remote-development/chatgpt-upgrade", mode = "copy" }
+"/home/thurstonsand/.config/systemd/user/package-upgrade.path" = { source = "remote-development/package-upgrade.path", mode = "copy" }
+"/home/thurstonsand/.config/systemd/user/package-upgrade.service" = { source = "remote-development/package-upgrade.service", mode = "copy" }
+"/home/thurstonsand/.local/bin/package-upgrade" = { source = "remote-development/package-upgrade", mode = "copy" }
 "/home/thurstonsand/.config/systemd/user/xdg-desktop-portal-gtk.service.d/runner-desktop.conf" = { source = "remote-development/xdg-desktop-portal-gtk-runner.conf", mode = "copy" }
 
 [bootstrap.hooks.final]

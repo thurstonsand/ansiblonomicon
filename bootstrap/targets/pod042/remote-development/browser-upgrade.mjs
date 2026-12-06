@@ -25,7 +25,17 @@ if (relay.version && relay.version !== cli) {
 // Chromium stages an extension update until the extension goes idle, which an open native
 // messaging port or relay socket never lets happen. Reloading it installs the staged version.
 // chrome://extensions exposes the reload, and the versions running, to any page CDP opens there.
-const page = await (await fetch(`${DEVTOOLS}/json/new?chrome://extensions`, { method: "PUT" })).json();
+// The package watcher may have just restarted Chromium, so DevTools can take a few seconds.
+const open = async (waited = 0) => {
+  try {
+    return await (await fetch(`${DEVTOOLS}/json/new?chrome://extensions`, { method: "PUT" })).json();
+  } catch (error) {
+    if (waited === 30) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    return open(waited + 1);
+  }
+};
+const page = await open();
 try {
   const socket = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {

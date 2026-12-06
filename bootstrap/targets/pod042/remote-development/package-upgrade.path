@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the desktop apps for a replaced package after each dpkg state change
+
+[Path]
+PathChanged=/var/lib/dpkg/status
+Unit=package-upgrade.service
+
+[Install]
+WantedBy=default.target

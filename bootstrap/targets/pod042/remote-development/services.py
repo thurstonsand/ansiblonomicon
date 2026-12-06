@@ -21,11 +21,25 @@ UNITS = (
     "dev.mise.desktop-browser.service",
     "dev.mise.desktop-vnc.service",
     "dev.mise.chatgpt.service",
-    "chatgpt-upgrade.path",
+    "package-upgrade.path",
     "dev.mise.1password.service",
 )
 T3_READY = Path(__file__).resolve().parents[1] / "t3/t3.py"
 BROWSER_UPGRADE = Path(__file__).resolve().parent / "browser-upgrade.mjs"
+# Restarted when they run replaced files. Herdr, T3, Amp, ChatGPT and Chromium keep
+# themselves current through their own checks.
+RESTART_WHEN_STALE = (
+    "dev.mise.claude-remote-control.service",
+    "dev.mise.desktop-vnc.service",
+)
+# Restarting any of these restarts the desktop session, which locks 1Password.
+REPORT_WHEN_STALE = (
+    "dev.mise.desktop-session.service",
+    "pipewire.service",
+    "pipewire-pulse.service",
+    "filter-chain.service",
+    "wireplumber.service",
+)
 
 
 def run(*command: str) -> None:
@@ -81,6 +95,39 @@ def herdr_server() -> HerdrServer:
     )
 
 
+def stale_files(unit: str) -> list[str]:
+    """Replaced executables or libraries the unit's processes still run, and the binary its
+    launcher now resolves to when the main process runs another."""
+    show = output(
+        "systemctl", "--user", "show", unit, "--property=ControlGroup,MainPID,ExecStart"
+    )
+    props = dict(line.split("=", 1) for line in show.splitlines() if "=" in line)
+    if not props["ControlGroup"]:
+        return []
+    stale: set[str] = set()
+    for pid in (
+        Path(f"/sys/fs/cgroup{props['ControlGroup']}/cgroup.procs").read_text().split()
+    ):
+        try:
+            maps = Path(f"/proc/{pid}/maps").read_text()
+        except FileNotFoundError:
+            continue
+        for line in maps.splitlines():
+            fields = line.split(maxsplit=5)
+            if (
+                len(fields) == 6
+                and "x" in fields[1]
+                and fields[5].endswith(" (deleted)")
+            ):
+                stale.add(fields[5].removesuffix(" (deleted)"))
+    launcher = Path(props["ExecStart"].split("path=", 1)[1].split(" ;", 1)[0]).resolve()
+    if props["MainPID"] != "0" and launcher.read_bytes()[:4] == b"\x7fELF":
+        running = Path(os.readlink(f"/proc/{props['MainPID']}/exe"))
+        if running != launcher:
+            stale.add(str(running))
+    return sorted(stale)
+
+
 def unit_active(unit: str) -> bool:
     return (
         subprocess.run(("systemctl", "--user", "is-active", "--quiet", unit)).returncode
@@ -125,10 +172,11 @@ def main() -> None:
         # would surface after everything the loop above wrote.
         print(json.dumps(asdict(herdr_server())), flush=True)
         print(
-            "Apply: enable operator linger if absent; start the ChatGPT upgrade watch, "
+            "Apply: enable operator linger if absent; start the desktop package upgrade watch, "
             "restarting it on unit changes; stop any "
             "Herdr server systemd does not own, losing its panes, and restart Herdr on a "
-            "stale binary; restart a Browse relay not running its CLI's version and reload Chromium "
+            "stale binary; restart Claude Remote Control and VNC when they run "
+            "replaced files, and report the desktop session's; restart a Browse relay not running its CLI's version and reload Chromium "
             "extensions with a newer staged version. Mise applies the Amp, Claude, Herdr, "
             "ChatGPT, and 1Password units."
         )
@@ -150,21 +198,21 @@ def main() -> None:
                 "systemctl",
                 "--user",
                 "show",
-                "chatgpt-upgrade.path",
+                "package-upgrade.path",
                 "--property=NeedDaemonReload",
                 "--value",
             ).strip()
             == "yes"
         )
         run("systemctl", "--user", "daemon-reload")
-        run("systemctl", "--user", "enable", "chatgpt-upgrade.path")
+        run("systemctl", "--user", "enable", "package-upgrade.path")
         run(
             "systemctl",
             "--user",
             "restart" if changed else "start",
-            "chatgpt-upgrade.path",
+            "package-upgrade.path",
         )
-        run("systemctl", "--user", "start", "chatgpt-upgrade.service")
+        run("systemctl", "--user", "start", "package-upgrade.service")
         # A Herdr client that finds no socket spawns its own server, which then owns the
         # socket and holds the login session's kernel keyring. Logging out revokes that
         # keyring and every agent credential store reading through it. Handing the socket
@@ -179,6 +227,13 @@ def main() -> None:
             "restart" if herdr.binary_stale else "start",
             HERDR_UNIT,
         )
+        for unit in RESTART_WHEN_STALE:
+            if stale := stale_files(unit):
+                print(f"{unit} runs replaced {', '.join(stale)}; restarting it.")
+                run("systemctl", "--user", "try-restart", unit)
+        for unit in REPORT_WHEN_STALE:
+            if stale := stale_files(unit):
+                print(f"{unit} runs replaced {', '.join(stale)}; restart it by hand.")
         run("node", str(BROWSER_UPGRADE))
     if (
         output(

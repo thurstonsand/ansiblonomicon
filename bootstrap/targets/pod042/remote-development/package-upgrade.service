@@ -1,0 +1,7 @@
+[Unit]
+Description=Restart desktop apps that still run a replaced package
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/package-upgrade
