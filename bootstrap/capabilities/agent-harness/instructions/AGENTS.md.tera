@@ -95,7 +95,7 @@ Just use soft wrap, my editor knows how to handle long lines.
 {% if vars.host_profile != "work" -%}
 ### Executor
 
-Personal integrations live behind the Executor MCP: messages across networks (Beeper), Google (Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts), Apple Photos and Reminders, Home Assistant, Prusa (Prusa Connect printer/spools, Printables, EasyPrint), Google Colab, anypod (personal podcast RSS feed), travel (Google Maps and Nausea's Tesla navigation), Readwise Reader, Parcel Tracking, Parallel/Firecrawl web research, and X. When a task touches any of these, start with Executor's `skills({})`.
+Personal integrations live behind the Executor MCP: messages across networks (Beeper), Google (Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts), Apple Photos and Reminders, Home Assistant, Prusa (Prusa Connect printer/spools, Printables, EasyPrint, and pod153's nurb CAD workbench), Google Colab, anypod (personal podcast RSS feed), travel (Google Maps and Nausea's Tesla navigation), Readwise Reader, Parcel Tracking, Parallel/Firecrawl web research, and X. When a task touches any of these, start with Executor's `skills({})`.
 
 {% endif -%}
 ### Delegation and model selection

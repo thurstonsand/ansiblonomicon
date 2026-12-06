@@ -1,9 +1,17 @@
 # Prusa
 
-Exposes Prusa Research's official hosted MCP server at `https://mcp.prusa3d.com/mcp`: Prusa Connect printer and filament spool status, Printables model search, EasyPrint cloud slicing, camera snapshots, and print queue control.
+Combines two 3D printing MCP servers under one app:
+
+- **`prusa3d`** — Prusa Research's official hosted MCP server at `https://mcp.prusa3d.com/mcp`: Prusa Connect printer and filament spool status, Printables model search, EasyPrint cloud slicing, camera snapshots, and print queue control.
+- **`nurb`** — the headless `nurb` parametric CAD workbench on `pod153`, reached at `https://nurb.thurstons.house/mcp` through pod153's Cloudflare tunnel.
 
 Before the first deploy through the workflow, register the hosted app with slug `prusa`. The deploy workflow updates existing apps; it does not create them.
 
-Connect a Prusa account from the app's **Accounts** tab. The server supports standard OAuth discovery and automatic client registration, so sign-in needs only a Prusa account login. Executor sends the bearer token only to `mcp.prusa3d.com`. The health check verifies that the server lists tools with the token and refuses unauthenticated requests.
+Connect both accounts from the app's **Accounts** tab:
 
-The app requests approval for every tool Prusa does not mark read-only (such as starting, pausing, or canceling prints). Executor's **Automatic** mode approves them on the client's behalf; use **Browser** mode to confirm each write.
+- **Prusa** (per-user OAuth): standard OAuth discovery and automatic client registration, so sign-in needs only a Prusa account login. Executor sends the bearer token only to `mcp.prusa3d.com`.
+- **nurb** (shared app service token): `cf_access_client_id`, `cf_access_client_secret` (the Executor Cloudflare Access service token), and `nurb_token` from the **pod153 MCP** item in 1Password's Agent vault. Executor sends those credentials only to `nurb.thurstons.house`.
+
+Prusa's health check uses `mcpHealth` to verify that the server lists tools with the token and refuses unauthenticated requests. `nurb`'s health check sends an MCP `initialize` request with `redirect: "manual"` because Cloudflare Access answers unauthenticated probes with a `302` login redirect rather than `401`/`403`.
+
+`prusa3d` requests approval for every tool Prusa does not mark read-only (such as starting, pausing, or canceling prints). Executor's **Automatic** mode approves them on the client's behalf; use **Browser** mode to confirm each write. `nurb` tools run without per-call approval because CAD iteration edits and rebuilds parts repeatedly.
