@@ -255,3 +255,16 @@ amp:
       source: "https://ampcode.com/@amp/plugins/finder.ts"
       model: openai.gpt_sol
       effort: low
+  mcp_servers:
+    personal:
+      Executor:
+        remove: true
+    projects:
+      thurstonsand/ansiblonomicon:
+        Executor:
+          url: "https://mcp.executor.sh/mcp"
+          auth: oauth
+      thurstonsand/prusa:
+        Executor:
+          url: "https://mcp.executor.sh/mcp?connection=fb46f357-4fa5-4147-995d-d5ed9f4658dc"
+          auth: oauth

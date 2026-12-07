@@ -1283,6 +1283,15 @@ uv run --project "$MISE_PROJECT_ROOT" --no-sync python \
   --guidance "$home/.codex/AGENTS.md"
 '''
 
+[tasks."amp:mcp"]
+description = "Reconcile Amp remote MCP servers declared in models.yml"
+usage = 'flag "-c --check" help="Report planned changes without modifying ampcode.com"'
+run = '''
+uv run --project "$MISE_PROJECT_ROOT" --no-sync python \
+  "$MISE_PROJECT_ROOT/bootstrap/capabilities/agent-harness/reconcile_amp_mcp.py" \
+  ${usage_check:+--dry-run}
+'''
+
 [tasks."capabilities:check"]
 description = "Fail when capabilities in one bootstrap target silently override each other"
 run = "python3 scripts/check_capabilities.py"

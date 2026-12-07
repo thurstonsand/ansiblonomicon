@@ -19,6 +19,7 @@ on:
       - bootstrap/capabilities/agent-harness/models.yml
       - bootstrap/capabilities/agent-harness/profiles.toml
       - bootstrap/capabilities/agent-harness/publish_amp_skills.py
+      - bootstrap/capabilities/agent-harness/reconcile_amp_mcp.py
       - bootstrap/capabilities/agent-harness/render_amp_plugins.py
       - scripts/publish-amp-plugins.sh
       - scripts/publish-amp-skills.sh
@@ -64,3 +65,6 @@ jobs:
 
       - name: Publish Amp skills
         run: scripts/publish-amp-skills.sh
+
+      - name: Reconcile Amp remote MCP servers
+        run: uv run --project . --no-sync python bootstrap/capabilities/agent-harness/reconcile_amp_mcp.py
