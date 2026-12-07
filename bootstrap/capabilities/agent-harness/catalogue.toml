@@ -65,11 +65,11 @@ local = "agents/project-management"
 [[sources.plugins]]
 name = "project-management"
 target_agents = ["pi"]
-exclude_skills = { "work" = ["grill-me", "tui-screenshot"], "*" = ["grill-me"] }
+exclude_skills = { "work" = ["grill-me", "tui-screenshot", "notify"], "*" = ["grill-me"] }
 [[sources.plugins]]
 name = "project-management"
 target_agents = { "amp_publish" = ["amp"], "*" = ["claude", "codex", "agy"] }
-exclude_skills = { "work" = ["tui-screenshot"], "amp_publish" = ["notify"] }
+exclude_skills = { "work" = ["tui-screenshot", "notify"], "amp_publish" = ["notify"] }
 
 [[sources]]
 local = "agents/claude"
