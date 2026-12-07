@@ -81,6 +81,8 @@ On no9-type-s, agents drive the Hyprland desktop with [hypruse](https://github.c
 
 GTK and Qt expose their trees through the Superwhisper environment in `omarchy-config` (`NO_AT_BRIDGE=0`, `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`), and Chrome, Chromium, Brave Origin, and Obsidian get `--force-renderer-accessibility` from their flags files. That flag is what Electron needs: an Electron 44 window exposed its full page tree with the flag alone, and only its frame with `ACCESSIBILITY_ENABLED=1`, without the flag, or (as the ChatGPT app) started with the session switch on. Give another Electron app its own flags file. `omarchy/hypr/autostart.lua` still turns the switch on at every login with `hypruse a11y on`, because `hypruse doctor` asks for it and at-spi2-core 2.62 does not keep it across sessions. `hypruse a11y off` also clears `toolkit-accessibility`, which `omarchy-config` sets; reconcile that tag after using it.
 
+The homelab plugin's `using-no9-type-s-desktop` skill carries the limits below, and the laptop's other traps, to agents.
+
 Known limits:
 
 - Text outside the US layout, such as accents, CJK, and emoji, cannot be typed into Chromium or Electron fields. The background route refuses it; `background=false` drops emoji, takes over the human's workspace, and leaves the main keymap in `error`, so every later key fails until focus changes. Set such fields through Browse, or hand them to the human.
