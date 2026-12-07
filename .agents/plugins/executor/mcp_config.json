@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "executor": {
+      "serverUrl": "https://mcp.executor.sh/mcp"
+    }
+  }
+}

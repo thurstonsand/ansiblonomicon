@@ -34,6 +34,11 @@ RETIRED_MESSAGES_TOOL = "mac-messages-mcp"
 RETIRED_MESSAGES_ENV = HOME / ".local/share/uv/tools" / RETIRED_MESSAGES_TOOL
 RETIRED_MESSAGES_STATE = HOME / ".local/state/ansiblonomicon/messages-mcp.python"
 RETIRED_MESSAGES_AGENT = "dev.mise.house.thurstons.messages-mcp"
+# pod153-files replaced beeper-files on port 7364; delete once pod153 converges.
+RETIRED_BEEPER_FILES_AGENT = "dev.mise.house.thurstons.beeper-files"
+RETIRED_BEEPER_FILES_PLIST = (
+    HOME / "Library/LaunchAgents" / f"{RETIRED_BEEPER_FILES_AGENT}.plist"
+)
 # nurb ships as a desktop app whose engine wheel carries no workbench page, since the app
 # shows its own copy, so the serve is built from the release's source, page included.
 NURB_REPO = "https://github.com/Shpigford/nurb"
@@ -371,6 +376,20 @@ def main() -> None:
             )
             RETIRED_MESSAGES_STATE.unlink(missing_ok=True)
             print(f"server: retired {RETIRED_MESSAGES_TOOL}")
+
+    beeper_job = f"gui/{os.getuid()}/{RETIRED_BEEPER_FILES_AGENT}"
+    beeper_loaded = (
+        subprocess.run(
+            ["launchctl", "print", beeper_job], capture_output=True
+        ).returncode
+        == 0
+    )
+    if RETIRED_BEEPER_FILES_PLIST.exists() or beeper_loaded:
+        if args.check:
+            print(f"server: would retire {RETIRED_BEEPER_FILES_AGENT}")
+        else:
+            subprocess.run(["launchctl", "bootout", beeper_job])
+            print(f"server: retired {RETIRED_BEEPER_FILES_AGENT}")
 
 
 if __name__ == "__main__":

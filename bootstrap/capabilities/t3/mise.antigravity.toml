@@ -11,6 +11,11 @@ if [ ! -e "$target" ]; then
   (umask 077 && printf "{}\n" > "$target")
 fi
 chmod 600 "$target"
+mcp_config=~/.gemini/config/mcp_config.json
+if [ ! -e "$mcp_config" ]; then
+  mkdir -p "$(dirname "$mcp_config")"
+  printf '{"mcpServers": {}}\n' > "$mcp_config"
+fi
 '''
 
 [dotfiles]

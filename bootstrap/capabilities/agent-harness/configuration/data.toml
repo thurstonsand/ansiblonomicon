@@ -11,13 +11,6 @@ jiraBrowseUrl = ""
 piWorkPackages = []
 
 [[mcp_servers]]
-name = "executor"
-transport = "http"
-url = "https://mcp.executor.sh/mcp"
-harnesses = ["claude", "codex", "agy", "pi"]
-hosts = ["pod153", "pod042", "no9-type-s"]
-
-[[mcp_servers]]
 name = "cua-driver"
 command = "/Users/thurstonsand/.local/bin/cua-driver"
 args = ["mcp"]

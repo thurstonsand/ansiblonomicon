@@ -4,6 +4,10 @@
       "type": "http",
       "url": "https://mcp.cloudflare.com/mcp",
       "headersHelper": "\"$HOME/.local/bin/mcp-credentials\" cloudflare-headers"
+    },
+    "executor": {
+      "type": "http",
+      "url": "https://mcp.executor.sh/mcp"
     }
   }
 }

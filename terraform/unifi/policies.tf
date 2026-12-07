@@ -117,6 +117,29 @@ resource "unifi_firewall_policy" "pod153_to_printer" {
   }
 }
 
+# pod153's presigned transfer bridge forwards sliced G-code to PrusaLink over HTTP.
+resource "unifi_firewall_policy" "pod153_to_prusa_core_one" {
+  name                 = "pod153 to Prusa CORE One"
+  action               = "ALLOW"
+  protocol             = "tcp"
+  ip_version           = "IPV4"
+  create_allow_respond = true
+
+  source = {
+    zone_id         = unifi_firewall_zone.bunker.id
+    matching_target = "IP"
+    ips             = [unifi_client.pod153.fixed_ip]
+  }
+
+  destination = {
+    zone_id            = unifi_firewall_zone.scanners.id
+    matching_target    = "IP"
+    ips                = [unifi_client.prusa_core_one.fixed_ip]
+    port               = "80"
+    port_matching_type = "SPECIFIC"
+  }
+}
+
 resource "unifi_firewall_policy" "pod042_to_scrypted" {
   name                 = "pod042 to Scrypted"
   action               = "ALLOW"

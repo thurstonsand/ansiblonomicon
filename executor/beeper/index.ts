@@ -445,7 +445,7 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
         method: "POST",
         body: { name: input.filename },
       });
-      return `curl -sS --fail-with-body -T <path to ${input.filename}> '${BASE}/beeper/uploads/${link.token}'`;
+      return `curl -sS --fail-with-body -T <path to ${input.filename}> '${BASE}/transfers/${link.token}'`;
     },
   );
 

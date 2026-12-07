@@ -22,6 +22,10 @@ I came here from nix, home-manager, and NixOS. I loved writing configuration onc
 - everything lives in one place and takes one path: one shared file with branches over per-host copies, settings in one system or none, one way to update
 - write it once, above any single tool. That holds for machines and for agent harnesses alike: the harness layer exists so I can move to the next hot thing without rebuilding my setup
 
+## Executor
+
+Personal integrations live behind this repo's Executor MCP (not enabled globally in other projects): messages across networks (Beeper), Google (Gmail, Calendar, Drive, Docs, Sheets, Slides, Tasks, Contacts), Apple Photos and Reminders, Home Assistant, Prusa (Prusa Connect printer/spools, Printables, EasyPrint, pod153's nurb CAD workbench, and PrusaLink G-code uploads), Google Colab, anypod (personal podcast RSS feed), travel (Google Maps and Nausea's Tesla navigation), Readwise Reader, Parcel Tracking, Parallel/Firecrawl web research, and X. When a task touches any of these, start with Executor's `skills({})`.
+
 ## Development Guidelines
 
 See @DEV.md for style and commands.

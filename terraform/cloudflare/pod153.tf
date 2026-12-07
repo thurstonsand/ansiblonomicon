@@ -52,11 +52,11 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "pod153" {
         path     = "^/_matrix/client/v3/profile/[^/]+$"
         service  = "http://127.0.0.1:23373"
       },
-      # server/beeper_files.py: a message's image, shrunk for an agent; and upload links and the
-      # uploads they take.
+      # server/pod153_files.py: Beeper image shrinking, PrusaLink health, and presigned upload
+      # links plus the one-use PUT transfers they issue.
       {
         hostname = "pod153-mcp.${local.zone_name}"
-        path     = "^/beeper/(images|upload-links|uploads/[A-Za-z0-9_-]{43})$"
+        path     = "^/(beeper/(images|upload-links)|prusa/(health|upload-links)|transfers/[A-Za-z0-9_-]{43})$"
         service  = "http://127.0.0.1:7364"
       },
       # nurb's whole serve, through the Caddy front that rewrites Host and Origin for this name.
@@ -125,9 +125,9 @@ resource "cloudflare_zero_trust_access_application" "pod153_mcp" {
   ]
 }
 
-# An upload link is its own credential: an unguessable token that server/beeper_files.py takes one
-# file on, within ten minutes of issuing it, like a presigned URL, so an agent's own machine can
-# upload without Access credentials.
+# A transfer link is its own credential: an unguessable token that server/pod153_files.py takes
+# one file on, within ten minutes of issuing it, like a presigned URL, so an agent's own machine
+# can upload without Access credentials.
 resource "cloudflare_zero_trust_access_policy" "everyone_bypass" {
   account_id = local.account_id
   name       = "Everyone Bypass"
@@ -142,8 +142,8 @@ resource "cloudflare_zero_trust_access_policy" "everyone_bypass" {
 
 resource "cloudflare_zero_trust_access_application" "pod153_uploads" {
   account_id           = local.account_id
-  name                 = "pod153 Beeper uploads"
-  domain               = "pod153-mcp.${local.zone_name}/beeper/uploads"
+  name                 = "pod153 presigned transfers"
+  domain               = "pod153-mcp.${local.zone_name}/transfers"
   type                 = "self_hosted"
   app_launcher_visible = false
   policies = [

@@ -38,13 +38,13 @@ program = "/usr/bin/open"
 args = ["-g", "-a", "Beeper Desktop"]
 run_at_load = true
 
-[bootstrap.macos.launchd.agents."house.thurstons.beeper-files"]
+[bootstrap.macos.launchd.agents."house.thurstons.pod153-files"]
 program = "/Library/Frameworks/Python.framework/Versions/Current/bin/python3"
-args = ["-I", "/Users/thurstonsand/Develop/ansiblonomicon/bootstrap/targets/pod153/server/beeper_files.py", "--port", "7364"]
+args = ["-I", "/Users/thurstonsand/Develop/ansiblonomicon/bootstrap/targets/pod153/server/pod153_files.py", "--port", "7364"]
 run_at_load = true
 keep_alive = true
-stdout_path = "~/Library/Logs/beeper-files.log"
-stderr_path = "~/Library/Logs/beeper-files.log"
+stdout_path = "~/Library/Logs/pod153-files.log"
+stderr_path = "~/Library/Logs/pod153-files.log"
 
 # executor.sh reaches these loopback-only MCP servers through the pod153 tunnel behind Cloudflare Access.
 [bootstrap.macos.launchd.agents."house.thurstons.remctl-mcp"]
@@ -55,7 +55,7 @@ keep_alive = true
 stdout_path = "~/Library/Logs/remctl-mcp.log"
 stderr_path = "~/Library/Logs/remctl-mcp.log"
 
-# PhotoCTL uses loopback port 7366; its default 7364 belongs to beeper-files.
+# PhotoCTL uses loopback port 7366; its default 7364 belongs to pod153-files.
 [bootstrap.macos.launchd.agents."house.thurstons.photoctl-mcp"]
 program = "~/bin/photoctl"
 args = ["mcp", "serve", "--http"]
@@ -236,6 +236,10 @@ sudo -n /opt/homebrew/bin/tailscale serve --bg --yes --https=443 --set-path=/ota
 
 # Retired for imsgbus in cupertino; server/mac_mcp.py boots the job out. Delete once pod153 converges.
 [bootstrap.files."/Users/thurstonsand/Library/LaunchAgents/dev.mise.house.thurstons.messages-mcp.plist"]
+state = "absent"
+
+# Retired for pod153-files; server/mac_mcp.py boots the job out before pod153-files binds 7364.
+[bootstrap.files."/Users/thurstonsand/Library/LaunchAgents/dev.mise.house.thurstons.beeper-files.plist"]
 state = "absent"
 
 # MailCTL and NotesCTL are paused; keep their installs and private configurations.
