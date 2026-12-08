@@ -1,6 +1,6 @@
 services:
   loki:
-    image: grafana/loki:3.7.9
+    image: grafana/loki:3.7.11
     user: "3456:3456"
     command: ["-config.file=/etc/loki/config.yaml"]
     restart: unless-stopped
@@ -19,7 +19,7 @@ services:
     networks: [telemetry]
 
   alloy:
-    image: grafana/alloy:v1.21.2
+    image: grafana/alloy:v1.22.0
     # The bridge's rotating records are private to UID 3456.
     user: "3456:3456"
     # anypod's metric events are readable by the media group.
@@ -130,7 +130,7 @@ services:
     networks: [telemetry, ingress]
 
   grafana:
-    image: grafana/grafana:13.3.0
+    image: grafana/grafana:13.3.2
     user: "3456:3456"
     restart: unless-stopped
     read_only: true
