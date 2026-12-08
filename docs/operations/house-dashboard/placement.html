@@ -31,6 +31,9 @@
       * {
         box-sizing: border-box;
       }
+      [hidden] {
+        display: none !important;
+      }
       body {
         margin: 0;
         background: var(--bg);
@@ -228,6 +231,15 @@
         stroke-width: 4;
         pointer-events: none;
       }
+      .context {
+        fill: var(--bg);
+        stroke: var(--border);
+        stroke-width: 1;
+      }
+      .context-label {
+        fill: var(--muted);
+        font: 12px system-ui;
+      }
       .pin {
         cursor: grab;
       }
@@ -407,13 +419,15 @@
       const $ = (id) => document.getElementById(id);
       const svgNS = "http://www.w3.org/2000/svg";
       let floors, devices, placements, revision, floor, room, selected;
+      let sprinklers = false;
       let wholeFloor = false,
         savedText = "",
         saving = false,
         history = [],
         drag = null;
       const text = () => JSON.stringify(placements);
-      const roomDevices = () => devices.filter((d) => d.room === room.id);
+      const roomDevices = () =>
+        devices.filter((d) => sprinklers || d.room === room.id);
       const dirty = () => text() !== savedText;
       function svgElement(tag, attrs, parent = $("map")) {
         const el = document.createElementNS(svgNS, tag);
@@ -443,7 +457,7 @@
         $("selected-name").textContent =
           device?.name || "No mapped devices in this room";
         $("entity").textContent =
-          selected || "Choose another room to continue.";
+          device?.control || selected || "Choose another room to continue.";
         const point = placements[selected];
         $("coordinates").textContent = point
           ? `Floor coordinates: ${point.x}, ${point.y}`
@@ -464,7 +478,7 @@
       }
       function renderPins() {
         $("pins")?.remove();
-        if (wholeFloor) return;
+        if (wholeFloor && !sprinklers) return;
         const pins = svgElement("g", { id: "pins" });
         const scale = 1 / $("map").getScreenCTM().a;
         devices
@@ -472,7 +486,7 @@
             (d) =>
               d.floor === floor.id &&
               placements[d.entity] &&
-              d.room === room.id,
+              (sprinklers || d.room === room.id),
           )
           .forEach((d) => {
             const point = placements[d.entity];
@@ -488,7 +502,7 @@
             svgElement("circle", { r: 22 }, pin);
             svgElement("text", {}, pin).textContent =
               devices
-                .filter((x) => x.room === d.room)
+                .filter((x) => sprinklers || x.room === d.room)
                 .findIndex((x) => x.entity === d.entity) + 1;
             svgElement("title", {}, pin).textContent = d.name;
           });
@@ -520,6 +534,10 @@
         (floor.openings || []).forEach((opening) =>
           svgElement("path", { d: opening.path, class: "opening" }),
         );
+        if (floor.context) {
+          const context = svgElement("g", { "pointer-events": "none" });
+          context.innerHTML = floor.context;
+        }
         const box = $("map").querySelector(".room.selected path").getBBox();
         $("map").setAttribute(
           "viewBox",
@@ -528,11 +546,14 @@
             : `${box.x - 18} ${box.y - 18} ${box.width + 36} ${box.height + 36}`,
         );
         $("view").textContent = wholeFloor ? "Focus room" : "Whole floor";
-        $("view").disabled = false;
+        $("view").disabled = sprinklers;
+        $("view").hidden = sprinklers;
         $("title").textContent = wholeFloor ? floor.name : room.name;
-        document.querySelector(".map-caption").textContent = wholeFloor
-          ? "Choose a room on the floor plan to place its fixtures."
-          : "Same orientation as House. Tap to place; drag a numbered pin to adjust. Arrow keys nudge the selected pin.";
+        document.querySelector(".map-caption").textContent = sprinklers
+          ? "Choose a sprinkler, then tap anywhere on the lot. Drag its dot to adjust. Dots 4 and 5 share one valve."
+          : wholeFloor
+            ? "Choose a room on the floor plan to place its fixtures."
+            : "Same orientation as House. Tap to place; drag a numbered pin to adjust. Arrow keys nudge the selected pin.";
         renderPins();
       }
       function selectRoom(id) {
@@ -582,7 +603,7 @@
         ).matrixTransform($("map").getScreenCTM().inverse());
         return {
           floor: floor.id,
-          room: room.id,
+          room: devices.find((d) => d.entity === selected).room,
           x: Math.round(Math.max(0, Math.min(floor.width, point.x)) * 10) / 10,
           y: Math.round(Math.max(0, Math.min(floor.height, point.y)) * 10) / 10,
         };
@@ -592,7 +613,7 @@
         const pin = event.target.closest(".pin");
         if (pin) {
           const device = devices.find((d) => d.entity === pin.dataset.entity);
-          if (device.room !== room.id) selectRoom(device.room);
+          if (!sprinklers && device.room !== room.id) selectRoom(device.room);
           selected = device.entity;
           drag = { id: event.pointerId, before: text(), moved: false };
           $("map").setPointerCapture(event.pointerId);
@@ -613,7 +634,7 @@
           update();
           return;
         }
-        if (wholeFloor) {
+        if (wholeFloor && !sprinklers) {
           const target = event.target.closest(".room");
           if (target) {
             wholeFloor = false;
@@ -642,11 +663,13 @@
         if (!delta || !selected) return;
         event.preventDefault();
         remember();
+        const device = devices.find((d) => d.entity === selected);
+        const deviceRoom = floor.rooms.find((r) => r.id === device.room);
         const point = placements[selected] || {
           floor: floor.id,
-          room: room.id,
-          x: room.label[0],
-          y: room.label[1],
+          room: device.room,
+          x: deviceRoom.label[0],
+          y: deviceRoom.label[1],
         };
         const step = event.shiftKey ? 5 : 1;
         placements[selected] = {
@@ -686,7 +709,9 @@
         );
         const link = document.createElement("a");
         link.href = url;
-        link.download = "house-atlas-placements.json";
+        link.download = sprinklers
+          ? "sprinkler-placements.json"
+          : "house-atlas-placements.json";
         link.click();
         URL.revokeObjectURL(url);
       };
@@ -726,8 +751,21 @@
       try {
         const response = await fetch("/api");
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        ({ floors, devices, placements, revision } = await response.json());
+        ({ floors, devices, placements, revision, sprinklers } =
+          await response.json());
         savedText = text();
+        if (sprinklers) {
+          wholeFloor = true;
+          document.title = "Grounds · Sprinkler placement";
+          document.querySelector("h1").textContent = "Sprinkler placement";
+          document.querySelector("header p").textContent =
+            "Five dots, four valves. Positions only — nothing here runs the sprinklers.";
+          $("room").hidden = true;
+          document.querySelector('label[for="room"]').hidden = true;
+          document.querySelector("aside > small").textContent =
+            "Back Lawn and Side Lawn are two map markers for the same zone, not independent valves.";
+          $("floors").hidden = true;
+        }
         floors.forEach((f) => {
           const button = document.createElement("button");
           button.textContent = f.name;
@@ -738,8 +776,8 @@
           };
           $("floors").append(button);
         });
-        selectFloor("main");
-        selectRoom("living_room");
+        selectFloor(sprinklers ? "grounds" : "main");
+        if (!sprinklers) selectRoom("living_room");
       } catch (error) {
         $("save-state").textContent = "Could not load";
         $("message").textContent = error.message;

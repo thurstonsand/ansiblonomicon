@@ -23,7 +23,10 @@ def inventory(config: dict[str, Any]) -> list[dict[str, str]]:
             if room.get("doorbell"):
                 entities[room["doorbell"]["camera"]] = "Doorbell camera"
             for thermostat in config["thermostats"]:
-                if thermostat["entity"].split(".")[1].startswith(room["id"] + "_"):
+                if (
+                    config["placements"].get(thermostat["entity"], {}).get("room")
+                    == room["id"]
+                ):
                     entities[thermostat["entity"]] = "Thermostat"
             for entity, name in entities.items():
                 short = entity.split(".")[1].removeprefix(room["id"] + "_")
@@ -46,11 +49,60 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--icons-output", type=Path)
     parser.add_argument("--icon-catalogue", type=Path)
+    parser.add_argument("--sprinklers", action="store_true")
     args = parser.parse_args()
     if bool(args.icons_output) != bool(args.icon_catalogue):
         parser.error("--icons-output and --icon-catalogue must be supplied together")
     config = json.loads((HERE / "dashboard.json").read_text())["views"][0]["cards"][0]
     devices = inventory(config)
+    if args.sprinklers:
+        if args.icons_output:
+            parser.error("Sprinkler placement does not use the light icon catalogue")
+        config["floors"] = [
+            floor for floor in config["floors"] if floor["id"] == "grounds"
+        ]
+        devices = [
+            {
+                "entity": marker,
+                "name": name,
+                "room": room,
+                "floor": "grounds",
+                "kind": "sprinkler",
+                "control": control,
+            }
+            for marker, name, room, control in [
+                (
+                    "roadside",
+                    "Roadside",
+                    "front_yard",
+                    "sensor.front_yard_roadside_sprinkler_status",
+                ),
+                (
+                    "front_lawn",
+                    "Front Lawn",
+                    "front_yard",
+                    "sensor.front_yard_lawn_sprinkler_status",
+                ),
+                (
+                    "front_plants",
+                    "Front Plants",
+                    "front_yard",
+                    "sensor.front_yard_plants_sprinkler_status",
+                ),
+                (
+                    "back_lawn",
+                    "Back Lawn · linked to Side Lawn",
+                    "backyard",
+                    "sensor.backyard_and_side_lawn_sprinkler_status",
+                ),
+                (
+                    "side_lawn",
+                    "Side Lawn · linked to Back Lawn",
+                    "backyard",
+                    "sensor.backyard_and_side_lawn_sprinkler_status",
+                ),
+            ]
+        ]
     by_entity = {device["entity"]: device for device in devices}
     floors = {floor["id"]: floor for floor in config["floors"]}
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -129,6 +181,7 @@ def main():
                             "devices": devices,
                             "placements": json.loads(data),
                             "revision": revision(data),
+                            "sprinklers": args.sprinklers,
                         }
                     ).encode(),
                 )

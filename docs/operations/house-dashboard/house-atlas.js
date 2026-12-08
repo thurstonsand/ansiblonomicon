@@ -72,16 +72,25 @@ class HouseAtlas extends HTMLElement {
     this.controlRoom = false;
     this.pendingTargets = new Map();
     this.cards = [];
+    this.controlStyle = "";
     this.lampCards = [];
     this.polaroids = new Map();
     this.mobile = false;
     this.keyboardNavigation = false;
-    this.resizeObserver = new ResizeObserver(([entry]) => {
-      const mobile = entry.contentRect.width <= 1000;
+    this.resizeObserver = new ResizeObserver(() => {
+      const mobile = this.getBoundingClientRect().width <= 1000;
       if (mobile !== this.mobile) {
         this.mobile = mobile;
         if (this.helpers) this.renderSceneDocks();
       }
+      this.syncTopLayer();
+      this.syncRoomShape();
+      const host = this.shadowRoot.querySelector(".detail-host");
+      if (this.helpers && this.room && host && getComputedStyle(host).getPropertyValue("--controls").trim() !== this.controlStyle)
+        this.renderDetails();
+      const wrap = this.shadowRoot.querySelector(".map-wrap");
+      if (this.helpers && this.roomFocus && wrap && (Number(getComputedStyle(wrap).getPropertyValue("--room-margin")) || 24) !== this.roomMargin)
+        this.renderMap();
       this.positionDevices();
       this.positionFloorDevices();
     });
@@ -123,12 +132,16 @@ class HouseAtlas extends HTMLElement {
     );
     this.mobile = this.getBoundingClientRect().width <= 1000;
     this.resizeObserver.observe(this);
+    this.resizeObserver.observe(this.shadowRoot.querySelector(".map-wrap"));
+    this.irrigationClock = setInterval(() => this.updateSprinklers(), 15000);
     if (this.helpers) this.renderDetails();
   }
 
   disconnectedCallback() {
     this.inputEvents.abort();
     this.resizeObserver.disconnect();
+    this.lockPage(false);
+    clearInterval(this.irrigationClock);
     this.shadowRoot
       .querySelectorAll("dialog[open]")
       .forEach((dialog) => dialog.close());
@@ -154,12 +167,37 @@ class HouseAtlas extends HTMLElement {
     }
     if (!config.override?.startsWith("input_boolean."))
       throw new Error("House Atlas requires an input_boolean override.");
-    for (const [entity, point] of Object.entries(config.placements || {})) {
-      const floor = config.floors.find((floor) => floor.id === point.floor);
+    if (
+      config.irrigation &&
+      (!/^sensor\.[a-z0-9_]+$/.test(config.irrigation.history) ||
+        !/^sensor\.[a-z0-9_]+$/.test(config.irrigation.lastRun) ||
+        !/^switch\.[a-z0-9_]+$/.test(config.irrigation.controller))
+    )
+      throw new Error("Irrigation requires controller and history entities.");
+    for (const zone of Object.values(config.irrigation?.zones || {})) {
       if (
-        !/^(light|lock|cover|camera|climate|media_player|switch)\.[a-z0-9_]+$/.test(
-          entity,
-        ) ||
+        !/^sensor\.[a-z0-9_]+$/.test(zone.entity) ||
+        !/^binary_sensor\.[a-z0-9_]+$/.test(zone.running) ||
+        !/^switch\.[a-z0-9_]+$/.test(zone.enabled) ||
+        !Number.isInteger(zone.station) ||
+        zone.station < 0
+      )
+        throw new Error("Invalid irrigation zone.");
+    }
+    for (const [entity, point] of Object.entries({
+      ...config.placements,
+      ...config.irrigation?.markers,
+    })) {
+      const floor = config.floors.find((floor) => floor.id === point.floor);
+      const sprinkler = config.irrigation?.markers[entity];
+      if (
+        !(sprinkler
+          ? /^[a-z_]+$/.test(entity) &&
+            point.name &&
+            config.irrigation.zones[point.zone]
+          : /^(light|lock|cover|camera|climate|media_player|switch)\.[a-z0-9_]+$/.test(
+              entity,
+            )) ||
         !floor?.rooms.some((room) => room.id === point.room) ||
         !Number.isFinite(point.x) ||
         !Number.isFinite(point.y) ||
@@ -305,6 +343,7 @@ class HouseAtlas extends HTMLElement {
   get placements() {
     const result = {
       ...this.config.placements,
+      ...this.config.irrigation?.markers,
     };
     for (const [id, robot] of Object.entries(this.config.matics || {})) {
       const point = this.maticPoint(id, this._hass);
@@ -1189,11 +1228,12 @@ class HouseAtlas extends HTMLElement {
           --atlas-secure: var(--house-atlas-secure, var(--success-color));
           --atlas-heat: var(--house-atlas-heat, var(--atlas-error));
           --atlas-cool: var(--house-atlas-cool, var(--atlas-accent));
-          display: block; container-type: inline-size;
+          display: block; container: atlas / inline-size;
           position: relative; z-index: 0; isolation: isolate;
           background: var(--atlas-bg); color: var(--atlas-fg);
           font-family: var(--paper-font-body1_-_font-family, Arial, sans-serif);
-          min-height: calc(100dvh - 56px);
+          --atlas-fit: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+          min-height: var(--atlas-fit);
         }
         * { box-sizing: border-box; }
         [hidden] { display: none !important; }
@@ -1202,7 +1242,7 @@ class HouseAtlas extends HTMLElement {
         :host(:not([keyboard-navigation])) button:focus-visible { outline: none; }
         button:disabled { opacity: .45; cursor: default; }
         button:active { transform: translateY(1px); }
-        .atlas { max-width: 1440px; margin: auto; padding: 22px 26px 30px; }
+        .atlas { display: flex; flex-direction: column; min-height: var(--atlas-fit); max-width: 1440px; margin: auto; padding: 22px 26px 30px; }
         .top { display: flex; align-items: end; justify-content: space-between; gap: 20px; border-bottom: 1px solid var(--atlas-border); padding-bottom: 18px; }
         .eyebrow { font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: var(--atlas-muted); margin-bottom: 6px; }
         h1 { font: 400 clamp(28px,4vw,42px)/1.1 Georgia,serif; margin: 0; }
@@ -1211,12 +1251,51 @@ class HouseAtlas extends HTMLElement {
         .floors { display: flex; gap: 4px; margin: 12px 0 18px; border-bottom: 1px solid var(--atlas-border); }
         .floors button { flex: 1; background: none; border: 0; border-bottom: 3px solid transparent; padding: 12px 8px; }
         .floors button[aria-current=true] { border-color: var(--atlas-accent); color: var(--atlas-accent); font-weight: 600; }
-        .layout { display: block; }
+        .control-toggle { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4 7h9m5 0h2M4 12h3m5 0h8M4 17h11'/%3E%3Ccircle cx='15.5' cy='7' r='2.2'/%3E%3Ccircle cx='9.5' cy='12' r='2.2'/%3E%3Ccircle cx='17.5' cy='17' r='2.2'/%3E%3C/svg%3E"); }
+        .list-toggle { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M9 7h11M9 12h11M9 17h11'/%3E%3Cpath d='M4.5 7h.01M4.5 12h.01M4.5 17h.01' stroke-width='2.8'/%3E%3C/svg%3E"); }
+        .tools .mode[aria-pressed=true] { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='16' height='16' rx='1.5'/%3E%3Cpath d='M4 10h6m3-6v9h7m-10 7v-5'/%3E%3C/svg%3E"); }
+        .back-floor { --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 5l-7 7 7 7'/%3E%3C/svg%3E"); }
+        /* On the right edge (the wing and the rail), the floor picker is the house's section reduced to a level diagram: one stem with a node for each storey, a ground line between Main and the Basement, and a dashed stem down to it. The Grounds are a node of their own, off the stem. Every floor is a name tag hung on the stem, a pill that hugs its name: the current floor filled, the others in outline, the Basement and the Grounds dashed. Each layout sets the picker's measures. */
+        @container style(--top-layer: 1) {
+          .floors button { position: relative; isolation: isolate; display: flex; flex: none; align-self: flex-end; align-items: center; justify-content: flex-end; width: auto; min-height: var(--step); padding: 0 calc(var(--axis) + var(--tail)) 0 var(--lead); border: 0; border-radius: var(--cap) 0 0 var(--cap); white-space: nowrap; }
+          .floors button::before { content: ""; position: absolute; z-index: -2; top: 0; bottom: 0; right: calc(var(--axis) - 1px); width: 2px; background: var(--atlas-wall); pointer-events: none; }
+          .floors button:nth-last-child(2)::before { top: 50%; }
+          .floors button[data-floor=basement]::before { bottom: 50%; background: repeating-linear-gradient(var(--atlas-wall) 0 3px, transparent 3px 6px); }
+          .floors button[data-floor=basement] { background: linear-gradient(var(--atlas-wall), var(--atlas-wall)) right calc(var(--axis) - 13px) top 0 / 26px 2.5px no-repeat; }
+          .floors button[data-floor=grounds] { margin-bottom: 10px; }
+          .floors button[data-floor=grounds]::before { display: none; }
+          .floors button::after { content: ""; position: absolute; z-index: -1; top: 50%; left: 0; right: calc(var(--axis) - var(--pill) / 2); translate: 0 -50%; box-sizing: border-box; height: var(--pill); border: 1.5px solid var(--atlas-wall); border-radius: calc(var(--pill) / 2); background: radial-gradient(circle at calc(100% - var(--pill) / 2 + 1.5px) 50%, var(--atlas-wall) 0 3px, transparent 4px), var(--atlas-bg); pointer-events: none; }
+          .floors button:is([data-floor=basement], [data-floor=grounds])::after { border-style: dashed; }
+          .floors button[aria-current=true] { color: var(--atlas-on-accent); }
+          .floors button[aria-current=true]::after { border: 0; background: radial-gradient(circle at calc(100% - var(--pill) / 2) 50%, var(--atlas-bg) 0 3.5px, transparent 4.5px), var(--atlas-accent); }
+        }
+        /* Where the right edge has no column to spare (a phone in portrait), the same name tags stand in a row, lowest floor first: the stem lies on its side between them, dashed down to the Basement, with the ground tick between the Basement and Main, and the Grounds stand apart. A row this narrow has no room for the stem's dot in each tag. The layout sets --picker: row on .floors, with the row's measures. */
+        @container style(--picker: row) {
+          .floors button { position: relative; isolation: isolate; display: flex; flex: none; align-items: center; min-height: var(--step); padding: 0 var(--lead); border: 0; white-space: nowrap; }
+          .floors button::before { content: ""; position: absolute; z-index: -2; top: calc(50% - 1px); left: 0; right: calc(-1 * var(--gap)); height: 2px; background: var(--atlas-wall); pointer-events: none; }
+          .floors button:nth-last-child(2)::before { right: 50%; }
+          .floors button[data-floor=basement]::before { top: calc(50% - 13px); left: 50%; height: 26px; background: linear-gradient(var(--atlas-wall), var(--atlas-wall)) right calc(var(--gap) / 2 - 1.25px) top 0 / 2.5px 100% no-repeat, repeating-linear-gradient(90deg, var(--atlas-wall) 0 3px, transparent 3px 6px) 0 50% / 100% 2px no-repeat; }
+          .floors button[data-floor=grounds] { margin-left: 4px; }
+          .floors button[data-floor=grounds]::before { display: none; }
+          .floors button::after { content: ""; position: absolute; z-index: -1; inset: 50% 0 auto; translate: 0 -50%; box-sizing: border-box; height: var(--pill); border: 1.5px solid var(--atlas-wall); border-radius: calc(var(--pill) / 2); background: var(--atlas-bg); pointer-events: none; }
+          .floors button:is([data-floor=basement], [data-floor=grounds])::after { border-style: dashed; }
+          .floors button[aria-current=true] { color: var(--atlas-on-accent); }
+          .floors button[aria-current=true]::after { border: 0; background: var(--atlas-accent); }
+        }
+        /* A focused room's dock shows three whole rows; when more exist, the last 30px fade. */
+        .detail-host.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+        .layout { flex: 1 0 auto; display: flex; flex-direction: column; }
         .detail-host:empty { display: none; }
         .map-panel { min-width: 0; }
         .map-wrap { width: 100%; margin: auto; }
         .map-wrap.focused { max-width: 800px; }
         .floor-stage { position: relative; width: min(100%,680px); aspect-ratio: var(--floor-ratio); margin: auto; }
+        /* The whole floor fits the remaining screen height; the map panel is the size container that measures it. Its bottom padding holds the front-door lock glyph, which hangs below the floor outline. Below 440px the map drops under ~320px wide, where neighbouring tap targets (front door, espresso machine) start to overlap and open the lens instead, so suggestions scroll rather than shrink it further. Screens too short for that floor keep scrolling the full-width map. */
+        @media(min-height:500px) {
+          .layout:where(:has(> .map-panel > .map-wrap:not([hidden]) > .floor-stage)) { flex: 1 1 0; }
+          .map-panel:where(:has(> .map-wrap:not([hidden]) > .floor-stage)) { flex: 1 1 0; min-height: 440px; container-type: size; padding-bottom: 28px; }
+          .floor-stage { width: min(100%, 680px, 100cqh * var(--floor-ratio)); }
+        }
         .floor-stage > floorplan-card { display: block; width: 100%; height: 100%; }
         .light-map { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
         .light-field { isolation: isolate; opacity: .55; }
@@ -1262,6 +1341,26 @@ class HouseAtlas extends HTMLElement {
         .fixture { position: absolute; width: 56px; height: 56px; min-height: 56px; padding: 10px; translate: -50% -50%; border-radius: 50%; background: transparent; border: 0; pointer-events: auto; display: grid; place-items: center; color: var(--fixture-color,var(--atlas-muted)); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         .fixture > svg, .fixture > ha-icon { width: 26px; height: 26px; filter: drop-shadow(0 1px 1px var(--atlas-bg)); }
         .fixture > * { pointer-events: none; }
+        .sprinkler { color: var(--atlas-fg); }
+        .sprinkler > svg { width: 38px; height: 34px; }
+        .sprinkler-water { display: none; }
+        .sprinkler-drops { display: none; stroke-width: 3; stroke-dasharray: 1 7; }
+        .sprinkler.running { color: var(--atlas-accent); }
+        .sprinkler.running .sprinkler-water { display: initial; }
+        .sprinkler.running .sprinkler-drops { display: initial; animation: sprinkler-spray 1.2s linear infinite; }
+        .sprinkler-age { position: absolute; left: 49px; top: 23px; white-space: nowrap; font-size: 11px; line-height: 14px; color: var(--atlas-fg); text-shadow: 0 1px 2px var(--atlas-bg); }
+        .sprinkler.running .sprinkler-age { display: none; }
+        .sprinkler-state { margin: 0; display: flex; align-items: center; gap: 6px; color: var(--atlas-muted); font-size: 12px; }
+        .sprinkler-state::before { content: ""; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; }
+        .sprinkler-state.running { color: var(--atlas-accent); }
+        .sprinkler-state.running::before { background: currentColor; }
+        .sprinkler-history { margin: 0; padding-top: 12px; border-top: 1px solid var(--atlas-border); display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; font-size: 13px; line-height: 1.5; }
+        .sprinkler-history dt { color: var(--atlas-muted); font-size: 11px; }
+        .sprinkler-history dd { margin: 0; grid-row: 2; }
+        .sprinkler-history dt:last-of-type, .sprinkler-history dd:last-of-type { text-align: right; }
+        .sprinkler-history [data-log-warning] { display: inline-flex; vertical-align: middle; margin-left: 4px; }
+        @keyframes sprinkler-spray { to { stroke-dashoffset: -16; } }
+        @media (prefers-reduced-motion: reduce) { .sprinkler.running .sprinkler-drops { animation: none; } }
         .fixture.door { border-radius: 4px; padding: 0; }
         .fixture.door > svg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; overflow: visible; }
         .fixture.garage > svg { overflow: hidden; }
@@ -1393,7 +1492,7 @@ class HouseAtlas extends HTMLElement {
         @keyframes age { to { filter: sepia(.75) contrast(.8) brightness(1.1); opacity: .5; } }
         @keyframes thunk { from { transform: rotate(-11deg) scale(1.8); opacity: 0; } }
         @keyframes nudge { 25% { transform: rotate(-6deg) translateX(10px); } 60% { transform: rotate(-14deg) translateX(-4px); } }
-        @container(max-width:1000px) {
+        @container atlas (max-width:1000px) {
           .atlas { display: flex; flex-direction: column; padding: 16px 12px 24px; }
           .strip { order: 1; grid-auto-flow: row; grid-auto-columns: auto; gap: 8px; margin-top: 16px; }
           .atlas > .error { order: 2; }
@@ -1402,9 +1501,8 @@ class HouseAtlas extends HTMLElement {
           .eyebrow { font-size: 9px; }
           .tools { gap: 6px; }
           .mode { padding: 0 10px; }
-          .layout { display: block; }
           .map-wrap { width: 100%; min-width: 0; max-width: 520px; }
-          .floor-stage { width: 100%; min-width: 0; }
+          .floor-stage { min-width: 0; }
           .atlas-dialog:not(.local-zoom) { position: fixed; inset: auto 0 12px !important; margin: 0 auto !important; width: min(520px,calc(100% - 24px)); }
           .floors { margin-bottom: 12px; }
           .detail-heading { padding: 24px 18px 12px; }
@@ -1412,19 +1510,212 @@ class HouseAtlas extends HTMLElement {
           .detail-body { grid-template-columns: minmax(0,1fr); }
           .focus-heading { gap: 12px; }
           .focus-heading h2 { font-size: 24px; }
-          .room-stage { height: 360px; }
+          .room-stage { height: clamp(220px, var(--atlas-fit) - 270px, 360px); }
           .desk-title { margin: 16px 0 12px; }
-          .desk { grid-template-columns: minmax(0,1fr); gap: 12px; }
+          .desk { grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 12px; }
           .instrument { padding: 14px 16px 16px; }
         }
-        @media(max-height:500px) {
-          .atlas { padding-top: 8px; }
+        @media(max-height:700px) {
+          .atlas { padding-top: 8px; padding-bottom: 12px; }
           .top { padding-bottom: 6px; }
           .eyebrow { display: none; }
-          .floors { margin-top: 4px; }
+          .floors { margin: 4px 0 8px; }
+          .desk-title { display: none; }
+          .desk { margin-top: 12px; }
+          .strip { gap: 6px; margin-top: 8px; }
+          .g-cell { padding: 0 0 0 12px; gap: 10px; }
+          .g-text small { display: none; }
+          .g-cell button { min-height: 44px; }
+        }
+        /* Landscape screens tall enough for a full-height map (an unfolded iPhone Duo, laptops). The plan stands at the centre of the screen, as large as the height allows, on a gridded canvas that runs to the screen edge. Navigation floats in a 168px wing on the right edge, the side an iPhone Duo keeps its bars on: Back, the floors, then Control Room and Room list with their names. What sits under the map on a phone moves to the left side: suggestions float in the lane beside the plan. */
+        @container atlas (min-width:800px) {
+          @media(orientation:landscape) and (min-height:520px) {
+            .atlas { --wing: max(64px, 168px - env(safe-area-inset-right, 0px)); --nav: calc(var(--wing) + env(safe-area-inset-right, 0px) - 16px); --lane: 200px; position: relative; display: grid; grid-template-columns: minmax(0,1fr) var(--wing); grid-template-rows: auto minmax(0,1fr); height: var(--atlas-fit); min-height: 0; max-width: none; padding: 0; overflow: hidden; }
+            .atlas > * { grid-column: 1; grid-row: 1 / -1; }
+            /* The wing's parts are shown as popovers in the top layer (syncTopLayer), the only way past HA's content area, which stops short of the right safe area: on an iPhone Duo, the column it reserves for its status bar and toolbars. The wing spans that column; the card gives up only the part of the wing the safe area cannot hold. The wing continues the canvas's grid, so the navigation floats on the canvas. */
+            .top, .floors, .back-floor { --top-layer: 1; position: fixed; inset: auto 0 auto auto; height: auto; margin: 0; border: 0; color: inherit; overflow: visible; }
+            .top { --grid-x: calc((var(--wing) - 100cqw) / 2 - 14px); top: calc(var(--header-height, 56px) + env(safe-area-inset-top, 0px)); bottom: 0; width: calc(var(--wing) + env(safe-area-inset-right, 0px)); flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 0; padding: 0 8px calc(env(safe-area-inset-bottom, 0px) + 10px); background: linear-gradient(color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) var(--grid-x) 0 / 28px 28px, linear-gradient(90deg, color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) var(--grid-x) 0 / 28px 28px, var(--atlas-bg); }
+            .top > div:first-child { display: none; }
+            .tools { flex-direction: column; align-items: stretch; gap: 0; padding: 5px; }
+            .tools .mode { position: relative; min-height: 44px; padding: 0 10px 0 42px; border: 0; border-radius: 22px; text-align: left; font-size: 13.5px; text-shadow: 0 0 3px var(--atlas-bg), 0 0 3px var(--atlas-bg); }
+            .tools .mode::before { content: ""; position: absolute; left: 12px; top: 50%; translate: 0 -50%; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--symbol) center / contain no-repeat; mask: var(--symbol) center / contain no-repeat; }
+            .tools .mode[aria-pressed=true] { background: color-mix(in srgb, var(--atlas-accent) 18%, transparent); color: var(--atlas-accent); }
+            /* Higher floors sit higher, as they do in the house. Back sits above them, as on the rail, so it is in the same place whether the device is folded or open. */
+            .floors { --step: 46px; --cap: 23px; --axis: 22px; --pill: 32px; --lead: 14px; --tail: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 120px); width: calc(var(--nav) + 16px); flex-direction: column-reverse; gap: 0; padding: 0; background: none; }
+            .floors button { font-size: 15px; }
+            .floors button[aria-current=true] { font-weight: 700; }
+            .back-floor { inset: auto 8px calc(env(safe-area-inset-bottom, 0px) + 138px + var(--floor-count) * 46px) auto; width: var(--nav); height: 44px; padding: 0 45px 0 0; font-size: 13.5px; text-align: right; }
+            .layout { position: relative; display: block; min-height: 0; background: linear-gradient(color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) 50% 0 / 28px 28px, linear-gradient(90deg, color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) 50% 0 / 28px 28px; }
+            /* The lanes either side of the plan are equal across the whole screen, so the plan centres on the screen rather than on the canvas and the left lane always fits a suggestion card. */
+            .map-panel { display: flex; flex-direction: column; justify-content: center; height: 100%; min-height: 0; container-type: size; padding: 8px max(8px, var(--lane) - var(--wing) - env(safe-area-inset-right, 0px)) 36px var(--lane); }
+            .map-panel:has(> .room-list:not([hidden])) { display: block; overflow-y: auto; padding-inline: 16px; }
+            .map-wrap { --room-margin: 12; max-width: none; }
+            .room-list { grid-template-columns: repeat(2,minmax(0,1fr)); max-width: 640px; margin: auto; }
+            .strip { order: 0; grid-row: 1; justify-self: start; align-self: start; z-index: 2; width: calc(var(--lane) - 24px); grid-auto-flow: row; gap: 8px; margin: 12px; }
+            .g-cell { flex-wrap: wrap; gap: 6px 8px; padding: 10px; background: color-mix(in srgb, var(--atlas-surface) 88%, transparent); backdrop-filter: blur(10px); box-shadow: 0 6px 24px #0004; }
+            .g-cell button { flex: 1 0 100%; }
+            .matic-missing { align-self: end; justify-self: start; z-index: 2; margin: 12px; }
+            .atlas > .error { order: 0; align-self: end; justify-self: center; z-index: 5; margin: 12px; }
+            /* A selected room takes all the space its controls leave. The controls are a dock of scenes and one line per control, brightness inline: a band under the room, or a card at the room's left when the room is drawn tall (.tall-room, set by syncRoomShape from --tall-room) or is about square (--square-room) with more controls than the band holds (--dock-holds), which only the Basement is. A room without mapped devices keeps the whole floor beside a 284px card. Either card is the layout's ::before. The grid applies as soon as the room is focused, before its controls render, so fixtures are placed against the stage's final size. */
+            .layout { --tall-room: 1.8; --dock-holds: 6; --square-room: .9; }
+            .layout.focused, .layout:has(.details) { display: grid; grid-template-columns: 284px minmax(0,1fr); grid-template-rows: auto auto minmax(0,auto) minmax(0,1fr); padding: 12px; }
+            .layout:has(.details)::before { content: ""; grid-column: 1; grid-row: 1 / 4; z-index: 1; border: 1px solid var(--atlas-border); border-radius: 14px; background: color-mix(in srgb, var(--atlas-surface) 86%, transparent); backdrop-filter: blur(14px); box-shadow: 0 12px 40px #0006; }
+            .layout.focused > .map-panel, .map-wrap.focused { display: contents; }
+            .focus-heading { grid-column: 1; grid-row: 1; z-index: 2; margin: 0; padding: 12px 14px 10px; }
+            .scene-dock { grid-column: 1; grid-row: 2; z-index: 2; width: auto; margin: 0; padding: 0 14px 12px; }
+            .detail-host { grid-column: 1; grid-row: 3; z-index: 2; min-height: 0; overflow-y: auto; padding: 0 14px 14px; }
+            .layout.focused > .detail-host { --controls: inline; }
+            .details { margin-top: 0; }
+            .detail-body { grid-template-columns: minmax(0,1fr); }
+            .room-stage { grid-column: 2; grid-row: 1 / -1; height: auto; margin-left: 12px; border: 0; background: none; overflow: visible; }
+            .focus-map { overflow: visible; }
+            .layout.focused .stamp { grid-column: 2; grid-row: 1 / -1; }
+            .layout:has(.details):not(.focused) > .map-panel { grid-column: 2; grid-row: 1 / -1; padding: 4px 4px 18px 16px; }
+            .layout:has(.details):not(.focused) > .detail-host { grid-row: 1 / 4; padding-top: 14px; }
+            /* Under the room, the name and scenes share one row, and the controls stand in columns below them. A tile is empty until Home Assistant renders it, so each holds its line from the start and the room is drawn at its final size once. */
+            .layout.focused:not(.tall-room) { grid-template-columns: auto minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto minmax(0,auto); }
+            .layout.focused:not(.tall-room)::before { grid-column: 1 / -1; grid-row: 2 / 4; }
+            .layout.focused:not(.tall-room) .focus-heading { grid-column: 1; grid-row: 2; padding: 10px 6px 8px 14px; }
+            .layout.focused:not(.tall-room) .focus-heading h2 { font-size: 22px; white-space: nowrap; }
+            .layout.focused:not(.tall-room) .scene-dock { grid-column: 2; grid-row: 2; align-self: center; padding: 10px 12px 8px 6px; }
+            .layout.focused:not(.tall-room) .scene-dock .scenes { flex-wrap: nowrap; justify-content: flex-end; overflow-x: auto; scrollbar-width: none; }
+            .layout.focused:not(.tall-room) .scene-dock .scene { flex: none; }
+            .layout.focused:not(.tall-room) > .detail-host { grid-column: 1 / -1; grid-row: 3; max-height: 214px; margin: 0 12px 12px; padding: 0; border-radius: 0 0 6px 6px; }
+            .layout.focused:not(.tall-room) .detail-body { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px; }
+            .layout.focused:not(.tall-room) .detail-body > hui-tile-card { min-height: 56px; }
+            .layout.focused:not(.tall-room) .detail-body:has(> hui-picture-entity-card) { grid-template-columns: 116px minmax(0,300px) minmax(0,300px); align-items: center; }
+            .layout.focused:not(.tall-room) .detail-body > hui-picture-entity-card { grid-column: 1; grid-row: 1; min-height: 116px; }
+            .layout.focused:not(.tall-room) .detail-body:has(> hui-picture-entity-card) > .lock-actions { grid-column: 3; grid-row: 1; }
+            .layout.focused:not(.tall-room) .room-stage { grid-column: 1 / -1; grid-row: 1; margin: 0 0 10px; }
+            .layout.focused:not(.tall-room) .stamp { grid-column: 1 / -1; grid-row: 1; }
+            /* Beside the room, a 340px card keeps every control's brightness beside its name, so a room's controls fit without scrolling. */
+            .layout.focused.tall-room { grid-template-columns: 340px minmax(0,1fr); }
+            .layout.focused.tall-room .focus-heading { flex-wrap: wrap; row-gap: 6px; }
+            /* A house-wide warning stays in view during room focus as one line in a corner of the canvas, the one the card leaves free, and the room starts below it. */
+            .atlas:has(> .layout.focused) > .strip { width: auto; max-width: 340px; margin: 10px 12px; }
+            .atlas:has(> .layout.focused.tall-room) > .strip { justify-self: end; }
+            .atlas:has(> .layout.focused) .g-cell { flex-wrap: nowrap; padding: 4px 4px 4px 12px; }
+            .atlas:has(> .layout.focused) .g-cell button { flex: 0 0 auto; min-height: 36px; }
+            .atlas:has(> .strip:not([hidden])) .layout.focused .room-stage { margin-top: 52px; }
+            /* Control Room keeps the wing; suggestions return to a row above the desk. */
+            .control-room { grid-row: 2; overflow-y: auto; padding: 0 16px 16px; }
+            .atlas:has(> .control-room:not([hidden])) > .strip { position: static; justify-self: stretch; width: auto; grid-auto-flow: column; margin: 12px 16px 0; }
+            .atlas:has(> .control-room:not([hidden])) .g-cell { flex-wrap: nowrap; padding: 6px 6px 6px 12px; box-shadow: none; }
+            .atlas:has(> .control-room:not([hidden])) .g-cell button { flex: 0 0 auto; }
+            .desk-title { display: none; }
+            .desk { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 12px; }
+            .lamps { grid-column: auto; }
+            .policy { align-self: start; }
+            .lamp-tiles { grid-template-columns: minmax(0,1fr); }
+          }
+        }
+        /* Windows narrower than the wing needs, yet tall enough for the whole floor and wide enough to keep the plan 320px: the card fits the screen exactly, on a gridded canvas with no title. What sits under the map stays under it: suggestions, or a selected room's dock. Control Room and Room list are symbols whose text stays the accessible name. The two layouts nested at the end of this block place the navigation. */
+        @container atlas (min-width:372px) and (max-width:799px) {
+          @media(min-height:600px) {
+            .atlas { position: relative; display: grid; grid-template-rows: minmax(0,1fr) auto auto minmax(0,auto) 0 auto; height: var(--atlas-fit); min-height: 0; max-width: none; overflow: hidden; background: linear-gradient(color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) 50% 0 / 28px 28px, linear-gradient(90deg, color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) 50% 0 / 28px 28px; }
+            .atlas > * { grid-column: 1; }
+            .top > div:first-child { display: none; }
+            .tools .mode { position: relative; flex: none; min-height: 44px; padding: 0; border: 0; border-radius: 20px; font-size: 0; white-space: nowrap; overflow: hidden; }
+            .tools .mode::before, .back-floor::before { content: ""; position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--symbol) center / contain no-repeat; mask: var(--symbol) center / contain no-repeat; }
+            .tools .mode[aria-pressed=true] { background: color-mix(in srgb, var(--atlas-accent) 18%, transparent); color: var(--atlas-accent); }
+            .layout { display: contents; }
+            .map-panel { grid-column: 1; grid-row: 1 / 6; display: flex; flex-direction: column; justify-content: center; min-height: 0; container-type: size; padding: 6px 4px 34px; }
+            .map-panel:has(> .room-list:not([hidden])) { display: block; overflow-y: auto; padding: 8px; }
+            .map-wrap { --room-margin: 12; }
+            .strip { position: relative; z-index: 2; grid-row: 6; order: 0; grid-auto-flow: row; gap: 4px; margin: 4px 4px 6px; }
+            .g-cell { background: color-mix(in srgb, var(--atlas-surface) 88%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+            .g-cell.warn { background: color-mix(in srgb, var(--atlas-warning) 16%, var(--atlas-bg)); }
+            .matic-missing { grid-row: 1 / 6; align-self: end; justify-self: end; z-index: 2; margin: 8px; }
+            .atlas > .error { order: 0; grid-row: 1 / 6; align-self: end; justify-self: center; z-index: 5; margin: 8px; }
+            /* A selected room takes all the space its dock leaves, the same dock as in the wing. Under the room: its name as a small heading, its scenes in one row, then one line per control with brightness inline; three whole rows show. A tall room (--tall-room) has the dock beside it instead, in a 168px column with each brightness under its name. */
+            .atlas:has(> .layout.focused)::before { content: ""; grid-column: 1; grid-row: 2 / 5; z-index: 1; margin: 0 4px; border: 1px solid var(--atlas-border); border-radius: 14px; background: color-mix(in srgb, var(--atlas-surface) 86%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 12px 40px #0006; }
+            .layout.focused > .map-panel, .map-wrap.focused, .focus-heading { display: contents; }
+            .focus-heading h2 { grid-column: 1; grid-row: 2; z-index: 2; margin: 0; padding: 10px 14px 0 var(--heading-lead, 14px); font: 600 11px/1.2 Arial,sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--atlas-muted); }
+            .room-stage { grid-column: 1; grid-row: 1; height: auto; margin: 6px 4px 8px; border: 0; background: none; overflow: visible; }
+            .focus-map { overflow: visible; }
+            .layout.focused .stamp { grid-column: 1; grid-row: 1; }
+            .scene-dock { grid-column: 1; grid-row: 3; z-index: 2; width: auto; margin: 0; padding: 8px 10px 6px; }
+            .scene-dock .scenes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+            .scene-dock .scene { flex: none; min-height: 40px; }
+            .detail-host { --controls: inline; grid-column: 1; grid-row: 4; z-index: 2; min-height: 0; max-height: min(calc(var(--atlas-fit) * .38), 208px); overflow-y: auto; margin-bottom: 8px; padding: 0 10px; border-radius: 0 0 8px 8px; }
+            .atlas:has(> .layout.focused):not(:has(.scene-dock)) .detail-host { margin-top: 8px; }
+            .details { margin-top: 0; }
+            .detail-body { gap: 6px; }
+            .layout.focused:not(.tall-room) .detail-body > hui-tile-card { min-height: 56px; }
+            /* A doorbell's camera is a thumbnail beside its lock; tapping it opens the live view. */
+            .detail-body:has(> hui-picture-entity-card) { grid-template-columns: 150px minmax(0,1fr); align-items: start; }
+            .detail-body > hui-picture-entity-card { grid-column: 1; grid-row: 1 / span 2; min-height: 150px; }
+            .detail-body:has(> hui-picture-entity-card) > .lock-actions { grid-column: 2; }
+            .atlas:has(> .layout.focused.tall-room) { --side: 168px; grid-template-rows: auto auto minmax(0,auto) minmax(0,1fr) 0 auto; }
+            .atlas:has(> .layout.focused.tall-room)::before { grid-row: 1 / 4; justify-self: start; width: var(--side); margin: 6px 0 0 6px; }
+            .layout.focused.tall-room .room-stage { grid-row: 1 / 5; margin-left: calc(var(--side) + 12px); }
+            .layout.focused.tall-room .stamp { grid-row: 1 / 5; }
+            .layout.focused.tall-room :is(.focus-heading h2, .scene-dock), .layout.focused.tall-room > .detail-host { justify-self: start; width: var(--side); margin-left: 6px; }
+            .layout.focused.tall-room .focus-heading h2 { grid-row: 1; padding: 14px 10px 2px; }
+            .layout.focused.tall-room .scene-dock { grid-row: 2; padding: 8px 6px 6px; }
+            .layout.focused.tall-room .scene-dock .scenes { flex-wrap: wrap; }
+            .layout.focused.tall-room > .detail-host { --controls: stacked; grid-row: 3; max-height: none; padding: 0 6px; }
+            .layout.focused.tall-room .detail-body:has(> hui-picture-entity-card) { grid-template-columns: minmax(0,1fr); }
+            .layout.focused.tall-room .detail-body > :is(hui-picture-entity-card, .lock-actions) { grid-column: 1; grid-row: auto; }
+            .layout.focused.tall-room .detail-body > hui-picture-entity-card { min-height: 0; }
+            /* The unfolded Duo with HA's sidebar docked has room for more. Under the room, the name and scenes share one row and the controls stand two abreast. Beside it, the column is wide enough for every control to keep its brightness beside its name, and an about-square room with more controls than the band holds moves its dock there too. */
+            @container atlas (min-width: 560px) {
+              .layout { --dock-holds: 6; --square-room: .9; }
+              .layout.focused:not(.tall-room) :is(.focus-heading h2, .scene-dock) { grid-row: 2; align-self: center; }
+              .layout.focused:not(.tall-room) .focus-heading h2 { justify-self: start; max-width: 42%; padding: 12px 16px 8px var(--heading-lead, 16px); font: 400 22px/1.2 Georgia,serif; letter-spacing: normal; text-transform: none; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+              .layout.focused:not(.tall-room) .scene-dock { justify-self: end; max-width: 58%; padding: 10px 10px 6px; }
+              .layout.focused:not(.tall-room) > .detail-host { max-height: 208px; }
+              .layout.focused:not(.tall-room) .detail-body { grid-template-columns: repeat(2, minmax(0,1fr)); }
+              .layout.focused:not(.tall-room) .detail-body:has(> hui-picture-entity-card) { grid-template-columns: 116px minmax(0,1fr) minmax(0,1fr); align-items: center; }
+              .layout.focused:not(.tall-room) .detail-body:has(> hui-picture-entity-card) > .lock-actions { grid-column: 3; grid-row: 1; }
+              .layout.focused:not(.tall-room) .detail-body > hui-picture-entity-card { grid-row: 1; min-height: 116px; }
+              .atlas:has(> .layout.focused.tall-room) { --side: 320px; }
+              .layout.focused.tall-room .focus-heading h2 { padding: 16px 14px 8px; font: 400 22px/1.2 Georgia,serif; letter-spacing: normal; text-transform: none; color: inherit; }
+              .layout.focused.tall-room .scene-dock { padding: 8px 12px 6px; }
+              .layout.focused.tall-room > .detail-host { --controls: inline; padding: 0 12px; }
+            }
+            /* Control Room keeps the rail and scrolls beside it. */
+            .control-room { grid-row: 1 / 6; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
+            .desk-title { display: none; }
+            .desk { margin-top: 8px; }
+            /* Rail: windows shorter than a phone's (an iPhone Duo's cover screen, Split View, the unfolded Duo with HA's sidebar docked). The wing folds to a rail on the same right edge, so opening the device only widens it. Like the wing, the rail is in the top layer; it is as wide as the right safe area, and at least 44px. Its controls stack from the bottom, below the status bar at the column's top: Back while a room is selected, its slot kept free otherwise so the floors never move, then the floors, then Control Room and Room list. */
+            @media(max-height:700px) {
+              .atlas { --rail: 44px; --edge: max(var(--rail), env(safe-area-inset-right, 0px)); grid-template-columns: minmax(0,1fr) max(0px, var(--rail) - env(safe-area-inset-right, 0px)); padding: 0; }
+              .top, .floors, .back-floor { --top-layer: 1; position: fixed; inset: auto 0 auto auto; width: var(--edge); height: auto; margin: 0; border: 0; color: inherit; overflow: visible; }
+              .top { container: railtop / inline-size; --grid-x: calc(-50cqw - 14px); top: calc(var(--header-height, 56px) + env(safe-area-inset-top, 0px)); bottom: 0; flex-direction: column; justify-content: flex-end; align-items: center; gap: 0; padding: 0 0 calc(env(safe-area-inset-bottom, 0px) + 8px); background: linear-gradient(color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) var(--grid-x) 0 / 28px 28px, linear-gradient(90deg, color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) var(--grid-x) 0 / 28px 28px, var(--atlas-bg); }
+              .tools { flex-direction: column; width: calc(100% - 8px); gap: 0; padding: 5px; }
+              .tools .mode { width: 100%; }
+              @container railtop (max-width: 59px) {
+                .tools .mode { min-height: 48px; }
+              }
+              /* The name starts 8px into its 26px pill, which leaves the corners of its first letter 6.5px from the pill's round end against the 9px above and below it; 8px is also the most that keeps Basement's pill inside an 84px rail. The current floor is marked by its fill alone, because bold would push that pill past the rail. */
+              .floors { --step: 44px; --cap: 22px; --axis: 16px; --pill: 26px; --lead: 8px; --tail: 8px; container: rail / inline-size; bottom: calc(env(safe-area-inset-bottom, 0px) + 116px); flex-direction: column-reverse; gap: 0; padding: 0; background: none; }
+              .floors button { font-size: 11.5px; font-weight: 500; }
+              .floors button[aria-current=true] { font-weight: 500; }
+              /* Without a safe area to widen it the rail is 44px, too narrow for a word: floor names turn to read up the edge, each in a 72px step that Back's position counts with --tall, and the modes keep only their symbols. */
+              @container rail (max-width: 59px) {
+                .floors button { display: block; align-self: stretch; width: 100%; height: 72px; min-height: 0; padding: 0; writing-mode: vertical-rl; text-align: center; font-size: 12.5px; line-height: 1; }
+                .floors button[data-floor=basement] { background: none; }
+                .floors button::before, .floors button::after { display: none; }
+                .floors button[aria-current=true] { border-radius: 16px; background: var(--atlas-accent); font-weight: 600; }
+              }
+              .back-floor { --back: min(48px, var(--edge)); --tall: clamp(0px, (60px - var(--edge)) * 999, 28px); display: block; inset: auto calc((var(--edge) - var(--back)) / 2) calc(env(safe-area-inset-bottom, 0px) + 142px + var(--floor-count) * (44px + var(--tall))) auto; width: var(--back); height: var(--back); padding: 0; border-radius: 50%; background: none; font-size: 0; white-space: nowrap; overflow: hidden; }
+              .layout { --tall-room: 1.8; }
+            }
+            /* Bar: taller windows (an iPhone in portrait) have no right column to give the navigation, and the plan needs the full width. The navigation is one row along the bottom edge, in reach of a thumb: the floors as a row of name tags, then Control Room and Room list. Back leads the room's name in the dock, so it is in reach too. Only the modes are in the top layer, which locks the page; the floors stay in the card, on a strip of canvas that keeps a focused room's neighbours from showing through the row. */
+            @media (height > 700px) {
+              .atlas { --bar: 60px; --heading-lead: 46px; grid-template-columns: minmax(0,1fr); padding: 0 0 var(--bar); }
+              .top { --top-layer: 1; position: fixed; inset: auto 6px calc(env(safe-area-inset-bottom, 0px) + 8px) auto; height: auto; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: visible; }
+              .tools { gap: 0; }
+              .tools .mode { width: 44px; }
+              .floors { --picker: row; --step: 44px; --pill: 30px; --lead: clamp(6px, 2.6cqw, 11px); --gap: 8px; position: absolute; z-index: 3; inset: auto 0 0; height: var(--bar); align-items: center; gap: var(--gap); margin: 0; padding: 0 98px 0 8px; border: 0; background: linear-gradient(color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) 50% calc(var(--bar) - var(--atlas-fit)) / 28px 28px, linear-gradient(90deg, color-mix(in srgb, var(--atlas-border) 24%, transparent) 1px, transparent 1px) 50% calc(var(--bar) - var(--atlas-fit)) / 28px 28px, var(--atlas-bg); }
+              .floors button { font-size: clamp(11px, 3.2cqw, 13px); }
+              .back-floor { position: relative; grid-column: 1; grid-row: 2; z-index: 3; justify-self: start; width: 44px; min-height: 44px; margin: -6px 0 -8px 2px; padding: 0; border: 0; font-size: 0; white-space: nowrap; overflow: hidden; }
+            }
+          }
         }
       </style>
-      <main class="atlas">
+      <main class="atlas" style="--floor-count:${this.config.floors.length}">
         <header class="top"><div><div class="eyebrow">Loch Highland</div><h1>House</h1></div><div class="tools"><button class="mode control-toggle" aria-pressed="false">Control Room</button><button class="mode list-toggle" aria-pressed="false">Room list</button></div></header>
         <section class="strip" aria-label="Suggested actions" hidden>
           <div class="g-cell g-lights" hidden><ha-icon icon="mdi:lightbulb-group-outline"></ha-icon><div class="g-text"><b></b><small></small></div><button>Turn all off</button></div>
@@ -1448,6 +1739,8 @@ class HouseAtlas extends HTMLElement {
         <div class="layout"><section class="map-panel" aria-label="Floor map"><div class="map-wrap"></div><div class="room-list" hidden></div><div class="stamp" hidden>Auto-lock paused<small><span class="since"></span><span class="let-go">let go to resume</span></small></div></section><div class="detail-host"></div></div>
         <p class="error" role="alert"></p>
       </main>`;
+    // The map resizes with the space left beside or below the controls, not only with the card.
+    this.resizeObserver.observe(this.shadowRoot.querySelector(".map-wrap"));
     this.shadowRoot.querySelectorAll("[data-floor]").forEach((button) =>
       button.addEventListener("click", () => {
         this.floorId = button.dataset.floor;
@@ -1590,6 +1883,37 @@ class HouseAtlas extends HTMLElement {
     this.updateMaticControls();
     this.updateList();
     this.updateControlRoom();
+    this.syncTopLayer();
+  }
+
+  // The wing and rail layouts flag the parts that belong on the right edge with --top-layer. Those move into the top
+  // layer, the only way past HA's clipped content area into the right safe area; other layouts keep them in the card.
+  // Those layouts fit the screen exactly, so HA's page, which scrolls the window, is locked while they show: otherwise iOS
+  // rubber-bands it under the card, and a swipe on the edge or past the end of Control Room drags the whole page.
+  syncTopLayer() {
+    const elements = [...this.shadowRoot.querySelectorAll(".top, .floors, .back-floor")];
+    this.lockPage(elements.some((element) => getComputedStyle(element).getPropertyValue("--top-layer").trim() === "1"));
+    for (const element of elements) {
+      const edge = getComputedStyle(element).getPropertyValue("--top-layer").trim() === "1";
+      if (edge && !element.matches(":popover-open")) {
+        element.popover = "manual";
+        element.showPopover();
+      } else if (!edge && element.popover) {
+        if (element.matches(":popover-open")) element.hidePopover();
+        element.removeAttribute("popover");
+      }
+    }
+  }
+
+  lockPage(locked) {
+    const page = this.ownerDocument.documentElement.style;
+    if (locked) {
+      page.setProperty("overflow", "hidden");
+      page.setProperty("overscroll-behavior", "none");
+    } else {
+      page.removeProperty("overflow");
+      page.removeProperty("overscroll-behavior");
+    }
   }
 
   selectRoom(id) {
@@ -1816,6 +2140,7 @@ class HouseAtlas extends HTMLElement {
   }
 
   deviceName(entity) {
+    if (this.sprinklerZone(entity)) return this.placements[entity].name;
     const state = this._hass.states[entity];
     return state ? this._hass.formatEntityName(state) : entity;
   }
@@ -1842,6 +2167,8 @@ class HouseAtlas extends HTMLElement {
       const cleaning = state.state === "cleaning";
       return `<svg viewBox="0 0 36 36" aria-hidden="true" style="width:34px;height:34px;color:var(--atlas-${state.attributes.problem ? "error" : cleaning ? "accent" : "fg"})"><g fill="none" stroke="currentColor" stroke-width="2">${cleaning ? '<circle cx="18" cy="18" r="16" stroke-dasharray="5 3"/>' : state.state === "docked" ? '<path d="M4 23v6h28v-6"/>' : ""}<rect x="7" y="10" width="22" height="16" rx="5" fill="var(--atlas-bg)"/><path d="M12 15h12"/></g>${state.attributes.problem ? '<text x="27" y="12" fill="currentColor" font-size="15" font-weight="bold">!</text>' : ""}</svg>`;
     }
+    if (this.sprinklerZone(entity))
+      return '<svg viewBox="0 0 40 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><g class="sprinkler-water"><path d="M20 22Q8 -4 2 16M20 22Q32 -4 38 16"/><path class="sprinkler-drops" d="M20 22Q8 -4 2 16M20 22Q32 -4 38 16"/></g><path d="M12 29H28M17 29V24H23V29M15 24H25"/></svg><time class="sprinkler-age"></time>';
     const icon =
       this.placements[entity].icon ||
       {
@@ -1862,6 +2189,7 @@ class HouseAtlas extends HTMLElement {
     button.className = "fixture";
     button.dataset.device = entity;
     button.innerHTML = this.fixtureIcon(entity);
+    if (this.sprinklerZone(entity)) button.classList.add("sprinkler");
     const door = this.placements[entity].door;
     if (door && !choose) {
       button.classList.add("door", door);
@@ -1946,6 +2274,10 @@ class HouseAtlas extends HTMLElement {
 
   activateFixture(entity, anchor, adjust) {
     if (this.config.matics?.[entity]) return this.openMatic(entity, anchor);
+    if (this.sprinklerZone(entity)) {
+      this.openSprinkler(entity, anchor);
+      return;
+    }
     const domain = entity.split(".")[0];
     const state = this._hass.states[entity]?.state;
     if (
@@ -2138,10 +2470,11 @@ class HouseAtlas extends HTMLElement {
     const signature = `${rect.width}:${rect.height}`;
     if (layer.dataset.size === signature) return;
     layer.dataset.size = signature;
-    layer.replaceChildren(
-      ...this.visiblePlacements.map(([entity]) => this.fixtureButton(entity)),
-      ...this.roomPowerButtons(),
-    );
+    if (!layer.childElementCount)
+      layer.replaceChildren(
+        ...this.visiblePlacements.map(([entity]) => this.fixtureButton(entity)),
+        ...this.roomPowerButtons(),
+      );
     this.positionDevices();
     this.updateRoomDevices();
   }
@@ -2192,18 +2525,26 @@ class HouseAtlas extends HTMLElement {
       .join("");
     wrap.innerHTML = `<header class="focus-heading"><button class="mode back-floor">← ${escapeXml(this.floor.name)}</button><h2>${escapeXml(room.name)}</h2></header><div class="room-stage"><svg class="focus-map" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${escapeXml(room.name)} device locations">${outlines}${this.lightFields()}${openings}</svg><div class="fixture-layer"></div></div>`;
     wrap.querySelector(".back-floor").onclick = () => this.selectRoom(null);
+    this.stageObserver?.disconnect();
+    this.stageObserver = new ResizeObserver(() => this.positionDevices());
+    this.stageObserver.observe(wrap.querySelector(".room-stage"));
+    this.syncTopLayer();
     const svg = wrap.querySelector(".focus-map");
     const box = svg.querySelector(".room-outline").getBBox();
-    const left = Math.min(box.x, ...devices.map(([, p]) => p.x)) - 24;
-    const top = Math.min(box.y, ...devices.map(([, p]) => p.y)) - 24;
+    this.roomMargin = Number(getComputedStyle(wrap).getPropertyValue("--room-margin")) || 24;
+    const left = Math.min(box.x, ...devices.map(([, p]) => p.x)) - this.roomMargin;
+    const top = Math.min(box.y, ...devices.map(([, p]) => p.y)) - this.roomMargin;
     const right =
-      Math.max(box.x + box.width, ...devices.map(([, p]) => p.x)) + 24;
+      Math.max(box.x + box.width, ...devices.map(([, p]) => p.x)) + this.roomMargin;
+    // A front door's lock badge hangs below the door, so the door keeps the stacked layout's 24 units under it.
     const bottom =
-      Math.max(box.y + box.height, ...devices.map(([, p]) => p.y)) + 24;
+      Math.max(box.y + box.height, ...devices.map(([, p]) => p.y + (p.door === "front" ? Math.max(0, 24 - this.roomMargin) : 0))) + this.roomMargin;
     svg.setAttribute(
       "viewBox",
       `${left} ${top} ${right - left} ${bottom - top}`,
     );
+    this.roomAspect = (bottom - top) / (right - left);
+    this.syncRoomShape();
     wrap
       .querySelector(".fixture-layer")
       .replaceChildren(
@@ -2256,6 +2597,7 @@ class HouseAtlas extends HTMLElement {
     const stage = this.shadowRoot.querySelector(".room-stage, .floor-stage");
     if (!stage) return;
     this.visiblePlacements.forEach(([entity, point]) => {
+      if (this.sprinklerZone(entity)) return;
       const domain = entity.split(".")[0];
       const state = this._hass.states[entity];
       const available =
@@ -2383,7 +2725,149 @@ class HouseAtlas extends HTMLElement {
           !["locked", "unlocked"].includes(state) ||
           state === `${button.dataset.lockAction}ed`;
     }
+    this.updateSprinklers();
     this.updateDeviceDialog();
+  }
+
+  sprinklerZone(marker) {
+    const point = this.config?.irrigation?.markers[marker];
+    return point && this.config.irrigation.zones[point.zone];
+  }
+
+  sprinklerInfo(marker) {
+    const zone = this.sprinklerZone(marker);
+    const states = this._hass.states;
+    const running = states[zone.running]?.state;
+    const status = states[zone.entity]?.state;
+    const available =
+      ["on", "off"].includes(running) &&
+      status &&
+      !["unknown", "unavailable"].includes(status);
+    let run =
+      states[this.config.irrigation.history]?.attributes.runs?.[zone.station];
+    const latest = states[this.config.irrigation.lastRun];
+    if (
+      latest?.attributes.last_run_station === zone.station &&
+      Number.isFinite(Date.parse(latest.state)) &&
+      (!run || Date.parse(latest.state) > Date.parse(run.ended_at))
+    )
+      run = {
+        ended_at: latest.state,
+        duration_seconds: latest.attributes.last_run_duration,
+      };
+    return {
+      zone,
+      run,
+      available,
+      active: available && running === "on",
+      status,
+    };
+  }
+
+  updateSprinklers() {
+    if (!this._hass || !this.config?.irrigation) return;
+    for (const marker of Object.keys(this.config.irrigation.markers)) {
+      const { run, available, active, status } = this.sprinklerInfo(marker);
+      const age = run
+        ? Math.max(
+            0,
+            Math.floor((Date.now() - Date.parse(run.ended_at)) / 60000),
+          )
+        : null;
+      const elapsed =
+        age === null
+          ? "No run recorded"
+          : age === 0
+            ? "Just stopped"
+            : age < 60
+              ? `${age}m ago`
+              : age < 1440
+                ? `${Math.floor(age / 60)}h ago`
+                : `${Math.floor(age / 1440)}d ago`;
+      for (const button of this.shadowRoot.querySelectorAll(
+        `[data-device="${marker}"]`,
+      )) {
+        button.classList.toggle("running", !!active);
+        button.classList.toggle("unavailable", !available);
+        const label = `${this.deviceName(marker)} · ${available ? (active ? "Running" : status) : "Unavailable"} · ${elapsed}`;
+        button.setAttribute("aria-label", label);
+        button.title = label;
+        const time = button.querySelector(".sprinkler-age");
+        time.textContent = available ? elapsed : "Offline";
+        if (run) time.dateTime = run.ended_at;
+      }
+    }
+    const dialog = this.shadowRoot.querySelector("[data-sprinkler][open]");
+    if (!dialog) return;
+    const { zone, run, available, active, status } = this.sprinklerInfo(
+      dialog.dataset.sprinkler,
+    );
+    const indicator = dialog.querySelector("[data-run-status]");
+    indicator.classList.toggle("running", !!active);
+    indicator.textContent = available
+      ? active
+        ? "Watering"
+        : status.replaceAll("_", " ")
+      : "Offline";
+    const completed = dialog.querySelector("[data-run-completed]");
+    completed.textContent = run
+      ? new Date(run.ended_at).toLocaleString(this._hass.locale.language, {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          timeZone: this._hass.config.time_zone,
+        })
+      : "Not recorded";
+    if (run) {
+      completed.dateTime = run.ended_at;
+      completed.title = new Date(run.ended_at).toLocaleString(
+        this._hass.locale.language,
+        { timeZone: this._hass.config.time_zone },
+      );
+    }
+    const seconds = run?.duration_seconds;
+    dialog.querySelector("[data-run-duration]").textContent = Number.isFinite(
+      seconds,
+    )
+      ? `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+      : "Unknown";
+    const history = this._hass.states[this.config.irrigation.history];
+    dialog.querySelector("[data-log-warning]").hidden =
+      !!history?.attributes.log_available &&
+      Date.now() - Date.parse(history.state) < 180000;
+    const queued = status === "waiting";
+    const enabled = this._hass.states[zone.enabled]?.state === "on";
+    const controllerEnabled =
+      this._hass.states[this.config.irrigation.controller]?.state === "on";
+    dialog.querySelector("[data-sprinkler-run]").hidden = active || queued;
+    dialog.querySelector("[data-sprinkler-stop]").hidden = !active && !queued;
+    dialog.querySelector("label").hidden = active || queued;
+    dialog.querySelector("input").disabled =
+      !available || active || queued || dialog.dataset.pending === "true";
+    dialog.querySelector("[data-sprinkler-run]").disabled =
+      !available ||
+      active ||
+      queued ||
+      !enabled ||
+      !controllerEnabled ||
+      dialog.dataset.pending === "true";
+    dialog.querySelector("[data-sprinkler-stop]").disabled =
+      !available || dialog.dataset.pending === "true";
+    dialog.querySelector("[data-sprinkler-run]").textContent =
+      dialog.dataset.pending === "true"
+        ? "Sending…"
+        : active
+          ? "Running"
+          : queued
+            ? "Queued"
+            : !available
+              ? "Offline"
+              : !controllerEnabled
+                ? "Controller disabled"
+                : !enabled
+                  ? "Zone disabled"
+                  : "Run";
   }
 
   updateMaticControls() {
@@ -2463,6 +2947,49 @@ class HouseAtlas extends HTMLElement {
       };
     }
     this.updateMaticControls();
+    if (!this.mobile && anchor)
+      dialog.style.top = `${Math.max(12, Math.min(innerHeight - dialog.offsetHeight - 12, anchor.getBoundingClientRect().top))}px`;
+  }
+
+  openSprinkler(marker, anchor) {
+    const zone = this.sprinklerZone(marker);
+    const linked = Object.values(this.config.irrigation.markers).filter(
+      (point) => point.zone === this.placements[marker].zone,
+    );
+    const title =
+      linked.length > 1
+        ? linked.map((point) => point.name).join(" + ")
+        : this.deviceName(marker);
+    const dialog = this.openDialog(title, anchor);
+    dialog.dataset.sprinkler = marker;
+    dialog.querySelector(".dialog-body").innerHTML =
+      '<p class="sprinkler-state" data-run-status></p><button class="scene" data-sprinkler-run title="Manual runs bypass rain and weather protection.">Run</button><button class="scene" data-sprinkler-stop>Stop</button><label title="The controller stops watering even if this page closes.">Auto-stop <output>15 min</output><input aria-label="Manual run duration" type="range" min="1" max="15" step="1" value="15"></label><dl class="sprinkler-history"><dt>Last stopped<span data-log-warning role="img" aria-label="History offline; showing the last known completion" title="History offline; showing the last known completion"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M8 2L15 14H1ZM8 6V9"/><circle cx="8" cy="11.5" r=".6" fill="currentColor"/></svg></span></dt><dd><time data-run-completed></time></dd><dt>Runtime</dt><dd data-run-duration></dd></dl>';
+    const duration = dialog.querySelector("input");
+    duration.oninput = () => {
+      dialog.querySelector("output").textContent = `${duration.value} min`;
+    };
+    const command = async (run) => {
+      const minutes = Number(duration.value);
+      if (
+        dialog.dataset.pending === "true" ||
+        (run && (!Number.isInteger(minutes) || minutes < 1 || minutes > 15))
+      )
+        return;
+      dialog.dataset.pending = "true";
+      this.updateSprinklers();
+      await this.perform(
+        "opensprinkler",
+        run ? "run_station" : "stop",
+        zone.entity,
+        run ? { run_seconds: minutes * 60, queue_option: "append" } : {},
+      );
+      dialog.dataset.pending = "false";
+      this.updateSprinklers();
+    };
+    dialog.querySelector("[data-sprinkler-run]").onclick = () => command(true);
+    dialog.querySelector("[data-sprinkler-stop]").onclick = () =>
+      command(false);
+    this.updateSprinklers();
     if (!this.mobile && anchor)
       dialog.style.top = `${Math.max(12, Math.min(innerHeight - dialog.offsetHeight - 12, anchor.getBoundingClientRect().top))}px`;
   }
@@ -2781,7 +3308,9 @@ class HouseAtlas extends HTMLElement {
     const host = this.shadowRoot.querySelector(".detail-host");
     const room = this.room;
     this.cards = [];
+    this.controlStyle = getComputedStyle(host).getPropertyValue("--controls").trim();
     host.replaceChildren();
+    host.classList.remove("more");
     if (!room) return;
     const details = document.createElement("section");
     details.className = "details";
@@ -2790,6 +3319,12 @@ class HouseAtlas extends HTMLElement {
     details.innerHTML = '<div class="detail-body"></div>';
     details.onkeydown = (e) => e.stopPropagation();
     const body = details.querySelector(".detail-body");
+    const hint = () => host.classList.toggle("more", host.scrollHeight - host.scrollTop - host.clientHeight > 6);
+    host.onscroll = hint;
+    this.detailObserver?.disconnect();
+    this.detailObserver = new ResizeObserver(hint);
+    this.detailObserver.observe(host);
+    this.detailObserver.observe(body);
     const add = (config, target = body) => {
       const card = this.helpers.createCardElement(config);
       card.hass = this._hass;
@@ -2824,6 +3359,7 @@ class HouseAtlas extends HTMLElement {
           hold_action: { action: "more-info" },
           icon_hold_action: { action: "more-info" },
           features: [{ type: "light-brightness" }],
+          ...(this.controlStyle === "inline" ? { features_position: "inline" } : {}),
         }),
       );
     }
@@ -2882,10 +3418,14 @@ class HouseAtlas extends HTMLElement {
         name: room.mapNote,
         tap_action: { action: "more-info" },
         icon_tap_action: { action: "more-info" },
-        features: [
-          { type: "media-player-playback" },
-          { type: "media-player-volume-slider" },
-        ],
+        features:
+          this.controlStyle === "inline"
+            ? [{ type: "media-player-playback" }]
+            : [
+                { type: "media-player-playback" },
+                { type: "media-player-volume-slider" },
+              ],
+        ...(this.controlStyle === "inline" ? { features_position: "inline" } : {}),
       });
     for (const { entity, name } of room.appliances || [])
       add({
@@ -2907,6 +3447,24 @@ class HouseAtlas extends HTMLElement {
     error.className = "error";
     error.setAttribute("role", "alert");
     body.append(error);
+    this.syncRoomShape();
+    // The controls now hold their final height, so the room is placed against it here, without waiting a frame for the stage observer.
+    this.positionDevices();
+  }
+
+  // The layout decides, on .layout, when a focused room's controls stand beside it instead of under it: the room is drawn more
+  // than --tall-room times as tall as wide, or more than --square-room with more controls than the dock under it holds (--dock-holds).
+  syncRoomShape() {
+    const layout = this.shadowRoot.querySelector(".layout");
+    if (!layout) return;
+    const style = getComputedStyle(layout);
+    const tall = Number(style.getPropertyValue("--tall-room"));
+    const holds = Number(style.getPropertyValue("--dock-holds"));
+    const crowded =
+      Boolean(holds) &&
+      this.roomAspect > Number(style.getPropertyValue("--square-room")) &&
+      this.shadowRoot.querySelectorAll(".detail-body > :not(.error)").length > holds;
+    layout.classList.toggle("tall-room", Boolean(tall) && (this.roomAspect > tall || crowded));
   }
 
   renderSceneDocks() {

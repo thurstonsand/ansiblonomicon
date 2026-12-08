@@ -41,6 +41,79 @@
               }
             }
           },
+          "irrigation": {
+            "history": "sensor.irrigation_run_history",
+            "lastRun": "sensor.opensprinkler_last_run",
+            "controller": "switch.opensprinkler_enabled",
+            "zones": {
+              "roadside": {
+                "entity": "sensor.front_yard_roadside_sprinkler_status",
+                "running": "binary_sensor.front_yard_roadside_sprinkler_running",
+                "enabled": "switch.front_yard_roadside_sprinkler_enabled",
+                "station": 0
+              },
+              "front_lawn": {
+                "entity": "sensor.front_yard_lawn_sprinkler_status",
+                "running": "binary_sensor.front_yard_lawn_sprinkler_running",
+                "enabled": "switch.front_yard_lawn_sprinkler_enabled",
+                "station": 1
+              },
+              "front_plants": {
+                "entity": "sensor.front_yard_plants_sprinkler_status",
+                "running": "binary_sensor.front_yard_plants_sprinkler_running",
+                "enabled": "switch.front_yard_plants_sprinkler_enabled",
+                "station": 2
+              },
+              "back_and_side": {
+                "entity": "sensor.backyard_and_side_lawn_sprinkler_status",
+                "running": "binary_sensor.backyard_and_side_lawn_sprinkler_running",
+                "enabled": "switch.backyard_and_side_lawn_sprinkler_enabled",
+                "station": 3
+              }
+            },
+            "markers": {
+              "roadside": {
+                "zone": "roadside",
+                "name": "Roadside",
+                "floor": "grounds",
+                "room": "front_yard",
+                "x": 92.4,
+                "y": 477.3
+              },
+              "front_lawn": {
+                "zone": "front_lawn",
+                "name": "Front Lawn",
+                "floor": "grounds",
+                "room": "front_yard",
+                "x": 191.4,
+                "y": 413.4
+              },
+              "front_plants": {
+                "zone": "front_plants",
+                "name": "Front Plants",
+                "floor": "grounds",
+                "room": "front_yard",
+                "x": 155.5,
+                "y": 355.7
+              },
+              "back_lawn": {
+                "zone": "back_and_side",
+                "name": "Back Lawn",
+                "floor": "grounds",
+                "room": "backyard",
+                "x": 234.7,
+                "y": 91.4
+              },
+              "side_lawn": {
+                "zone": "back_and_side",
+                "name": "Side Lawn",
+                "floor": "grounds",
+                "room": "backyard",
+                "x": 46.6,
+                "y": 140.4
+              }
+            }
+          },
           "placements": {
             "climate.foyer_main_floor_thermostat": {
               "floor": "main",
@@ -856,7 +929,7 @@
                   "id": "backyard",
                   "name": "Backyard",
                   "path": "M10 10H390V250H290V220H310V140H110V280H10Z",
-                  "label": [200, 85]
+                  "label": [200, 55]
                 }
               ],
               "openings": [

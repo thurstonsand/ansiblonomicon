@@ -1,0 +1,80 @@
+rest:
+  - resource: !secret opensprinkler_logs_url
+    scan_interval: 60
+    timeout: 15
+    sensor:
+      - name: Front Yard Roadside Sprinkler Log
+        unique_id: front_yard_roadside_sprinkler_log
+        force_update: true
+        value_template: >-
+          {% set runs = value_json | selectattr(0, 'ne', 0) | selectattr(1, 'eq', 0) | sort(attribute=3) | list %}
+          {{ (runs[-1] if runs else []) | to_json }}
+      - name: Front Yard Lawn Sprinkler Log
+        unique_id: front_yard_lawn_sprinkler_log
+        force_update: true
+        value_template: >-
+          {% set runs = value_json | selectattr(0, 'ne', 0) | selectattr(1, 'eq', 1) | sort(attribute=3) | list %}
+          {{ (runs[-1] if runs else []) | to_json }}
+      - name: Front Yard Plants Sprinkler Log
+        unique_id: front_yard_plants_sprinkler_log
+        force_update: true
+        value_template: >-
+          {% set runs = value_json | selectattr(0, 'ne', 0) | selectattr(1, 'eq', 2) | sort(attribute=3) | list %}
+          {{ (runs[-1] if runs else []) | to_json }}
+      - name: Backyard And Side Lawn Sprinkler Log
+        unique_id: backyard_and_side_lawn_sprinkler_log
+        force_update: true
+        value_template: >-
+          {% set runs = value_json | selectattr(0, 'ne', 0) | selectattr(1, 'eq', 3) | sort(attribute=3) | list %}
+          {{ (runs[-1] if runs else []) | to_json }}
+template:
+  - triggers:
+      - trigger: state
+        entity_id:
+          - sensor.front_yard_roadside_sprinkler_log
+          - sensor.front_yard_lawn_sprinkler_log
+          - sensor.front_yard_plants_sprinkler_log
+          - sensor.backyard_and_side_lawn_sprinkler_log
+          - sensor.opensprinkler_last_run
+    sensor:
+      - name: Irrigation Run History
+        unique_id: irrigation_run_history
+        device_class: timestamp
+        state: >-
+          {{ now().isoformat() if trigger.entity_id != 'sensor.opensprinkler_last_run' and has_value(trigger.entity_id)
+             else this.state if this.state not in ['unknown', 'unavailable'] else none }}
+        attributes:
+          log_available: >-
+            {{ has_value('sensor.front_yard_roadside_sprinkler_log') and
+               has_value('sensor.front_yard_lawn_sprinkler_log') and
+               has_value('sensor.front_yard_plants_sprinkler_log') and
+               has_value('sensor.backyard_and_side_lawn_sprinkler_log') }}
+          runs: >-
+            {% set ns = namespace(runs=this.attributes.get('runs', {})) %}
+            {% for station, entity in [
+                (0, 'sensor.front_yard_roadside_sprinkler_log'),
+                (1, 'sensor.front_yard_lawn_sprinkler_log'),
+                (2, 'sensor.front_yard_plants_sprinkler_log'),
+                (3, 'sensor.backyard_and_side_lawn_sprinkler_log')] %}
+              {% set record = states(entity) | from_json([]) %}
+              {% if record | length >= 4 %}
+                {% set end = as_datetime(record[3]).replace(tzinfo=now().tzinfo).isoformat() %}
+                {% set previous = ns.runs.get(station | string, {}).get('ended_at') %}
+                {% if not previous or as_timestamp(end) > as_timestamp(previous) %}
+                  {% set ns.runs = dict(ns.runs, **{station | string: {
+                      'ended_at': end, 'duration_seconds': record[2], 'program': record[0]}}) %}
+                {% endif %}
+              {% endif %}
+            {% endfor %}
+            {% set latest = 'sensor.opensprinkler_last_run' %}
+            {% set station = state_attr(latest, 'last_run_station') %}
+            {% if station in [0, 1, 2, 3] and has_value(latest) %}
+              {% set end = states(latest) %}
+              {% set previous = ns.runs.get(station | string, {}).get('ended_at') %}
+              {% if not previous or as_timestamp(end) > as_timestamp(previous) %}
+                {% set ns.runs = dict(ns.runs, **{station | string: {
+                    'ended_at': end, 'duration_seconds': state_attr(latest, 'last_run_duration'),
+                    'program': state_attr(latest, 'last_run_program')}}) %}
+              {% endif %}
+            {% endif %}
+            {{ ns.runs }}

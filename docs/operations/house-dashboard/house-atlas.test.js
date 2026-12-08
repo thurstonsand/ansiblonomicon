@@ -771,7 +771,9 @@ export async function checkMapControls(card, hass) {
     );
 
     event(light, "pointerdown");
-    event(light, "pointermove", { clientX: 120 });
+    event(light, "pointermove", {
+      clientX: light.getBoundingClientRect().x + 80,
+    });
     await pause(500);
     event(light, "pointerup");
     light.dispatchEvent(new MouseEvent("click", { detail: 1 }));
@@ -1236,6 +1238,245 @@ export async function checkMapControls(card, hass) {
       "Room power recalls native Hue scenes with dynamic playback",
     );
     return "PASS: original lighting groups, individual hold controls, room power on/off/mixed/unavailable, pointer vs keyboard focus, unified basement with four groups, overhead garage closed/partial/open, chrome-free circular lens, tap/hold/cancel, brightness/wheel, scenes, cross-room ambiguity, lock/unlock, camera-first context, espresso tap on/off and hold/right-click without toggling";
+  } finally {
+    root.querySelector("dialog[open]")?.close();
+    card.hass = hass;
+  }
+}
+
+export async function checkSprinklerControls(card, hass) {
+  const calls = [];
+  const fixture = {
+    ...hass,
+    states: structuredClone(hass.states),
+    callService: async (...args) => calls.push(args),
+  };
+  const root = card.shadowRoot;
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const set = (entity, state, attributes = {}) => {
+    fixture.states[entity] = { entity_id: entity, state, attributes };
+  };
+  const marker = (name) => root.querySelector(`[data-device="${name}"]`);
+  const dialog = () => root.querySelector("[data-sprinkler][open]");
+  const close = async () => {
+    dialog().querySelector(".close").click();
+    await pause();
+  };
+  const refresh = () => {
+    card.hass = { ...fixture };
+  };
+  const irrigation = card.config.irrigation;
+  for (const zone of Object.values(irrigation.zones)) {
+    set(zone.entity, "idle");
+    set(zone.running, "off");
+    set(zone.enabled, "on");
+  }
+  set(irrigation.controller, "on");
+  set(irrigation.lastRun, "2026-11-11T21:36:10Z", {
+    last_run_station: 0,
+    last_run_duration: 9,
+  });
+  set(irrigation.history, new Date().toISOString(), {
+    log_available: true,
+    runs: {
+      0: { ended_at: "2026-11-11T21:24:31Z", duration_seconds: 15 },
+      3: { ended_at: "2026-11-11T21:30:27Z", duration_seconds: 73 },
+    },
+  });
+  try {
+    refresh();
+    [...root.querySelectorAll("nav button")]
+      .find((b) => b.textContent === "Grounds")
+      .click();
+    await pause();
+    assert(
+      root.querySelectorAll(".floor-stage .sprinkler").length === 5,
+      "Five sprinklers appear on the Grounds map",
+    );
+    assert(
+      [...root.querySelectorAll(".floor-stage .sprinkler-water")].every(
+        (water) => getComputedStyle(water).display === "none",
+      ),
+      "Idle sprinklers show only the head, with no water arcs or droplets",
+    );
+    marker("side_lawn").click();
+    assert(
+      calls.length === 0,
+      "Tapping a sprinkler opens details without watering",
+    );
+    assert(
+      dialog().querySelector("h2").textContent === "Back Lawn + Side Lawn",
+      "Linked markers share a named control",
+    );
+    assert(
+      dialog().querySelector("[data-run-completed]").dateTime ===
+        "2026-11-11T21:30:27Z" &&
+        dialog().querySelector("[data-run-duration]").textContent === "1m 13s",
+      "History uses actual completion and seconds, not scheduled or requested duration",
+    );
+    assert(
+      !dialog().innerText.includes("Manual runs bypass"),
+      "The manual-run caveat is not a visible footer",
+    );
+    dialog().querySelector("[data-sprinkler-run]").click();
+    await pause();
+    assert(
+      JSON.stringify(calls.pop()) ===
+        JSON.stringify([
+          "opensprinkler",
+          "run_station",
+          {
+            entity_id: "sensor.backyard_and_side_lawn_sprinkler_status",
+            run_seconds: 900,
+            queue_option: "append",
+          },
+        ]),
+      "Side marker submits a controller-timed 15 minute run to the shared valve",
+    );
+    await close();
+    marker("back_lawn").click();
+    const shared = irrigation.zones.back_and_side;
+    set(shared.running, "on");
+    set(shared.entity, "running");
+    refresh();
+    assert(
+      ["back_lawn", "side_lawn"].every(
+        (id) =>
+          marker(id).classList.contains("running") &&
+          getComputedStyle(marker(id).querySelector(".sprinkler-water"))
+            .display !== "none" &&
+          getComputedStyle(marker(id).querySelector("time")).display === "none",
+      ),
+      "Both linked sprays animate and hide the idle age while watering",
+    );
+    assert(
+      !marker("roadside").classList.contains("running") &&
+        !dialog().querySelector("[data-sprinkler-stop]").disabled &&
+        !dialog().querySelector("[data-sprinkler-stop]").hidden &&
+        dialog().querySelector("[data-sprinkler-run]").hidden &&
+        dialog().querySelector("label").hidden,
+      "Other zones remain idle; the primary action becomes Stop without presenting a new-run timer as the active countdown",
+    );
+    dialog().querySelector("[data-sprinkler-stop]").click();
+    await pause();
+    assert(
+      JSON.stringify(calls.pop()) ===
+        JSON.stringify([
+          "opensprinkler",
+          "stop",
+          { entity_id: "sensor.backyard_and_side_lawn_sprinkler_status" },
+        ]),
+      "Back marker stops the same shared valve",
+    );
+    set(shared.running, "off");
+    set(shared.entity, "idle");
+    const end = new Date().toISOString();
+    set(irrigation.lastRun, end, {
+      last_run_station: 3,
+      last_run_duration: 17,
+    });
+    refresh();
+    assert(
+      ["back_lawn", "side_lawn"].every(
+        (id) =>
+          !marker(id).classList.contains("running") &&
+          getComputedStyle(marker(id).querySelector(".sprinkler-water"))
+            .display === "none" &&
+          marker(id).querySelector("time").textContent === "Just stopped",
+      ),
+      "Both sprays disappear and idle ages reset from the reported stop before log backfill",
+    );
+    assert(
+      dialog().querySelector("[data-run-duration]").textContent === "0m 17s" &&
+        dialog().querySelector("[data-run-completed]").dateTime === end,
+      "An open modal updates to actual elapsed time after Stop",
+    );
+    const duration = dialog().querySelector("input");
+    duration.value = "7";
+    duration.dispatchEvent(new Event("input"));
+    assert(
+      dialog().querySelector("output").textContent === "7 min" &&
+        calls.length === 0 &&
+        !dialog().querySelector("[data-sprinkler-run]").hidden &&
+        !dialog().querySelector("label").hidden &&
+        dialog().querySelector("[data-sprinkler-stop]").hidden,
+      "The duration slider previews minutes without watering and the primary action returns to Run",
+    );
+    dialog().querySelector("[data-sprinkler-run]").click();
+    await pause();
+    assert(
+      calls.pop()[2].run_seconds === 420,
+      "Intermediate slider durations use controller-timed seconds",
+    );
+    duration.value = "1";
+    dialog().querySelector("[data-sprinkler-run]").click();
+    await pause();
+    assert(
+      calls.pop()[2].run_seconds === 60,
+      "Short manual runs keep seconds/minutes conversion correct",
+    );
+    set(shared.entity, "waiting");
+    refresh();
+    assert(
+      dialog().querySelector("[data-sprinkler-run]").disabled &&
+        !dialog().querySelector("[data-sprinkler-stop]").hidden &&
+        getComputedStyle(marker("side_lawn").querySelector(".sprinkler-water"))
+          .display === "none",
+      "A queued station offers Stop but cannot be requeued or falsely shown spraying",
+    );
+    set(shared.entity, "idle");
+    set(irrigation.controller, "off");
+    refresh();
+    assert(
+      dialog().querySelector("[data-sprinkler-run]").disabled &&
+        !dialog().querySelector("[data-sprinkler-stop]").disabled,
+      "Controller disable prevents Run without withholding Stop",
+    );
+    set(irrigation.controller, "on");
+    set(shared.running, "unavailable");
+    refresh();
+    assert(
+      dialog().querySelector("[data-sprinkler-run]").disabled &&
+        dialog().querySelector("[data-sprinkler-stop]").disabled &&
+        dialog().querySelector("input").disabled &&
+        marker("side_lawn").querySelector("time").textContent === "Offline",
+      "Unavailable stations do not pretend to be idle or accept commands",
+    );
+    fixture.states[irrigation.history].attributes.log_available = false;
+    set(irrigation.lastRun, "2026-11-11T21:36:10Z", {
+      last_run_station: 0,
+      last_run_duration: 9,
+    });
+    refresh();
+    assert(
+      !dialog().querySelector("[data-log-warning]").hidden &&
+        dialog().querySelector("[data-log-warning]").getAttribute("role") ===
+          "img" &&
+        !dialog().innerText.includes("History offline") &&
+        dialog().querySelector("[data-run-duration]").textContent === "1m 13s",
+      "Offline history uses an accessible indicator without footer prose or discarding the known completion",
+    );
+    await close();
+    marker("front_plants").click();
+    assert(
+      dialog().querySelector("[data-run-completed]").textContent ===
+        "Not recorded",
+      "A zone with no evidence does not invent a run",
+    );
+    await close();
+    marker("roadside").click();
+    assert(
+      dialog().querySelector("[data-run-duration]").textContent === "0m 9s",
+      "Latest native completion takes precedence over older persisted history",
+    );
+    assert(
+      calls.length === 0,
+      "No incidental commands are sent during status/history updates",
+    );
+    return "PASS: five positioned markers, linked valve, actual stop/duration, live modal updates, finite 1/15-minute payloads, Stop, queued/disabled/unavailable and stale-history states";
   } finally {
     root.querySelector("dialog[open]")?.close();
     card.hass = hass;
