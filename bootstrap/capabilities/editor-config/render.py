@@ -7,14 +7,14 @@ from pathlib import Path
 import sys
 from typing import Any, cast
 
-import jsonc  # pyright: ignore[reportMissingTypeStubs]
+import json5
 import yaml
 
 BASE = Path(__file__).parent / "files" / "baselines"
 
 
 def read_jsonc(name: str) -> dict[str, Any]:
-    return cast(dict[str, Any], jsonc.loads((BASE / name).read_text()))
+    return cast(dict[str, Any], json5.loads((BASE / name).read_text()))
 
 
 def read_models(path: Path) -> dict[str, Any]:

@@ -17,7 +17,7 @@ dev = [
   "ruff>=0.11.7",
   "basedpyright>=1.31.7",
   "mypy>=1.19.1",
-  "json-with-comments>=1.2.10",
+  "json5>=0.17.3",
 ]
 
 # Ruff configuration
