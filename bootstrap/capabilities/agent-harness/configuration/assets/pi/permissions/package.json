@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
-    "@thurstonsand/pi-permissions": "^0.12.5",
+    "@biomejs/biome": "2.6.10",
+    "@thurstonsand/pi-permissions": "^0.13.0",
     "@types/node": "^26.6.11",
     "typebox": "1.3.27",
     "typescript": "^7.0.2"
