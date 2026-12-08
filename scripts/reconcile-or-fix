@@ -15,8 +15,9 @@ REPO = Path(__file__).resolve().parents[1]
 LOG = Path.home() / ".local/state/ansiblonomicon/reconcile.log"
 LOCK = "bootstrap/capabilities/neovim/files/lazy-lock.json"
 # A step that waits on something nobody will answer, such as a denied privacy check, hangs
-# forever; past this it is killed and handed to the agent like any other failure.
-TIMEOUT_MINUTES = 30
+# forever; once the output goes this long without a write it is killed and handed to the
+# agent like any other failure. A day with many upgrades legitimately runs past half an hour.
+SILENCE_MINUTES = 15
 PROMPT = """The scheduled reconcile on {host} failed with exit status {status} at {when}.
 The full log is {log}; its last lines are below.
 
@@ -63,17 +64,22 @@ def run(log: TextIO, *command: str) -> int:
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
-    try:
-        return process.wait(timeout=TIMEOUT_MINUTES * 60)
-    except subprocess.TimeoutExpired:
-        # mise starts each task in its own process group, so killing the session's group
-        # alone leaves the hung step running.
-        for pid in [process.pid, *descendants(process.pid)]:
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
-        process.wait()
-        log.write(f"timed out after {TIMEOUT_MINUTES} minutes; killed\n")
-        return 124
+    started = time.time()
+    while True:
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            return process.wait(timeout=60)
+        # Files and pipes advance their mtime on every write; a socket's stays at 0.
+        last_write = max(started, os.fstat(log.fileno()).st_mtime)
+        if time.time() - last_write > SILENCE_MINUTES * 60:
+            break
+    # mise starts each task in its own process group, so killing the session's group
+    # alone leaves the hung step running.
+    for pid in [process.pid, *descendants(process.pid)]:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
+    process.wait()
+    log.write(f"no output for {SILENCE_MINUTES} minutes; killed\n")
+    return 124
 
 
 # Other agents leave unfinished work in this checkout. The autostash carries it over
