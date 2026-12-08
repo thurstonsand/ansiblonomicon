@@ -29,3 +29,32 @@ Personal integrations live behind this repo's Executor MCP (not enabled globally
 ## Development Guidelines
 
 See @DEV.md for style and commands.
+
+## One-time: recheck pi downgrade pins (work machine only)
+
+The `downgrade` branches of `thurstonsand/pi-permissions` and `thurstonsand/pi-librarian` pin packages the work machine's npm mirror did not serve yet. Their recheck dates have passed. Only the work machine can see that mirror, so on any other machine leave this section alone. If a check cannot finish, leave this section in place and report what blocked it.
+
+Pins as of this note (each branch's `PINS.md` is the source of truth; read it first):
+
+| Repo           | Package                  | Pinned    | Recheck after |
+| -------------- | ------------------------ | --------- | ------------- |
+| pi-permissions | `web-tree-sitter`        | `0.26.8`  | 2026-12-04    |
+| pi-permissions | `brace-expansion`        | `5.0.12`  | 2026-12-04    |
+| pi-permissions | `node-addon-api`         | `8.9.1`   | 2026-12-04    |
+| pi-permissions | `minimatch`              | `10.2.6`  | 2027-01-03    |
+| pi-librarian   | `@octokit/core`          | `7.0.7`   | 2026-12-04    |
+| pi-librarian   | `@octokit/graphql`       | `9.0.4`   | 2026-12-04    |
+| pi-librarian   | `@octokit/request`       | `10.0.13` | 2026-12-04    |
+| pi-librarian   | `@octokit/request-error` | `7.1.1`   | 2026-12-04    |
+| pi-librarian   | `@octokit/endpoint`      | `11.0.4`  | 2026-12-04    |
+| pi-librarian   | `json-with-bigint`       | `3.5.11`  | 2026-12-04    |
+
+Check `minimatch` now too, even though its recheck date is later. For each repo:
+
+1. Clone it or use an existing checkout. Make sure the worktree is clean, then run `git fetch origin main downgrade`, `git switch downgrade`, and `git merge --ff-only origin/downgrade`. Record `git rev-parse origin/downgrade` for the push lease. Read `PINS.md` and the branch's own one-time recheck section in `AGENTS.md`, which has repo-specific detail (pi-permissions' `$minimatch` override, pi-librarian's `.agents/skills/downgrade-rebase/SKILL.md`).
+2. For each pinned package, read the exact versions `origin/main` resolves from `git show origin/main:package-lock.json`. Do not trust `PINS.md` for this; main moves. Then list what the mirror serves with `npm view <pkg> versions --json --registry "$(npm config get registry)" --prefer-online`, and confirm the tarball with `npm cache add <pkg>@<version> --cache "$(mktemp -d)" --prefer-online`. An auth or network error blocks the check; it does not mean the version is missing.
+3. Where the mirror serves main's version, drop the pin: restore main's range in `package.json`, remove the override, and delete the `PINS.md` row. Where it serves something newer than the pin but not main's version, raise the pin to the newest served version that main's range admits, or the newest served version if the range admits none. Where it serves nothing newer, keep the pin. Refresh the `main wants` column for every remaining row, set `Pinned on` to today for raised pins, and set `Recheck after` to two months from today for every remaining row. Update or remove the prose under the table to match.
+4. Regenerate the lockfile from main's: `git show origin/main:package-lock.json > package-lock.json`, then `npm install --package-lock-only --ignore-scripts`, `npm dedupe --package-lock-only`, and `npm ci --prefer-online`. Run `npm ls <pkg> --all` for every package in the table: a kept or raised pin must be the only version of that package, and a dropped pin must resolve to a version the mirror serves. Run `mise run check`.
+5. Delete the branch's own one-time recheck section from its `AGENTS.md`; this section replaces it. Keep the branch's history as its skill or `AGENTS.md` describes (pi-permissions amends its single downgrade commit; pi-librarian rebases its pin commit onto main). Push only `downgrade` with `git push --force-with-lease=refs/heads/downgrade:<recorded-sha> origin downgrade`. Confirm the remote tip has the new pins and no recheck section.
+
+Once both repos are pushed, delete this whole section from ansiblonomicon's `AGENTS.md`, then commit and push that change to `main`.
