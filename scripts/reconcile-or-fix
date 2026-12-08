@@ -18,6 +18,8 @@ LOCK = "bootstrap/capabilities/neovim/files/lazy-lock.json"
 # forever; once the output goes this long without a write it is killed and handed to the
 # agent like any other failure. A day with many upgrades legitimately runs past half an hour.
 SILENCE_MINUTES = 15
+# A step stuck in a loop that keeps printing never goes silent; this caps the run regardless.
+TOTAL_MINUTES = 120
 PROMPT = """The scheduled reconcile on {host} failed with exit status {status} at {when}.
 The full log is {log}; its last lines are below.
 
@@ -71,6 +73,10 @@ def run(log: TextIO, *command: str) -> int:
         # Files and pipes advance their mtime on every write; a socket's stays at 0.
         last_write = max(started, os.fstat(log.fileno()).st_mtime)
         if time.time() - last_write > SILENCE_MINUTES * 60:
+            reason = f"no output for {SILENCE_MINUTES} minutes"
+            break
+        if time.time() - started > TOTAL_MINUTES * 60:
+            reason = f"still running after {TOTAL_MINUTES} minutes"
             break
     # mise starts each task in its own process group, so killing the session's group
     # alone leaves the hung step running.
@@ -78,7 +84,7 @@ def run(log: TextIO, *command: str) -> int:
         with contextlib.suppress(ProcessLookupError):
             os.kill(pid, signal.SIGKILL)
     process.wait()
-    log.write(f"no output for {SILENCE_MINUTES} minutes; killed\n")
+    log.write(f"{reason}; killed\n")
     return 124
 
 
