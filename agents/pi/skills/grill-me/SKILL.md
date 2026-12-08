@@ -29,7 +29,7 @@ Prefer blunt accuracy over agreeable momentum. If something looks weak, say so p
 
 ### Facts are yours; decisions are the user's
 
-Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment, dispatch a sub-agent with a fresh context window to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now.
+Finding _facts_ is your job, never the user's. Don't ask the user for anything you could look up yourself. Read directly when the answer lives in one or two known files or a quick command; dispatch a sub-agent with a fresh context window when the question needs broad codebase exploration, external-repo research, or would bloat this session's context. When you do dispatch one, don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now.
 
 Inspect:
 

@@ -45,6 +45,18 @@ destination = '.codex/themes/solitude-dark.tmTheme'
 [[absent]]
 destination = '.codex/themes/solitude-light.tmTheme'
 
+[[absent]]
+destination = '.claude/hooks/no-chat-comments.py'
+
+[[absent]]
+destination = '.codex/hooks/no-chat-comments.py'
+
+[[absent]]
+destination = '.gemini/config/hooks/no-chat-comments.py'
+
+[[absent]]
+destination = '.pi/agent/extensions/no-chat-comments.ts'
+
 [[files]]
 source = 'assets/oracle/config.json'
 destination = '.oracle/config.json'
@@ -79,30 +91,6 @@ mode = 'symlink'
 [[files]]
 source = 'assets/pi/extensions/command-timing.ts'
 destination = '.pi/agent/extensions/command-timing.ts'
-harness = 'pi'
-mode = 'symlink'
-
-[[files]]
-source = 'assets/no-chat-comments.py'
-destination = '.claude/hooks/no-chat-comments.py'
-harness = 'claude'
-mode = 'symlink'
-
-[[files]]
-source = 'assets/no-chat-comments.py'
-destination = '.codex/hooks/no-chat-comments.py'
-harness = 'codex'
-mode = 'symlink'
-
-[[files]]
-source = 'assets/no-chat-comments.py'
-destination = '.gemini/config/hooks/no-chat-comments.py'
-harness = 'agy'
-mode = 'symlink'
-
-[[files]]
-source = 'assets/pi/extensions/no-chat-comments.ts'
-destination = '.pi/agent/extensions/no-chat-comments.ts'
 harness = 'pi'
 mode = 'symlink'
 

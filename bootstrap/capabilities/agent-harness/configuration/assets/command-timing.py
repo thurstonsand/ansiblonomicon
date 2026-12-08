@@ -15,13 +15,12 @@ def _format_timing(label: str, seconds: float) -> str:
     message = f"[command-timing] {label}: {seconds:.1f}s."
     if seconds > 300:
         message += " Very slow feedback loop: over 5 minutes. Change the iteration strategy before repeating this command."
-    elif seconds > 60:
+    else:
         message += " Slow feedback loop: over 60 seconds."
-    if seconds > 60:
-        message += (
-            " Find a narrower test, file, or reproduction for the next edit."
-            " Keep required full-suite validation for the final check; don't skip verification."
-        )
+    message += (
+        " Find a narrower test, file, or reproduction for the next edit."
+        " Keep required full-suite validation for the final check; don't skip verification."
+    )
     return (
         message
         + " Background launches measure the tool call, not the detached command's lifetime."
@@ -59,6 +58,8 @@ def feedback(event: dict[str, Any], database: Path) -> str | None:
             seconds = now - started[0]
             label = "Shell tool elapsed (includes hook/approval wait)"
         else:
+            return None
+        if seconds <= 60:
             return None
         return _format_timing(label, seconds)
 

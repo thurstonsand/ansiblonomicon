@@ -94,18 +94,6 @@ def _base_settings(
                 ],
             }
         ]
-    hooks["PreToolUse"].append(
-        {
-            "matcher": "^(Edit|Write|MultiEdit)$",
-            "hooks": [
-                {
-                    "type": "command",
-                    "command": "python3 ~/.claude/hooks/no-chat-comments.py",
-                    "timeout": 5,
-                }
-            ],
-        }
-    )
     if hostname != "ML-DFC6YK6VJQ":
         hooks["UserPromptSubmit"] = [
             {"hooks": [{"type": "command", "command": "~/.claude/hooks/set-title.py"}]}

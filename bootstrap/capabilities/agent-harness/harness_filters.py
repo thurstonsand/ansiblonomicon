@@ -1072,11 +1072,12 @@ def agent_harness_transform_skill_content(
 ) -> dict[str, Any]:
     """Transform skill/agent Markdown content for the target agent.
 
-    Applies up to four transformations:
+    Applies up to five transformations:
     1. Model tier resolution in frontmatter (e.g., "fable" → the harness's alias)
-    2. ${CLAUDE_PLUGIN_ROOT} substitution with the absolute plugin path
-    3. ${CLAUDE_SKILL_DIR} substitution with the deployed skill directory
-    4. Frontmatter name rewrite (for agent namespace prefixing)
+    2. Effort key translation in frontmatter ("thinkingLevel:" → "effort:" for Claude Code)
+    3. ${CLAUDE_PLUGIN_ROOT} substitution with the absolute plugin path
+    4. ${CLAUDE_SKILL_DIR} substitution with the deployed skill directory
+    5. Frontmatter name rewrite (for agent namespace prefixing)
     """
     modified = False
 
@@ -1096,6 +1097,18 @@ def agent_harness_transform_skill_content(
         if replacement != model_match.group(1).strip():
             start, end = model_match.span(1)
             content = content[:start] + replacement + content[end:]
+            modified = True
+
+    if target_agent == "claude":
+        frontmatter = re.match(r"---\n.*?\n---\n", content, flags=re.DOTALL)
+        thinking_match = re.search(
+            r"^thinkingLevel:(\s*.+)$", content, flags=re.MULTILINE
+        )
+        if frontmatter and thinking_match and thinking_match.end() < frontmatter.end():
+            start, end = thinking_match.span()
+            content = (
+                content[:start] + f"effort:{thinking_match.group(1)}" + content[end:]
+            )
             modified = True
 
     # Plugin root substitution (handle both ${VAR} and $VAR syntax)

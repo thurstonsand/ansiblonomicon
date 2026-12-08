@@ -58,3 +58,20 @@ Check `minimatch` now too, even though its recheck date is later. For each repo:
 5. Delete the branch's own one-time recheck section from its `AGENTS.md`; this section replaces it. Keep the branch's history as its skill or `AGENTS.md` describes (pi-permissions amends its single downgrade commit; pi-librarian rebases its pin commit onto main). Push only `downgrade` with `git push --force-with-lease=refs/heads/downgrade:<recorded-sha> origin downgrade`. Confirm the remote tip has the new pins and no recheck section.
 
 Once both repos are pushed, delete this whole section from ansiblonomicon's `AGENTS.md`, then commit and push that change to `main`.
+
+## One-time: finish retiring `no-chat-comments`
+
+The `no-chat-comments` hook/extension was removed from the repo, with temporary `[[absent]]` entries in `bootstrap/capabilities/agent-harness/configuration/assets.toml` and hook-pruning lines in `configuration/codex.py` and `configuration/agy.py` to clean up already-provisioned hosts.
+
+Remaining hosts to reconcile (`mise agent-harness` on each):
+
+- [x] `pod042`
+- [ ] `no9-type-s`
+- [ ] `pod153`
+- [ ] `ML-DFC6YK6VJQ` (work machine)
+
+When you run on one of the remaining hosts above:
+
+1. Run `mise agent-harness` and confirm the `no-chat-comments` symlinks and hook entries are gone.
+2. Mark that host checked off in this list (commit and push to `main`).
+3. Once every box above is checked, delete the four `no-chat-comments` `[[absent]]` entries from `bootstrap/capabilities/agent-harness/configuration/assets.toml`, delete `retired_hook_commands` pruning from `bootstrap/capabilities/agent-harness/configuration/codex.py`, delete `hooks.pop("no-chat-comments", None)` from `bootstrap/capabilities/agent-harness/configuration/agy.py`, delete this whole section from `AGENTS.md`, run `mise run check`, and commit and push to `main`.

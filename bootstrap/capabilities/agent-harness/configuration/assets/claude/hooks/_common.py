@@ -138,18 +138,33 @@ def post_title_request(
         headers["anthropic-beta"] = "context-1m-2025-08-07"
 
     # Titles are billed per token, so keep only the newest transcript tail that
-    # fits the message budget.
-    while True:
-        messages = [{"role": "user", "content": f"{prompt}\n\n{context}"}]
-        overflow = len(json.dumps(messages, ensure_ascii=False).encode()) - (
-            max_message_bytes
-        )
-        if overflow <= 0:
-            break
-        context = context[overflow:]
+    # fits the message budget. Binary-search the start offset so JSON escaping
+    # of raw JSONL cannot overshoot past the end of `context`.
+    def _messages(tail: str) -> list[dict[str, str]]:
+        return [{"role": "user", "content": f"{prompt}\n\n{tail}"}]
+
+    def _encoded_bytes(tail: str) -> int:
+        return len(json.dumps(_messages(tail), ensure_ascii=False).encode())
+
+    if _encoded_bytes(context) > max_message_bytes:
+        lo, hi = 0, len(context)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if _encoded_bytes(context[mid:]) <= max_message_bytes:
+                hi = mid
+            else:
+                lo = mid + 1
+        context = context[lo:]
+    messages = _messages(context)
 
     body = json.dumps(
-        {"model": model, "max_tokens": 60, "stream": True, "messages": messages},
+        {
+            "model": model,
+            "max_tokens": 512,
+            "output_config": {"effort": "low"},
+            "stream": True,
+            "messages": messages,
+        },
         ensure_ascii=False,
     ).encode()
 

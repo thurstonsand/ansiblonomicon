@@ -24,7 +24,7 @@ Tests verify behavior through public interfaces, not implementation details: cal
 
 **Keep** a test of a relation across a table's rows (a key present in two tables, a parent that exists), and a compile-time check in a `*.test-d.ts` file.
 
-Once done, use the `code-review` skill to review the work against the plan.
+Once done, run the `code-review` skill to review the work against the plan in a fresh context. You may skip the review subagent for trivial, mechanical edits (a typo, rename, or single-line config tweak) where a fresh-context pass adds no real signal; state when you skipped it and why.
 
 Evaluate review findings against the actual callers, enforced contracts, and agreed scope before changing code. Fix established defects and contract violations. For discretionary hardening or refactoring, weigh the concrete risk or maintenance cost against the complexity and regression risk of the fix. Investigate uncertain, consequential findings before deciding.
 
@@ -32,4 +32,4 @@ Briefly explain material findings left unchanged. Recheck fixes and their affect
 
 Verify the predicate on the real surface, and say how far each claim got: pointed at the line, walked the failure through, ran it, or reproduced it in the running system. Anything short of running it is not settled. Hand the user something to look at rather than read: command output, a screenshot, the log lines that prove the path executed.
 
-Don't commit or stage; the staged split is the user's review ledger. Reply with the predicate and its final state, what was built, the evidence, deviations from the plan, and what the review found.
+Reply with the predicate and its final state, what was built, the evidence, deviations from the plan, and what the review found.

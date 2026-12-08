@@ -24,7 +24,7 @@ This command is _informed_ by the project's domain model and built on a shared d
 
 Read the project's domain glossary (`CONTEXT.md`) and any design docs in the area you're touching first.
 
-Then dispatch a subagent with a fresh context window to walk the codebase. Don't follow rigid heuristics; explore organically and note where you experience friction:
+Then walk the target area of the codebase—directly if the scope is a small, known set of files, or via a fresh-context subagent when scanning broadly across modules so exploration doesn't bloat the grilling session. Don't follow rigid heuristics; explore organically and note where you experience friction:
 
 - Where does understanding one concept require bouncing between many small modules?
 - Where are modules **shallow**, with an interface nearly as complex as the implementation?

@@ -18,9 +18,6 @@ PRESERVED_SETTINGS_KEYS = (
     "gcp",
     "customModelsConfig",
 )
-AGY_COMMENT_MATCHER = (
-    "edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content"
-)
 DECLARED_KEYBINDINGS: dict[str, list[str]] = {
     "navigation.go_to_bottom": ["alt+shift+g"],
     "navigation.go_to_top": ["alt+g"],
@@ -145,20 +142,7 @@ def _render_hooks(home: Path) -> str:
             }
         ],
     }
-    hooks["no-chat-comments"] = {
-        "PreToolUse": [
-            {
-                "matcher": AGY_COMMENT_MATCHER,
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": "python3 ~/.gemini/config/hooks/no-chat-comments.py agy",
-                        "timeout": 5,
-                    }
-                ],
-            }
-        ]
-    }
+    hooks.pop("no-chat-comments", None)
     return json.dumps(hooks, indent=2, ensure_ascii=False) + "\n"
 
 

@@ -9,7 +9,7 @@ from typing import Any, cast
 import librarian
 import marketplace_plugins
 import tomlkit
-from tomlkit.items import Table
+from tomlkit.items import AoT, Table
 
 WORK_HOST = "ML-DFC6YK6VJQ"
 OMARCHY_HOST = "no9-type-s"
@@ -129,10 +129,20 @@ def render(
     else:
         merged = overlay
     hooks = cast(dict[str, Any], merged.setdefault("hooks", tomlkit.table()))
+    retired_hook_commands = {"python3 ~/.codex/hooks/no-chat-comments.py"}
+    for event_groups in hooks.values():
+        if isinstance(event_groups, AoT):
+            for index in range(len(event_groups) - 1, -1, -1):
+                group = cast(dict[str, Any], event_groups[index])
+                entries = cast(list[dict[str, Any]], group.get("hooks", []))
+                if (
+                    len(entries) == 1
+                    and entries[0].get("command") in retired_hook_commands
+                ):
+                    del event_groups[index]
     for event, matcher, command in (
         ("PreToolUse", "^Bash$", "python3 ~/.codex/hooks/command-timing.py codex"),
         ("PostToolUse", "^Bash$", "python3 ~/.codex/hooks/command-timing.py codex"),
-        ("PreToolUse", "^apply_patch$", "python3 ~/.codex/hooks/no-chat-comments.py"),
     ):
         groups = hooks.setdefault(event, tomlkit.aot())
         handler = {"type": "command", "command": command, "timeout": 5}

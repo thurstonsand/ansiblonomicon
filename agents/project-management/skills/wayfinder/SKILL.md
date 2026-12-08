@@ -66,7 +66,7 @@ The whole map at low resolution, loaded once per session. Open tickets are **not
 
 ### Tickets
 
-Each ticket is a file under `tickets/`, numbered `NN-<slug>.md` in creation order; the number is its identity. Its body is the question, sized to one 100K token agent session:
+Each ticket is a file under `tickets/`, numbered `NN-<slug>.md` in creation order; the number is its identity. Its body is the question, sized to one focused agent session:
 
 ```markdown
 ---
@@ -98,7 +98,7 @@ The answer isn't drafted in the body: it's appended as a `## Resolution` section
 
 Every ticket is either **HITL** (human in the loop, worked _with_ a human who speaks for themselves) or **AFK**, driven by the agent alone. A HITL ticket only resolves through that live exchange; the agent never stands in for the human's side of it (a grilling agent that answers its own questions has broken this).
 
-- **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Resolved by a **subagent** (see [Burn down research](#burn-down-research)). Use when knowledge outside the current working directory is required.
+- **Research** (AFK): Reading documentation, third-party APIs, or local resources like knowledge bases to surface a fact a decision waits on. Usually resolved by a **subagent** for context isolation and parallelism (see [Burn down research](#burn-down-research)), or directly when it's a single quick lookup. Use when knowledge outside the current working directory is required.
 - **Prototype** (HITL): Raise the fidelity of the discussion by making a cheap, rough, concrete artifact to react to. Usually code that answers the question and never ships, sometimes an outline or a rough take where prose is the thing being judged. Follow `references/prototype.md` whenever code is involved; it covers both branches and how to capture the result. Use when "how should it look" or "how should it behave" is the key question.
 - **Grilling** (HITL): Conversation via the /grill-me skill, a Gate 1 session scoped to this ticket's question. The default case.
 - **Task** (HITL or AFK): Manual work that must happen before a _decision_ can be made: nothing to decide, prototype, or research, but the discussion is blocked until it's done. Signing up for a service so its API can be judged, provisioning access, moving data so its shape can be seen. This is the one type that _does_ rather than decides, and it earns its place by unblocking a decision, not by delivering the destination. The agent drives it alone where it can (AFK); otherwise it hands the human a precise checklist (HITL). Resolved when the work is done; the answer records what was done and any resulting facts (credentials location, new URLs, row counts) later tickets depend on.
@@ -126,7 +126,7 @@ Ruling something out of scope is a scoping act, not a step on the route. When a 
 
 ## Burn down research
 
-Research is AFK, so a session never stops to read: it dispatches a **subagent** with a fresh context window per research ticket and carries on. Claim each ticket for the subagent before dispatching, so no other session picks it up.
+Research is AFK. When a research ticket needs broad reading, external sources, or parallel fan-out alongside other tickets, dispatch a **subagent** with a fresh context window per ticket and carry on (claim each ticket before dispatching so no other session picks it up). For a single targeted lookup that fits cleanly in one or two reads, you can resolve it directly.
 
 The subagent investigates against **primary sources** (official docs, source code, specs, first-party APIs), never a secondary write-up of them, following every claim back to the source that owns it. It writes its findings to `docs/wayfinding/<effort-slug>/research/<slug>.md`, citing each claim's source, then appends the ticket's `## Resolution` linking that file, closes the ticket, and reports back. The dispatching session appends the Decisions-so-far line when the report arrives: the map has one writer.
 

@@ -5,32 +5,9 @@ description: Review local docs and create a git commit or pull request. Use when
 
 # Git Commit with Documentation Review
 
-A composite workflow that ensures documentation is up-to-date before committing changes.
+Wrap up a unit of work cleanly: keep affected documentation aligned with the changes, then commit them (or open a pull request).
 
-**CRITICAL:** This skill delegates to sub-skills. You MUST use the Skill tool to invoke each one. Do NOT attempt to perform their work inline from memory or summary knowledge. The sub-skills contain detailed procedures that must be followed.
+1. **Align documentation**: load and follow `update-docs` for the changes being committed, so design docs, always-loaded guidance, and user/agent docs follow their boundaries.
+2. **Commit**: load and follow `commit-msg` to commit the work together with any resulting doc updates—amending when iterating on an existing commit or adjusting a draft PR before publish.
 
-## Workflow
-
-Execute these steps in order:
-
-### 1. Review Documentation
-
-Invoke the `update-docs` skill and follow its instructions.
-
-### 2. Stage Documentation Updates
-
-After the documentation review skill completes, stage any documentation files that were modified:
-
-```sh
-git add <updated-docs-only>
-```
-
-Only stage documentation files that were actually modified. Do not `git add .`, since there may be unstaged files not ready for commit.
-
-### 3. Create the Commit
-
-Invoke the `commit-msg` skill. Skip any steps (like reading the diff) already completed during step 1.
-
-### Alternatively: Open a Pull Request
-
-If the user asks to open a PR instead of (or after) committing, follow the procedure in `references/pr.md`.
+If the user asks to open a pull request instead of (or after) committing, follow [references/pr.md](./references/pr.md).
