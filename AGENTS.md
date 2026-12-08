@@ -67,7 +67,7 @@ Remaining hosts to reconcile (`mise agent-harness` on each):
 
 - [x] `pod042`
 - [ ] `no9-type-s`
-- [ ] `pod153`
+- [x] `pod153`
 - [ ] `ML-DFC6YK6VJQ` (work machine)
 
 When you run on one of the remaining hosts above:
