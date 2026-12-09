@@ -10,7 +10,7 @@ description: Thurston's writing voice for messages sent in his name. Use when dr
 Either mode can end in a message he pastes. Show it as plain paragraphs, outside any quote or code block.
 {#- Codex does not make clipcopy: links clickable, so it wins over the host. #}
 {%- if harness == "codex" %} Put explanations, optional additions, and word-level diffs in commentary, then put only the paste-ready message in the final response. `/copy` copies that response exactly; mention the command in commentary when useful.
-{%- elif hostname == "ML-DFC6YK6VJQ" %} Text selected from the terminal picks up wrap breaks and quote borders, so follow the message with the link that `${CLAUDE_SKILL_DIR}/scripts/copy-link.py <<'EOF'` prints for it; a click copies it exactly.
+{%- elif hostname == "ML-DFC6YK6VJQ" %} Text selected from the terminal picks up wrap breaks and quote borders, so follow the message with the link that `${CLAUDE_SKILL_DIR}/scripts/copy-link.py <<'EOF'` prints for it; a click copies it exactly. A message bound for Slack skips the link and goes through Slack delivery below.
 {%- elif hostname in ["no9-type-s", "amp-publish"] %} When `omarchy-notification-send` exists on this machine, text selected from the terminal picks up wrap breaks and quote borders, so after showing the message, hand it over as an Omarchy notification. Nothing reaches his clipboard until he clicks it or presses Super + Alt + comma within its 30 seconds; after that, Super + Shift + Alt + comma replays it. Put the message between the heredoc lines exactly as shown, unescaped, and name it in the headline:
 
 ```bash
@@ -40,6 +40,15 @@ He folds your factual corrections into his own wording and discards your phrasin
 He asks you to write it: "give me a slack-style message i can send him", "put it together with similar wording/tone/style as i have the others". Write in the voice below, at the length of his own messages, in the register of the thread it goes into. When he hands you stream-of-consciousness notes, keep his phrases and his order; the job is assembly.
 
 When he asks for neutral wording "so i can rephrase in my own words", give flat scaffolding with no voice at all, in bullet point form.
+{% if hostname == "ML-DFC6YK6VJQ" %}
+## Slack delivery
+
+A message bound for Slack lands there as a draft, in place of the copy step. Slack holds one draft per conversation and silently drops any later one, so the draft goes in once, at the end:
+
+1. Iterate in chat, showing each version as plain paragraphs.
+2. When he approves a version, create the draft with `slack_send_message_draft` in the conversation it answers: the channel ID, or the other person's user ID for a DM, plus `thread_ts` for a thread reply. He sends it himself.
+3. A result with a `draft_id` landed; give him the `channel_link`. A result without one was dropped because a draft already sits in that conversation, often his own half-typed one: tell him to clear it, then retry.
+{% endif %}
 
 ## Voice
 
