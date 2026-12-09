@@ -264,6 +264,10 @@ amp:
         Executor:
           url: "https://mcp.executor.sh/mcp"
           auth: oauth
+      thurstonsand/anypod:
+        Executor:
+          url: "https://mcp.executor.sh/mcp"
+          auth: oauth
       thurstonsand/prusa:
         Executor:
           url: "https://mcp.executor.sh/mcp?connection=fb46f357-4fa5-4147-995d-d5ed9f4658dc"
