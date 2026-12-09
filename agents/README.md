@@ -19,7 +19,7 @@ Repo-local skills at `.agents/skills/` (`cloudflare-ops`, `installing-software`)
 
 ## Adapted from mattpocock/skills
 
-None of these is on the `include_skills` list for the `mattpocock-skills` plugin, so ours wins: that plugin admits four upstream skills by name and nothing else. Upstream keeps moving, so each row records the upstream commit our copy was last reconciled against, and the import level (see [Running an import](#running-an-import)).
+None of these is on the `include_skills` list for the `mattpocock-skills` plugin, so ours wins: that plugin admits three upstream skills by name and nothing else. Upstream keeps moving, so each row records the upstream commit our copy was last reconciled against, and the import level (see [Running an import](#running-an-import)).
 
 | ours                                               | upstream                                                        | level      | synced to            | divergence                                                                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------- | --------------------------------------------------------------- | ---------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -31,6 +31,7 @@ None of these is on the `include_skills` list for the `mattpocock-skills` plugin
 | `project-management/code-review`                   | `engineering/code-review`                                       | adapted    | `d81f3a1` 2026-09-29 | Upstream's two axes and smell baseline verbatim. Scope also covers uncommitted and staged changes; the spec is the agreed plan or design rather than an issue; standards come from `AGENTS.md`, `DEV.md`, and `CONTEXT.md`; the two test anti-patterns join the baseline. Reviewers use `code-review` or subagents on GPT-6 Astra where supported. |
 | `project-management/gc` `references/pr-body.md`    | `engineering/pr`                                                | light edit | `d81f3a1` 2026-09-29 | Mermaid bullet removed, since Bitbucket Data Center does not render it (BSERV-12548), and `GLOSSARY.md` read as `CONTEXT.md`. `references/pr.md` wraps it in our gather, draft, approve, create loop. Upstream credits Dex Horthy's humanlayer `show-me` for the Summary visuals.                                                                  |
 | `project-management/retro`                         | `engineering/retro`                                             | light edit | `d81f3a1` 2026-09-29 | `CODING_STANDARDS.md` becomes `DEV.md`, with a `CONTEXT.md` line beside it, and the Claude-specific Skill tool call becomes a plain load.                                                                                                                                                                                                          |
+| `project-management/writing-for-agents`            | `productivity/writing-for-agents`                               | light edit | `3216582` 2026-08-19 | Upstream's text verbatim, plus two Pruning bullets (script it first; remove the trap, not the warning), two sentences on cutting harder and on model-relative no-ops, a wider description, and `ALWAYS-LOADED.md` for always-loaded guidance. Drops `agents/openai.yaml`, a Codex display name.                                                    |
 
 The pattern: where upstream splits a workflow across skills that call each other, we collapse it into one skill with local reference files. That is why upstream's cross-skill churn mostly misses us.
 
@@ -45,7 +46,7 @@ Ideas lifted into skills we already own, with no upstream file to track.
 
 ## Taken verbatim
 
-Not excluded, so they deploy straight from the upstream checkout and update on every reconcile: `wizard`, `writing-for-agents`, `teach`, `to-questionnaire`.
+Not excluded, so they deploy straight from the upstream checkout and update on every reconcile: `wizard`, `teach`, `to-questionnaire`.
 
 ## Left out
 
@@ -78,6 +79,10 @@ Read the commit subjects first. Treat prose, punctuation, and formatting passes 
 Then update the table and add a log entry below.
 
 ## Import log
+
+### 2026-12-09, upstream `3216582`
+
+`writing-for-agents` leaves `include_skills` for a light-edit fork in `project-management`, so the owner's guidance on always-loaded files can live beside upstream's writing reference instead of in a separate skill. Upstream had not changed it since the em-dash pass on 2026-08-19.
 
 ### 2026-10-30, upstream PR #1341 `7739eae`
 
