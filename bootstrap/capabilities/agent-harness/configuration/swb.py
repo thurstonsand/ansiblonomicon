@@ -6,6 +6,11 @@ from typing import Any
 import tomlkit
 
 WORK_HOST = "ML-DFC6YK6VJQ"
+NEON = (
+    "Human-facing, prose; best coherence and easiest to talk to; strong for markdown,"
+    " prose, and human writing"
+)
+IMPLEMENTER = "Implementer, workhorse; best for implementation work"
 WORKHORSE = (
     "Default workhorse, implementer; also great for prose and thinking through problems"
 )
@@ -28,12 +33,15 @@ def _profile(hostname: str, data: dict[str, Any]) -> dict[str, str]:
             "workhorse": _scores(9, 7, 6),
             "explorer": _scores(6, 5, 7),
         }
-    anthropic, openai = data["models"]["anthropic"], data["models"]["openai"]
+    models = data["models"]
+    anthropic, google, openai = models["anthropic"], models["google"], models["openai"]
     return {
         "claude_opus": anthropic["opus"]["agent_harness"]["aliases"]["claude"],
         "codex_explorer": openai["gpt_sol"]["version"],
+        "pi_neon": google["gemini_neon"]["agent_harness"]["aliases"]["pi"],
         "pi_opus": anthropic["opus"]["agent_harness"]["aliases"]["pi"],
         "pi_sol": openai["gpt_sol"]["agent_harness"]["aliases"]["pi"],
+        "neon": _scores(8, 6, 8),
         "workhorse": _scores(9, 7, 8),
         "explorer": _scores(6, 5, 7),
     }
@@ -52,11 +60,29 @@ def _pi(alias: str, effort: str, use: str) -> dict[str, Any]:
 
 def _presets(profile: dict[str, str]) -> list[dict[str, Any]]:
     # swb's picker lists presets in this order, starting from the default.
+    if "pi_neon" in profile:
+        head = [
+            {
+                **_pi(profile["pi_neon"], "high", f"{NEON} ({profile['neon']})"),
+                "default": True,
+            },
+            _pi(
+                profile["pi_opus"],
+                "high",
+                f"{IMPLEMENTER} ({profile['workhorse']})",
+            ),
+        ]
+    else:
+        head = [
+            {
+                **_pi(
+                    profile["pi_opus"], "high", f"{WORKHORSE} ({profile['workhorse']})"
+                ),
+                "default": True,
+            },
+        ]
     return [
-        {
-            **_pi(profile["pi_opus"], "high", f"{WORKHORSE} ({profile['workhorse']})"),
-            "default": True,
-        },
+        *head,
         _pi(profile["pi_sol"], "high", "Use when pi on GPT Sol is requested."),
         {
             "harness": "claude",

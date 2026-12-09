@@ -56,7 +56,7 @@ def _declared_settings(models: dict[str, Any]) -> dict[str, Any]:
         "notifications": True,
         "showTips": False,
         "showFeedbackSurvey": False,
-        "model": models["google"]["gemini_neon"]["display_name"],
+        "model": f"{models['google']['gemini_neon']['display_name']} (High)",
         "statusLine": {
             "type": "command",
             "command": "~/.gemini/antigravity-cli/statusline.sh",

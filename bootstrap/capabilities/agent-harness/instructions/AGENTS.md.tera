@@ -111,10 +111,11 @@ If you're reaching for a subagent, consider the following:
 | claude-5-5-opus       | default workhorse, implementer     | high           | 6    | 9            | 7     | also great for prose and thinking through problems                               |
 | bedrock.gpt-6.2-sol   | exploration subagent               | low            | 7    | 6            | 5     | digging for answers/explanations                                                 |
 {% else %}
-| model            | role                               | thinking level | cost | intelligence | taste | notes                                                                            |
-| ---------------- | ---------------------------------- | -------------- | ---- | ------------ | ----- | -------------------------------------------------------------------------------- |
-| claude-opus-5-5  | default workhorse, implementer     | high           | 8    | 9            | 7     | also great for prose and thinking through problems                               |
-| gpt-6.2-sol      | exploration subagent               | low            | 7    | 6            | 5     | digging for answers/explanations                                                 |
+| model            | role                               | thinking level | cost | intelligence | taste | notes                                                                                      |
+| ---------------- | ---------------------------------- | -------------- | ---- | ------------ | ----- | ------------------------------------------------------------------------------------------ |
+| gemini-4-neon    | human-facing, prose                | high           | 8    | 8            | 6     | best coherence and easiest to talk to; strong for markdown, prose, and human writing       |
+| claude-opus-5-5  | implementer, workhorse             | high           | 8    | 9            | 7     | best for implementation work                                                               |
+| gpt-6.2-sol      | exploration subagent               | low            | 7    | 6            | 5     | digging for answers/explanations                                                           |
 {% endif %}
 (1-10, higher is better across all axes)
 

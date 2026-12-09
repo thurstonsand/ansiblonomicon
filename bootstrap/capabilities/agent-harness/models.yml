@@ -161,9 +161,9 @@ models:
   # ===========================================================================
   google:
     gemini_neon:
-      version: "gemini-4-neon-high"
-      display_name: "Gemini 4 Neon (High)"
-      max_input: 524288
+      version: "gemini-4-neon"
+      display_name: "Gemini 4 Neon"
+      max_input: 1048576
       max_output: 65536
       vision: true
       agent_harness:
@@ -172,6 +172,30 @@ models:
           # and `pro` currently routes to Hydrogen xhigh, so `inherit` keeps Neon
           # sessions on Neon.
           agy: "inherit"
+          amp: "google-vertex/gemini-4-neon"
+          pi: "google-ai-ultra/gemini-4-neon"
+
+    gemini_carbon:
+      version: "gemini-4-carbon"
+      display_name: "Gemini 4 Carbon"
+      max_input: 1048576
+      max_output: 65536
+      vision: true
+      agent_harness:
+        aliases:
+          amp: "google-vertex/gemini-4-carbon"
+          pi: "google-ai-ultra/gemini-4-carbon"
+
+    gemini_hydrogen:
+      version: "gemini-4-hydrogen"
+      display_name: "Gemini 4 Hydrogen"
+      max_input: 1048576
+      max_output: 65536
+      vision: true
+      agent_harness:
+        aliases:
+          amp: "google-vertex/gemini-4-hydrogen"
+          pi: "google-ai-ultra/gemini-4-hydrogen"
 
     # Confirm the current generation with:
     # curl -s "https://generativelanguage.googleapis.com/v1beta/models?key=$GEMINI_API_KEY&pageSize=200" | jq -r '.models[] | "\(.name) \(.inputTokenLimit)"'
@@ -203,20 +227,6 @@ models:
         thinking: true
       zed: true
 
-    gemini_flash_lite:
-      version: "gemini-3.5-flash-lite"
-      display_name: "Gemini 3.5 Flash Lite"
-      max_input: 1048576
-      max_output: 65536
-      vision: true
-      agent_harness:
-        aliases:
-          pi: google/gemini-3.5-flash-lite
-      vscode:
-        include: true
-        thinking: true
-      zed: true
-
 # =============================================================================
 # AMP - Plugin model and reasoning-effort overrides
 # =============================================================================
@@ -229,12 +239,12 @@ amp:
   # No CLI or CI path can apply them.
   account:
     default:
-      model: anthropic.opus
+      model: google.gemini_neon
       effort: high
     top_models:
+      - google.gemini_neon
       - anthropic.opus
       - anthropic.fable
-      - openai.gpt_astra
       - openai.gpt_sol
     puck_speed: standard
     puck_instructions: null
