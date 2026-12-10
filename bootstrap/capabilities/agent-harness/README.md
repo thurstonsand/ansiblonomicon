@@ -39,7 +39,7 @@ name = "retired-plugin"
 remove = true
 ```
 
-Without inventory, removal must resolve the declaration or fail. Target and selector changes retire only paths owned by the affected plugin.
+Without inventory, removal must resolve the declaration or fail. Target and selector changes retire only paths owned by the affected plugin, or hand them over when another declared plugin claims them in the same reconcile.
 
 Native mise dotfiles deploy unchanged local-source files as symlinks to their repository source, except where the harness declares `symlink_local_files = false`. Files from Git checkouts are copies, while templates and harness-transformed files are real files backed by a durable rendered generation. Native absence resources remove stale exact files. Before using mise's force mode, the engine requires every existing destination to be recorded or byte/mode-equivalent to the desired deployment. Cleanup is exact-file ownership; there is no whole-directory prune.
 

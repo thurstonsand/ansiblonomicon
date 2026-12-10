@@ -361,6 +361,8 @@ def reconcile(
     selected_harnesses = selected_profile["target_agents"]
     native = catalogue.native_resources(repo, home, selected_harnesses)
     enabled, removed = declared_owners(sources)
+    selected_native = {f"native:{target}" for target in selected_harnesses}
+    managed_owners = enabled | removed | selected_native
     manifest = cache / manifest_name
     inventory, selection_proofs = load_inventory(manifest)
     fingerprints = catalogue.selection_fingerprints(sources)
@@ -375,10 +377,10 @@ def reconcile(
         if owner.startswith("native:")
         for path in paths
     }
-    retained_owner: dict[Path, str] = {}
+    previous_owner: dict[Path, str] = {}
     for owner, paths in previous_paths.items():
         for path in paths:
-            prior = retained_owner.setdefault(path, owner)
+            prior = previous_owner.setdefault(path, owner)
             if prior != owner:
                 raise ValueError(
                     f"Malformed harness ownership manifest shares {path}: {prior!r} and {owner!r}"
@@ -409,22 +411,11 @@ def reconcile(
         metadata=metadata,
         allow_missing_selections=allowed_missing,
     )
+    absent_native: list[NativeResource] = []
     for resource in native:
         path = resource["destination"]
-        state = resource["declaration"].get("state", "present")
-        if state == "absent":
-            desired_detail = metadata.get(path)
-            if desired_detail is not None:
-                raise ValueError(
-                    f"Native absence {path} conflicts with desired owner "
-                    f"{desired_detail['owner']!r}"
-                )
-            retained = retained_owner.get(path)
-            if retained is not None and retained != resource["owner"]:
-                raise ValueError(
-                    f"Native absence {path} is retained by {retained!r}, "
-                    f"not {resource['owner']!r}"
-                )
+        if resource["declaration"].get("state", "present") == "absent":
+            absent_native.append(resource)
             continue
         if path in metadata:
             raise ValueError(f"Conflicting harness destination: {path}")
@@ -433,6 +424,29 @@ def reconcile(
             "source": None,
             "mode": "native",
         }
+    desired: dict[str, list[Path]] = {}
+    for path, detail in metadata.items():
+        desired.setdefault(detail["owner"], []).append(path)
+    desired_sets = {owner: set(paths) for owner, paths in desired.items()}
+    retained_owner: dict[Path, str] = {
+        path: owner
+        for path, owner in previous_owner.items()
+        if owner not in managed_owners or path in desired_sets.get(owner, ())
+    }
+    for resource in absent_native:
+        path = resource["destination"]
+        desired_detail = metadata.get(path)
+        if desired_detail is not None:
+            raise ValueError(
+                f"Native absence {path} conflicts with desired owner "
+                f"{desired_detail['owner']!r}"
+            )
+        retained = retained_owner.get(path)
+        if retained is not None and retained != resource["owner"]:
+            raise ValueError(
+                f"Native absence {path} is retained by {retained!r}, "
+                f"not {resource['owner']!r}"
+            )
     remove_sources: list[SourceConfig] = []
     for source in sources:
         plugins: list[dict[str, Any]] = []
@@ -480,12 +494,13 @@ def reconcile(
         )
         for path, detail in remove_metadata.items():
             validate_destination(path, home, roots)
-            retained = retained_owner.get(path)
-            if retained is not None and retained != detail["owner"]:
+            prior = previous_owner.get(path)
+            if prior is not None and prior != detail["owner"]:
                 raise ValueError(
-                    f"Resolved removal {path} is retained by {retained!r}, "
+                    f"Resolved removal {path} is retained by {prior!r}, "
                     f"not {detail['owner']!r}"
                 )
+            previous_owner[path] = detail["owner"]
             resolved_remove.setdefault(detail["owner"], []).append(path)
     for owner in removed:
         if owner not in previous_paths and owner not in resolved_remove:
@@ -495,22 +510,13 @@ def reconcile(
         previous_paths.setdefault(owner, []).extend(resolved_remove.get(owner, []))
     for path in files:
         validate_destination(path, home, roots)
-    destination_owners: dict[Path, str] = {}
-    for path, detail in metadata.items():
-        prior = destination_owners.setdefault(path, detail["owner"])
-        if prior != detail["owner"]:
-            raise ValueError(
-                f"Conflicting ownership for destination {path}: {prior!r} and {detail['owner']!r}"
-            )
+    destination_owners = {path: detail["owner"] for path, detail in metadata.items()}
     for path, detail in metadata.items():
         retained = retained_owner.get(path)
         if retained is not None and retained != detail["owner"]:
             raise ValueError(
                 f"Destination {path} is retained by {retained!r}, not {detail['owner']!r}"
             )
-    desired: dict[str, list[Path]] = {}
-    for path, detail in metadata.items():
-        desired.setdefault(detail["owner"], []).append(path)
     known_owned = {path for paths in previous_paths.values() for path in paths}
     for path, (content, mode) in files.items():
         if not path.exists() and not path.is_symlink():
@@ -543,24 +549,26 @@ def reconcile(
         next_inventory[owner] = []
     for owner in enabled:
         next_inventory[owner] = desired.get(owner, [])
-    for owner in {f"native:{target}" for target in selected_harnesses}:
+    for owner in selected_native:
         next_inventory[owner] = desired.get(owner, [])
     stale = {
         path
         for owner, paths in previous_paths.items()
-        if owner in enabled or owner in removed or owner.startswith("native:")
+        if owner in managed_owners
         for path in paths
         if path not in set(next_inventory.get(owner, []))
+        and path not in destination_owners
     }
     for path in stale:
         validate_destination(path, home, roots, recorded_native_paths)
-        owner = destination_owners.get(path)
-        retained = retained_owner.get(path)
-        if owner is not None and retained is not None and owner != retained:
-            raise ValueError(f"Refusing cross-owner stale deletion: {path}")
     serialized = {
         owner: [str(path.relative_to(home)) for path in paths]
         for owner, paths in next_inventory.items()
+    }
+    previous_relative = {
+        str(path.relative_to(home)): owner
+        for owner, paths in previous_paths.items()
+        for path in paths
     }
     pending = {
         owner: sorted(
@@ -569,7 +577,11 @@ def reconcile(
                     str(path.relative_to(home))
                     for path in previous_paths.get(owner, [])
                 ),
-                *serialized.get(owner, []),
+                *(
+                    item
+                    for item in serialized.get(owner, [])
+                    if previous_relative.get(item, owner) == owner
+                ),
             }
         )
         for owner in set(previous_paths) | set(serialized)
