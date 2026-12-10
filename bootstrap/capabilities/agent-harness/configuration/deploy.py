@@ -348,7 +348,7 @@ def _pi_mcp_output(data: dict[str, Any]) -> str | None:
     return (
         json.dumps(
             {
-                "$schema": "https://raw.githubusercontent.com/earendil-works/pi/v1.8.0/packages/coding-agent/schemas/mcp.schema.json",
+                "$schema": "https://raw.githubusercontent.com/earendil-works/pi/v1.9.0/packages/coding-agent/schemas/mcp.schema.json",
                 "mcpServers": servers,
             },
             indent=2,
