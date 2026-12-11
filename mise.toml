@@ -59,12 +59,19 @@ quiet = true
 
 [tasks."bootstrap:deps"]
 description = "Sync Python dependencies into .venv"
-depends = ["bootstrap:tools"]
-run = "uv sync --dev"
-# pyvenv.cfg is a source so that deleting .venv resyncs it: mise recreates the
-# venv during env resolution, and the fresh mtime invalidates the cache.
-sources = ["pyproject.toml", "uv.lock", ".venv/pyvenv.cfg"]
-outputs = { auto = true }
+wait_for = ["bootstrap:tools"]
+# Always invoke uv rather than caching on pyvenv.cfg's mtime: mise upgrade prunes
+# replaced Python patch releases after 24h, leaving .venv/bin/python dangling
+# without touching pyvenv.cfg, and uv replaces the venv in place when UV_PYTHON
+# moves or the link breaks. Install only python and uv when missing so hosts
+# running reconcile tasks do not pull the repo's full dev toolchain.
+run = '''
+if [ -z "${UV_PYTHON:-}" ] || [ ! -x "$UV_PYTHON" ] || ! uv --version >/dev/null 2>&1; then
+  MISE_GLOBAL_CONFIG_FILE=/nonexistent MISE_CEILING_PATHS="{{ config_root | dirname }}" mise install --quiet python uv
+  exec mise exec -- uv sync --dev --quiet
+fi
+exec uv sync --dev --quiet
+'''
 quiet = true
 
 [tasks."bootstrap:agent-deps"]
@@ -212,6 +219,7 @@ exec python3 bootstrap/capabilities/language-tools/reconcile.py \
 [tasks.sysconfig]
 description = "Reconcile native macOS preferences, sudo authentication, and pod153's hostname"
 alias = "macos-system"
+depends = ["bootstrap:deps"]
 usage = '''
 flag "-c --check" help="Report drift without writes, sudo, credentials, or app restarts"
 flag "--sections <sections>" help="Comma-separated sysconfig sections"
@@ -404,6 +412,7 @@ exec sh -c "$run_ssh_client" ssh-client "$MISE_PROJECT_ROOT" "$target" "$environ
 
 [tasks.browser]
 description = "Reconcile Lucky's config and check saved Chrome extension shortcuts on this registered host"
+depends = ["bootstrap:deps"]
 usage = '''
 flag "-c --check" help="Show changes without writing"
 '''
@@ -587,6 +596,7 @@ exec mise -C "$target" bootstrap --only files,dotfiles --yes
 
 [tasks."editor-config"]
 description = "Reconcile model-backed Zed configuration on a registered laptop"
+depends = ["bootstrap:deps"]
 usage = '''
 flag "-c --check" help="Show changes without writing"
 '''
@@ -639,6 +649,7 @@ esac
 
 [tasks."agent-harness"]
 description = "Reconcile native agent catalogue, then host configuration"
+depends = ["bootstrap:deps"]
 usage = '''
 flag "-c --check" help="Compare cached sources without fetching or writing destinations"
 flag "--cached" help="Apply cached sources without fetching"
@@ -785,6 +796,7 @@ fi
 
 [tasks."windows-system"]
 description = "Reconcile Windows time zone and registry settings on this registered host"
+depends = ["bootstrap:deps"]
 usage = 'flag "-c --check" help="Show changes without applying them"'
 run = '''
 host=$(hostname -s 2>/dev/null || hostname)
@@ -860,6 +872,7 @@ fi
 
 [tasks."agent-config"]
 description = "Reconcile native rendered agent configuration only"
+depends = ["bootstrap:deps"]
 usage = '''
 flag "-c --check" help="Render and compare without changing files or installing packages"
 '''
@@ -1271,6 +1284,7 @@ run = "./scripts/pi-lint.sh --format"
 
 [tasks."amp:settings"]
 description = "Render Amp's account settings as manage_amp values for an agent to apply"
+depends = ["bootstrap:deps"]
 run = '''
 set -e
 home=$(mktemp -d)
@@ -1285,6 +1299,7 @@ uv run --project "$MISE_PROJECT_ROOT" --no-sync python \
 
 [tasks."amp:mcp"]
 description = "Reconcile Amp remote MCP servers declared in models.yml"
+depends = ["bootstrap:deps"]
 usage = 'flag "-c --check" help="Report planned changes without modifying ampcode.com"'
 run = '''
 uv run --project "$MISE_PROJECT_ROOT" --no-sync python \
