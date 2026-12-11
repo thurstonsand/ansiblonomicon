@@ -61,6 +61,473 @@ const CAR_SHAPES = {
   model3: `<path class="car-wheel" d="M-25.5 -45.5H-18.5V-29.5H-25.5ZM18.5 -45.5H25.5V-29.5H18.5ZM-25.5 26.4H-18.5V42.4H-25.5ZM18.5 26.4H25.5V42.4H18.5Z"/><path class="car-body" d="M-21 -13L-25.5 -11.5V-7.5L-21 -6.5ZM21 -13L25.5 -11.5V-7.5L21 -6.5Z"/><path class="car-body" d="M0 -58.7C8 -58.7 14 -57.6 17.5 -55C21 -52 23.1 -46 23.1 -34C23.3 -10 23.1 12 22.6 32C22.3 44 21.8 52.5 20 55.8C17 58.2 8 58.7 0 58.7C-8 58.7 -17 58.2 -20 55.8C-21.8 52.5 -22.3 44 -22.6 32C-23.1 12 -23.3 -10 -23.1 -34C-23.1 -46 -21 -52 -17.5 -55C-14 -57.6 -8 -58.7 0 -58.7Z"/><path class="car-glass" d="M-11.5 -31C-4 -32.2 4 -32.2 11.5 -31C15 -27 17.4 -20 17.8 -12C18 -8 18 -4 18 -1H-18C-18 -4 -18 -8 -17.8 -12C-17.4 -20 -15 -27 -11.5 -31Z"/><path class="car-glass" d="M-18 2H18C17.8 12 16.5 22 14 28C12.5 31 7 32 0 32C-7 32 -12.5 31 -14 28C-16.5 22 -17.8 12 -18 2Z"/>`,
 };
 
+const GRADIENT_MODES = new Set(["ring", "fan", "strip", "radial", "blend"]);
+
+const buildSubEmitters = (rootPoint, minX, minY, maxX, maxY) => {
+  const clampX = (x) => Math.max(minX + 1.5, Math.min(maxX - 1.5, x));
+  const clampY = (y) => Math.max(minY + 1.5, Math.min(maxY - 1.5, y));
+  const flux = rootPoint.glowPercent ?? 100;
+  const g = rootPoint.gradient;
+  if (g === "ring") {
+    return Array.from({ length: 5 }, (_, k) => {
+      const angle = -90 + k * 72;
+      const rad = (angle * Math.PI) / 180;
+      return {
+        ...rootPoint,
+        x: clampX(rootPoint.x + Math.cos(rad) * 4),
+        y: clampY(rootPoint.y + Math.sin(rad) * 4),
+        glowPercent: flux / 5,
+        beam: { angle, spread: 105, reach: 66 },
+      };
+    });
+  }
+  if (g === "fan" && rootPoint.beam) {
+    const spread = rootPoint.beam.spread ?? 115;
+    return Array.from({ length: 5 }, (_, k) => {
+      const t = k / 4 - 0.5;
+      return {
+        ...rootPoint,
+        glowPercent: flux / 5,
+        beam: {
+          ...rootPoint.beam,
+          angle: rootPoint.beam.angle + t * spread * 0.72,
+          spread: Math.max(36, spread * 0.45),
+        },
+      };
+    });
+  }
+  if (g === "strip" && rootPoint.beam) {
+    const spread = rootPoint.beam.spread ?? 140;
+    const rad = (rootPoint.beam.angle * Math.PI) / 180;
+    const tx = -Math.sin(rad);
+    const ty = Math.cos(rad);
+    const span = rootPoint.gradientSpan ?? 28;
+    return Array.from({ length: 5 }, (_, k) => {
+      const t = k / 4 - 0.5;
+      return {
+        ...rootPoint,
+        x: clampX(rootPoint.x + tx * t * span),
+        y: clampY(rootPoint.y + ty * t * span),
+        glowPercent: flux / 5,
+        beam: {
+          ...rootPoint.beam,
+          angle: rootPoint.beam.angle + t * 44,
+          spread: Math.max(55, spread * 0.52),
+        },
+      };
+    });
+  }
+  return null;
+};
+
+const splitRadialBands = (direct, bounce, point, minX, minY, width, height, gw, gh) => {
+  const reach = point.beam?.reach ?? 80;
+  const rSpan = (point.beam ? 36 * (reach / 65) : 29) * 1.45;
+  const bands = Array.from({ length: 5 }, () => ({
+    direct: new Float32Array(gw * gh),
+    bounce: new Float32Array(gw * gh),
+  }));
+  const sigma2 = 2 * 0.26 * 0.26;
+  const weights = new Float64Array(5);
+  for (let gy = 0; gy < gh; gy++) {
+    const py = minY + (gy + 0.5) * (height / gh);
+    for (let gx = 0; gx < gw; gx++) {
+      const px = minX + (gx + 0.5) * (width / gw);
+      const idx = gy * gw + gx;
+      const u = Math.min(1, Math.hypot(px - point.x, py - point.y) / rSpan);
+      let sum = 0;
+      for (let k = 0; k < 5; k++) {
+        const diff = u - k / 4;
+        const w = Math.exp(-(diff * diff) / sigma2);
+        weights[k] = w;
+        sum += w;
+      }
+      const dVal = direct[idx];
+      const bVal = bounce[idx];
+      for (let k = 0; k < 5; k++) {
+        const wn = weights[k] / sum;
+        bands[k].direct[idx] = dVal * wn;
+        bands[k].bounce[idx] = bVal * wn;
+      }
+    }
+  }
+  return bands;
+};
+
+const expandPlacements = (entries) =>
+  entries.flatMap(([entity, point]) => [
+    [entity, point, 0],
+    ...(point.extraPoints || []).map((extra, i) => [
+      entity,
+      { ...point, ...extra, beam: extra.beam ?? point.beam },
+      i + 1,
+    ]),
+  ]);
+
+const validateBeam = (beam, entity) => {
+  if (
+    !entity.startsWith("light.") ||
+    typeof beam !== "object" ||
+    beam === null ||
+    !Number.isFinite(beam.angle) ||
+    (beam.spread !== undefined &&
+      (!Number.isFinite(beam.spread) ||
+        beam.spread <= 0 ||
+        beam.spread > 360)) ||
+    (beam.reach !== undefined &&
+      (!Number.isFinite(beam.reach) || beam.reach <= 0))
+  )
+    throw new Error(`Invalid beam for "${entity}".`);
+};
+
+// Precomputed 2D direct + 1-bounce Lambertian wall radiosity for rooms with directional lights.
+const parsePathContours = (d) => {
+  const tokens = d.match(/[a-zA-Z]|-?(?:\d+\.?\d*|\.\d+)/g) || [];
+  const contours = [];
+  let current = null,
+    i = 0,
+    cmd = "",
+    cx = 0,
+    cy = 0,
+    sx = 0,
+    sy = 0;
+  const num = () => {
+    const raw = tokens[i++];
+    if (raw === undefined || /^[a-zA-Z]$/.test(raw))
+      throw new Error(`Expected coordinate after "${cmd}" in room radiosity.`);
+    return Number(raw);
+  };
+  const push = (nx, ny) => {
+    if (!current) {
+      current = [];
+      contours.push(current);
+    }
+    if (Math.hypot(nx - cx, ny - cy) > 1e-6)
+      current.push({ x1: cx, y1: cy, x2: nx, y2: ny });
+    cx = nx;
+    cy = ny;
+  };
+  while (i < tokens.length) {
+    if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++];
+    if (cmd === "M" || cmd === "m") {
+      const nx = cmd === "m" ? cx + num() : num();
+      const ny = cmd === "m" ? cy + num() : num();
+      cx = sx = nx;
+      cy = sy = ny;
+      current = [];
+      contours.push(current);
+      cmd = cmd === "m" ? "l" : "L";
+    } else if (cmd === "L" || cmd === "l") {
+      push(cmd === "l" ? cx + num() : num(), cmd === "l" ? cy + num() : num());
+    } else if (cmd === "H" || cmd === "h") {
+      push(cmd === "h" ? cx + num() : num(), cy);
+    } else if (cmd === "V" || cmd === "v") {
+      push(cx, cmd === "v" ? cy + num() : num());
+    } else if (cmd === "Z" || cmd === "z") {
+      push(sx, sy);
+      current = null;
+      cmd = "";
+    } else {
+      throw new Error(
+        `Unsupported or misplaced SVG path token "${cmd || tokens[i]}" in room radiosity.`,
+      );
+    }
+  }
+  return contours.filter((c) => c.length > 0);
+};
+
+const subtractOpenings = (seg, openings) => {
+  const dx = seg.x2 - seg.x1;
+  const dy = seg.y2 - seg.y1;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return [];
+  const ux = dx / len;
+  const uy = dy / len;
+  const cuts = [];
+  for (const op of openings) {
+    const d1 = Math.abs((op.x1 - seg.x1) * uy - (op.y1 - seg.y1) * ux);
+    const d2 = Math.abs((op.x2 - seg.x1) * uy - (op.y2 - seg.y1) * ux);
+    if (d1 > 1.5 || d2 > 1.5) continue;
+    const p1 = ((op.x1 - seg.x1) * ux + (op.y1 - seg.y1) * uy) / len;
+    const p2 = ((op.x2 - seg.x1) * ux + (op.y2 - seg.y1) * uy) / len;
+    const a = Math.max(0, Math.min(p1, p2));
+    const b = Math.min(1, Math.max(p1, p2));
+    if (b - a > 1e-4) cuts.push([a, b]);
+  }
+  if (!cuts.length) return [seg];
+  cuts.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let t = 0;
+  for (const [a, b] of cuts) {
+    if (a > t + 1e-4)
+      out.push({
+        x1: seg.x1 + dx * t,
+        y1: seg.y1 + dy * t,
+        x2: seg.x1 + dx * a,
+        y2: seg.y1 + dy * a,
+      });
+    t = Math.max(t, b);
+  }
+  if (t < 1 - 1e-4)
+    out.push({
+      x1: seg.x1 + dx * t,
+      y1: seg.y1 + dy * t,
+      x2: seg.x2,
+      y2: seg.y2,
+    });
+  return out;
+};
+
+const segmentsIntersect = (ax, ay, bx, by, s) => {
+  const rdx = bx - ax,
+    rdy = by - ay;
+  const sdx = s.x2 - s.x1,
+    sdy = s.y2 - s.y1;
+  const denom = rdx * sdy - rdy * sdx;
+  if (Math.abs(denom) < 1e-7) return false;
+  const qpx = s.x1 - ax,
+    qpy = s.y1 - ay;
+  const t = (qpx * sdy - qpy * sdx) / denom;
+  const u = (qpx * rdy - qpy * rdx) / denom;
+  const eps = Math.min(0.45, 0.25 / Math.max(Math.hypot(rdx, rdy), 1e-6));
+  return t > eps && t < 1 - eps && u > 0.001 && u < 0.999;
+};
+
+const beamResponse = (dx, dy, angleDeg, spreadDeg) => {
+  const rad = (angleDeg * Math.PI) / 180;
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-4) return 1;
+  const cosT = (dx * Math.cos(rad) + dy * Math.sin(rad)) / d;
+  const half = ((spreadDeg * 0.5) * Math.PI) / 180;
+  const cosEdge = Math.cos(Math.min(Math.PI * 0.92, half * 1.18));
+  if (cosT <= cosEdge) return 0.03;
+  const u = Math.max(0, (cosT - cosEdge) / (1 - cosEdge));
+  return 0.03 + 0.97 * u ** 1.55;
+};
+
+const beamIntegral = (beam) => {
+  if (!beam) return Math.PI * 2;
+  const spread = beam.spread ?? 120;
+  const steps = 180;
+  let sum = 0;
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    sum += beamResponse(Math.cos(a), Math.sin(a), 0, spread);
+  }
+  return (sum / steps) * Math.PI * 2;
+};
+
+const buildRoomRadiosity = (room, floor, lights) => {
+  const contours = parsePathContours(room.path);
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity,
+    convex = contours.length === 1;
+  const openings = (floor.openings || [])
+    .filter((o) => !o.between || o.between.includes(room.id))
+    .flatMap((o) => parsePathContours(o.path).flat());
+
+  const solidWalls = [];
+  const patches = [];
+  const subdivide = (seg, nx, ny) => {
+    const len = Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1);
+    const n = Math.max(1, Math.round(len / 5));
+    const step = len / n;
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      patches.push({
+        x: seg.x1 + (seg.x2 - seg.x1) * t,
+        y: seg.y1 + (seg.y2 - seg.y1) * t,
+        nx,
+        ny,
+        ds: step,
+      });
+    }
+  };
+
+  for (const contour of contours) {
+    let signedArea2 = 0,
+      prevCross = 0;
+    for (let i = 0; i < contour.length; i++) {
+      const s = contour[i];
+      const next = contour[(i + 1) % contour.length];
+      minX = Math.min(minX, s.x1, s.x2);
+      minY = Math.min(minY, s.y1, s.y2);
+      maxX = Math.max(maxX, s.x1, s.x2);
+      maxY = Math.max(maxY, s.y1, s.y2);
+      signedArea2 += s.x1 * s.y2 - s.x2 * s.y1;
+      const cross =
+        (s.x2 - s.x1) * (next.y2 - next.y1) -
+        (s.y2 - s.y1) * (next.x2 - next.x1);
+      if (Math.abs(cross) > 1e-4) {
+        if (prevCross && Math.sign(cross) !== Math.sign(prevCross))
+          convex = false;
+        prevCross = cross;
+      }
+    }
+    const normalSign = signedArea2 >= 0 ? 1 : -1;
+    for (const seg of contour) {
+      for (const s of subtractOpenings(seg, openings)) {
+        solidWalls.push(s);
+        const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+        subdivide(
+          s,
+          (normalSign * -(s.y2 - s.y1)) / len,
+          (normalSign * (s.x2 - s.x1)) / len,
+        );
+      }
+    }
+  }
+
+  const solidPartitions =
+    room.partitions && room.solidPartitions !== false
+      ? parsePathContours(room.partitions)
+          .flat()
+          .flatMap((s) => subtractOpenings(s, openings))
+      : [];
+  for (const s of solidPartitions) {
+    const len = Math.hypot(s.x2 - s.x1, s.y2 - s.y1);
+    const nx = -(s.y2 - s.y1) / len;
+    const ny = (s.x2 - s.x1) / len;
+    subdivide(s, nx, ny);
+    subdivide(s, -nx, -ny);
+  }
+  const blockers = convex
+    ? solidPartitions
+    : [...solidWalls, ...solidPartitions];
+
+  const width = maxX - minX;
+  const height = maxY - minY;
+  const scale = Math.min(1 / 2.5, 72 / Math.max(width, height));
+  const gw = Math.max(16, Math.round(width * scale));
+  const gh = Math.max(16, Math.round(height * scale));
+  const occluded = (ax, ay, bx, by) =>
+    blockers.length > 0 &&
+    blockers.some((s) => segmentsIntersect(ax, ay, bx, by, s));
+
+  const computeMaps = () => {
+    const maps = new Map();
+    const accumulateEmitter = (point, direct, bounce) => {
+      const beam = point.beam || null;
+      const spread = beam?.spread ?? 120;
+      const reach = beam?.reach ?? 80;
+      const flux = (point.glowPercent ?? 100) / 100;
+      const omega = beamIntegral(beam);
+      const peakIntensity = (flux * 1.85) / omega;
+      const rDirect = beam ? 36 * (reach / 65) : 29;
+      const rWall = beam ? 26 : 22;
+      const rBounce = 24;
+      const directScale = beam ? 0.92 : 1.55;
+
+      const litPatches = [];
+      for (const w of patches) {
+        const dx = w.x - point.x;
+        const dy = w.y - point.y;
+        const d = Math.hypot(dx, dy);
+        const cosInc = -(dx * w.nx + dy * w.ny) / Math.max(d, 1e-4);
+        if (cosInc <= 0) continue;
+        if (occluded(point.x, point.y, w.x + w.nx * 0.5, w.y + w.ny * 0.5))
+          continue;
+        const angF = beam ? beamResponse(dx, dy, beam.angle, spread) : 1;
+        const E = (peakIntensity * angF * cosInc) / (1 + (d / rWall) ** 2.2);
+        if (E > 0.004) litPatches.push({ ...w, flux: E * w.ds });
+      }
+
+      for (let gy = 0; gy < gh; gy++) {
+        const py = minY + (gy + 0.5) * (height / gh);
+        for (let gx = 0; gx < gw; gx++) {
+          const px = minX + (gx + 0.5) * (width / gw);
+          const idx = gy * gw + gx;
+
+          if (!occluded(point.x, point.y, px, py)) {
+            const dx = px - point.x;
+            const dy = py - point.y;
+            const d = Math.hypot(dx, dy);
+            const angF = beam ? beamResponse(dx, dy, beam.angle, spread) : 1;
+            direct[idx] +=
+              (peakIntensity * directScale * angF) /
+              (1 + (d / rDirect) ** 2.25);
+          }
+
+          let bSum = 0;
+          for (let k = 0; k < litPatches.length; k++) {
+            const p = litPatches[k];
+            const rx = px - p.x;
+            const ry = py - p.y;
+            const rd = Math.hypot(rx, ry);
+            const cosOut = (rx * p.nx + ry * p.ny) / Math.max(rd, 1e-4);
+            if (cosOut <= 0) continue;
+            if (occluded(p.x + p.nx * 0.5, p.y + p.ny * 0.5, px, py))
+              continue;
+            bSum += (p.flux * cosOut) / (1 + (rd / rBounce) ** 2.2);
+          }
+          bounce[idx] += bSum * (0.24 / Math.PI);
+        }
+      }
+    };
+
+    for (const [entity, rootPoint] of lights) {
+      const subEmitters = buildSubEmitters(rootPoint, minX, minY, maxX, maxY);
+      if (subEmitters) {
+        maps.set(
+          entity,
+          subEmitters.map((sub) => {
+            const direct = new Float32Array(gw * gh);
+            const bounce = new Float32Array(gw * gh);
+            accumulateEmitter(sub, direct, bounce);
+            return { direct, bounce };
+          }),
+        );
+        continue;
+      }
+      const direct = new Float32Array(gw * gh);
+      const bounce = new Float32Array(gw * gh);
+      const emitters = [
+        rootPoint,
+        ...(rootPoint.extraPoints || []).map((extra) => ({
+          ...rootPoint,
+          ...extra,
+          beam: extra.beam ?? rootPoint.beam,
+        })),
+      ];
+      for (const point of emitters) accumulateEmitter(point, direct, bounce);
+      maps.set(
+        entity,
+        rootPoint.gradient === "radial"
+          ? splitRadialBands(
+              direct,
+              bounce,
+              rootPoint,
+              minX,
+              minY,
+              width,
+              height,
+              gw,
+              gh,
+            )
+          : [{ direct, bounce }],
+      );
+    }
+    return maps;
+  };
+
+  return {
+    minX,
+    minY,
+    width,
+    height,
+    gw,
+    gh,
+    reflectance: room.reflectance ?? 0.62,
+    lights,
+    maps: null,
+    computeMaps,
+    sig: "",
+    dataUrl: "",
+  };
+};
+
 class HouseAtlas extends HTMLElement {
   constructor() {
     super();
@@ -75,6 +542,7 @@ class HouseAtlas extends HTMLElement {
     this.controlStyle = "";
     this.lampCards = [];
     this.polaroids = new Map();
+    this.radiosityCache = new Map();
     this.mobile = false;
     this.keyboardNavigation = false;
     this.resizeObserver = new ResizeObserver(() => {
@@ -163,6 +631,27 @@ class HouseAtlas extends HTMLElement {
             throw new Error(`No car shape for vehicle "${vehicle.id}".`);
         if (room.hold && !HOLDS[room.hold.action]?.(room))
           throw new Error(`Invalid hold for room "${room.id}".`);
+        if (
+          room.reflectance !== undefined &&
+          (!Number.isFinite(room.reflectance) ||
+            room.reflectance < 0 ||
+            room.reflectance > 1)
+        )
+          throw new Error(
+            `reflectance must be between 0 and 1 for room "${room.id}".`,
+          );
+        if (
+          room.radiosity !== undefined &&
+          typeof room.radiosity !== "boolean"
+        )
+          throw new Error(`radiosity must be boolean for room "${room.id}".`);
+        if (
+          room.solidPartitions !== undefined &&
+          typeof room.solidPartitions !== "boolean"
+        )
+          throw new Error(
+            `solidPartitions must be boolean for room "${room.id}".`,
+          );
       }
     }
     if (!config.override?.startsWith("input_boolean."))
@@ -241,7 +730,39 @@ class HouseAtlas extends HTMLElement {
         throw new Error(
           `fallbackColor must be three RGB bytes for "${entity}".`,
         );
+      if (point.beam !== undefined) validateBeam(point.beam, entity);
+      if (
+        point.gradient !== undefined &&
+        (!entity.startsWith("light.") || !GRADIENT_MODES.has(point.gradient))
+      )
+        throw new Error(`Invalid gradient mode for "${entity}".`);
+      if (
+        point.gradientSpan !== undefined &&
+        (!entity.startsWith("light.") ||
+          !Number.isFinite(point.gradientSpan) ||
+          point.gradientSpan <= 0)
+      )
+        throw new Error(`Invalid gradientSpan for "${entity}".`);
+      if (point.extraPoints !== undefined) {
+        if (!entity.startsWith("light.") || !Array.isArray(point.extraPoints))
+          throw new Error(`Invalid extraPoints for "${entity}".`);
+        for (const extra of point.extraPoints) {
+          if (
+            typeof extra !== "object" ||
+            extra === null ||
+            !Number.isFinite(extra.x) ||
+            !Number.isFinite(extra.y) ||
+            extra.x < 0 ||
+            extra.x > floor.width ||
+            extra.y < 0 ||
+            extra.y > floor.height
+          )
+            throw new Error(`Invalid extraPoints entry for "${entity}".`);
+          if (extra.beam !== undefined) validateBeam(extra.beam, entity);
+        }
+      }
     }
+    this.radiosityCache = new Map();
     if (
       !config.thermostats?.length ||
       config.thermostats.some(
@@ -2145,19 +2666,176 @@ class HouseAtlas extends HTMLElement {
     return state ? this._hass.formatEntityName(state) : entity;
   }
 
+  roomUsesRadiosity(room, floor = this.floor) {
+    if (room.radiosity) return true;
+    return Object.entries(this.config.placements || {}).some(
+      ([entity, point]) =>
+        entity.startsWith("light.") &&
+        point.floor === floor.id &&
+        point.room === room.id &&
+        (point.beam || point.gradient),
+    );
+  }
+
+  roomRadiosity(room, floor = this.floor) {
+    const key = `${floor.id}:${room.id}`;
+    let entry = this.radiosityCache.get(key);
+    if (!entry) {
+      const lights = Object.entries(this.config.placements || {}).filter(
+        ([entity, point]) =>
+          entity.startsWith("light.") &&
+          point.floor === floor.id &&
+          point.room === room.id,
+      );
+      entry = buildRoomRadiosity(room, floor, lights);
+      this.radiosityCache.set(key, entry);
+    }
+    return entry;
+  }
+
+  lightSegments(entity, point) {
+    const state = this._hass.states[entity];
+    if (!state || state.state !== "on") return null;
+    const parentBri = (state.attributes.brightness ?? 255) / 255;
+    const parentRgb = state.attributes.rgb_color ||
+      point.fallbackColor || [213, 210, 202];
+    const group = state.attributes.group_entities;
+    if (Array.isArray(group) && group.length > 1) {
+      const segs = [];
+      for (const segId of group) {
+        const s = this._hass.states[segId];
+        if (!s || s.state !== "on") continue;
+        segs.push({
+          bri: (s.attributes.brightness ?? state.attributes.brightness ?? 255) / 255,
+          rgb: s.attributes.rgb_color || parentRgb,
+        });
+      }
+      if (segs.length) return segs;
+    }
+    return [{ bri: parentBri, rgb: parentRgb }];
+  }
+
+  renderRoomRadiosity(entry) {
+    const active = [];
+    for (const [entity, point] of entry.lights) {
+      const segments = this.lightSegments(entity, point);
+      if (segments) active.push({ entity, segments });
+    }
+    const sig = active
+      .map(
+        ({ entity, segments }) =>
+          `${entity}:${segments
+            .map(({ bri, rgb }) => `${Math.round(bri * 255)}:${rgb.join(",")}`)
+            .join(";")}`,
+      )
+      .join("|");
+    if (sig === entry.sig) return entry.dataUrl;
+    entry.sig = sig;
+    if (!active.length) {
+      entry.dataUrl = "";
+      return "";
+    }
+    if (!entry.maps) entry.maps = entry.computeMaps();
+    const count = entry.gw * entry.gh;
+    if (!entry.canvas) {
+      entry.canvas = document.createElement("canvas");
+      entry.canvas.width = entry.gw;
+      entry.canvas.height = entry.gh;
+      entry.ctx = entry.canvas.getContext("2d");
+      entry.img = entry.ctx.createImageData(entry.gw, entry.gh);
+      entry.rBuf = new Float32Array(count);
+      entry.gBuf = new Float32Array(count);
+      entry.bBuf = new Float32Array(count);
+    } else {
+      entry.rBuf.fill(0);
+      entry.gBuf.fill(0);
+      entry.bBuf.fill(0);
+    }
+    const { rBuf, gBuf, bBuf, reflectance } = entry;
+    const bounceGain = reflectance * 1.4;
+    for (const { entity, segments } of active) {
+      const subMaps = entry.maps.get(entity);
+      if (subMaps.length === 1) {
+        const { direct, bounce } = subMaps[0];
+        let rSum = 0,
+          gSum = 0,
+          bSum = 0;
+        for (const { bri, rgb } of segments) {
+          rSum += (rgb[0] / 255) * bri;
+          gSum += (rgb[1] / 255) * bri;
+          bSum += (rgb[2] / 255) * bri;
+        }
+        const inv = 1 / segments.length;
+        const r = rSum * inv;
+        const g = gSum * inv;
+        const b = bSum * inv;
+        for (let i = 0; i < count; i++) {
+          const lum = direct[i] + bounce[i] * bounceGain;
+          if (lum <= 0.001) continue;
+          rBuf[i] += r * lum;
+          gBuf[i] += g * lum;
+          bBuf[i] += b * lum;
+        }
+      } else {
+        for (let k = 0; k < subMaps.length; k++) {
+          const { direct, bounce } = subMaps[k];
+          const seg =
+            segments[
+              Math.min(
+                segments.length - 1,
+                Math.floor((k * segments.length) / subMaps.length),
+              )
+            ];
+          const r = (seg.rgb[0] / 255) * seg.bri;
+          const g = (seg.rgb[1] / 255) * seg.bri;
+          const b = (seg.rgb[2] / 255) * seg.bri;
+          for (let i = 0; i < count; i++) {
+            const lum = direct[i] + bounce[i] * bounceGain;
+            if (lum <= 0.001) continue;
+            rBuf[i] += r * lum;
+            gBuf[i] += g * lum;
+            bBuf[i] += b * lum;
+          }
+        }
+      }
+    }
+    const data = entry.img.data;
+    for (let i = 0; i < count; i++) {
+      const p = i * 4;
+      const maxC = Math.max(rBuf[i], gBuf[i], bBuf[i]);
+      if (maxC <= 0.002) {
+        data[p + 3] = 0;
+      } else {
+        const mapped = 1 - Math.exp(-maxC * 1.15);
+        data[p] = Math.round((rBuf[i] / maxC) * 255);
+        data[p + 1] = Math.round((gBuf[i] / maxC) * 255);
+        data[p + 2] = Math.round((bBuf[i] / maxC) * 255);
+        data[p + 3] = Math.round(Math.min(1, mapped) * 255);
+      }
+    }
+    entry.ctx.putImageData(entry.img, 0, 0);
+    entry.dataUrl = entry.canvas.toDataURL();
+    return entry.dataUrl;
+  }
+
   lightFields(prefix = "") {
     return this.floor.rooms
       .filter((room) => !this.roomFocus || room.id === this.roomId)
-      .map(
-        (room) =>
-          `<defs><clipPath id="${prefix}clip-${room.id}"><path d="${escapeXml(room.path)}"/></clipPath></defs><g class="light-field" clip-path="url(#${prefix}clip-${room.id})">${this.visiblePlacements
-            .map(([entity, point], i) =>
-              entity.startsWith("light.") && point.room === room.id
-                ? `<radialGradient id="${prefix}glow-${i}"><stop offset="0"/><stop offset=".35" stop-opacity=".6"/><stop offset="1" stop-opacity="0"/></radialGradient><circle class="glow" data-glow="${entity}" cx="${point.x}" cy="${point.y}" r="65" fill="url(#${prefix}glow-${i})"/>`
-                : "",
-            )
-            .join("")}</g>`,
-      )
+      .map((room) => {
+        const inner = this.roomUsesRadiosity(room)
+          ? (() => {
+              const rad = this.roomRadiosity(room);
+              return `<image class="glow" data-radiosity="${room.id}" x="${rad.minX}" y="${rad.minY}" width="${rad.width}" height="${rad.height}" preserveAspectRatio="none" style="display:none"/>`;
+            })()
+          : expandPlacements(this.visiblePlacements)
+              .map(([entity, point], i) =>
+                entity.startsWith("light.") && point.room === room.id
+                  ? `<radialGradient id="${prefix}glow-${i}"><stop offset="0"/><stop offset=".35" stop-opacity=".6"/><stop offset="1" stop-opacity="0"/></radialGradient><circle class="glow" data-glow="${entity}" cx="${point.x}" cy="${point.y}" r="65" fill="url(#${prefix}glow-${i})"/>`
+                  : "",
+              )
+              .join("");
+        return `<defs><clipPath id="${prefix}clip-${room.id}"><path d="${escapeXml(room.path)}"/></clipPath></defs><g class="light-field" clip-path="url(#${prefix}clip-${room.id})">${inner}</g>`;
+      })
       .join("");
   }
 
@@ -2184,10 +2862,11 @@ class HouseAtlas extends HTMLElement {
       : `<ha-icon icon="${escapeXml(icon)}" aria-hidden="true"></ha-icon>`;
   }
 
-  fixtureButton(entity, choose) {
+  fixtureButton(entity, choose, pointIndex = 0) {
     const button = document.createElement("button");
     button.className = "fixture";
     button.dataset.device = entity;
+    button.dataset.pointIndex = String(pointIndex);
     button.innerHTML = this.fixtureIcon(entity);
     if (this.sprinklerZone(entity)) button.classList.add("sprinkler");
     const door = this.placements[entity].door;
@@ -2331,6 +3010,9 @@ class HouseAtlas extends HTMLElement {
           });
       },
     );
+    const sameDevice =
+      candidates.length > 1 &&
+      new Set(candidates.map((button) => button.dataset.device)).size === 1;
     const sameLightGroup =
       !adjust &&
       candidates.length > 1 &&
@@ -2340,7 +3022,7 @@ class HouseAtlas extends HTMLElement {
       new Set(
         candidates.map((button) => this.lightControl(button.dataset.device)),
       ).size === 1;
-    if (candidates.length === 1 || sameLightGroup)
+    if (candidates.length === 1 || sameDevice || sameLightGroup)
       this.activateFixture(candidates[0].dataset.device, candidates[0], adjust);
     else if (candidates.length > 1)
       this.openLocalZoom(candidates, anchor, adjust);
@@ -2348,10 +3030,14 @@ class HouseAtlas extends HTMLElement {
   }
 
   openLocalZoom(candidates, anchor, adjust) {
-    const entries = candidates.map((button) => [
-      button.dataset.device,
-      this.placements[button.dataset.device],
-    ]);
+    const entries = candidates.map((button) => {
+      const base = this.placements[button.dataset.device];
+      const idx = Number(button.dataset.pointIndex || 0);
+      return [
+        button.dataset.device,
+        idx > 0 ? { ...base, ...base.extraPoints[idx - 1] } : base,
+      ];
+    });
     const rooms = this.rooms.filter((room) =>
       entries.some(([, point]) => point.room === room.id),
     );
@@ -2472,7 +3158,9 @@ class HouseAtlas extends HTMLElement {
     layer.dataset.size = signature;
     if (!layer.childElementCount)
       layer.replaceChildren(
-        ...this.visiblePlacements.map(([entity]) => this.fixtureButton(entity)),
+        ...expandPlacements(this.visiblePlacements).map(([entity, , idx]) =>
+          this.fixtureButton(entity, false, idx),
+        ),
         ...this.roomPowerButtons(),
       );
     this.positionDevices();
@@ -2512,7 +3200,7 @@ class HouseAtlas extends HTMLElement {
   renderRoomMap() {
     this.map = null;
     const room = this.room;
-    const devices = this.roomPlacements;
+    const devices = expandPlacements(this.roomPlacements);
     const wrap = this.shadowRoot.querySelector(".map-wrap");
     const outlines = this.floor.rooms
       .map(
@@ -2548,7 +3236,9 @@ class HouseAtlas extends HTMLElement {
     wrap
       .querySelector(".fixture-layer")
       .replaceChildren(
-        ...devices.map(([entity]) => this.fixtureButton(entity)),
+        ...devices.map(([entity, , idx]) =>
+          this.fixtureButton(entity, false, idx),
+        ),
         ...this.roomPowerButtons(),
       );
     this.updateRoomDevices();
@@ -2563,8 +3253,10 @@ class HouseAtlas extends HTMLElement {
     const rect = stage.getBoundingClientRect();
     const matrix = svg.getScreenCTM();
     if (!matrix || !rect.width) return;
-    this.visiblePlacements.forEach(([entity, point]) => {
-      const button = stage.querySelector(`[data-device="${entity}"]`);
+    expandPlacements(this.visiblePlacements).forEach(([entity, point, idx]) => {
+      const button = stage.querySelector(
+        `[data-device="${entity}"][data-point-index="${idx}"]`,
+      );
       if (!button) return;
       const anchor = new DOMPoint(point.x, point.y).matrixTransform(matrix);
       button.style.left = `${anchor.x - rect.left}px`;
@@ -2698,6 +3390,29 @@ class HouseAtlas extends HTMLElement {
           .forEach((stop) => stop.setAttribute("stop-color", color));
       }
     });
+    const radiosityImages = this.shadowRoot.querySelectorAll("[data-radiosity]");
+    if (radiosityImages.length) {
+      const rendered = new Map();
+      for (const img of radiosityImages) {
+        const roomId = img.dataset.radiosity;
+        if (!rendered.has(roomId)) {
+          const room = this.floor.rooms.find((r) => r.id === roomId);
+          rendered.set(
+            roomId,
+            room ? this.renderRoomRadiosity(this.roomRadiosity(room)) : "",
+          );
+        }
+        const dataUrl = rendered.get(roomId);
+        if (dataUrl) {
+          if (img.getAttribute("href") !== dataUrl)
+            img.setAttribute("href", dataUrl);
+          img.style.display = "";
+        } else {
+          img.removeAttribute("href");
+          img.style.display = "none";
+        }
+      }
+    }
     for (const button of stage.querySelectorAll("[data-power-room]")) {
       const room = this.floor.rooms.find(
         (room) => room.id === button.dataset.powerRoom,

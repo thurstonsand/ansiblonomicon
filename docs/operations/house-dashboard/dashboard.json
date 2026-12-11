@@ -136,13 +136,32 @@
             },
             "light.breakfast_nook_blue_lamp": {
               "icon": "mdi:floor-lamp-torchiere",
+              "beam": {
+                "angle": 110,
+                "spread": 110,
+                "reach": 70
+              },
               "floor": "main",
               "room": "breakfast_nook",
               "x": 385.9,
               "y": 485.7
             },
+            "light.breakfast_nook_christmas_tree_lights": {
+              "icon": "mdi:pine-tree",
+              "glowPercent": 78,
+              "gradient": "ring",
+              "floor": "main",
+              "room": "breakfast_nook",
+              "x": 320,
+              "y": 485.7
+            },
             "light.breakfast_nook_yellow_lamp": {
               "icon": "mdi:floor-lamp-torchiere",
+              "beam": {
+                "angle": 70,
+                "spread": 110,
+                "reach": 70
+              },
               "floor": "main",
               "room": "breakfast_nook",
               "x": 255.7,
@@ -164,7 +183,12 @@
             },
             "light.living_room_floor_light_left": {
               "icon": "hue:signe-gradient-floor",
-              "glowPercent": 45,
+              "gradient": "radial",
+              "beam": {
+                "angle": 140,
+                "spread": 130,
+                "reach": 82
+              },
               "floor": "main",
               "room": "living_room",
               "x": 195,
@@ -172,7 +196,12 @@
             },
             "light.living_room_floor_light_right": {
               "icon": "hue:signe-gradient-floor",
-              "glowPercent": 45,
+              "gradient": "radial",
+              "beam": {
+                "angle": 225,
+                "spread": 130,
+                "reach": 82
+              },
               "floor": "main",
               "room": "living_room",
               "x": 189.4,
@@ -180,6 +209,7 @@
             },
             "light.living_room_front_right_floor_lamp": {
               "icon": "house:floor-lamp-full-shade",
+              "glowPercent": 72,
               "fallbackColor": [255, 221, 176],
               "floor": "main",
               "room": "living_room",
@@ -188,6 +218,7 @@
             },
             "light.living_room_rear_center_floor_lamp": {
               "icon": "house:floor-lamp-full-shade",
+              "glowPercent": 72,
               "fallbackColor": [255, 221, 176],
               "floor": "main",
               "room": "living_room",
@@ -196,6 +227,13 @@
             },
             "light.living_room_wall_wash_right": {
               "icon": "hue:floor-spot",
+              "glowPercent": 72,
+              "gradient": "fan",
+              "beam": {
+                "angle": 315,
+                "spread": 115,
+                "reach": 78
+              },
               "floor": "main",
               "room": "living_room",
               "x": 339.4,
@@ -203,6 +241,7 @@
             },
             "light.main_bath_tub_light": {
               "icon": "mdi:chandelier",
+              "glowPercent": 80,
               "floor": "main",
               "room": "main_bath",
               "x": 21.2,
@@ -210,6 +249,7 @@
             },
             "light.main_bath_vanity_lights": {
               "icon": "mdi:vanity-light",
+              "glowPercent": 85,
               "floor": "main",
               "room": "main_bath",
               "x": 68,
@@ -217,6 +257,13 @@
             },
             "light.main_bedroom_cloud_painting": {
               "icon": "mdi:image-frame",
+              "glowPercent": 58,
+              "gradient": "strip",
+              "beam": {
+                "angle": 270,
+                "spread": 155,
+                "reach": 62
+              },
               "floor": "main",
               "room": "main_bedroom",
               "x": 85.4,
@@ -224,6 +271,7 @@
             },
             "light.main_bedroom_fluff_floor_lamp": {
               "icon": "mdi:floor-lamp",
+              "glowPercent": 72,
               "floor": "main",
               "room": "main_bedroom",
               "x": 167.9,
@@ -231,6 +279,7 @@
             },
             "light.main_bedroom_thurston_fluff_lamp": {
               "icon": "hue:table-shade",
+              "glowPercent": 72,
               "floor": "main",
               "room": "main_bedroom",
               "x": 26,
@@ -238,6 +287,7 @@
             },
             "light.main_bedroom_yanie_fluff_lamp": {
               "icon": "hue:table-shade",
+              "glowPercent": 72,
               "floor": "main",
               "room": "main_bedroom",
               "x": 26,
@@ -245,6 +295,13 @@
             },
             "light.main_floor_w_i_c_lights": {
               "icon": "mdi:light-recessed",
+              "glowPercent": 75,
+              "extraPoints": [
+                {
+                  "x": 122.5,
+                  "y": 240
+                }
+              ],
               "floor": "main",
               "room": "main_floor_w_i_c",
               "x": 144.1,
@@ -259,6 +316,7 @@
             },
             "light.thurston_office_desk_lamp_left": {
               "icon": "mdi:lamp",
+              "glowPercent": 72,
               "floor": "second",
               "room": "thurston_office",
               "x": 17.5,
@@ -266,13 +324,36 @@
             },
             "light.thurston_office_desk_lamp_right": {
               "icon": "hue:signe-gradient-table",
+              "gradient": "radial",
+              "beam": {
+                "angle": 0,
+                "spread": 130,
+                "reach": 75
+              },
               "floor": "second",
               "room": "thurston_office",
               "x": 82.1,
               "y": 295.6
             },
+            "light.thurston_office_floor_lamp": {
+              "icon": "mdi:floor-lamp-torchiere",
+              "beam": {
+                "angle": 90,
+                "spread": 100,
+                "reach": 84
+              },
+              "floor": "second",
+              "room": "thurston_office",
+              "x": 97,
+              "y": 257.1
+            },
             "light.thurston_office_iris": {
               "icon": "hue:iris",
+              "beam": {
+                "angle": 75,
+                "spread": 110,
+                "reach": 74
+              },
               "floor": "second",
               "room": "thurston_office",
               "x": 17.5,
@@ -280,6 +361,13 @@
             },
             "light.thurston_office_wall_wash_left": {
               "icon": "hue:floor-spot",
+              "glowPercent": 72,
+              "gradient": "fan",
+              "beam": {
+                "angle": 135,
+                "spread": 115,
+                "reach": 78
+              },
               "floor": "second",
               "room": "thurston_office",
               "x": 17.5,
@@ -287,6 +375,13 @@
             },
             "light.thurston_office_wall_wash_right": {
               "icon": "hue:floor-spot",
+              "glowPercent": 72,
+              "gradient": "fan",
+              "beam": {
+                "angle": 45,
+                "spread": 115,
+                "reach": 78
+              },
               "floor": "second",
               "room": "thurston_office",
               "x": 97,
@@ -418,6 +513,8 @@
                   "name": "Basement",
                   "path": "M10 95H390V470H10Z",
                   "partitions": "M180 95V300H10M180 260H390M260 260V390H180V470M220 390V300H260",
+                  "radiosity": true,
+                  "solidPartitions": false,
                   "label": [285, 225],
                   "power": [285, 198],
                   "entity": "lock.basement_door",
@@ -594,6 +691,7 @@
                   "id": "main_bath",
                   "name": "Main Bath",
                   "path": "M10 220h85v100h-85Z",
+                  "radiosity": true,
                   "label": [52.5, 262.0],
                   "power": [52, 238],
                   "lines": ["Main", "Bath"],
@@ -609,8 +707,9 @@
                   "id": "main_floor_w_i_c",
                   "name": "Main Floor W.I.C.",
                   "path": "M95 220H150V260H180V320H95Z",
+                  "radiosity": true,
                   "label": [137.5, 270.0],
-                  "power": [136, 244],
+                  "power": [116, 290],
                   "lines": ["W.I.C."],
                   "lights": ["light.main_floor_w_i_c_lights"],
                   "hold": {
@@ -701,14 +800,20 @@
                   "path": "M250 410h140v90h-140Z",
                   "label": [320.0, 455.0],
                   "power": [320, 430],
+                  "group": "light.breakfast_nook",
                   "lines": ["Breakfast Nook"],
                   "lights": [
                     "light.breakfast_nook_blue_lamp",
-                    "light.breakfast_nook_yellow_lamp"
+                    "light.breakfast_nook_yellow_lamp",
+                    "light.breakfast_nook_christmas_tree_lights"
                   ],
                   "controls": [
-                    { "entity": "light.breakfast_nook", "name": "Lights" }
+                    {
+                      "entity": "light.breakfast_nook_christmas_tree_lights",
+                      "name": "Christmas tree"
+                    }
                   ],
+                  "hueScenes": true,
                   "hold": {
                     "action": "lights"
                   }
@@ -811,7 +916,8 @@
                     "light.thurston_office_desk_lamp_right",
                     "light.thurston_office_wall_wash_left",
                     "light.thurston_office_wall_wash_right",
-                    "light.thurston_office_iris"
+                    "light.thurston_office_iris",
+                    "light.thurston_office_floor_lamp"
                   ],
                   "controls": [
                     {
@@ -825,6 +931,10 @@
                     {
                       "entity": "light.thurston_office_iris",
                       "name": "Iris"
+                    },
+                    {
+                      "entity": "light.thurston_office_floor_lamp",
+                      "name": "Floor lamp"
                     }
                   ],
                   "hueScenes": true,

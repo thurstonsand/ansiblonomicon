@@ -158,6 +158,11 @@ LIGHTS = {
         "wash",
         "Hue color spot bulb; spotlight housing guessed.",
     ),
+    "light.breakfast_nook_christmas_tree_lights": (
+        "mdi:pine-tree",
+        "string",
+        "Confirmed Festavia string lights on the Christmas tree.",
+    ),
     "light.thurston_office_desk_lamp_left": (
         "mdi:desk-lamp",
         "table",
@@ -179,6 +184,11 @@ LIGHTS = {
         "Confirmed Hue Play wall washer; closest silhouette, not the older Play bar.",
     ),
     "light.thurston_office_iris": ("hue:iris", "iris", "Confirmed Hue Iris."),
+    "light.thurston_office_floor_lamp": (
+        "mdi:floor-lamp-torchiere",
+        "floor",
+        "Hue color bulb in tall pole spotlight floor lamp.",
+    ),
 }
 
 

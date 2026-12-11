@@ -1482,3 +1482,281 @@ export async function checkSprinklerControls(card, hass) {
     card.hass = hass;
   }
 }
+
+export async function checkDirectionalRadiosity(card, hass) {
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const root = card.shadowRoot;
+  const fixture = {
+    ...hass,
+    states: structuredClone(hass.states),
+    callService: async () => {},
+  };
+
+  const floorButton = (name) =>
+    [...root.querySelectorAll(".floors button")].find(
+      (button) => button.textContent.trim() === name,
+    );
+
+  // Config validation for beam & reflectance
+  const probe = document.createElement("house-atlas-card");
+  const badConfigs = [
+    [
+      () => {
+        const c = structuredClone(card.config);
+        c.placements["light.living_room_floor_light_left"].beam = {
+          angle: "bad",
+        };
+        return c;
+      },
+      /Invalid beam/,
+    ],
+    [
+      () => {
+        const c = structuredClone(card.config);
+        c.placements["light.living_room_floor_light_left"].beam = {
+          angle: 90,
+          spread: 0,
+        };
+        return c;
+      },
+      /Invalid beam/,
+    ],
+    [
+      () => {
+        const c = structuredClone(card.config);
+        c.placements["lock.foyer_front_door"].beam = { angle: 90 };
+        return c;
+      },
+      /Invalid beam/,
+    ],
+    [
+      () => {
+        const c = structuredClone(card.config);
+        c.floors.find((f) => f.id === "main").rooms.find(
+          (r) => r.id === "living_room",
+        ).reflectance = 1.5;
+        return c;
+      },
+      /reflectance must be between 0 and 1/,
+    ],
+    [
+      () => {
+        const c = structuredClone(card.config);
+        c.placements["light.main_floor_w_i_c_lights"].extraPoints = [
+          { x: -5, y: 240 },
+        ];
+        return c;
+      },
+      /Invalid extraPoints entry/,
+    ],
+    [
+      () => {
+        const c = structuredClone(card.config);
+        c.floors.find((f) => f.id === "basement").rooms.find(
+          (r) => r.id === "basement",
+        ).solidPartitions = "no";
+        return c;
+      },
+      /solidPartitions must be boolean/,
+    ],
+    [
+      () => {
+        const c = structuredClone(card.config);
+        c.placements["light.breakfast_nook_christmas_tree_lights"].gradient =
+          "spiral";
+        return c;
+      },
+      /Invalid gradient mode/,
+    ],
+  ];
+  for (const [makeBad, pattern] of badConfigs) {
+    let error = null;
+    try {
+      probe.setConfig(makeBad());
+    } catch (e) {
+      error = e;
+    }
+    assert(
+      error && pattern.test(error.message),
+      `Expected ${pattern}, got ${error?.message ?? "no error"}`,
+    );
+  }
+
+  const livingLights = [
+    "light.living_room_floor_light_left",
+    "light.living_room_floor_light_right",
+    "light.living_room_wall_wash_right",
+    "light.living_room_front_right_floor_lamp",
+    "light.living_room_rear_center_floor_lamp",
+  ];
+  const prevFloor = card.floor.name;
+  const prevRoom = card.roomId;
+  try {
+    floorButton("Main").click();
+    card.selectRoom(null);
+
+    const img = root.querySelector('[data-radiosity="living_room"]');
+    assert(img, "Living Room renders a radiosity <image>");
+    assert(
+      !root.querySelector('[data-glow="light.living_room_floor_light_left"]'),
+      "Radiosity room does not render legacy radial circles",
+    );
+    assert(
+      root.querySelector('[data-glow="light.screened_porch_string_lights"]'),
+      "Non-beam rooms keep legacy radial circles",
+    );
+    const wicButtons = root.querySelectorAll(
+      '[data-device="light.main_floor_w_i_c_lights"]',
+    );
+    assert(
+      wicButtons.length === 2 &&
+        wicButtons[0].style.top !== wicButtons[1].style.top,
+      "extraPoints renders and positions a second fixture button for the same light entity",
+    );
+
+    for (const id of livingLights) {
+      fixture.states[id] = { entity_id: id, state: "off", attributes: {} };
+    }
+    card.hass = { ...fixture };
+    assert(
+      img.style.display === "none" && !img.getAttribute("href"),
+      "All-off radiosity room hides image and clears href",
+    );
+
+    // Turn on only Signe Right (at 189.4, 89, aimed 225° toward top-left corner)
+    fixture.states["light.living_room_floor_light_right"] = {
+      entity_id: "light.living_room_floor_light_right",
+      state: "on",
+      attributes: { brightness: 255, rgb_color: [255, 80, 180] },
+    };
+    const t0 = performance.now();
+    card.hass = { ...fixture };
+    const firstRenderMs = performance.now() - t0;
+    const singleHref = img.getAttribute("href") || "";
+    assert(
+      singleHref.startsWith("data:image/png;base64,") &&
+        img.style.display === "",
+      "Active radiosity room renders a visible PNG data URL",
+    );
+
+    // Compare two pixels equidistant (12 units) from Signe Right (189.4, 89):
+    // ahead along 225° (-8.5, -8.5 -> 180.9, 80.5) vs behind along 45° (+8.5, +8.5 -> 197.9, 97.5).
+    const entry = card.roomRadiosity(
+      card.floor.rooms.find((r) => r.id === "living_room"),
+    );
+    const alphaAtWorld = (wx, wy) => {
+      const gx = Math.max(
+        0,
+        Math.min(
+          entry.gw - 1,
+          Math.floor(((wx - entry.minX) / entry.width) * entry.gw),
+        ),
+      );
+      const gy = Math.max(
+        0,
+        Math.min(
+          entry.gh - 1,
+          Math.floor(((wy - entry.minY) / entry.height) * entry.gh),
+        ),
+      );
+      return entry.img.data[(gy * entry.gw + gx) * 4 + 3];
+    };
+    const aheadAlpha = alphaAtWorld(180.9, 80.5);
+    const behindAlpha = alphaAtWorld(197.9, 97.5);
+    assert(
+      aheadAlpha > behindAlpha * 1.4,
+      `Expected equidistant ahead alpha (${aheadAlpha}) to clearly exceed behind alpha (${behindAlpha})`,
+    );
+
+    // Verify unchanged ticks and room focus reuse cache without re-encoding canvas
+    let encodes = 0;
+    const origToDataURL = entry.canvas.toDataURL.bind(entry.canvas);
+    entry.canvas.toDataURL = (...args) => {
+      encodes++;
+      return origToDataURL(...args);
+    };
+    try {
+      card.hass = { ...fixture };
+      card.selectRoom("living_room");
+      const focusImg = root.querySelector('[data-radiosity="living_room"]');
+      assert(
+        encodes === 0 &&
+          focusImg?.getAttribute("href") === singleHref &&
+          focusImg.style.display === "",
+        `Expected 0 canvas re-encodes on unchanged tick + focus, got ${encodes}`,
+      );
+    } finally {
+      entry.canvas.toDataURL = origToDataURL;
+    }
+
+    // Verify multi-segment gradient ring renders distinct live segment colors around the tree
+    card.selectRoom(null);
+    fixture.states["light.breakfast_nook_yellow_lamp"] = {
+      entity_id: "light.breakfast_nook_yellow_lamp",
+      state: "off",
+      attributes: {},
+    };
+    fixture.states["light.breakfast_nook_blue_lamp"] = {
+      entity_id: "light.breakfast_nook_blue_lamp",
+      state: "off",
+      attributes: {},
+    };
+    const segIds = [1, 2, 3, 4, 5].map(
+      (n) => `light.breakfast_nook_christmas_tree_lights_segment_${n}`,
+    );
+    const segColors = [
+      [255, 40, 20],
+      [255, 220, 40],
+      [30, 255, 110],
+      [30, 180, 255],
+      [60, 40, 255],
+    ];
+    fixture.states["light.breakfast_nook_christmas_tree_lights"] = {
+      entity_id: "light.breakfast_nook_christmas_tree_lights",
+      state: "on",
+      attributes: {
+        brightness: 255,
+        rgb_color: segColors[0],
+        group_entities: segIds,
+      },
+    };
+    segIds.forEach((id, k) => {
+      fixture.states[id] = {
+        entity_id: id,
+        state: "on",
+        attributes: { brightness: 255, rgb_color: segColors[k] },
+      };
+    });
+    card.hass = { ...fixture };
+    const bnEntry = card.roomRadiosity(
+      card.floor.rooms.find((r) => r.id === "breakfast_nook"),
+    );
+    const rgbAtWorld = (e, wx, wy) => {
+      const gx = Math.max(
+        0,
+        Math.min(e.gw - 1, Math.floor(((wx - e.minX) / e.width) * e.gw)),
+      );
+      const gy = Math.max(
+        0,
+        Math.min(e.gh - 1, Math.floor(((wy - e.minY) / e.height) * e.gh)),
+      );
+      const p = (gy * e.gw + gx) * 4;
+      return [e.img.data[p], e.img.data[p + 1], e.img.data[p + 2]];
+    };
+    // Segment 1 aims north (-90° -> 320, 468); Segment 5 aims upper-left (198° -> 300, 480)
+    const northRgb = rgbAtWorld(bnEntry, 320, 468);
+    const westRgb = rgbAtWorld(bnEntry, 300, 480);
+    assert(
+      northRgb[0] > northRgb[2] && westRgb[2] > westRgb[0],
+      `Expected segment 1 north pixel (${northRgb}) red-dominant and segment 5 west pixel (${westRgb}) blue-dominant`,
+    );
+
+    return `PASS: config validation, radiosity vs legacy coexistence, off-state clearing, equidistant directionality (${aheadAlpha} vs ${behindAlpha}), zero-redraw cache reuse, 5-segment ring colors (${northRgb} vs ${westRgb}) (first render ${firstRenderMs.toFixed(1)} ms)`;
+  } finally {
+    floorButton(prevFloor)?.click();
+    card.selectRoom(prevRoom);
+    card.hass = hass;
+  }
+}
