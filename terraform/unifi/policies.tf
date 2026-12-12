@@ -140,6 +140,28 @@ resource "unifi_firewall_policy" "pod153_to_prusa_core_one" {
   }
 }
 
+resource "unifi_firewall_policy" "pod153_to_home_assistant" {
+  name                 = "pod153 to Home Assistant"
+  action               = "ALLOW"
+  protocol             = "tcp"
+  ip_version           = "IPV4"
+  create_allow_respond = true
+
+  source = {
+    zone_id         = unifi_firewall_zone.bunker.id
+    matching_target = "IP"
+    ips             = [unifi_client.pod153.fixed_ip]
+  }
+
+  destination = {
+    zone_id            = unifi_firewall_zone.scanners.id
+    matching_target    = "IP"
+    ips                = [unifi_client.home_assistant.fixed_ip]
+    port               = "80"
+    port_matching_type = "SPECIFIC"
+  }
+}
+
 resource "unifi_firewall_policy" "pod042_to_scrypted" {
   name                 = "pod042 to Scrypted"
   action               = "ALLOW"

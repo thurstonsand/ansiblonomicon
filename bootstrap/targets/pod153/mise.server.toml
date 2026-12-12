@@ -74,6 +74,24 @@ keep_alive = true
 stdout_path = "~/Library/Logs/nurb.log"
 stderr_path = "~/Library/Logs/nurb.log"
 
+[bootstrap.macos.launchd.agents."house.thurstons.print-watch"]
+program = "~/Develop/ansiblonomicon/scripts/fnox-host"
+working_directory = "~/Develop/ansiblonomicon"
+args = ["exec", "--secret", "HOMEASSISTANT_API_KEY", "--", "uv", "run", "--python", "3.14", "../prusa/watchdog/print_watch.py"]
+environment = { PATH = "/Users/thurstonsand/.local/bin:/Library/Frameworks/Python.framework/Versions/Current/bin:/Users/thurstonsand/.local/share/mise/shims:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+run_at_load = true
+keep_alive = true
+stderr_path = "~/Library/Logs/print-watch-startup.log"
+
+[bootstrap.macos.launchd.agents."house.thurstons.print-recordings"]
+program = "~/Develop/ansiblonomicon/scripts/fnox-host"
+working_directory = "~/Develop/ansiblonomicon"
+args = ["exec", "--secret", "HOMEASSISTANT_API_KEY", "--", "uv", "run", "--python", "3.14", "../prusa/watchdog/record.py"]
+environment = { PATH = "/Users/thurstonsand/.local/bin:/Library/Frameworks/Python.framework/Versions/Current/bin:/Users/thurstonsand/.local/share/mise/shims:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+run_at_load = true
+keep_alive = true
+stderr_path = "~/Library/Logs/print-recordings.log"
+
 [bootstrap.macos.launchd.agents."house.thurstons.nurb-tailnet"]
 program = "/opt/homebrew/bin/caddy"
 args = ["run", "--adapter", "caddyfile", "--config", "/Users/thurstonsand/Develop/ansiblonomicon/bootstrap/targets/pod153/server/nurb.Caddyfile", "--watch"]
