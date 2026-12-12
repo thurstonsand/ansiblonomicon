@@ -130,7 +130,7 @@ services:
     networks: [telemetry, ingress]
 
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     user: "3456:3456"
     restart: unless-stopped
     read_only: true
