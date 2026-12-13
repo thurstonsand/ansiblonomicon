@@ -59,13 +59,10 @@ export default function (pi: ExtensionAPI): void {
   if (VERSION === "0.0.0") return;
   ensureClone();
 
-  // Each addition is its own named section. Returning `systemPrompt` would force the whole
+  // Returning `systemPrompt` would force the whole
   // prompt, so sections that later extensions add would never reach the model.
-  pi.on("before_agent_start", (event, ctx) => {
+  pi.on("before_agent_start", (event) => {
     ensureClone();
-    const { sections } = event.systemPromptOptions;
-    sections.pi_source = sourceSection();
-    const model = ctx.model;
-    if (model) sections.active_model = `You are the model ${model.provider}/${model.id}.`;
+    event.systemPromptOptions.sections.pi_source = sourceSection();
   });
 }
