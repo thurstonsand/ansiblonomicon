@@ -170,7 +170,7 @@ Work reconciliation and focused checks fail before writing either target when `p
 `uv sync` rewrites `uv.lock` with mirror URLs. To prevent committing these:
 
 - `mise run bootstrap` sets `skip-worktree` on `uv.lock` and the pi extensions `package-lock.json` — git ignores local changes, `git add` silently skips them
-- **Use `mise run pull` instead of `git pull`** — lifts both masks, restores the canonical lockfiles, rebases, re-resolves the work-local lock against Artifactory, re-syncs, and re-masks
+- **Use `mise run pull` instead of `git pull`** — lifts both masks, restores the canonical lockfiles, rebases, installs the pulled tool pins, re-resolves the work-local lock against Artifactory, re-syncs, and re-masks
 - Dependency updates must be committed from a personal machine (where the lock resolves against `pypi.org`)
 
 #### Mirror lag and wheel-only resolution

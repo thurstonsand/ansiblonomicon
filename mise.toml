@@ -1351,11 +1351,12 @@ run = "./scripts/ts-package-deps.sh"
 # to survive every exit path, and this is the one task where losing it leaves the
 # index rewritten.
 [tasks.pull]
-description = "git pull --rebase, preserving the work machine's local-only lockfiles"
+description = "git pull --rebase and install the pulled tool pins, preserving the work machine's local-only lockfiles"
 shell = "bash -c"
 run = '''
 set -euo pipefail
 if [ "$(hostname -s 2>/dev/null || hostname)" != "ML-DFC6YK6VJQ" ]; then
+  mise run bootstrap:tools
   git pull --rebase
   exit 0
 fi
@@ -1364,6 +1365,7 @@ locks="uv.lock bootstrap/capabilities/agent-harness/configuration/assets/pi/exte
 trap 'git update-index --skip-worktree $locks' EXIT
 git update-index --no-skip-worktree $locks
 git checkout -- $locks
+mise run bootstrap:tools
 git pull --rebase
 # Snapshot after the pull, so restoring it cannot revert an incoming pyproject change.
 pyproject_bak=$(mktemp)
