@@ -531,7 +531,6 @@ fi
 export MISE_CEILING_PATHS="$1/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$2" MISE_ENV="$3"
 exec mise -C "$2" bootstrap --only "$4" "$5"'
 if [ -n "${usage_check:-}" ]; then
-  if [ "$work" = true ]; then export SOURCEGRAPH_TOKEN=preview GITLAB_ACCESS_TOKEN=preview BITBUCKET_TOKEN=preview ANTHROPIC_AUTH_TOKEN=preview; fi
   exec sh -c "$run_shell" shell "$MISE_PROJECT_ROOT" "$target" "$environments" "$parts" --dry-run false
 fi
 if [ "$work" = true ]; then
@@ -540,7 +539,7 @@ if [ "$work" = true ]; then
   exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec \
     --secret SOURCEGRAPH_TOKEN --secret GITLAB_ACCESS_TOKEN --secret BITBUCKET_TOKEN \
     --secret ANTHROPIC_AUTH_TOKEN --secret HOMEBREW_SUDO_ASKPASS_PASS_WORK -- \
-    sh -c "$run_shell" shell "$MISE_PROJECT_ROOT" "$target" "$environments" "$parts" --yes true
+    sh -c "$run_shell" shell "$MISE_PROJECT_ROOT" "$target" "$environments,shell-work-secrets" "$parts" --yes true
 fi
 exec sh -c "$run_shell" shell "$MISE_PROJECT_ROOT" "$target" "$environments" "$parts" --yes
 '''
@@ -1356,8 +1355,8 @@ shell = "bash -c"
 run = '''
 set -euo pipefail
 if [ "$(hostname -s 2>/dev/null || hostname)" != "ML-DFC6YK6VJQ" ]; then
-  mise run bootstrap:tools
   git pull --rebase
+  mise run bootstrap:tools
   exit 0
 fi
 
@@ -1365,8 +1364,8 @@ locks="uv.lock bootstrap/capabilities/agent-harness/configuration/assets/pi/exte
 trap 'git update-index --skip-worktree $locks' EXIT
 git update-index --no-skip-worktree $locks
 git checkout -- $locks
-mise run bootstrap:tools
 git pull --rebase
+mise run bootstrap:tools
 # Snapshot after the pull, so restoring it cannot revert an incoming pyproject change.
 pyproject_bak=$(mktemp)
 cp pyproject.toml "$pyproject_bak"
