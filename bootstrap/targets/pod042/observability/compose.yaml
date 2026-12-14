@@ -19,7 +19,7 @@ services:
     networks: [telemetry]
 
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.22.1
     # The bridge's rotating records are private to UID 3456.
     user: "3456:3456"
     # anypod's metric events are readable by the media group.
