@@ -82,15 +82,15 @@ models:
   # ===========================================================================
   openai:
     gpt_astra:
-      version: "gpt-6.2-astra"
-      display_name: "GPT 6.2 Astra"
+      version: "gpt-6.3-astra"
+      display_name: "GPT 6.3 Astra"
       max_input: 272000
       max_output: 128000
       vision: true
       agent_harness:
         aliases:
-          pi: "openai/gpt-6.2-astra"
-          amp: "openai/gpt-6.2-astra"
+          pi: "openai/gpt-6.3-astra"
+          amp: "openai/gpt-6.3-astra"
       vscode:
         include: true
         thinking: true
@@ -239,19 +239,19 @@ amp:
   # No CLI or CI path can apply them.
   account:
     default:
-      model: google.gemini_neon
+      model: openai.gpt_astra
       effort: high
     top_models:
+      - openai.gpt_astra
       - google.gemini_neon
       - anthropic.opus
       - anthropic.fable
-      - openai.gpt_sol
     puck_speed: standard
     puck_instructions: null
   plugins:
     code-review:
       instructions: ../../../agents/project-management/agents/code-review.md
-      model: openai.gpt_astra
+      model: google.gemini_neon
       effort: high
     oracle:
       source: "https://ampcode.com/@amp/plugins/oracle.ts"

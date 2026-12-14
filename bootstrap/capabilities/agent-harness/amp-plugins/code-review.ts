@@ -1,7 +1,7 @@
 import type { PluginAPI } from '@ampcode/plugin'
 
 export const description =
-	'Adds the code_review tool: a read-only Astra reviewer using the shared project-management review prompt.'
+	'Adds the code_review tool: a read-only code reviewer using the shared project-management review prompt.'
 
 const MODEL = 'openai/gpt-6-astra'
 const REASONING_EFFORT = 'high'

@@ -6,11 +6,15 @@ from typing import Any
 import tomlkit
 
 WORK_HOST = "ML-DFC6YK6VJQ"
-NEON = (
-    "Human-facing, prose; best coherence and easiest to talk to; strong for markdown,"
-    " prose, and human writing"
+ASTRA = (
+    "Default, general workhorse; default model for general and complex work; strong"
+    " on visual and audio understanding"
 )
-IMPLEMENTER = "Implementer, workhorse; best for implementation work"
+NEON = (
+    "Human-facing, prose, performance; best coherence and readability; great for"
+    " performance and optimizations"
+)
+IMPLEMENTER = "Implementer, coordinator; best for coordinating other agents"
 WORKHORSE = (
     "Default workhorse, implementer; also great for prose and thinking through problems"
 )
@@ -30,20 +34,22 @@ def _profile(hostname: str, data: dict[str, Any]) -> dict[str, str]:
             "codex_explorer": wm["gpt_sol"]["version"],
             "pi_opus": wm["opus"]["pi_alias"],
             "pi_sol": wm["gpt_sol"]["pi_alias"],
-            "workhorse": _scores(9, 7, 6),
-            "explorer": _scores(6, 5, 7),
+            "workhorse": _scores(8, 8, 4),
+            "explorer": _scores(4, 3, 9),
         }
     models = data["models"]
     anthropic, google, openai = models["anthropic"], models["google"], models["openai"]
     return {
         "claude_opus": anthropic["opus"]["agent_harness"]["aliases"]["claude"],
         "codex_explorer": openai["gpt_sol"]["version"],
+        "pi_astra": openai["gpt_astra"]["agent_harness"]["aliases"]["pi"],
         "pi_neon": google["gemini_neon"]["agent_harness"]["aliases"]["pi"],
         "pi_opus": anthropic["opus"]["agent_harness"]["aliases"]["pi"],
         "pi_sol": openai["gpt_sol"]["agent_harness"]["aliases"]["pi"],
-        "neon": _scores(8, 6, 8),
-        "workhorse": _scores(9, 7, 8),
-        "explorer": _scores(6, 5, 7),
+        "astra": _scores(9, 7, 6),
+        "neon": _scores(7, 5, 7),
+        "workhorse": _scores(8, 8, 6),
+        "explorer": _scores(4, 3, 9),
     }
 
 
@@ -60,12 +66,13 @@ def _pi(alias: str, effort: str, use: str) -> dict[str, Any]:
 
 def _presets(profile: dict[str, str]) -> list[dict[str, Any]]:
     # swb's picker lists presets in this order, starting from the default.
-    if "pi_neon" in profile:
+    if "pi_astra" in profile:
         head = [
             {
-                **_pi(profile["pi_neon"], "high", f"{NEON} ({profile['neon']})"),
+                **_pi(profile["pi_astra"], "high", f"{ASTRA} ({profile['astra']})"),
                 "default": True,
             },
+            _pi(profile["pi_neon"], "high", f"{NEON} ({profile['neon']})"),
             _pi(
                 profile["pi_opus"],
                 "high",

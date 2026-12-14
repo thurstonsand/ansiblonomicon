@@ -106,16 +106,17 @@ When delegating, use the tools below:
 {% else -%}
 If you're reaching for a subagent, consider the following:
 {% if vars.host_profile == "work" %}
-| model                 | role                               | thinking level | cost | intelligence | taste | notes                                                                            |
-| --------------------- | ---------------------------------- | -------------- | ---- | ------------ | ----- | -------------------------------------------------------------------------------- |
-| claude-5-5-opus       | default workhorse, implementer     | high           | 6    | 9            | 7     | also great for prose and thinking through problems                               |
-| bedrock.gpt-6.2-sol   | exploration subagent               | low            | 7    | 6            | 5     | digging for answers/explanations                                                 |
+| model               | role                           | thinking level | cost | intelligence | taste | notes                                              |
+| ------------------- | ------------------------------ | -------------- | ---- | ------------ | ----- | -------------------------------------------------- |
+| claude-5-5-opus     | default workhorse, implementer | high           | 4    | 8            | 8     | also great for prose and thinking through problems |
+| bedrock.gpt-6.2-sol | exploration subagent           | low            | 9    | 4            | 3     | digging for answers/explanations                   |
 {% else %}
-| model            | role                               | thinking level | cost | intelligence | taste | notes                                                                                      |
-| ---------------- | ---------------------------------- | -------------- | ---- | ------------ | ----- | ------------------------------------------------------------------------------------------ |
-| gemini-4-neon    | human-facing, prose                | high           | 8    | 8            | 6     | best coherence and easiest to talk to; strong for markdown, prose, and human writing       |
-| claude-opus-5-5  | implementer, workhorse             | high           | 8    | 9            | 7     | best for implementation work                                                               |
-| gpt-6.2-sol      | exploration subagent               | low            | 7    | 6            | 5     | digging for answers/explanations                                                           |
+| model           | role                             | thinking level | cost | intelligence | taste | notes                                                                                |
+| --------------- | -------------------------------- | -------------- | ---- | ------------ | ----- | ------------------------------------------------------------------------------------ |
+| gpt-6.3-astra   | default, general workhorse       | high           | 6    | 9            | 7     | default model for general and complex work; strong on visual and audio understanding |
+| gemini-4-neon   | human-facing, prose, performance | high           | 7    | 7            | 5     | best coherence and readability; great for performance and optimizations              |
+| claude-opus-5-5 | implementer, coordinator         | high           | 6    | 8            | 8     | best for coordinating other agents                                                   |
+| gpt-6.2-sol     | exploration subagent             | low            | 9    | 4            | 3     | digging for answers/explanations                                                     |
 {% endif %}
 (1-10, higher is better across all axes)
 

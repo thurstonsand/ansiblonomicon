@@ -120,37 +120,37 @@ def _profile(
     aliases = {
         key: _alias(models, provider, name)
         for key, provider, name in (
+            ("astra", "openai", "gpt_astra"),
             ("neon", "google", "gemini_neon"),
             ("opus", "anthropic", "opus"),
             ("fable", "anthropic", "fable"),
-            ("astra", "openai", "gpt_astra"),
             ("sol", "openai", "gpt_sol"),
             ("haiku", "anthropic", "haiku"),
         )
     }
-    neon_provider, neon_model = aliases["neon"].split("/", 1)
+    astra_provider, astra_model = aliases["astra"].split("/", 1)
     packages = [f"npm:{npm}" for npm in PERSONAL_PACKAGES]
     if hostname == OMARCHY_HOST:
         packages[packages.index("npm:glimpseui")] = GLIMPSE_LINUX_FORK
     return {
-        "provider": neon_provider,
-        "model": neon_model,
+        "provider": astra_provider,
+        "model": astra_model,
         "librarian": aliases["sol"],
         "auto_title": aliases["haiku"],
         "handoff": aliases["sol"],
         "vibe": aliases["haiku"],
         "enabled": [
+            f"{aliases['astra']}:high",
             f"{aliases['neon']}:high",
             f"{aliases['opus']}:high",
             f"{aliases['fable']}:high",
-            f"{aliases['astra']}:medium",
             f"{aliases['sol']}:medium",
         ],
         "roster": [
+            f"{aliases['astra']}:high",
             f"{aliases['neon']}:high",
             f"{aliases['opus']}:high",
             f"{aliases['fable']}:xhigh",
-            f"{aliases['astra']}:high",
             f"{aliases['sol']}:low",
         ],
         "packages": [*packages, "npm:@howaboua/pi-smart-btw"],
