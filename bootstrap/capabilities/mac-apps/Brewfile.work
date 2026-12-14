@@ -9,6 +9,9 @@ Dir.glob(File.join(__dir__, "Brewfile.work.*")).sort.each do |f|
   instance_eval(File.read(f))
 end
 
+# Its post-install exports the keychain's TLS-trusted roots, corporate ones included, for OpenSSL clients.
+brew "ca-certificates"
+
 # =============================================================================
 # Shell & Terminal
 # =============================================================================

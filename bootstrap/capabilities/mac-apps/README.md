@@ -12,6 +12,8 @@ Homebrew's public `bundle list --mas` prints app names rather than IDs. The help
 
 Due cleanup is deliberately bounded with the positive `--formula`, `--cask`, and `--tap` selectors. Homebrew combines those selectors, so formulae, casks, and taps are cleaned while Bundle extensions such as MAS, npm, uv, and Go stay outside this capability's cleanup ownership.
 
+When the Brewfile declares `ca-certificates`, every apply reruns `brew postinstall ca-certificates` after Bundle installation. The formula builds its bundle from the System keychain only at install time, so the rerun is what carries a root IT adds between Mozilla releases to OpenSSL clients.
+
 ## pod153 and the desktop record
 
 pod153 reconciles `Brewfile.pod153`. `Brewfile` is the personal desktop loadout it ran before becoming a server, kept so a desktop Mac can be restored from it. Bundle cleanup removed that loadout's casks without `--zap`, so application data in `~/Library` survived. Bundle does not own App Store cleanup, so the dropped `mas` entries were uninstalled once with `mas uninstall`.

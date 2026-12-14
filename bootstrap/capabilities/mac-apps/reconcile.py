@@ -123,6 +123,10 @@ def main() -> None:
     if not due:
         bundle.append("--no-upgrade")
     run(bundle, env)
+    if 'brew "ca-certificates"' in brewfile.read_text():
+        # Its bundle snapshots the keychain only when the formula installs, so a root IT adds between Mozilla
+        # releases would otherwise stay invisible to OpenSSL clients until the next one.
+        run(["brew", "postinstall", "ca-certificates"], env)
     if due:
         # Bundle also supports npm/uv/Go and MAS cleanup. Only Homebrew's
         # formulae, casks and taps belong to this capability.

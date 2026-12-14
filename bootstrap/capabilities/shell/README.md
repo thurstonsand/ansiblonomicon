@@ -8,4 +8,14 @@ Run `mise run shell` (or `mise run shell --check`) on a registered host. Check m
 
 Shell software remains owned by the existing Brewfile/base/operator capabilities. This capability only renders configuration.
 
+## Work TLS trust
+
+IT and Zscaler install the corporate roots in the System keychain, and nothing else on the work Mac is kept current. Each client reaches the keychain the way it supports:
+
+- Node reads it with `NODE_USE_SYSTEM_CA=1`, uv with `UV_SYSTEM_CERTS=1`, and Go tools such as glab and Apple's curl read it natively.
+- OpenSSL clients that cannot, mise's prebuilt Python and `requests`, get `SSL_CERT_FILE` and `REQUESTS_CA_BUNDLE` pointing at Homebrew's `ca-certificates` bundle. Its post-install exports the keychain's TLS-trusted roots, and `mise run mac-apps` reruns that post-install so a root IT adds between Mozilla releases still arrives.
+- Colima's VM gets the same roots through a Lima `caCerts` override at `~/.colima/_lima/_config/override.yaml`, rendered from the keychain by `files/lima_ca_override.py` and applied by cloud-init on every VM start. A container trusts them by mounting the VM's `/etc/ssl/certs/ca-certificates.crt`.
+
+The variables live in the private `~/.zshenv.local`.
+
 This repo's environment uses mise. Direnv remains installed and its shell hook activates environments for external projects that use it. The tmux wrapper clears both mise and direnv project environments before starting tmux.

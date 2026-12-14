@@ -1,5 +1,7 @@
 [dotfiles]
 "~/.local/bin/cleanh" = { source = "shell/cleanh", mode = "symlink" }
+# Lima applies its override on every VM start, so Colima's VM trusts the corporate roots IT installs in the keychain.
+"~/.colima/_lima/_config/override.yaml" = { source = "shell/lima-override.yaml.tera", mode = "template" }
 
 [bootstrap.files."/Users/tsandberg/.zshenv"]
 source = "shell/zshenv.tera"
@@ -7,3 +9,10 @@ template = true
 owner = "tsandberg"
 group = "staff"
 mode = "0600"
+
+# Retiring the hand-exported keychain bundle: tools read the keychain or Homebrew's ca-certificates bundle instead.
+[bootstrap.files."/etc/ssl/certs/ca-certificates.crt"]
+state = "absent"
+
+[bootstrap.files."/etc/ssl/certs/ca-certs.pem"]
+state = "absent"

@@ -1,0 +1,1 @@
+{{ exec(command="/usr/bin/python3 -I " ~ cwd ~ "/shell/lima_ca_override.py") -}}
