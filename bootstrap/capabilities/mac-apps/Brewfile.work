@@ -30,6 +30,7 @@ brew "tmux"
 brew "tree"
 brew "unzip"
 brew "vim"
+brew "yq"
 brew "zsh-autocomplete"
 brew "zsh-syntax-highlighting"
 
