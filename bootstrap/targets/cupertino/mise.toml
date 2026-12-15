@@ -10,6 +10,9 @@ run = [
   '[ "$(scutil --get LocalHostName)" = cupertino ] || { sudo -n scutil --set ComputerName cupertino && sudo -n scutil --set LocalHostName cupertino && sudo -n scutil --set HostName cupertino; }',
   # imsg's typing feed fails until this file exists; its helper in Messages only appends to it.
   "touch ~/Library/Containers/com.apple.MobileSMS/Data/.imsg-events.jsonl",
-  './restart-on-change house.thurstons.imsgbus ~/imsgbus/config.yaml "$(/Users/admin/.local/bin/mise which imsgbus)" "$(/Users/admin/.local/bin/mise which imsg)"',
+  # imsgbus runs from one path across upgrades, since its Automation grant belongs to that path.
+  'mkdir -p ~/imsgbus/bin && cp "$(/Users/admin/.local/bin/mise which imsgbus)" ~/imsgbus/bin/imsgbus.new && mv -f ~/imsgbus/bin/imsgbus.new ~/imsgbus/bin/imsgbus',
+  "./grant-apple-events /Users/admin/imsgbus/bin/imsgbus /System/Applications/Messages.app",
+  './restart-on-change house.thurstons.imsgbus ~/imsgbus/config.yaml ~/imsgbus/bin/imsgbus "$(/Users/admin/.local/bin/mise which imsg)"',
   './restart-on-change house.thurstons.alloy ~/.config/alloy/config.alloy "$(/Users/admin/.local/bin/mise which alloy)"',
 ]

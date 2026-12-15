@@ -1,0 +1,28 @@
+#!/bin/sh
+# Grants a command-line tool Automation of an app. Nobody can answer the consent alert in this
+# headless VM, and an unanswered alert is saved as a denial, so the grant goes straight into the
+# user's TCC database, which SIP being off leaves writable. TCC keys a tool's grant to its path and
+# checks its code signature against the requirement stored here.
+set -eu
+client=$1
+app=$2
+db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+requirement() {
+  codesign -d -r- "$1" 2>&1 | sed -n 's/^designated => //p' >"$tmp/req"
+  csreq -r "$tmp/req" -b "$tmp/blob"
+  xxd -p "$tmp/blob" | tr -d '\n' | tr '[:lower:]' '[:upper:]'
+}
+client_req=$(requirement "$client")
+app_req=$(requirement "$app")
+bundle_id=$(defaults read "$app/Contents/Info" CFBundleIdentifier)
+
+where="service = 'kTCCServiceAppleEvents' AND client = '$client' AND client_type = 1 AND indirect_object_identifier = '$bundle_id'"
+current=$(sqlite3 "$db" "SELECT auth_value || hex(csreq) || hex(indirect_object_code_identity) FROM access WHERE $where")
+[ "$current" = "2$client_req$app_req" ] && exit 0
+sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, indirect_object_identifier_type, indirect_object_identifier, indirect_object_code_identity, flags) VALUES ('kTCCServiceAppleEvents', '$client', 1, 2, 3, 1, X'$client_req', 0, '$bundle_id', X'$app_req', 0)"
+# tccd caches decisions; it relaunches on demand.
+killall tccd 2>/dev/null || true
+echo "granted $client Automation of $bundle_id"

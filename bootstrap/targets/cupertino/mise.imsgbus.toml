@@ -15,12 +15,12 @@ source = "imsgbus/config.yaml.tera"
 template = true
 mode = "0600"
 
-# Messages belongs to the logged-in GUI session, so imsgbus runs as an agent in it. It runs its own
-# binary, not the shim: macOS holds the process launchd started responsible for imsg's Apple Events
-# to Messages, and only imsgbus carries the entitlement and the Automation grant to send them. mise
-# points `latest` at the newest installed version, which is the pinned one.
+# Messages belongs to the logged-in GUI session, so imsgbus runs as an agent in it. It runs the
+# copy of its binary the final hooks keep, not the shim: macOS holds the process launchd started
+# responsible for imsg's Apple Events to Messages, and only imsgbus carries the entitlement and
+# the Automation grant to send them.
 [bootstrap.macos.launchd.agents."house.thurstons.imsgbus"]
-program = "~/.local/share/mise/installs/github-thurstonsand-imsgbus/latest/imsgbus"
+program = "~/imsgbus/bin/imsgbus"
 args = ["-c", "config.yaml", "--no-update"]
 working_directory = "~/imsgbus"
 run_at_load = true
