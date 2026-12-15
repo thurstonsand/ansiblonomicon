@@ -449,36 +449,17 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
     },
   );
 
-  // The contact lookup runs an exact search on the network for a phone number, email address or
-  // @username, alongside a search of existing contacts by text.
+  // The network resolves the address itself, so it reaches people who aren't contacts yet.
   async function startChat(call: Call, network: string, to: string) {
     const accounts = await accountIDs(call, network);
     if (accounts.length > 1) throw new Error(`Thurston has ${accounts.length} ${network} accounts; open the chat in Beeper first.`);
     const [account] = accounts;
-    const found = await api(
-      call,
-      `/v1/accounts/${path(account)}/contacts?${new URLSearchParams({ query: to })}`,
-      object({ items: array(object({ ...User.fields, cannotMessage: boolean().optional() })) }),
-    );
-    const want = to.trim().toLowerCase().replace(/^@/, "");
-    const digits = (s: string) => s.replace(/\D/g, "");
-    const exact = found.items.filter(
-      (u) =>
-        u.email?.toLowerCase() === want ||
-        u.username?.toLowerCase().replace(/^@/, "") === want ||
-        (u.phoneNumber !== undefined && digits(want).length >= 7 && digits(u.phoneNumber).endsWith(digits(want))),
-    );
-    if (exact.length !== 1) {
-      const names = found.items.map((u) => person(u).name).join(", ");
-      throw new Error(`${network} found ${exact.length === 0 ? "no one" : "several people"} at ${to}${names ? ` (it found: ${names})` : ""}.`);
-    }
-    const [user] = exact;
-    if (user.cannotMessage) throw new Error(`${network} can't start a chat with ${to}.`);
-    const created = await api(call, "/v1/chats", object({ id: string() }), {
+    const user = to.startsWith("@") ? { username: to } : to.includes("@") ? { email: to } : { phoneNumber: to };
+    const started = await api(call, "/v1/chats/start", object({ id: string() }), {
       method: "POST",
-      body: { accountID: account, participantIDs: [user.id], type: "single" },
+      body: { accountID: account, user },
     });
-    return created.id;
+    return started.id;
   }
 
   const sent = object({ chatID: string(), pendingMessageID: string() });
