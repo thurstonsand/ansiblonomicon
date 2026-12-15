@@ -6,6 +6,12 @@
 
 T3 Code's desktop app uses the Nightly channel. The `windows-apps` post-packages hook installs the latest nightly x64 desktop release from `pingdotgg/t3code`, verifies its GitHub SHA256 digest, and silently installs it for the current user. Once the nightly executable is present, reconciliation skips installation and T3's own updater follows nightly releases; nightly builds default to that channel unless explicitly changed in the app. The stable winget package and the standalone CLI are not installed.
 
+`mise-global.toml` declares the Antigravity (`agy`), Codex, and Claude Code CLIs through mise's native registry backends. `mise windows -t mise` installs them without vendor installers changing shell profiles; their shims are on the user PATH for T3's provider discovery. Provider sign-in is a one-time interactive step, not managed credentials.
+
+The `mise` tag also merges eve-only unrestricted defaults from `agent-settings/` without replacing app-owned state: Codex uses `danger-full-access` with approvals disabled, Claude Code uses `bypassPermissions` with its sandbox disabled, and Antigravity accepts edits and runs tools without review or a terminal sandbox, including outside the workspace. Auto mode is deliberately not used because it enables the sandbox. These defaults take effect in new sessions; explicit session options and managed policies can override them.
+
+The shared `agent-config` pipeline is not registered on Windows: it requires Pi's librarian installation, a Unix virtualenv executable path, and Unix-oriented hooks and helpers. Until that capability is ported, these native mise merges own only eve's permission defaults; registered hosts use the shared renderers instead.
+
 A fresh Windows host needs Git for Windows and Developer Mode first, because the repo and its dotfiles are symlinks. Then:
 
 ```powershell

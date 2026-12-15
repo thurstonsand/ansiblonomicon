@@ -12,6 +12,9 @@ jj_signing_program = "C:/Users/thurs/AppData/Local/Microsoft/WindowsApps/op-ssh-
 
 [dotfiles]
 "~/.config/mise/config.toml" = { source = "mise-global.toml", mode = "symlink" }
+"~/.codex/config.toml/permissions" = { source = "agent-settings/codex.toml", merge = true }
+"~/.claude/settings.json/permissions" = { source = "agent-settings/claude.json", merge = true }
+"~/.gemini/antigravity-cli/settings.json/permissions" = { source = "agent-settings/agy.json.tera", template = "tera", merge = true }
 
 # Browse's own updater npm-installs a copy mise doesn't manage. Its stored mode, unlike the
 # env override, holds in agent shells, which inherit PATH but not mise's environment.

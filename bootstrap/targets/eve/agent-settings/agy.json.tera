@@ -1,0 +1,25 @@
+{# AGY strips default values at startup. Reset existing restrictions without recreating stripped keys. #}
+{% set target = env.USERPROFILE ~ "/.gemini/antigravity-cli/settings.json" %}
+{
+  "$schema": "https://antigravity.google/schemas/v1/settings.json",
+  "agentMode": "accept-edits",
+  "toolPermission": "always-proceed",
+  "artifactReviewPolicy": "always-proceed",
+{% if target is file %}
+{% set settings = read_json(path=target) %}
+{% if settings.enableTerminalSandbox is defined %}
+  "enableTerminalSandbox": false,
+{% endif %}
+{% if settings.permissions is defined %}
+  "permissions": {
+{% if settings.permissions.ask is defined %}
+    "ask": []{% if settings.permissions.deny is defined %},{% endif %}
+{% endif %}
+{% if settings.permissions.deny is defined %}
+    "deny": []
+{% endif %}
+  },
+{% endif %}
+{% endif %}
+  "allowNonWorkspaceAccess": true
+}

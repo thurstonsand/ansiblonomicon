@@ -1,5 +1,9 @@
 # Windows has no system python3 for hooks outside a project, as Unix hosts do.
 [tools]
+# Antigravity CLI. The vendor installer appends PATH lines to every shell profile; this does not.
+agy = "latest"
+claude-code = "latest"
+codex = "latest"
 python = "3.15"
 node = "lts"
 # Official Anomaly package, published with npm provenance; younger than the package-age gate.
