@@ -139,7 +139,12 @@ def main() -> None:
     defaults = [
         section for section in sections if section not in ("permissions", "hostname")
     ]
-    environments = ",".join(defaults)
+    environments = ",".join(
+        environment
+        for section in defaults
+        for environment in (section, f"{section}-host")
+        if environment == section or (target / f"mise.{environment}.toml").is_file()
+    )
     entries = defaults_status(target, environments) if defaults else []
     changed = [entry for entry in entries if entry.get("state") != "set"]
 
