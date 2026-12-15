@@ -12,6 +12,8 @@
 "winget:wez.wezterm" = "latest"
 # ChatGPT, from the Microsoft Store.
 "winget:9PLM9XGG6VKS" = "latest"
+# Raycast, from the Microsoft Store.
+"winget:9PFXXSHC64H3" = "latest"
 
 # Hansker ships its mouse controller only from its own site, outside winget. The
 # installer requires administrator, so installing it asks for UAC once.
@@ -28,6 +30,7 @@ if ! MSYS_NO_PATHCONV=1 reg query 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\C
 fi
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File windows-apps/amp.ps1
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File windows-apps/magic-trackpad.ps1
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File windows-apps/nvidia.ps1
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File windows-apps/t3.ps1
 '''
 

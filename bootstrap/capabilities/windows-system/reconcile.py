@@ -10,12 +10,16 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 from typing import cast
 import winreg
+import xml.etree.ElementTree as ET
 
-if sys.platform != "win32":
+if sys.platform == "win32":
+    from displays import reconcile_displays
+else:
     raise SystemExit("windows-system runs only on Windows")
 
 HIVES = {"HKLM": winreg.HKEY_LOCAL_MACHINE, "HKCU": winreg.HKEY_CURRENT_USER}
@@ -219,6 +223,63 @@ def reconcile_theme(declared: Path, *, check: bool) -> None:
         time.sleep(0.25)
 
 
+def current_wifi_mode(name: str) -> str:
+    with tempfile.TemporaryDirectory() as directory:
+        subprocess.run(
+            [
+                "netsh",
+                "wlan",
+                "export",
+                "profile",
+                f"name={name}",
+                f"folder={directory}",
+            ],
+            capture_output=True,
+            check=True,
+        )
+        profiles = list(Path(directory).glob("*.xml"))
+        if not profiles:
+            raise FileNotFoundError(
+                f"Wi-Fi profile {name!r} is not saved on this machine"
+            )
+        if len(profiles) != 1:
+            raise ValueError(f"Wi-Fi profile {name!r} exists on multiple interfaces")
+        mode = ET.parse(profiles[0]).findtext(
+            "{http://www.microsoft.com/networking/WLAN/profile/v1}connectionMode"
+        )
+        if mode not in ("auto", "manual"):
+            raise ValueError(f"Wi-Fi profile {name!r} has unexpected mode {mode!r}")
+        return mode
+
+
+def reconcile_wifi(declared: Path, *, check: bool) -> None:
+    with declared.open("rb") as stream:
+        profiles = cast(dict[str, str], tomllib.load(stream).get("wifi", {}))
+    for name, mode in profiles.items():
+        if mode not in ("auto", "manual"):
+            raise ValueError(f"wifi.{name}: expected 'auto' or 'manual', got {mode!r}")
+    for name, mode in profiles.items():
+        before = current_wifi_mode(name)
+        if before == mode:
+            continue
+        print(f"windows-system: Wi-Fi {name!r}: {before} -> {mode}")
+        if check:
+            continue
+        subprocess.run(
+            [
+                "netsh",
+                "wlan",
+                "set",
+                "profileparameter",
+                f"name={name}",
+                f"connectionmode={mode}",
+            ],
+            check=True,
+        )
+        if current_wifi_mode(name) != mode:
+            raise RuntimeError(f"Wi-Fi profile {name!r} still differs")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--declarations", type=Path, required=True)
@@ -226,6 +287,8 @@ def main() -> None:
     args = parser.parse_args()
     declared = cast(Path, args.declarations).resolve()
     timezone, values = declarations(declared)
+    reconcile_wifi(declared, check=args.check)
+    reconcile_displays(declared, check=args.check)
     reconcile_theme(declared, check=args.check)
     zone = current_timezone()
     if zone != timezone:

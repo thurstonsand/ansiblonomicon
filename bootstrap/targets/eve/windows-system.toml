@@ -1,10 +1,22 @@
 # A Windows time zone ID, as listed by `tzutil /l`.
 timezone = "Eastern Standard Time"
 
+[wifi]
+"Lunar Tear" = "manual"
+YoRHa = "auto"
+
 [theme]
 name = "city-ruins.theme"
 source = "../../capabilities/terminal-theme/city-ruins/windows.theme"
 wallpaper = "../no9-type-s/omarchy/themes/city-ruins/backgrounds/wallhaven-y83x8g.jpg"
+
+[displays.DELA1E4]
+width = 3440
+height = 1440
+refresh_hz = 120
+bits_per_channel = 10
+color_format = "rgb"
+dynamic_range = "full"
 
 # Integers are REG_DWORD values; strings are REG_SZ.
 
