@@ -449,13 +449,49 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
     },
   );
 
+  // The contact lookup runs an exact search on the network for a phone number, email address or
+  // @username, alongside a search of existing contacts by text.
+  async function startChat(call: Call, network: string, to: string) {
+    const accounts = await accountIDs(call, network);
+    if (accounts.length > 1) throw new Error(`Thurston has ${accounts.length} ${network} accounts; open the chat in Beeper first.`);
+    const [account] = accounts;
+    const found = await api(
+      call,
+      `/v1/accounts/${path(account)}/contacts?${new URLSearchParams({ query: to })}`,
+      object({ items: array(object({ ...User.fields, cannotMessage: boolean().optional() })) }),
+    );
+    const want = to.trim().toLowerCase().replace(/^@/, "");
+    const digits = (s: string) => s.replace(/\D/g, "");
+    const exact = found.items.filter(
+      (u) =>
+        u.email?.toLowerCase() === want ||
+        u.username?.toLowerCase().replace(/^@/, "") === want ||
+        (u.phoneNumber !== undefined && digits(want).length >= 7 && digits(u.phoneNumber).endsWith(digits(want))),
+    );
+    if (exact.length !== 1) {
+      const names = found.items.map((u) => person(u).name).join(", ");
+      throw new Error(`${network} found ${exact.length === 0 ? "no one" : "several people"} at ${to}${names ? ` (it found: ${names})` : ""}.`);
+    }
+    const [user] = exact;
+    if (user.cannotMessage) throw new Error(`${network} can't start a chat with ${to}.`);
+    const created = await api(call, "/v1/chats", object({ id: string() }), {
+      method: "POST",
+      body: { accountID: account, participantIDs: [user.id], type: "single" },
+    });
+    return created.id;
+  }
+
   const sent = object({ chatID: string(), pendingMessageID: string() });
 
   const sendMessage = mutation(
     {
-      description: "Send a message: text, a file, or both. It goes exactly where chat_id says, never to another network.",
+      description:
+        "Send a message: text, a file, or both. It goes exactly where chat_id says, never to another network. " +
+        "For someone with no chat on that network yet, give to and network instead of chat_id.",
       input: object({
-        chat_id: string(),
+        chat_id: string().optional(),
+        to: string({ minLength: 1, description: "A phone number, email address or @username." }).optional(),
+        network: NetworkName,
         text: string({ minLength: 1 }).optional(),
         upload_id: string({ minLength: 1, description: "From upload_file." }).optional(),
         reply_to_id: string().optional(),
@@ -464,7 +500,10 @@ export default defineApp({ app: { accounts: { beeper } } }, async ({ app }) => {
     },
     async (call, input) => {
       if (!input.text && !input.upload_id) throw new Error("Send text, a file, or both.");
-      const result = await api(call, `/v1/chats/${path(input.chat_id)}/messages`, sent, {
+      if (!input.chat_id === !input.to) throw new Error("Give chat_id, or to with network.");
+      if (input.to && !input.network) throw new Error("Give the network to reach them on.");
+      const chatID = input.chat_id ?? (await startChat(call, input.network!, input.to!));
+      const result = await api(call, `/v1/chats/${path(chatID)}/messages`, sent, {
         method: "POST",
         body: {
           ...(input.text && { text: input.text }),
@@ -577,7 +616,7 @@ Tools
 - list_chats finds a chat by person or group name, and with unread_only, what is new along with the messages.
 - get_messages reads a chat; search_messages finds words across chats.
 - get_image shows an image or video attachment.
-- send_message sends text, a file, or both; upload_file first uploads the file.
+- send_message sends text, a file, or both, and starts a chat with someone who has none on that network; upload_file first uploads the file.
 - react, edit_message, delete_message and mark_read act on a message or chat.
 
 Choosing a chat
