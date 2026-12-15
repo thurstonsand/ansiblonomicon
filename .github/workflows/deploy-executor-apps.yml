@@ -22,7 +22,7 @@ jobs:
     env:
       EXECUTOR_ACCESS_TOKEN: ${{ secrets.EXECUTOR_ACCESS_TOKEN }}
       EXECUTOR_ORGANIZATION: 6e26c3df-cc7f-4ee6-923b-e9c3672a3442
-      EXECUTOR_CLI_VERSION: 2.0.0-beta.37
+      EXECUTOR_CLI_VERSION: 2.0.0-beta.87
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
