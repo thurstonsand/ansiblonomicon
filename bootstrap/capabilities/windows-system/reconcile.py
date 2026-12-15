@@ -19,6 +19,7 @@ import xml.etree.ElementTree as ET
 
 if sys.platform == "win32":
     from displays import reconcile_displays
+    from drives import reconcile_drives
 else:
     raise SystemExit("windows-system runs only on Windows")
 
@@ -107,7 +108,7 @@ def elevate(declared: Path) -> None:
             **os.environ,
             "WINDOWS_SYSTEM_PYTHON": sys.executable,
             "WINDOWS_SYSTEM_ARGUMENTS": subprocess.list2cmdline(
-                [script, "--declarations", str(declared)]
+                [script, "--declarations", str(declared), "--registry-only"]
             ),
         },
         check=False,
@@ -284,15 +285,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--declarations", type=Path, required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--registry-only", action="store_true")
     args = parser.parse_args()
     declared = cast(Path, args.declarations).resolve()
     timezone, values = declarations(declared)
-    reconcile_wifi(declared, check=args.check)
-    reconcile_displays(declared, check=args.check)
-    reconcile_theme(declared, check=args.check)
-    zone = current_timezone()
-    if zone != timezone:
-        print(f"windows-system: time zone: {zone!r} -> {timezone!r}")
+    zone = timezone
+    if not args.registry_only:
+        reconcile_wifi(declared, check=args.check)
+        reconcile_drives(declared, check=args.check)
+        reconcile_displays(declared, check=args.check)
+        reconcile_theme(declared, check=args.check)
+        zone = current_timezone()
+        if zone != timezone:
+            print(f"windows-system: time zone: {zone!r} -> {timezone!r}")
     pending = drifted(values)
     for value in pending:
         before = current(value)
@@ -301,7 +306,7 @@ def main() -> None:
     if args.check:
         return
     # Users hold the time zone privilege by default, so this needs no elevation.
-    if zone != timezone:
+    if not args.registry_only and zone != timezone:
         subprocess.run(["tzutil", "/s", timezone], check=True)
         if current_timezone() != timezone:
             raise RuntimeError(f"time zone is still {current_timezone()!r}")

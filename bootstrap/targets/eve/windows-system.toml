@@ -5,6 +5,11 @@ timezone = "Eastern Standard Time"
 "Lunar Tear" = "manual"
 YoRHa = "auto"
 
+[drives.Z]
+remote = '\\pod042.thurstons.house\media'
+username = "thurstonsand"
+password_secret = "SAMBA_MEDIA_PASSWORD"
+
 [theme]
 name = "city-ruins.theme"
 source = "../../capabilities/terminal-theme/city-ruins/windows.theme"
