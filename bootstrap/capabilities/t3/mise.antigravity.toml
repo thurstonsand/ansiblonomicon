@@ -1,5 +1,6 @@
 # T3 isolates its Antigravity provider config and app-data under sha256("antigravity").
-# Link the customizations agent-harness and agent-config own in ~/.gemini/config/ plus
+# T3 Code (>= v0.1.14) natively links config/mcp_config.json and config/skills; link the
+# remaining customizations agent-harness and agent-config own in ~/.gemini/config/ plus
 # host-local MCP OAuth tokens (seeded empty when absent so the symlink source exists without
 # committing credentials), leaving T3-owned runtime state (config.json, .migrated, projects/)
 # untouched.
@@ -11,11 +12,6 @@ if [ ! -e "$target" ]; then
   (umask 077 && printf "{}\n" > "$target")
 fi
 chmod 600 "$target"
-mcp_config=~/.gemini/config/mcp_config.json
-if [ ! -e "$mcp_config" ]; then
-  mkdir -p "$(dirname "$mcp_config")"
-  printf '{"mcpServers": {}}\n' > "$mcp_config"
-fi
 '''
 
 [dotfiles]
@@ -23,6 +19,4 @@ fi
 "~/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/config/agents" = { source = "~/.gemini/config/agents", mode = "symlink" }
 "~/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/config/hooks" = { source = "~/.gemini/config/hooks", mode = "symlink" }
 "~/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/config/hooks.json" = { source = "~/.gemini/config/hooks.json", mode = "symlink" }
-"~/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/config/mcp_config.json" = { source = "~/.gemini/config/mcp_config.json", mode = "symlink" }
-"~/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/config/skills" = { source = "~/.gemini/config/skills", mode = "symlink" }
 "~/.t3/userdata/providers/antigravity/ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32/antigravity-acp/mcp_oauth_tokens.json" = { source = "~/.gemini/antigravity-cli/mcp_oauth_tokens.json", mode = "symlink" }
