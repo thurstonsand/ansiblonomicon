@@ -251,7 +251,7 @@ amp:
   plugins:
     code-review:
       instructions: ../../../agents/project-management/agents/code-review.md
-      model: google.gemini_neon
+      model: anthropic.fable
       effort: high
     oracle:
       source: "https://ampcode.com/@amp/plugins/oracle.ts"
