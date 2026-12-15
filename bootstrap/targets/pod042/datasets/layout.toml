@@ -26,6 +26,10 @@ shared = true
 mountpoint = "/mnt/ark/timemachine"
 shared = false
 
+[datasets."ark/archive"]
+mountpoint = "/mnt/ark/archive"
+shared = false
+
 [datasets."black-box/docker"]
 mountpoint = "/mnt/black-box/docker"
 shared = false
