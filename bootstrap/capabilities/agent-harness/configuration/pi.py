@@ -97,22 +97,22 @@ def _profile(
         sol, opus = wm["gpt_sol"]["pi_alias"], wm["opus"]["pi_alias"]
         fable, astra = wm["fable"]["pi_alias"], wm["gpt_astra"]["pi_alias"]
         return {
-            "provider": gateway["anthropic_provider"],
-            "model": str(wm["opus"]["version"]).removesuffix("[1m]"),
+            "provider": gateway["openai_provider"],
+            "model": wm["gpt_astra"]["version"],
             "librarian": sol,
             "auto_title": wm["sonnet"]["pi_alias"],
             "handoff": sol,
             "vibe": wm["gpt_luna"]["pi_alias"],
             "enabled": [
+                f"{astra}:high",
                 f"{opus}:high",
                 f"{fable}:high",
-                f"{astra}:medium",
                 f"{sol}:medium",
             ],
             "roster": [
+                f"{astra}:high",
                 f"{opus}:high",
                 f"{fable}:xhigh",
-                f"{astra}:high",
                 f"{sol}:low",
             ],
             "packages": [*data.get("piWorkPackages", []), *WORK_PACKAGES],

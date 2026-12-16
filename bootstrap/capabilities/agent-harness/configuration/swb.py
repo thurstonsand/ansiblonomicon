@@ -15,9 +15,6 @@ NEON = (
     " performance and optimizations"
 )
 IMPLEMENTER = "Implementer, coordinator; best for coordinating other agents"
-WORKHORSE = (
-    "Default workhorse, implementer; also great for prose and thinking through problems"
-)
 EXPLORER = "Exploration subagent; digging for answers/explanations"
 
 
@@ -32,8 +29,10 @@ def _profile(hostname: str, data: dict[str, Any]) -> dict[str, str]:
             # The local Claude overlay points the bare alias at the gateway's Opus.
             "claude_opus": "opus",
             "codex_explorer": wm["gpt_sol"]["version"],
+            "pi_astra": wm["gpt_astra"]["pi_alias"],
             "pi_opus": wm["opus"]["pi_alias"],
             "pi_sol": wm["gpt_sol"]["pi_alias"],
+            "astra": _scores(9, 7, 2),
             "workhorse": _scores(8, 8, 4),
             "explorer": _scores(4, 3, 9),
         }
@@ -66,30 +65,18 @@ def _pi(alias: str, effort: str, use: str) -> dict[str, Any]:
 
 def _presets(profile: dict[str, str]) -> list[dict[str, Any]]:
     # swb's picker lists presets in this order, starting from the default.
-    if "pi_astra" in profile:
-        head = [
-            {
-                **_pi(profile["pi_astra"], "high", f"{ASTRA} ({profile['astra']})"),
-                "default": True,
-            },
-            _pi(profile["pi_neon"], "high", f"{NEON} ({profile['neon']})"),
-            _pi(
-                profile["pi_opus"],
-                "high",
-                f"{IMPLEMENTER} ({profile['workhorse']})",
-            ),
-        ]
-    else:
-        head = [
-            {
-                **_pi(
-                    profile["pi_opus"], "high", f"{WORKHORSE} ({profile['workhorse']})"
-                ),
-                "default": True,
-            },
-        ]
+    neon = (
+        [_pi(profile["pi_neon"], "high", f"{NEON} ({profile['neon']})")]
+        if "pi_neon" in profile
+        else []
+    )
     return [
-        *head,
+        {
+            **_pi(profile["pi_astra"], "high", f"{ASTRA} ({profile['astra']})"),
+            "default": True,
+        },
+        *neon,
+        _pi(profile["pi_opus"], "high", f"{IMPLEMENTER} ({profile['workhorse']})"),
         _pi(profile["pi_sol"], "high", "Use when pi on GPT Sol is requested."),
         {
             "harness": "claude",
