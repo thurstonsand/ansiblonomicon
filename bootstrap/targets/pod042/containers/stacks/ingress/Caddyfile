@@ -48,6 +48,10 @@ bazarr.thurstons.house {
 	import local_only bazarr:6767
 }
 
+cleanuparr.thurstons.house {
+	import local_only cleanuparr:11011
+}
+
 dash.thurstons.house {
 	import local_only homepage:3000
 }

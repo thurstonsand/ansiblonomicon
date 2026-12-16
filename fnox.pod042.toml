@@ -2,6 +2,7 @@ import = ["fnox.toml"]
 
 [secrets]
 CLOUDFLARE_TOKEN = { provider = "agent", value = "op://agent/5cimwvc3mbcr6cikiv3wcmhekm/tunnel/token" }
+CLEANUPARR_API_KEY = { provider = "agent", value = "op://agent/ro7zcfmc23uk2bsvxjpviphmlm/api key" }
 CLI_PROXY_API_MANAGEMENT_KEY = { provider = "agent", value = "op://agent/vf3jsatixwtzauzoebt66xkiqe/admin apikey" }
 DOPPELCLAUDE_OPENCODE_ENVIRONMENT_HEADING = { provider = "agent", value = "op://agent/mljfrbxj7lptq25mu25mtf6m3q/opencode environment heading" }
 XGS_PON_PASSWORD = { provider = "agent", value = "op://agent/fybwsg6a6cfbq5bvkg7y2ehbgy/password" }

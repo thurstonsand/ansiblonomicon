@@ -3,6 +3,7 @@ locals {
     "anypod.thurstons.house",
     "bazarr.thurstons.house",
     "blog.thurstons.house",
+    "cleanuparr.thurstons.house",
     "cli-proxy-api.thurstons.house",
     "dash.thurstons.house",
     "logs.thurstons.house",

@@ -149,6 +149,11 @@ owner = "thurstonsand"
 group = "media"
 mode = "0700"
 
+[bootstrap.directories."/mnt/black-box/docker/arr-apps/cleanuparr/config"]
+owner = "thurstonsand"
+group = "media"
+mode = "0700"
+
 [bootstrap.directories."/mnt/black-box/docker/ddclient/ddclient/config"]
 owner = "thurstonsand"
 group = "media"

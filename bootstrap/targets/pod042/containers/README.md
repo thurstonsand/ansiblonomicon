@@ -20,6 +20,20 @@ The series match-score cutoff is 85%; Jimaku's series/season/episode/year matche
 
 Nichijou S01E01–E26 use Jimaku's [BD-timed Japanese subtitles](https://jimaku.cc/entry/704), aligned against the existing English tracks and uploaded through Bazarr. The Netflix-timed files do not match these releases' mid-episode breaks and extended episodes. Check timing when replacing the videos; matching episode numbers alone is insufficient.
 
+## Indexer scope
+
+Nyaa carries fake live-action releases that ship a Windows executable in place of the episode, so Sonarr and Radarr send it only titles tagged `animated`. Each app's `Animated` automatic-tagging rule applies that tag to every title whose genres include Animation or Anime. Genre covers animated series that Sonarr types as Standard, which a series-type rule would miss. Knaben, which mirrors Nyaa and The Pirate Bay, stays unscoped: its Pirate Bay results are the main source of live-action back catalogs. These tags live in the applications' persistent state; configure them through Settings → Tags and each indexer's Tags field.
+
+## Queue cleanup
+
+Cleanuparr runs in `arr-apps`, with a LAN-only interface at <https://cleanuparr.thurstons.house>. It reaches Sonarr and Radarr by service name, and qBittorrent through Gluetun's `qbittorrent` alias on the ingress network. LAN clients skip its login because it trusts Caddy's forwarded client address. The admin account and API key are in the `Cleanuparr` 1Password item (`CLEANUPARR_API_KEY`). Settings, strikes and history live under `/mnt/black-box/docker/arr-apps/cleanuparr/config`, not in the repository.
+
+Cleanuparr leaves private-tracker torrents alone. Those trackers are trusted, and skipping files or dropping a torrent early counts as a hit-and-run there.
+
+Every five minutes the malware blocker checks each queued public torrent's file names against the community `blacklist_permissive` list. That list blocks executables and archives but keeps subtitles and FLAC. When every file in a torrent is blocked, Cleanuparr deletes the torrent, blocklists the release and searches again.
+
+Every 30 minutes the queue cleaner strikes public downloads that are stalled with no progress, stuck fetching metadata, or errored. Any progress resets a stall's strikes, so slow downloads that take days are kept. Six strikes remove and blocklist the download, then trigger a replacement search. Completed downloads that fail to import are struck only when the app reports an executable or potentially dangerous file; every other import failure waits for manual import. Downloads blocked only because the app matched them by ID, or could not tell whether a file is a sample, are force-imported. The download cleaner is off.
+
 ## DNS assertion
 
 Docker writes each container's `/etc/resolv.conf` on the host at container **start** and bind-mounts it in; it never revisits the file afterwards. If the host had no nameserver at that moment, the container gets `nameserver 127.0.0.11` with `# NO EXTERNAL NAMESERVERS DEFINED`, the embedded resolver has nothing to forward to, and every external lookup returns SERVFAIL until someone restarts the container. Host-network containers get the same file with no nameserver line at all.

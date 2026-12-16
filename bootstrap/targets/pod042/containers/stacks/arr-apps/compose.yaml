@@ -1,23 +1,3 @@
-x-swaparr: &swaparr
-  image: ghcr.io/thijmengthn/swaparr:latest
-  # dockerd ignores depends_on when it restarts containers at boot, and swaparr
-  # only refreshes its health after a 30m scan, so a first scan against a
-  # warming API stays unhealthy. Wait until the API answers with JSON.
-  entrypoint: ["/bin/sh", "-c"]
-  command:
-    - >-
-      until wget -qO- --header "X-Api-Key: $$APIKEY" "$$BASEURL/api/v3/health" | grep -q '^\['; do sleep 5; done; exec swaparr
-  restart: unless-stopped
-
-x-swaparr-environment: &swaparr-environment
-  MAX_STRIKES: "6"
-  SCAN_INTERVAL: 30m
-  MAX_DOWNLOAD_TIME: 6h
-  IGNORE_ABOVE_SIZE: 25GB
-  REMOVE_FROM_CLIENT: "true"
-  STRIKE_QUEUED: "false"
-  DRY_RUN: "false"
-
 services:
   flaresolverr:
     image: ghcr.io/flaresolverr/flaresolverr:latest
@@ -125,27 +105,25 @@ services:
       - ingress
     restart: unless-stopped
 
-  swaparr-sonarr:
-    <<: *swaparr
+  cleanuparr:
+    image: ghcr.io/cleanuparr/cleanuparr:latest
     environment:
-      <<: *swaparr-environment
-      BASEURL: http://sonarr:8989
-      APIKEY: "${SONARR_API_KEY:?required}"
-      PLATFORM: sonarr
-    depends_on:
-      sonarr:
-        condition: service_healthy
-
-  swaparr-radarr:
-    <<: *swaparr
-    environment:
-      <<: *swaparr-environment
-      BASEURL: http://radarr:7878
-      APIKEY: "${RADARR_API_KEY:?required}"
-      PLATFORM: radarr
-    depends_on:
-      radarr:
-        condition: service_healthy
+      PUID: "1000"
+      PGID: "3000"
+      TZ: America/New_York
+    volumes:
+      - /mnt/black-box/docker/arr-apps/cleanuparr/config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:11011/health >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    # ingress carries Caddy and Gluetun's qbittorrent alias.
+    networks:
+      - default
+      - ingress
+    restart: unless-stopped
 
   recyclarr:
     image: ghcr.io/recyclarr/recyclarr:8
