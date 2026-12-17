@@ -63,7 +63,7 @@ def _pi(alias: str, effort: str, use: str) -> dict[str, Any]:
     }
 
 
-def _presets(profile: dict[str, str]) -> list[dict[str, Any]]:
+def _presets(profile: dict[str, str], astra_effort: str) -> list[dict[str, Any]]:
     # swb's picker lists presets in this order, starting from the default.
     neon = (
         [_pi(profile["pi_neon"], "high", f"{NEON} ({profile['neon']})")]
@@ -72,11 +72,15 @@ def _presets(profile: dict[str, str]) -> list[dict[str, Any]]:
     )
     return [
         {
-            **_pi(profile["pi_astra"], "high", f"{ASTRA} ({profile['astra']})"),
+            **_pi(profile["pi_astra"], astra_effort, f"{ASTRA} ({profile['astra']})"),
             "default": True,
         },
         *neon,
         _pi(profile["pi_opus"], "high", f"{IMPLEMENTER} ({profile['workhorse']})"),
+        {
+            **_pi(profile["pi_opus"], "medium", "Use for Operator sessions."),
+            "operator_default": True,
+        },
         _pi(profile["pi_sol"], "high", "Use when pi on GPT Sol is requested."),
         {
             "harness": "claude",
@@ -111,5 +115,8 @@ def render(
     # Appended rather than replaced in place, which would glue the next table to the last preset.
     if "presets" in document:
         del document["presets"]
-    document["presets"] = _presets(_profile(hostname, data))
+    document["presets"] = _presets(
+        _profile(hostname, data),
+        data["models"]["openai"]["gpt_astra"]["agent_harness"]["effort"],
+    )
     return {relative: tomlkit.dumps(document)}

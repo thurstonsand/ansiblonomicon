@@ -8,6 +8,7 @@ import sys
 from typing import cast
 
 from catalogue import mapping
+from delegation_roles import roles
 from render_amp_plugins import EFFORTS, text
 import yaml
 
@@ -26,11 +27,16 @@ def render(capability: Path, guidance: str) -> dict[str, str]:
     document = mapping(yaml.safe_load((capability / "models.yml").read_text()))
     models = mapping(document["models"])
     account = mapping(mapping(document["amp"])["account"])
-    default = mapping(account["default"])
-    effort = text(default, "effort")
-    if effort not in EFFORTS:
-        raise ValueError(f"Unknown default effort {effort!r}")
-    model = alias(models, text(default, "model"))
+    modes = mapping(account["modes"])
+    overrides = {}
+    for name in ("puck", "project-puck"):
+        mode = mapping(modes[name])
+        effort = text(mode, "effort")
+        if effort not in EFFORTS:
+            raise ValueError(f"Unknown {name} effort {effort!r}")
+        overrides[name] = {
+            "main": {"model": alias(models, text(mode, "model")), "effort": effort}
+        }
     top_models = account["top_models"]
     if not isinstance(top_models, list):
         raise ValueError("Expected top_models to be a list of model tiers")
@@ -44,20 +50,24 @@ def render(capability: Path, guidance: str) -> dict[str, str]:
         raise ValueError(
             f"Amp guidance is {len(guidance)} characters; the limit is {GUIDANCE_LIMIT}"
         )
-    instructions = account["puck_instructions"]
-    puck = "" if instructions is None else (capability / str(instructions)).read_text()
+    puck = (
+        "When you start a thread with `create_thread`, I want you to set both `model` "
+        "and `effort` by the thread's primary task. My explicit choices override these defaults.\n\n"
+    ) + "\n".join(
+        f"- {name}: `{alias(models, text(role, 'model'))}`, `{level}` effort."
+        for name, role, level in roles(document)
+    )
     if len(puck) > GUIDANCE_LIMIT:
         raise ValueError(
             f"Puck instructions are {len(puck)} characters; the limit is {GUIDANCE_LIMIT}"
         )
-    pin = {"main": {"model": model, "effort": effort}}
     return {
         "global_agent_guidance": guidance,
         "puck_instructions": puck,
         "puck_speed": speed,
-        "model_picker_auto": model,
+        "model_picker_auto": alias(models, text(account, "default")),
         "model_picker_pins": ",".join(pins),
-        "mode_model_overrides": json.dumps({"puck": pin, "project-puck": pin}),
+        "mode_model_overrides": json.dumps(overrides),
     }
 
 

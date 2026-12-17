@@ -108,16 +108,13 @@ If you're reaching for a subagent, consider the following:
 {% if vars.host_profile == "work" %}
 | model                 | role                                | thinking level | cost | intelligence | taste | notes                                                                                                            |
 | --------------------- | ----------------------------------- | -------------- | ---- | ------------ | ----- | ---------------------------------------------------------------------------------------------------------------- |
-| bedrock.gpt-6.3-astra | default, general workhorse, prose   | high           | 2    | 9            | 7     | default model for general and complex work; best for prose and human-facing writing; strong on visual and audio |
+| bedrock.gpt-6.3-astra | default, general workhorse, prose   | medium         | 2    | 9            | 7     | default model for general and complex work; best for prose and human-facing writing; strong on visual and audio |
 | claude-5-5-opus       | implementer, coordinator            | high           | 4    | 8            | 8     | best for coordinating other agents                                                                               |
 | bedrock.gpt-6.2-sol   | exploration subagent                | low            | 9    | 4            | 3     | digging for answers/explanations                                                                                 |
 {% else %}
 | model           | role                             | thinking level | cost | intelligence | taste | notes                                                                                |
 | --------------- | -------------------------------- | -------------- | ---- | ------------ | ----- | ------------------------------------------------------------------------------------ |
-| gpt-6.3-astra   | default, general workhorse       | high           | 6    | 9            | 7     | default model for general and complex work; strong on visual and audio understanding |
-| gemini-4-neon   | human-facing, prose, performance | high           | 7    | 7            | 5     | best coherence and readability; great for performance and optimizations              |
-| claude-opus-5-5 | implementer, coordinator         | high           | 6    | 8            | 8     | best for coordinating other agents                                                   |
-| gpt-6.2-sol     | exploration subagent             | low            | 9    | 4            | 3     | digging for answers/explanations                                                     |
+{{ exec(command="../../../.venv/bin/python ../../capabilities/agent-harness/delegation_roles.py") | trim }}
 {% endif %}
 (1-10, higher is better across all axes)
 

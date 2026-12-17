@@ -88,6 +88,7 @@ models:
       max_output: 128000
       vision: true
       agent_harness:
+        effort: &astra_effort medium
         aliases:
           pi: "openai/gpt-6.3-astra"
           amp: "openai/gpt-6.3-astra"
@@ -227,27 +228,59 @@ models:
         thinking: true
       zed: true
 
+# Personal delegation roles, shared by host instructions and Puck.
+delegation_roles:
+  General or complex work (default):
+    model: openai.gpt_astra
+    effort: *astra_effort
+    cost: 6
+    intelligence: 9
+    taste: 7
+    notes: strong on visual and audio understanding
+  Human-facing prose or performance optimization:
+    model: google.gemini_neon
+    effort: high
+    cost: 7
+    intelligence: 7
+    taste: 5
+    notes: best coherence and readability
+  Implementation or coordination:
+    model: anthropic.opus
+    effort: high
+    cost: 6
+    intelligence: 8
+    taste: 8
+    notes: best for coordinating other agents
+  Exploration or investigation:
+    model: openai.gpt_sol
+    effort: low
+    cost: 9
+    intelligence: 4
+    taste: 3
+    notes: digging for answers and explanations
+
 # =============================================================================
 # AMP - Plugin model and reasoning-effort overrides
 # =============================================================================
 # Models name tiers above through their `agent_harness.aliases.amp`.
 amp:
-  # Amp account settings, kept server-side. `default` is what new threads
-  # start on and what Puck and Spaces run. After changing this section or
+  # Amp account settings, kept server-side. After changing this section or
   # instructions/AGENTS.md.tera, run `mise run amp:settings`; in an Amp
   # thread, read its keys with manage_amp and update only those that differ.
   # No CLI or CI path can apply them.
   account:
-    default:
-      model: openai.gpt_astra
-      effort: high
+    default: openai.gpt_astra
+    modes:
+      puck: &coordinator
+        model: anthropic.opus
+        effort: medium
+      project-puck: *coordinator
     top_models:
       - openai.gpt_astra
       - google.gemini_neon
       - anthropic.opus
       - anthropic.fable
     puck_speed: standard
-    puck_instructions: null
   plugins:
     code-review:
       instructions: ../../../agents/project-management/agents/code-review.md

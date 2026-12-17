@@ -91,6 +91,7 @@ def _profile(
     models: Mapping[str, Any],
     data: Mapping[str, Any],
 ) -> dict[str, Any]:
+    astra_effort = models["openai"]["gpt_astra"]["agent_harness"]["effort"]
     if hostname == WORK_HOST:
         wm = data["work_models"]
         gateway = data["work_gateway"]
@@ -104,13 +105,13 @@ def _profile(
             "handoff": sol,
             "vibe": wm["gpt_luna"]["pi_alias"],
             "enabled": [
-                f"{astra}:high",
+                f"{astra}:{astra_effort}",
                 f"{opus}:high",
                 f"{fable}:high",
                 f"{sol}:medium",
             ],
             "roster": [
-                f"{astra}:high",
+                f"{astra}:{astra_effort}",
                 f"{opus}:high",
                 f"{fable}:xhigh",
                 f"{sol}:low",
@@ -140,14 +141,14 @@ def _profile(
         "handoff": aliases["sol"],
         "vibe": aliases["haiku"],
         "enabled": [
-            f"{aliases['astra']}:high",
+            f"{aliases['astra']}:{astra_effort}",
             f"{aliases['neon']}:high",
             f"{aliases['opus']}:high",
             f"{aliases['fable']}:high",
             f"{aliases['sol']}:medium",
         ],
         "roster": [
-            f"{aliases['astra']}:high",
+            f"{aliases['astra']}:{astra_effort}",
             f"{aliases['neon']}:high",
             f"{aliases['opus']}:high",
             f"{aliases['fable']}:xhigh",
@@ -234,7 +235,9 @@ def _settings(
     settings: dict[str, Any] = {
         "defaultProvider": profile["provider"],
         "defaultModel": profile["model"],
-        "defaultThinkingLevel": "high",
+        "defaultThinkingLevel": models["openai"]["gpt_astra"]["agent_harness"][
+            "effort"
+        ],
         "notices": {
             "cacheMisses": True,
             "cacheWarming": True,
