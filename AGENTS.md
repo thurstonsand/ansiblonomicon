@@ -37,7 +37,7 @@ The `no-chat-comments` hook/extension was removed from the repo, with temporary 
 Remaining hosts to reconcile (`mise agent-harness` on each):
 
 - [x] `pod042`
-- [ ] `no9-type-s`
+- [x] `no9-type-s`
 - [x] `pod153`
 - [x] `ML-DFC6YK6VJQ` (work machine)
 
