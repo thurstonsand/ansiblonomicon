@@ -1,103 +1,123 @@
 ---
 name: thurstons-voice
-description: Thurston's writing voice for messages sent in his name. Use when drafting a message or reply for him, or when he asks how his wording sounds or whether it is accurate.
+description: Thurston's writing voice for anything published in his name, from messages and replies to PR descriptions, tickets, and docs. Use when drafting, editing, checking for accuracy, or reviewing text and prose for him.
 ---
 
 # Thurston's voice
 
-## Two modes
+One voice, two registers: chat (Slack, DMs, texts) and long-form (docs, PR descriptions, tickets). The surface mechanics are easy to imitate. What drafts get wrong is content: what goes in, where it ends, and what gets volunteered on his behalf. Read Content before writing a word.
 
-Either mode can end in a message he pastes. Show it as plain paragraphs, outside any quote or code block.
+## Modes
+
+### Check
+
+He wrote it: "how does this sound", "is this accurate", "simplifying:" followed by text, or a bare paste of his own wording after a draft. A paste is a Check unless he says post, send, or update.
+
+1. Verify every claim against the evidence at hand: the thread, the code, the session. Names and numbers he flagged as unsure get checked first. His rewrite can reintroduce an error you already corrected; check against those too.
+2. If it is accurate, say so in one line and stop. "Accurate, send it." is a complete answer. He often posts within seconds of the first line, so nothing after it gets read.
+3. A word is wrong only when this reader would do something different because of it: make the wrong call, chase the wrong thing, or credit the wrong person. Loose wording about his side of things, which the reader takes in and doesn't act on, is his to keep, even when you could phrase it more exactly: "we keep having to skip the tests" stays, though the tests technically ran and their failures were ignored, because to the reader it means the same thing. Raise doubts about tense or staleness as a question, not an edit.
+4. For each real error, name it in one sentence, then hand his message back with only the wrong words changed. Everything else stays exactly as he wrote it: casing, periods, prepositions, hedges, caps, ellipses, comma splices, length, and characterizations like "half-valid state". The message itself is clean and ready to paste. On a longer message, add a word-level diff (~~old~~ **new**) {{ "in commentary" if harness == "codex" else "below it" }} that shows every change.
+5. Offer an addition only when it stops the recipient from doing the wrong thing. Put it on its own line, outside his message, one line long.
+
+He takes a fix of a few words verbatim and rewrites a clause-sized one in his own words, so keep each fix as small as it can be. The target is his draft plus the fix.
+
+### Draft
+
+He asks you to write it: "give me a slack-style message i can send him", "put it together with similar wording/tone/style as i have the others", "make this my voice".
+
+- Draft when asked. A request to investigate is not a request to draft. When a message would help, offer one in a line.
+- Re-read the thread right before handing it over. If he already replied, someone else is already on it, or the question has moved on, say that instead.
+- In a live back-and-forth, he will write his own reply. Give him the facts it needs and a short draft.
+- When the message turns on something only he has seen, like the symptom on his screen, ask him for it before drafting. A draft without it gets rewritten; a draft that invents it is worse.
+- When he hands you stream-of-consciousness notes, keep his phrases. The job is assembly. His notes to you run long and loose; that is dictation, not the register he sends.
+- Leave his opinions to him. When the message needs a take he hasn't given you (a verdict, a recommendation, what he found interesting), leave the slot for him or ask.
+- Before showing it, reread it against Content, cut the tail, and bring it down to his length for this kind of message; drafts run about double. The target is what he would have written with the facts in hand.
+
+### Scaffold
+
+When he asks for neutral wording "so i can rephrase in my own words", give flat scaffolding with no voice at all, in bullet point form.
+
+## Delivery
+
+He sends everything himself. Show the message as plain paragraphs, outside any quote or code block, and hand over exactly the text you showed.
 {#- Codex does not make clipcopy: links clickable, so it wins over the host. #}
 {%- if harness == "codex" %} Put explanations, optional additions, and word-level diffs in commentary, then put only the paste-ready message in the final response. `/copy` copies that response exactly; mention the command in commentary when useful.
 {%- elif hostname == "ML-DFC6YK6VJQ" %} Text selected from the terminal picks up wrap breaks and quote borders, so follow the message with the link that `${CLAUDE_SKILL_DIR}/scripts/copy-link.py <<'EOF'` prints for it; a click copies it exactly. A message bound for Slack skips the link and goes through Slack delivery below.
-{%- elif hostname in ["no9-type-s", "amp-publish"] %} When `omarchy-notification-send` exists on this machine, text selected from the terminal picks up wrap breaks and quote borders, so after showing the message, hand it over as an Omarchy notification. Nothing reaches his clipboard until he clicks it or presses Super + Alt + comma within its 30 seconds; after that, Super + Shift + Alt + comma replays it. Put the message between the heredoc lines exactly as shown, unescaped, and name it in the headline:
+{%- elif hostname in ["no9-type-s", "amp-publish"] %} When `omarchy-notification-send` exists on this machine, text selected from the terminal picks up wrap breaks and quote borders, so after showing the message, hand it over as an Omarchy notification. Put the message between the heredoc lines exactly as shown, unescaped, and name it in the headline:
 
 ```bash
 msg=$(cat <<'END_OF_MESSAGE'
 the message
 END_OF_MESSAGE
 )
-omarchy-notification-send -g 󰅍 -t 30000 "Copy draft: Slack reply to Chris" "Copy with Super + Alt + , (or click this)" --exec omarchy-clipboard-paste-text --copy-only "$msg"
+omarchy-notification-send -g 󰅍 -t 30000 "Copy draft: <short title>" "Copy with Super + Alt + , (or click this)" --exec omarchy-clipboard-paste-text --copy-only "$msg"
 ```
 
 Send a new notification after every revision, and never write to the clipboard yourself.
 {%- endif +%}
 
-### Check
-
-He wrote it and asks "how does this sound", "is this accurate", "how about this". Accuracy is the question.
-
-1. Verify every claim against the evidence at hand: the thread, the code, the session.
-2. If it is accurate, say so in one line and stop. "Accurate, send it." is a complete answer.
-3. If something is wrong, name the error in one sentence, then hand his message back with only the wrong words changed. Everything else stays exactly as he wrote it: casing, hedges, caps, ellipses, comma splices, length. The message itself is clean and ready to paste; on a longer message, add a word-level diff (~~old~~ **new**) {{ "in commentary" if harness == "codex" else "below it" }} to show the changes.
-4. An addition you think is worth making goes on its own line as an option, outside his message.
-
-He folds your factual corrections into his own wording and discards your phrasing, so the fix is the deliverable.
-
-### Draft
-
-He asks you to write it: "give me a slack-style message i can send him", "put it together with similar wording/tone/style as i have the others". Write in the voice below, at the length of his own messages, in the register of the thread it goes into. When he hands you stream-of-consciousness notes, keep his phrases and his order; the job is assembly.
-
-When he asks for neutral wording "so i can rephrase in my own words", give flat scaffolding with no voice at all, in bullet point form.
 {% if hostname == "ML-DFC6YK6VJQ" %}
-## Slack delivery
+### Slack delivery
 
-A message bound for Slack lands there as a draft, in place of the copy step. Slack holds one draft per conversation and silently drops any later one, so the draft goes in once, at the end:
+A message bound for Slack lands there as a draft, in place of the copy step. He edits that draft in place before sending, so it carries the final formatting: backticks and linked phrases included. Slack holds one draft per conversation and silently drops any later one, so the draft goes in once, at the end:
 
 1. Iterate in chat, showing each version as plain paragraphs.
-2. When he approves a version, create the draft with `slack_send_message_draft` in the conversation it answers: the channel ID, or the other person's user ID for a DM, plus `thread_ts` for a thread reply. He sends it himself.
+2. When he approves a version, create the draft with `slack_send_message_draft` in the target conversation.
 3. A result with a `draft_id` landed; give him the `channel_link`. A result without one was dropped because a draft already sits in that conversation, often his own half-typed one: tell him to clear it, then retry.
+
 {% endif %}
+## Content
 
-## Voice
+- **Lead with the answer**, phrased as what he sees: "we do not, they're merged now", "i don't see one", "from what i can see", "looks like".
+- **End after the answer.** The tail is where drafts stash what he cuts: "since…" justifications, exceptions and related facts nobody asked about, asides about someone else's process, workarounds, offers, promises, extra asks, escalations, loop-ins, caveats, forecasts. If he needs something, the ask is the last line. Otherwise the last fact is.
+- **He trusts the reader and they trust him.** Say what he observed and what he needs, and leave out the proof: logs, error text, IDs, timestamps, version numbers, how it works inside. Keep a detail only when the reader needs it to look something up on their end. Name what's missing or broken, not where it lives. Exact numbers become true approximations: ">2 hours", "multiple", "to latest right now".
+- **Speak from his own side.** Someone else's system, process, or problem is theirs to diagnose and fix. He doesn't cite details he hasn't checked himself, prescribe their fix, guess or ask who owns it, or schedule their work. The ask is whether it's expected or should be fixed. He softens claims about their stuff even after verifying them: "it looks like", "pretty sure", "should probably be". Claims about his own work get checked, not hedged ("can we not confirm that directly?").
+- **He asks for help, not steps**: "could you help out with that part?", "do you have a preference?", "is that intended?". He commits only to follow-ups he has promised, and sets urgency only as he has stated it, neither more relaxed nor more pressing.
+- **People** he names are already in the conversation or named by him.
+- **He adds the human context drafts leave out**: an apology when he kept someone waiting, why an ask goes wide, what a change means for the reader, his own experience ("this was such a rabbit hole", "i always recommend people go through that step"). His own mistakes get admitted in passing, "(i think i gave you the wrong one above)", with no "correction:" label.
+- **Replies answer the question asked**, in the asker's words. When someone wants something that isn't his to give, the answer is short and firm and points them somewhere better.
+- **First contact** with someone who doesn't know him says who he is and where he's coming from, spelled out once in full ("im with …, and had a qq on…"), what he's doing, what it means for them, then neutral options and one question. This runs longer than his usual message, and should.
+- **Routing is his call.** If a message would land better somewhere else (directly to the person already handling it, or the place meant for it) or isn't needed at all, say so instead of drafting.
 
-### Shape
+## Registers
 
-- Short. His median message is about 110 characters: one to three sentences.
-- A longer explanation is a few paragraphs of plain prose ending in a question or an offer.
-- Lists use `*` bullets, or numbers when order matters, after a lead-in with a colon: "roughly speaking:", "at a high level:", "so the idea would basically be:".
-- Status updates use `Highlights:`, `Lowlights:`, `Interesting:`, each with bullets.
-- Plain text throughout: no headings, no bold, no sign-off.
+### Chat
 
-### Mechanics
+Slack, DMs, texts. His median message is about 130 characters: one to three sentences. In a live conversation he sends several short messages rather than one long one. A detailed reply to someone who asked for one runs longer, with numbered lists.
 
-- lowercase, including sentence starts and `i`. Acronyms, ticket IDs, and product names keep their usual casing (PR, FF, API, PROJ-123). Coworkers' names are usually lowercase in running text.
-- The last sentence ends bare, with no period. Periods separate sentences inside the message, and questions get `?`.
-- `im`, without the apostrophe. Other contractions mostly keep theirs (`it's`, `that's`, `i'll`, `don't`); an occasional dropped one (`dont`, `didnt`, `youre`) is in voice.
+"sorry could we reschedule? someone just ran over the fiber cable for my internet so i need to deal with that now"
+
+"yeah…only thing is im back on my couch today, instead of my office haha"
+
+### Long-form
+
+Docs, PR descriptions, tickets, write-ups. Same voice and the same Content rules, with headings and whatever structure the template or destination already uses. Sentence case, capital `I`, and terminal periods are common here, though a lowercase body is still his.
+
+- The first sentence or two says what changed and why, in first person when it was his decision or his mistake.
+- Leave out what the reader can already see in the thing itself: inventories, checklists, restated settings.
+- An incident reads in the order it was discovered, then the fixes grouped by kind.
+- A reference doc says what its subject can't say for itself, and stays true over time.
+- "this is really the important section, it links to the relevant wikis where you can request resources. the rest is a best-effort capture of what i had to do, but that's going to change over time"
+
+## Mechanics
+
+- lowercase in chat, including sentence starts and `i`. Acronyms and product names keep their usual casing (PR, API, iPhone). Capital `I` and capitalized sentences turn up in his longer, careful messages, mixed with lowercase; leave whichever he wrote.
+- A chat message's last sentence usually ends bare, and questions get `?`. Periods he typed stay.
+- Contractions: `im` and `dont` usually drop the apostrophe; `doesnt`, `isnt`, `wont`, `didnt` go either way; `that's`, `there's`, `it's`, `i'll` keep it.
 - `tho`, never "though".
-- Clauses join with commas, periods, or `...`. He writes no em dashes and infrequently uses semicolons.
-- `...`, unspaced, marks a trailing thought, a wry aside, or a hesitation: "hm...", "ah...yeah", "uh...not sure the best way to write that out".
-- One word in caps carries stress: "they HAVE written it", "NOT explicit tags", "FINALLY". "it SHOULD work now" and "i THINK" are calibrated hedges: expected, not verified.
-- Technical names usually sit in plain text; backticks are rare. Code blocks hold logs, payloads, and commands.
-- `!` is rare and sincere: "awesome! glad it's helping", "but it's good!!".
+- Clauses join with commas, periods, or `...`, unspaced: "hm...", "ah...yeah", "well...are you able to look up how it's configured". Em dashes never; semicolons almost never.
+- One word in caps carries stress: "they HAVE written it", "NOT body". "it SHOULD work now" and "i THINK" are calibrated hedges: expected, not verified.
+- In technical text, backticks mark identifiers: commands, fields, paths, flags, settings. Product names stay plain, and casual messages have none. Code blocks hold logs, payloads, and commands.
+- A link sits on a short phrase ("has an open PR"), not a raw URL or an ID in parentheses.
+- Lists use `-` bullets, or numbers when order matters, after a lead-in with a colon: "roughly speaking:", "the current state of things from what i can see is that:". Tabular data goes out as `key: value` bullets.
+- `!` is rare and sincere: "thanks!", "awesome, looks great!", "of course!".
+- Chat has no headings and no bold.
 
-### Words
+## Words
 
-- Openers go straight in: "yeah", "ok", "sure", "yep", "ah yeah", "oh", "hm...", "got it", "makes sense", "fwiw,", "btw", "so".
-- Greetings only open a conversation: "hey,", "hi chris,", "hi team,". First contact in another team's channel is his most formal register: a capital `I` may appear, and he gives context, what he tried, what is blocking, then one specific question.
-- Hedges mark what he has not verified: "i think", "seems like", "looks like", "i guess", "probably", "maybe", "i suspect", "afaict", "or something". They carry real uncertainty, so they stay.
-- Connectives that belong: "basically", "actually", "just", "pretty", "kinda".
-- Levity is dry: "lol", "haha", "fun stuff", "feels like this process is 2 steps forward 1 step back...". Candor about gaps: "im not familiar with X", "maybe im just confused", "i'm learning with you on this one".
-- Closers ask or offer: "does that sound about right?", "thoughts?", "does that make sense?", "can you check again?", "let me know if...", "will let you know when it's out".
-
-### Content
-
-- Lead with the answer or the finding; context follows only if needed.
-- Speak from his own system's side and what he observed. Other teams' internals and fixes are theirs to work out. He has said: "describe the problem from our perspective and observed behavior, let them determine the appropriate fix".
-- To outside audiences, stay high level and unprescriptive. He has said: "something closer to 'i dont see metrics' than trying to assign a specific reason".
-- Report actions plainly. He has said: "done, i've enabled those in both envs", "ok updated both envs".
-- Customer-facing wording is his call; ask for it.
-
-## Drift
-
-Every time an agent's edit reached him, he cut these back out:
-
-- greetings, disclaimers about what isn't ours, sign-offs
-- suggestions he wasn't making: escalation paths, "I can take that", extra asks
-- em dashes, semicolons, capitalized sentences, bold
-- precision the reader doesn't need, and implementation detail from someone else's code
-- his hedges and caps, smoothed away
-- double the length
-
-The target is always his draft plus the fix.
+- Openers answer something just said: "yeah", "ok", "yep", "sure", "ah yeah", "oh", "hm...", "got it", "makes sense". A message nobody prompted starts with its content, or "fwiw,", "btw", "so", "following up on this one."
+- Greetings only open a conversation: "hey,", "hey chris,", "hi all,", "hey guys,".
+- Hedges: "i think", "seems like", "looks like", "i guess", "probably", "maybe", "i suspect", "afaict", "iirc", "or something".
+- Connectives: "basically", "actually", "just", "pretty", "kinda".
+- Levity is dry: "lol", "haha", "welp", "fun stuff", "...fun", "feels like this process is 2 steps forward 1 step back...". Candor about gaps: "im not familiar with X", "maybe im just confused", "i'm learning with you on this one".
+- Closers, when there is one: "thoughts?", "does that make sense?", "do you have a preference?", "anything else you need from me?", "let me know if...". "thanks!" closes an ask for a favor.
