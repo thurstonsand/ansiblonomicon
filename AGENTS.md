@@ -29,20 +29,3 @@ Personal integrations live behind this repo's Executor MCP (not enabled globally
 ## Development Guidelines
 
 See @DEV.md for style and commands.
-
-## One-time: finish retiring `no-chat-comments`
-
-The `no-chat-comments` hook/extension was removed from the repo, with temporary `[[absent]]` entries in `bootstrap/capabilities/agent-harness/configuration/assets.toml` and hook-pruning lines in `configuration/codex.py` and `configuration/agy.py` to clean up already-provisioned hosts.
-
-Remaining hosts to reconcile (`mise agent-harness` on each):
-
-- [x] `pod042`
-- [x] `no9-type-s`
-- [x] `pod153`
-- [x] `ML-DFC6YK6VJQ` (work machine)
-
-When you run on one of the remaining hosts above:
-
-1. Run `mise agent-harness` and confirm the `no-chat-comments` symlinks and hook entries are gone.
-2. Mark that host checked off in this list (commit and push to `main`).
-3. Once every box above is checked, delete the four `no-chat-comments` `[[absent]]` entries from `bootstrap/capabilities/agent-harness/configuration/assets.toml`, delete `retired_hook_commands` pruning from `bootstrap/capabilities/agent-harness/configuration/codex.py`, delete `hooks.pop("no-chat-comments", None)` from `bootstrap/capabilities/agent-harness/configuration/agy.py`, delete this whole section from `AGENTS.md`, run `mise run check`, and commit and push to `main`.

@@ -142,7 +142,6 @@ def _render_hooks(home: Path) -> str:
             }
         ],
     }
-    hooks.pop("no-chat-comments", None)
     return json.dumps(hooks, indent=2, ensure_ascii=False) + "\n"
 
 

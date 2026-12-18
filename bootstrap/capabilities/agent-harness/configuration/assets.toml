@@ -45,18 +45,6 @@ destination = '.codex/themes/solitude-dark.tmTheme'
 [[absent]]
 destination = '.codex/themes/solitude-light.tmTheme'
 
-[[absent]]
-destination = '.claude/hooks/no-chat-comments.py'
-
-[[absent]]
-destination = '.codex/hooks/no-chat-comments.py'
-
-[[absent]]
-destination = '.gemini/config/hooks/no-chat-comments.py'
-
-[[absent]]
-destination = '.pi/agent/extensions/no-chat-comments.ts'
-
 [[files]]
 source = 'assets/oracle/config.json'
 destination = '.oracle/config.json'
