@@ -1,9 +1,10 @@
 resource "unifi_setting" "site" {
   mgmt = {
-    auto_upgrade              = true
-    auto_upgrade_hour         = 3
-    ssh_enabled               = true
-    ssh_auth_password_enabled = false
+    auto_upgrade      = true
+    auto_upgrade_hour = 3
+    ssh_enabled       = true
+    # USP PDU Pro stops listening on TCP/22 when device password auth is disabled.
+    ssh_auth_password_enabled = true
     ssh_username              = "thurstonsand"
     ssh_keys = [
       {
