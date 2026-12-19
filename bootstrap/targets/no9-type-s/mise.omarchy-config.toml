@@ -155,6 +155,12 @@ owner = "root"
 group = "root"
 mode = "0600"
 
+[bootstrap.files."/etc/NetworkManager/dispatcher.d/90-localsend"]
+source = "omarchy/NetworkManager/dispatcher-localsend"
+owner = "root"
+group = "root"
+mode = "0755"
+
 # Reload without restarting logind or disconnecting the network; the udev triggers reach only an attached Dygma keyboard and USB.
 [bootstrap.hooks.pre-repos]
 run = '''
@@ -208,7 +214,8 @@ if [ "$(~/.local/bin/pods --version 2>/dev/null)" != "pods ${pods_latest##*/v}" 
   pods_installer=$(curl -fsSL https://github.com/superultrainc/pods/releases/latest/download/install.sh)
   printf '%s\n' "$pods_installer" | sh
 fi
-if [ "$(systemctl --user show amp-desktop-runner -p NeedDaemonReload --value)" = yes ]; then
+if [ "$(systemctl --user show amp-desktop-runner -p NeedDaemonReload --value)" = yes ] \
+  || [ "$(systemctl --user show app-localsend_app@autostart.service -p NeedDaemonReload --value)" = yes ]; then
   systemctl --user daemon-reload
 fi
 # Amp, WhatsApp, and the other Omarchy web apps follow the default browser. Profile-local extension setup is in docs/chrome.md.
@@ -325,6 +332,10 @@ unit = "claude-auth-refresh"
 # connects. User units cannot order after network-online.target, so it waits on NetworkManager directly; a day-long wait that
 # times out is retried by Restart=on-failure.
 "~/.config/systemd/user/amp-desktop-runner.service.d/wait-online.conf" = { content = "[Service]\nExecStartPre=/usr/bin/nm-online -q -t 86400\nTimeoutStartSec=infinity\n" }
+# LocalSend binds UDP multicast (224.0.0.167:53317) once at startup and never retries when Wi-Fi comes up later.
+# nm-online sleeps on D-Bus with zero polling while offline, unblocks on local/site/global links, and uses its 24-day max timeout
+# so an offline boot stays degraded without Restart=on-failure reviving a manually quit tray app.
+"~/.config/systemd/user/app-localsend_app@autostart.service.d/wait-online.conf" = { content = "[Service]\nExecStartPre=/usr/bin/nm-online -q -t 2073600\nTimeoutStartSec=infinity\n" }
 "~/.config/wireplumber/wireplumber.conf.d/mic-no-suspend.conf" = { source = "omarchy/wireplumber/mic-no-suspend.conf", mode = "symlink" }
 "~/.config/wireplumber/wireplumber.conf.d/mic-priority.conf" = { source = "omarchy/wireplumber/mic-priority.conf", mode = "symlink" }
 "~/.local/share/wireplumber/scripts/rank-sources-by-priority.lua" = { source = "omarchy/wireplumber/rank-sources-by-priority.lua", mode = "symlink" }
