@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch YoRHa for UniFi U7 broadcast/multicast drops and capture AP state
+After=probe.service network-online.target
+Wants=probe.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /etc/ansiblonomicon/network/u7-broadcast-watch.py
+TimeoutStartSec=180

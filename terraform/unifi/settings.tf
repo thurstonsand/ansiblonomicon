@@ -1,7 +1,24 @@
 resource "unifi_setting" "site" {
   mgmt = {
-    auto_upgrade      = true
-    auto_upgrade_hour = 3
+    auto_upgrade              = true
+    auto_upgrade_hour         = 3
+    ssh_enabled               = true
+    ssh_auth_password_enabled = false
+    ssh_username              = "thurstonsand"
+    ssh_keys = [
+      {
+        name    = "operator"
+        type    = "ssh-ed25519"
+        key     = "AAAAC3NzaC1lZDI1NTE5AAAAILKQqQSrbXUwjOYu7RlpFoW8iJY5tPg1T9sEpOHp0Ctv"
+        comment = "operator"
+      },
+      {
+        name    = "pod042-pod153-automation"
+        type    = "ssh-ed25519"
+        key     = "AAAAC3NzaC1lZDI1NTE5AAAAIF6GpY+hdZp60Fbnk9B03sntiJRx7OgLwutV5vJpV6P+"
+        comment = "pod042 and pod153 automation"
+      },
+    ]
   }
 
   mdns = {

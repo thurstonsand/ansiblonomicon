@@ -21,7 +21,7 @@ OpenTofu owns:
 - the `192.168.11.0/24` WAS-110 LCT interface route
 - the Plex TCP `32400` WAN port forward to pod042
 - Gateway mDNS Proxy Custom mode for YoRHa, Lunar Tear, Scanners, and The Village, restricted to Apple AirPlay, HomeKit, and the `_ipp._tcp.local`, `_ipps._tcp.local`, `_uscan._tcp.local`, `_uscans._tcp.local`, `_hue._tcp.local`, and `_hap._tcp.local` custom services
-- Network-device automatic update policy
+- Network-device automatic update policy and key-only Device SSH authentication (username, authorized keys, password auth disabled)
 - Protect sensor names and the Main Closet Motion Sensor's motion enablement and sensitivity
 
 Manual state remains manual because the provider cannot represent or safely round-trip it:

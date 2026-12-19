@@ -167,6 +167,36 @@ Host udmp
   HostName 10.10.20.1
   User root
   HostKeyAlias udmp
+{% if vars.ssh_client_host == "pod042" or vars.ssh_client_host == "pod153" %}
+  IdentityFile ~/.ssh/id_ed25519_git
+  IdentitiesOnly yes
+{% endif %}
+
+Host u7-pro-max
+  HostName U7-Pro-Max.localdomain
+  HostKeyAlias u7-pro-max
+
+Host u7-pro-max-central
+  HostName U7ProMaxCentral.localdomain
+  HostKeyAlias u7-pro-max-central
+
+Host usw-pro-max-24
+  HostName USW-Pro-Max-24-PoE.localdomain
+  HostKeyAlias usw-pro-max-24
+
+Host usp-pdu-pro
+  HostName USP-PDU-Pro.localdomain
+  HostKeyAlias usp-pdu-pro
+
+Host u7-pro-max u7-pro-max-central usw-pro-max-24 usp-pdu-pro
+  User thurstonsand
+{% if vars.ssh_client_host == "pod042" or vars.ssh_client_host == "pod153" %}
+  IdentityFile ~/.ssh/id_ed25519_git
+  IdentitiesOnly yes
+{% else %}
+  IdentityFile ~/.ssh/1Password/SHA256_xQTTgUrxzVzEf6EIQNWj_5RpVmoVzSa4kfqSLz4RcfQ.pub
+  IdentitiesOnly yes
+{% endif %}
 
 Host *
   ServerAliveInterval 60

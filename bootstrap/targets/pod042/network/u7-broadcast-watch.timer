@@ -1,0 +1,10 @@
+[Unit]
+Description=Probe YoRHa every two minutes for UniFi U7 broadcast drops
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
