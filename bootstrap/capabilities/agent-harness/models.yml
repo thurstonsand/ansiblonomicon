@@ -38,6 +38,7 @@ models:
         aliases:
           claude: "opus[1m]"
           amp: "anthropic/claude-opus-5-5"
+          agy: "claude-opus-5-5-high"
           pi: "doppelclaude/claude-opus-5-5"
       vscode:
         include: true
@@ -284,7 +285,7 @@ amp:
   plugins:
     code-review:
       instructions: ../../../agents/project-management/agents/code-review.md
-      model: anthropic.fable
+      model: anthropic.opus
       effort: high
     oracle:
       source: "https://ampcode.com/@amp/plugins/oracle.ts"

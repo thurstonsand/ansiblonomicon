@@ -212,9 +212,6 @@ def load_model_tiers(repo: Path, hostname: str) -> dict[str, dict[str, str]]:
         aliases.pop("pi", None)
     for tier, fields in mapping(work_models).items():
         tiers.setdefault(tier, {})["pi"] = str(mapping(fields)["pi_alias"])
-    # Work has no Gemini 4 Neon, so Pi's reviewer runs on Opus to stay cross-lab
-    # from the default Astra.
-    tiers.setdefault("gemini_neon", {}).setdefault("pi", tiers["opus"]["pi"])
     return tiers
 
 
