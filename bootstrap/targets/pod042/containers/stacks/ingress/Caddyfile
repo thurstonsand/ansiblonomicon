@@ -14,7 +14,9 @@ thurstons.house, www.thurstons.house, http://thurstons.house, http://www.thursto
 }
 
 anypod.thurstons.house, http://anypod.thurstons.house {
-	reverse_proxy anypod:8024
+	reverse_proxy anypod:8024 {
+		trusted_proxies 10.42.0.0/24
+	}
 }
 
 blog.thurstons.house, http://blog.thurstons.house {
