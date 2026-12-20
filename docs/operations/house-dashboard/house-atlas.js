@@ -1908,6 +1908,10 @@ class HouseAtlas extends HTMLElement {
         .status { font-size: 12px; margin: 8px 0 0; color: var(--atlas-muted); }
         .scenes { display: flex; flex-wrap: wrap; gap: 8px; }
         .scene { background: var(--atlas-selected); border: 1px solid var(--atlas-border); border-radius: 6px; padding: 0 14px; font-size: 13px; }
+        .scene[aria-pressed=true] {
+          background: color-mix(in srgb, var(--atlas-accent) 13%, var(--atlas-surface));
+          border-color: color-mix(in srgb, var(--atlas-accent) 40%, var(--atlas-border));
+        }
         .section-label { margin: 10px 0 0; font-size: 10px; text-transform: uppercase; letter-spacing: .16em; color: var(--atlas-muted); }
         .error { background: var(--atlas-bg); color: var(--atlas-fg); padding: 12px; border: 1px solid var(--atlas-error); border-radius: 6px; font-size: 13px; }
         .error:empty { display: none; }
@@ -4197,19 +4201,72 @@ class HouseAtlas extends HTMLElement {
 
   roomScenes(room) {
     return room.scenes
-      ? room.scenes.map(({ entity, name }) => ({
-          entity,
-          name,
-          unavailable: [undefined, "unknown", "unavailable"].includes(
-            this._hass.states[entity]?.state,
-          ),
-        }))
+      ? room.scenes.map(({ entity, name, activeWhen }) => {
+          const state = this._hass.states[entity]?.state;
+          return {
+            entity,
+            name,
+            activeWhen,
+            unavailable:
+              !state ||
+              state === "unavailable" ||
+              (state === "unknown" && !entity.startsWith("scene.")),
+          };
+        })
       : room.hueScenes
         ? this.hueScenes(room.id)
         : [];
   }
 
+  sceneActive({ entity, activeWhen, unavailable }) {
+    if (unavailable) return false;
+    const { states, entities } = this._hass;
+    const scene = activeWhen ? activeWhen.scene : entity;
+    if (scene) {
+      const name = states[scene]?.attributes.name;
+      const selector = this.hueSelectors.get(entities?.[scene]?.device_id);
+      if (
+        !name ||
+        states[scene].state === "unavailable" ||
+        states[selector]?.state !== name
+      )
+        return false;
+    }
+    if (!activeWhen) return true;
+    const lights = activeWhen.group
+      ? states[activeWhen.group]?.attributes.entity_id
+      : activeWhen.lights;
+    return (
+      !!lights?.length &&
+      lights.every((id) => {
+        const light = states[id];
+        if (light?.state !== activeWhen.state) return false;
+        if (!activeWhen.colorTempKelvin) return true;
+        const attrs = light.attributes;
+        // Hue reports the nearest whole mirek: a 2700 K request returns 2702 K.
+        return (
+          attrs.brightness === activeWhen.brightness &&
+          attrs.color_mode === "color_temp" &&
+          Math.round(1e6 / attrs.color_temp_kelvin) ===
+            Math.round(1e6 / activeWhen.colorTempKelvin)
+        );
+      })
+    );
+  }
+
   updateScenes() {
+    if (!this.hueSelectors || this.sceneRegistry !== this._hass.entities) {
+      this.sceneRegistry = this._hass.entities;
+      this.hueSelectors = new Map();
+      for (const entry of Object.values(this.sceneRegistry || {})) {
+        if (
+          entry.platform === "hue" &&
+          entry.device_id &&
+          /^select\..+_scene$/.test(entry.entity_id)
+        )
+          this.hueSelectors.set(entry.device_id, entry.entity_id);
+      }
+    }
     for (const container of this.shadowRoot.querySelectorAll(
       "[data-scene-room]",
     )) {
@@ -4234,15 +4291,24 @@ class HouseAtlas extends HTMLElement {
   }
 
   fillScenes(container, label, scenes, empty) {
+    const compact = container.classList.contains("scene-dock");
+    const visible = compact ? scenes.slice(0, 3) : scenes;
     const signature = JSON.stringify(scenes);
-    if (container.dataset.scenes === signature) return;
+    if (container.dataset.scenes === signature) {
+      container
+        .querySelectorAll(".scene[aria-pressed]")
+        .forEach((button, i) => {
+          button.setAttribute("aria-pressed", this.sceneActive(visible[i]));
+        });
+      return;
+    }
     container.dataset.scenes = signature;
     container.innerHTML = `${label ? `<p class="section-label">${label}</p>` : ""}<div class="scenes"></div>`;
-    const compact = container.hasAttribute("data-scene-room");
-    for (const scene of compact ? scenes.slice(0, 3) : scenes) {
+    for (const scene of visible) {
       const button = document.createElement("button");
       button.className = "scene";
       button.textContent = scene.name;
+      button.setAttribute("aria-pressed", this.sceneActive(scene));
       button.disabled = scene.unavailable;
       button.addEventListener("click", async () => {
         button.disabled = true;
@@ -4263,12 +4329,8 @@ class HouseAtlas extends HTMLElement {
           (r) => r.id === container.dataset.sceneRoom,
         );
         const dialog = this.openDialog(`${room.name} scenes`, more);
-        this.fillScenes(
-          dialog.querySelector(".dialog-body"),
-          "",
-          this.roomScenes(room),
-          "",
-        );
+        dialog.querySelector(".dialog-body").dataset.sceneRoom = room.id;
+        this.updateScenes();
       };
       container.querySelector(".scenes").append(more);
     }

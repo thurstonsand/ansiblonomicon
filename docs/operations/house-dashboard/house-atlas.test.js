@@ -553,6 +553,56 @@ export async function checkThermostatControls(card, hass) {
   }
 }
 
+export function checkActiveScenes(card, hass) {
+  const states = structuredClone(hass.states);
+  const fixture = { ...hass, states };
+  const previous = card.roomId;
+  const expect = (...names) => {
+    card.hass = { ...fixture };
+    const active = Array.from(
+      card.shadowRoot.querySelectorAll('.scene-dock [aria-pressed="true"]'),
+      (button) => button.textContent,
+    );
+    if (active.join() !== names.join())
+      throw new Error(`${card.roomId}: expected [${names}], saw [${active}]`);
+  };
+  try {
+    card.selectRoom("breakfast_nook");
+    for (const id of ["light.breakfast_nook_blue_lamp", "light.breakfast_nook_yellow_lamp"]) {
+      states[id].state = "on";
+      Object.assign(states[id].attributes, {
+        brightness: 255,
+        color_mode: "color_temp",
+        color_temp_kelvin: 2702,
+      });
+    }
+    states["select.breakfast_nook_scene"].state = "Silent night";
+    states["select.breakfast_nook_christmas_tree_scene"].state = "Nutcracker";
+    expect("Evening lights", "Nutcracker");
+    states["light.breakfast_nook_blue_lamp"].attributes.brightness = 254;
+    expect("Nutcracker");
+    states["select.breakfast_nook_christmas_tree_scene"].state = "unknown";
+    expect();
+
+    card.selectRoom("living_room");
+    states["select.living_room_scene"].state = "Autumn gold";
+    states["light.living_room_floor_lamps"].state = "on";
+    states["light.living_room_front_right_floor_lamp"].state = "on";
+    states["light.living_room_rear_center_floor_lamp"].state = "on";
+    expect("Evening lights");
+    states["light.living_room_front_right_floor_lamp"].state = "off";
+    expect();
+    states["select.living_room_scene"].state = "Tokyo";
+    expect();
+    states["light.living_room_rear_center_floor_lamp"].state = "off";
+    states["light.living_room_floor_lamps"].state = "off";
+    expect("Tokyo");
+  } finally {
+    card.hass = hass;
+    card.selectRoom(previous);
+  }
+}
+
 export async function checkMapControls(card, hass) {
   const calls = [];
   const fixture = {
@@ -603,6 +653,47 @@ export async function checkMapControls(card, hass) {
   card.hass = fixture;
   try {
     button("Main").click();
+    await pause(50);
+    const tree = "scene.breakfast_nook_christmas_tree_nutcracker";
+    const selector = "select.breakfast_nook_christmas_tree_scene";
+    fixture.entities = { ...fixture.entities };
+    for (const id of [tree, selector])
+      fixture.entities[id] = {
+        entity_id: id,
+        platform: "hue",
+        device_id: "tree",
+      };
+    fixture.states[tree] = {
+      entity_id: tree,
+      state: "unknown",
+      attributes: { name: "Nutcracker" },
+    };
+    fixture.states[selector] = {
+      entity_id: selector,
+      state: "Nutcracker",
+      attributes: {},
+    };
+    card.hass = { ...fixture };
+    card.selectRoom("breakfast_nook");
+    assert(
+      !button("Nutcracker").disabled,
+      "A tree scene without an activation timestamp can play for the first time",
+    );
+    const nutcracker = button("Nutcracker");
+    assert(
+      nutcracker.ariaPressed === "true",
+      "Hue can select a scene outside HA",
+    );
+    fixture.states[selector].state = "unknown";
+    card.hass = { ...fixture };
+    assert(
+      nutcracker === button("Nutcracker") && nutcracker.ariaPressed === "false",
+      "Losing the Hue scene clears its check without replacing the button",
+    );
+    fixture.states[tree].state = "unavailable";
+    card.hass = { ...fixture };
+    assert(button("Nutcracker").disabled, "An unavailable scene cannot play");
+    card.selectRoom(null);
     await pause(50);
     button("Living Room").dispatchEvent(
       new KeyboardEvent("keydown", {

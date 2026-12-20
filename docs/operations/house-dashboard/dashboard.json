@@ -666,15 +666,30 @@
                   "scenes": [
                     {
                       "entity": "script.living_room_evening_lights",
-                      "name": "Evening lights"
+                      "name": "Evening lights",
+                      "activeWhen": {
+                        "scene": "scene.living_room_autumn_gold",
+                        "group": "light.living_room_floor_lamps",
+                        "state": "on"
+                      }
                     },
                     {
                       "entity": "script.living_room_late_night",
-                      "name": "Late night"
+                      "name": "Late night",
+                      "activeWhen": {
+                        "scene": "scene.living_room_november_haze",
+                        "group": "light.living_room_floor_lamps",
+                        "state": "off"
+                      }
                     },
                     {
                       "entity": "script.living_room_tokyo",
-                      "name": "Tokyo"
+                      "name": "Tokyo",
+                      "activeWhen": {
+                        "scene": "scene.living_room_tokyo",
+                        "group": "light.living_room_floor_lamps",
+                        "state": "off"
+                      }
                     }
                   ],
                   "hold": {
@@ -813,7 +828,29 @@
                       "name": "Christmas tree"
                     }
                   ],
-                  "hueScenes": true,
+                  "scenes": [
+                    {
+                      "entity": "script.breakfast_nook_evening_lights",
+                      "name": "Evening lights",
+                      "activeWhen": {
+                        "lights": [
+                          "light.breakfast_nook_blue_lamp",
+                          "light.breakfast_nook_yellow_lamp"
+                        ],
+                        "state": "on",
+                        "brightness": 255,
+                        "colorTempKelvin": 2700
+                      }
+                    },
+                    {
+                      "entity": "scene.breakfast_nook_christmas_tree_nutcracker",
+                      "name": "Nutcracker"
+                    },
+                    {
+                      "entity": "scene.breakfast_nook_christmas_tree_silent_night",
+                      "name": "Silent night"
+                    }
+                  ],
                   "hold": {
                     "action": "lights"
                   }
