@@ -1,5 +1,8 @@
 {
 	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	servers {
+		trusted_proxies static 10.42.0.0/24
+	}
 }
 
 (local_only) {
@@ -14,9 +17,7 @@ thurstons.house, www.thurstons.house, http://thurstons.house, http://www.thursto
 }
 
 anypod.thurstons.house, http://anypod.thurstons.house {
-	reverse_proxy anypod:8024 {
-		trusted_proxies 10.42.0.0/24
-	}
+	reverse_proxy anypod:8024
 }
 
 blog.thurstons.house, http://blog.thurstons.house {
