@@ -1,0 +1,6 @@
+# OpenCode v2 discovers ~/.claude/skills and falls back to ~/.claude/CLAUDE.md.
+[harness]
+name = "opencode"
+agents_root = "~/.config/opencode/agents"
+name_transform = "preserve"
+symlink_local_files = true

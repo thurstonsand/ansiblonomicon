@@ -26,7 +26,7 @@ class Profile(TypedDict):
 
 
 class Layout(TypedDict):
-    skills_dir: str
+    skills_dir: str | None
     agents_dir: str | None
     name_transform: str
     symlink_local_files: bool
@@ -128,7 +128,11 @@ def declarations(
     for declaration in declarations:
         entry = mapping(tomllib.loads(declaration.read_text())["harness"])
         raw_layouts[str(entry["name"])] = {
-            "skills_dir": str(entry["skills_root"]).replace("~", str(home), 1),
+            "skills_dir": (
+                str(entry["skills_root"]).replace("~", str(home), 1)
+                if "skills_root" in entry
+                else None
+            ),
             "agents_dir": (
                 str(entry["agents_root"]).replace("~", str(home), 1)
                 if "agents_root" in entry
@@ -145,7 +149,8 @@ def declarations(
         transform = entry["name_transform"]
         symlink_local_files = entry["symlink_local_files"]
         if (
-            not isinstance(skills_dir, str)
+            (skills_dir is None and agents_dir is None)
+            or not (skills_dir is None or isinstance(skills_dir, str))
             or not isinstance(transform, str)
             or not isinstance(symlink_local_files, bool)
             or not (agents_dir is None or isinstance(agents_dir, str))

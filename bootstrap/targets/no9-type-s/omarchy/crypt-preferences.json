@@ -1,0 +1,28 @@
+{
+  "changes": {
+    "accent": "blue",
+    "appearance": "system",
+    "auto_archive_signin_codes": false,
+    "badge": "important",
+    "bundles": false,
+    "contact_pictures": false,
+    "density": "compact",
+    "done_after_copy": false,
+    "gravatar": true,
+    "group_feed": false,
+    "keep_running": true,
+    "keybindings_preset": "crypt",
+    "morning_brief": false,
+    "nav_hidden": false,
+    "notify": "People",
+    "open_motion": "instant",
+    "reader": "turns",
+    "sidebar": false,
+    "spellcheck": true,
+    "split_width": 360,
+    "tab": "important",
+    "text_size": "default",
+    "theme": "omarchy",
+    "view_layout": "split"
+  }
+}

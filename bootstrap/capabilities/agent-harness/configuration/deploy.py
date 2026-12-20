@@ -35,6 +35,7 @@ RENDERERS = {
     "amp": "amp",
     "claude": "claude",
     "codex": "codex",
+    "opencode": "opencode",
     "pi": "pi",
 }
 # Configures tools that span harnesses, so no harness name selects or validates them.
@@ -48,13 +49,18 @@ SECRET_KEYS = {
 PRIVATE = {
     ".claude/hooks/_config.py",
     ".config/amp/settings.json",
+    ".config/opencode/opencode.json",
     ".gemini/antigravity-cli/keybindings.json",
     ".gemini/antigravity-cli/settings.json",
     ".pi/agent/auth.json",
     ".pi/agent/models.json",
     ".codex/config.toml",
 }
-APP_OWNED_MCP = {".claude.json", ".gemini/config/mcp_config.json"}
+APP_OWNED_MCP = {
+    ".claude.json",
+    ".config/opencode/opencode.json",
+    ".gemini/config/mcp_config.json",
+}
 EXECUTABLE = {".local/bin/pi", ".local/bin/librarian"}
 MCP_FIELDS = {
     "name",
@@ -752,8 +758,13 @@ def reconcile(
     plugins_changed = _load_module(
         Path(__file__).parent, "marketplace_plugins"
     ).reconcile(home=home, data=data, harnesses=harnesses, check=check)
-    outputs = render_all(repo, home, hostname, data, secrets, harnesses)
     state_dir = home / ".cache/ansiblonomicon-harness/configuration"
+    # The older shared inventory includes names never deployed to OpenCode.
+    opencode_ownership = state_dir / "opencode-mcp-owned.json"
+    if "opencode" in harnesses:
+        _safe_target(home, ".config/opencode/opencode.json")
+        data["opencode_owned"] = _read_owned_names(opencode_ownership)
+    outputs = render_all(repo, home, hostname, data, secrets, harnesses)
     mcp_ownership = state_dir / "mcp-owned.json"
     previously_owned_mcp = _read_owned_names(mcp_ownership)
     if "pi" in harnesses:
@@ -946,7 +957,15 @@ def reconcile(
     }
     ownership.write_text(json.dumps(inventory, indent=2, sort_keys=True) + "\n")
     ownership.chmod(0o600)
-    declared_mcp = sorted(item["name"] for item in data["mcp_servers"])
+    if "opencode" in harnesses:
+        names = sorted(item["name"] for item in _declared_mcp(data, "opencode"))
+        opencode_ownership.write_text(json.dumps(names, indent=2) + "\n")
+        opencode_ownership.chmod(0o600)
+    declared_mcp = sorted(
+        item["name"]
+        for item in data["mcp_servers"]
+        if item.get("harnesses") != ["opencode"]
+    )
     mcp_ownership.write_text(json.dumps(declared_mcp, indent=2) + "\n")
     mcp_ownership.chmod(0o600)
     hook_ownership.write_text(json.dumps(owned_hooks, indent=2) + "\n")

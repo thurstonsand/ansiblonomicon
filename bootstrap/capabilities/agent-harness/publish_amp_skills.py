@@ -26,7 +26,10 @@ def render(repo: Path, root: Path, *, cached: bool) -> dict[Path, tuple[bytes, i
     repo, root = repo.resolve(), root.resolve()
     checkouts = root / "sources"
     _, _, layouts, sources = catalogue.declarations(repo, root, PROFILE, HOSTNAME)
-    skills_root = Path(layouts["amp"]["skills_dir"])
+    skills_dir = layouts["amp"]["skills_dir"]
+    if skills_dir is None:
+        raise ValueError("Amp publication requires a skills root")
+    skills_root = Path(skills_dir)
     if cached:
         engine.require_cached_sources(sources, checkouts)
     else:

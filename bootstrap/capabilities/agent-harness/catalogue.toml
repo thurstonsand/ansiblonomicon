@@ -68,7 +68,7 @@ target_agents = ["pi"]
 exclude_skills = { "work" = ["grill-me", "tui-screenshot", "notify"], "*" = ["grill-me"] }
 [[sources.plugins]]
 name = "project-management"
-target_agents = { "amp_publish" = ["amp"], "*" = ["claude", "codex", "agy"] }
+target_agents = { "amp_publish" = ["amp"], "*" = ["claude", "codex", "agy", "opencode"] }
 exclude_skills = { "work" = ["tui-screenshot", "notify"], "amp_publish" = ["notify"] }
 
 [[sources]]

@@ -133,10 +133,9 @@ def roots_for(
     _, _, layouts, _ = catalogue.declarations(repo, home, profile, hostname)
     roots = {cache / "hooks", cache / "mcp"}
     for layout in layouts.values():
-        roots.add(Path(layout["skills_dir"]))
-        agents = layout["agents_dir"]
-        if agents is not None:
-            roots.add(Path(agents))
+        for directory in (layout["skills_dir"], layout["agents_dir"]):
+            if directory is not None:
+                roots.add(Path(directory))
     for declaration in (repo / "bootstrap/capabilities/agent-harness/harnesses").glob(
         "*/mise.toml"
     ):

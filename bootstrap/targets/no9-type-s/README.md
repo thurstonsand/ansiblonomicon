@@ -22,6 +22,21 @@ On a fresh login setup, open Hex and enable its own **Launch at Login** setting 
 
 Hyprland starts OpenCode's shared service at login. Connect Cerebras once with `opencode auth login cerebras`. Cohere transcribes audio locally, then Hex sends the text through OpenCode to Qwen for cleanup. Leave **Clean up what I say** off: it can remove “I mean” while keeping both versions of a sentence, so Qwen can't tell which one to keep. Edit the rewrite under **Modes → Global**.
 
+`omarchy-config` installs Crypt's dev AppImage as the `mailto:` handler and leaves updates to Crypt. On a fresh profile, add Gmail with a [Google app password](https://myaccount.google.com/apppasswords). In **Settings → Advanced → OpenCode**, choose **Connect** to sort incoming mail with a remote model through the same local service Hex uses. Connect Zen separately with `opencode auth login opencode --method device`.
+
+Omarchy regenerates both apps' themes on a palette change. Open **Settings → Appearance** or restart OpenCode Desktop to pick up a new palette.
+
+The [OpenCode desktop tasks](../../capabilities/agent-harness/README.md) use Rune's client MCP. This target enables `experimental.mcp_apps` for them.
+
+Start Crypt before using `inboxctl`. The launcher finds the CLI bundled with the running AppImage. Use `inboxctl mcp --client amp` for Amp. In **Settings → Agents**, grant Send and Manage to the named client. Crypt refuses those grants for `unbound` even though it shows the checkboxes.
+
+Restore Crypt's preferences from this directory with Crypt running:
+
+```sh
+reg=~/.local/share/ly.anoma.inbox/profile/service.json
+jq -r '"Authorization: Bearer " + .secret' "$reg" | curl -fsS -H @- -X PUT -H 'Content-Type: application/json' --data-binary @omarchy/crypt-preferences.json "$(jq -r .url "$reg")/api/desktop/preferences" -o /dev/null
+```
+
 Set the built-in display to 2880×1920 at 120 Hz and 2× scale in Omarchy's Displays panel. The panel remembers those choices for the physical display; `omarchy/hypr/monitors.lua` keeps only the Alienware's link-dependent mode preference.
 
 Closing the lid on battery while undocked suspends. If the laptop is still asleep after 48 hours, a systemd wake timer resumes it, and it shuts down normally if the lid is still closed, undocked, and on battery. An early resume cancels that sleep's timer. Lid closure on AC or when docked stays awake, and open-lid idle suspend still has no shutdown timer. This replaces lid-triggered hibernation; there is no session restore or low-battery hibernation fallback. See `journalctl -b -u systemd-suspend.service` for timer decisions and `journalctl -b -k` for the suspend/wake and xHCI events enabled by `sleep-diagnostics.conf`. Use `-b -1` instead of `-b` to inspect the previous boot after a shutdown.

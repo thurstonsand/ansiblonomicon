@@ -1,2 +1,2 @@
 [Default Applications]
-x-scheme-handler/mailto=dodosend.desktop
+x-scheme-handler/mailto=ly.anoma.inbox.desktop
