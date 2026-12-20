@@ -130,11 +130,18 @@ def render(
         merged = overlay
     hooks = cast(dict[str, Any], merged.setdefault("hooks", tomlkit.table()))
     for event, matcher, command in (
+        (
+            "SessionStart",
+            ".*",
+            "cd ~ && bun --no-install --no-env-file ~/.codex/hooks/agents-context.ts",
+        ),
         ("PreToolUse", "^Bash$", "python3 ~/.codex/hooks/command-timing.py codex"),
         ("PostToolUse", "^Bash$", "python3 ~/.codex/hooks/command-timing.py codex"),
     ):
         groups = hooks.setdefault(event, tomlkit.aot())
         handler = {"type": "command", "command": command, "timeout": 5}
+        if event == "SessionStart":
+            handler["additionalContextLimit"] = 5000
         for group in groups:
             if len(group["hooks"]) == 1 and group["hooks"][0].get("command") == command:
                 group["matcher"] = matcher

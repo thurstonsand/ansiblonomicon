@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { extractRefs, localCompanionBasename } from "./detect.js";
 
+export const DEFAULT_MAX_DEPTH = 5;
+
 export type LoadedContextSource =
   | { type: "reference"; ref: string; from: string }
   | { type: "local"; from: string };
@@ -68,6 +70,7 @@ export function collectContextFiles(
   preloaded: Array<{ path: string }>,
   maxDepth: number,
   ui: ReferenceNotifier,
+  scope?: string,
 ): LoadedContextFile[] {
   const loaded: LoadedContextFile[] = [];
   const seen = new Set(preloaded.map((file) => canonicalize(file.path)));
@@ -80,12 +83,18 @@ export function collectContextFiles(
   ): void => {
     if (depth > maxDepth) return;
 
-    const canonical = canonicalize(resolvedPath);
-    if (seen.has(canonical)) return;
-    seen.add(canonical);
-
     let content: string;
     try {
+      const canonical = scope ? realpathSync(resolvedPath) : canonicalize(resolvedPath);
+      if (seen.has(canonical)) return;
+      seen.add(canonical);
+      if (scope) {
+        if (!canonical.startsWith(scope + path.sep)) {
+          ui.notify(`Skipping instruction outside ${scope}: ${resolvedPath}`, "warning");
+          return;
+        }
+        resolvedPath = canonical;
+      }
       content = readFileSync(resolvedPath, "utf-8");
     } catch (error) {
       if (optional && isMissingFile(error)) return;

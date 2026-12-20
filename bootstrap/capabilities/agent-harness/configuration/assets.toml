@@ -143,6 +143,24 @@ hosts = ['ML-DFC6YK6VJQ', 'pod153', 'pod042']
 mode = 'symlink'
 
 [[files]]
+source = 'assets/opencode/agents-context'
+destination = '.config/opencode/plugins/agents-context'
+harness = 'opencode'
+mode = 'symlink'
+
+[[files]]
+source = 'assets/pi/extensions/agents-context/session-start.ts'
+destination = '.codex/hooks/agents-context.ts'
+harness = 'codex'
+mode = 'symlink'
+
+[[files]]
+source = 'assets/pi/extensions/agents-context/session-start.ts'
+destination = '.gemini/config/hooks/agents-context.ts'
+harness = 'agy'
+mode = 'symlink'
+
+[[files]]
 source = 'assets/pi/extensions/agents-context/detect.ts'
 destination = '.pi/agent/extensions/agents-context/detect.ts'
 harness = 'pi'

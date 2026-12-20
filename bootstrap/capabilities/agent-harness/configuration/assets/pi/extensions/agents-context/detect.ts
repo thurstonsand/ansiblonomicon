@@ -8,7 +8,7 @@ export type ContextFileKind = "agents" | "claude";
 
 export function contextFileKind(filePath: string): ContextFileKind | undefined {
   const basename = path.basename(filePath).toUpperCase();
-  if (basename === "AGENTS.MD") return "agents";
+  if (basename === "AGENTS.MD" || basename === "AGENTS.OVERRIDE.MD") return "agents";
   if (basename === "CLAUDE.MD") return "claude";
   return undefined;
 }

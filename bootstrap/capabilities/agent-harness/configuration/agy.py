@@ -109,6 +109,15 @@ def _render_keybindings(home: Path) -> str:
 def _render_hooks(home: Path) -> str:
     target = home / ".gemini/config/hooks.json"
     hooks = _read_json_object(target)
+    hooks["agents-context"] = {
+        "SessionStart": [
+            {
+                "type": "command",
+                "command": "cd ~ && bun --no-install --no-env-file ~/.gemini/config/hooks/agents-context.ts",
+                "timeout": 5,
+            }
+        ]
+    }
     hooks["command-timing"] = {
         "PreToolUse": [
             {

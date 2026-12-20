@@ -1,8 +1,7 @@
 import { SettingsManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-
-export const DEFAULT_MAX_DEPTH = 5;
+import { DEFAULT_MAX_DEPTH } from "./load.js";
 
 const SETTINGS_SCHEMA = Type.Object({
   agentsContext: Type.Optional(

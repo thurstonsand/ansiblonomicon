@@ -554,7 +554,10 @@ def _assets(
     for item in raw.get("files", []):
         if _selected(item, hostname, harnesses):
             source = Path(os.path.normpath(Path(__file__).parent / item["source"]))
-            if not source.is_file() or item.get("mode") != "symlink":
+            if (
+                not (source.is_file() or source.is_dir())
+                or item.get("mode") != "symlink"
+            ):
                 raise ValueError(f"invalid static asset declaration: {item}")
             links.append((source, item["destination"]))
     local_root = repo / "bootstrap/capabilities/agent-harness/local" / hostname

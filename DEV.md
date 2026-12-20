@@ -42,6 +42,12 @@ A capability is a `mise.<capability>.toml` under `bootstrap/targets/<host>/`, se
 
 `fnox.toml` declares shared `op://` references and `fnox.<host>.toml` host-only ones; read one with `scripts/fnox-host get NAME`. This file is just a sublist of what is available from 1Password's `agent` vault, and when new needs arise you can add more secrets to the file.
 
+## Executor
+
+This repo’s Executor MCP covers messages (Beeper), Google Workspace, Apple Photos and Reminders, Home Assistant, NextDNS, Prusa (including nurb CAD and PrusaLink), Colab, anypod, Maps and Nausea’s navigation, Readwise Reader, and parcel tracking.
+
+Start with Executor’s `skills({})` for guides and `search` for operations. For work in another harness, use Amp (Puck and orbs) or T3 Code through Executor. Use native tools within the current harness and for routine web research. Use Parallel, Firecrawl, or X only when explicitly requested.
+
 ## Beyond the hosts
 
 - **Agent harnesses**: read [the agent-harness README](bootstrap/capabilities/agent-harness/README.md) before changing harness configuration, plugins, or models.

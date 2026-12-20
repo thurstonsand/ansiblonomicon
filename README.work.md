@@ -99,6 +99,8 @@ These should be used instead of hard-coding model values.
 
 ## Codex
 
+`mise agent-config` installs the shared `SessionStart` hook for `@` references and `AGENTS.local.md`. Review it in Codex's `/hooks` after installation. The hook runs with Homebrew's Bun and needs no npm packages.
+
 IT treats Codex as an appliance. Self Service installs the `codex` cask, which `Brewfile.work` also declares so daily `brew bundle cleanup` keeps it, and Jamf deploys `/etc/codex/managed_config.toml` (the genaihub provider, model catalog, permissions profile, telemetry) and `/etc/codex/requirements.toml` (allowed approval policies and permission profiles, no web search, command rules). The shared renderer writes only preferences those layers leave open: reasoning effort and summary, feature flags that default off, TUI, desktop appearance, and MCP servers. `codex doctor` reports the effective layering.
 
 ## Homebrew
