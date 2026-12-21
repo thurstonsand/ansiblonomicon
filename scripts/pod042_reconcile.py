@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TARGET_ROOT = ROOT / "bootstrap" / "targets" / "pod042"
 EXPECTED_HOSTNAME = "pod042"
 CONTAINER_SECRETS = (
+    "CLI_PROXY_API_KEY",
     "CLOUDFLARE_API_TOKEN",
     "CLOUDFLARE_TOKEN",
     "DDCLIENT_GITHUB_PAT",
@@ -253,11 +254,13 @@ def run_local(capability: str | None, check_mode: bool) -> None:
             secrets.append("SAMBA_MEDIA_PASSWORD")
         if "doppelclaude" in selected:
             secrets.extend(
-                (
+                secret
+                for secret in (
                     "CLI_PROXY_API_KEY",
                     "CLAUDE_CODE_OAUTH_TOKEN",
                     "DOPPELCLAUDE_OPENCODE_ENVIRONMENT_HEADING",
                 )
+                if secret not in secrets
             )
         if "observability" in selected:
             secrets.append("CLI_PROXY_API_MANAGEMENT_KEY")

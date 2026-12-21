@@ -17,6 +17,7 @@ run = [
 
 [bootstrap.secrets]
 hark_webhook_url = "HARK_WEBHOOK_URL_POD042"
+cli_proxy_api_key = "CLI_PROXY_API_KEY"
 cloudflare_api_token = "CLOUDFLARE_API_TOKEN"
 cloudflare_tunnel_token = "CLOUDFLARE_TOKEN"
 ddclient_github_pat = "DDCLIENT_GITHUB_PAT"
@@ -310,6 +311,7 @@ mode = "0600"
 
 [bootstrap.files."/etc/ansiblonomicon/containers/anypod/.env"]
 content = '''
+CLI_PROXY_API_KEY="{{ secret(name="cli_proxy_api_key") }}"
 OPENAI_API_KEY="{{ secret(name="openai_api_key") }}"
 '''
 template = true
