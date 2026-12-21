@@ -1165,25 +1165,25 @@ def agent_harness_transform_skill(
     if not path.exists():
         return SkillTransformResult(content="", modified=False).to_dict()
 
-    content = path.read_text()
+    result = agent_harness_transform_skill_content(
+        path.read_text(), target_agent, model_tiers, plugin_root, name_override
+    )
     if target_agent == "opencode":
-        # OpenCode defaults custom agents to primary. Inherit the caller's
-        # provider/model rather than sending other harnesses' model aliases.
+        content = result["content"]
         frontmatter = re.match(r"---\n(.*?)\n---\n", content, flags=re.DOTALL)
         if not frontmatter:
             raise ValueError(f"{path}: expected agent frontmatter")
         fields = yaml.safe_load(frontmatter.group(1))
+        # OpenCode defaults custom agents to primary, and a subagent inherits its
+        # caller's model but not its effort.
         header = yaml.safe_dump(
-            {"description": fields["description"], "mode": "subagent"},
+            {
+                "description": fields["description"],
+                "mode": "subagent",
+                "model": f"{fields['model']}#{fields['thinkingLevel']}",
+            },
             allow_unicode=True,
         )
-        content = f"---\n{header}---\n" + content[frontmatter.end() :]
-        # The filename already supplies the agent ID; leave body examples alone.
-        name_override = ""
-
-    result = agent_harness_transform_skill_content(
-        content, target_agent, model_tiers, plugin_root, name_override
-    )
-    if target_agent == "opencode":
+        result["content"] = f"---\n{header}---\n" + content[frontmatter.end() :]
         result["modified"] = True
     return result

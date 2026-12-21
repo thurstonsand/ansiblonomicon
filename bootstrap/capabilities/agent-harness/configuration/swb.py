@@ -76,6 +76,9 @@ def _presets(
         {
             **_pi(profile["pi_opus"], opus_effort, f"{OPUS} ({profile['workhorse']})"),
             "default": True,
+        },
+        {
+            **_pi(profile["pi_opus"], "medium", "Use for Operator sessions."),
             "operator_default": True,
         },
         _pi(profile["pi_astra"], astra_effort, f"{ASTRA} ({profile['astra']})"),

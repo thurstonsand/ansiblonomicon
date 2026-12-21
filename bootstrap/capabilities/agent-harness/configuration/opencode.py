@@ -1,4 +1,4 @@
-"""Merge catalogue MCP servers into OpenCode v2 without owning user preferences."""
+"""Merge MCP servers and agent models into OpenCode v2 without owning user preferences."""
 
 import json
 from pathlib import Path
@@ -52,19 +52,17 @@ def render(
         if "harnesses" not in item or "opencode" in item["harnesses"]
     }
     owned: set[str] = data.get("opencode_owned", set())
-    if not desired and not owned:
-        return {}
 
     relative = ".config/opencode/opencode.json"
     target = home / relative
     if target.is_symlink():
         raise ValueError(f"refusing rendered destination symlink: {target}")
-    if not target.exists() and not desired:
-        return {}
 
     def mapping(value: object) -> dict[str, Any]:
         if not isinstance(value, dict):
-            raise ValueError(f"{target}: expected objects at root, mcp and mcp.servers")
+            raise ValueError(
+                f"{target}: expected objects at root, mcp, mcp.servers and agents"
+            )
         return cast(dict[str, Any], value)
 
     config = mapping(json.loads(target.read_text()) if target.exists() else {})
@@ -73,4 +71,9 @@ def render(
     for name in owned - desired.keys():
         servers.pop(name, None)
     servers.update(desired)
+    agents = mapping(config.setdefault("agents", {}))
+    for name, agent in data["opencode"]["agents"].items():
+        provider, tier = agent["model"].split(".")
+        alias = data["models"][provider][tier]["agent_harness"]["aliases"]["opencode"]
+        mapping(agents.setdefault(name, {}))["model"] = f"{alias}#{agent['effort']}"
     return {relative: json.dumps(config, indent=2, ensure_ascii=False) + "\n"}

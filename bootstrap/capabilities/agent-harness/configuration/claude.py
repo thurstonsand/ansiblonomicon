@@ -109,6 +109,7 @@ def _base_settings(
                 ]
             }
         ]
+    opus = models["anthropic"]["opus"]
     settings: dict[str, Any] = {
         "$schema": "https://json.schemastore.org/claude-code-settings.json",
         "cleanupPeriodDays": 99999,
@@ -118,7 +119,10 @@ def _base_settings(
         "hooks": hooks,
         "worktree": {"baseRef": "head"},
         "statusLine": {"type": "command", "command": "~/.claude/scripts/statusline.sh"},
-        "model": models["anthropic"]["opus"]["agent_harness"]["aliases"]["claude"],
+        "model": opus["agent_harness"]["aliases"]["claude"],
+        "modelSettings": {
+            opus["version"]: {"effortLevel": opus["agent_harness"]["effort"]}
+        },
         "alwaysThinkingEnabled": True,
         "autoDreamEnabled": True,
         "skipDangerousModePermissionPrompt": True,

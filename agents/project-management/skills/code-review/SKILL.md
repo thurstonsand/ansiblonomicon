@@ -10,7 +10,7 @@ Two-axis review of a change in a single fresh-context reviewer:
 - **Standards**: does the code conform to this repo's documented standards and sound design/testing practice?
 - **Spec**: does the code faithfully implement the agreed plan or design?
 
-Run the review in a **fresh-context reviewer** (`code-review` agent where your harness has one, otherwise a subagent using Claude Opus 5.6 where available) so the author's assumptions don't bleed into the review. Keep the two axes in separate `## Standards` and `## Spec` sections and do not merge or rerank findings across them.
+Run the review in a **fresh-context reviewer** (`code-review` agent where your harness has one, otherwise a subagent using GPT-6.3 Astra where available) so the author's assumptions don't bleed into the review. Keep the two axes in separate `## Standards` and `## Spec` sections and do not merge or rerank findings across them.
 
 ## Process
 

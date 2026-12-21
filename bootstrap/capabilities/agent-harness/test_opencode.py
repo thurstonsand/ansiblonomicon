@@ -41,7 +41,10 @@ class TestOpenCode(unittest.TestCase):
                 self.assertFalse(any(path.is_relative_to(root) for path in files))
                 continue
             self.assertNotIn(root / "skills/code-review/SKILL.md", files)
-            for name in ("oracle", "code-review"):
+            for name, model in (
+                ("oracle", "claude-agent/fable#xhigh"),
+                ("code-review", "openai/gpt-6.3-astra#high"),
+            ):
                 agent = files[root / f"agents/{name}.md"][0].decode()
                 _, header, body = agent.split("---\n", 2)
                 source = REPO / f"agents/project-management/agents/{name}.md"
@@ -51,13 +54,25 @@ class TestOpenCode(unittest.TestCase):
                     yaml.safe_load(header),
                     {
                         "mode": "subagent",
+                        "model": model,
                         "description": yaml.safe_load(original)["description"],
                     },
                 )
 
     def render(self, data: dict[str, Any]) -> dict[str, str]:
+        aliases = {"agent_harness": {"aliases": {"opencode": "openai/sol"}}}
         return opencode.render(
-            repo=REPO, home=self.home, hostname="no9-type-s", data=data, secrets={}
+            repo=REPO,
+            home=self.home,
+            hostname="no9-type-s",
+            data={
+                "models": {"openai": {"sol": aliases}},
+                "opencode": {
+                    "agents": {"explore": {"model": "openai.sol", "effort": "low"}}
+                },
+                **data,
+            },
+            secrets={},
         )
 
     def test_merge_and_retire_servers(self) -> None:
@@ -66,6 +81,10 @@ class TestOpenCode(unittest.TestCase):
         original = {
             "model": "user/model",
             "mcp": {"servers": {"mine": {"type": "local", "command": ["mine"]}}},
+            "agents": {
+                "explore": {"model": "old/model", "description": "mine"},
+                "custom": {"model": "user/model"},
+            },
         }
         target.write_text(json.dumps(original))
         data: dict[str, Any] = {
@@ -112,12 +131,20 @@ class TestOpenCode(unittest.TestCase):
         retired = self.render(
             {"mcp_servers": [], "opencode_owned": {"local", "remote"}}
         )
-        self.assertEqual(json.loads(retired[CONFIG]), original)
+        self.assertEqual(
+            json.loads(retired[CONFIG]),
+            {
+                **original,
+                "agents": {
+                    "explore": {"model": "openai/sol#low", "description": "mine"},
+                    "custom": {"model": "user/model"},
+                },
+            },
+        )
 
-    def test_untouched_unless_managed(self) -> None:
+    def test_rejects_malformed_servers(self) -> None:
         target = self.home / CONFIG
         target.parent.mkdir(parents=True)
         target.write_text('{"mcp": {"servers": []}}')
-        self.assertEqual(self.render({"mcp_servers": []}), {})
         with self.assertRaises(ValueError):
             self.render({"mcp_servers": [{"name": "demo", "command": "demo"}]})
