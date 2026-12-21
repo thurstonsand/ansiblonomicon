@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+
+case ${2:-reconcile} in
+  up|down|dhcp4-change|reconcile) ;;
+  *) exit 0 ;;
+esac
+
+# UniFi's static records apply to every VLAN, including Lunar Tear.
+record=/run/systemd/resolve/static.d/mail-thurstons-house.rr
+active=$(nmcli -t -f UUID,DEVICE connection show --active)
+device=$(ip -j -4 route get 10.10.10.42 2>/dev/null | jq -r '.[0].dev') || device=''
+if [[ -n $device ]] && grep -Fxq "04a6001a-ba4e-4334-a473-b92527350714:$device" <<<"$active"; then
+  install -d -m 0755 "${record%/*}"
+  echo '{"key":{"type":1,"name":"mail.thurstons.house"},"address":"10.10.10.42"}' > "$record.tmp"
+  if cmp -s "$record.tmp" "$record"; then
+    rm "$record.tmp"
+    exit 0
+  fi
+  chmod 0644 "$record.tmp"
+  mv "$record.tmp" "$record"
+elif [[ -f $record ]]; then
+  rm "$record"
+else
+  exit 0
+fi
+systemctl reload systemd-resolved

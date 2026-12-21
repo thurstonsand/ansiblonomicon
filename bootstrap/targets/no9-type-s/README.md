@@ -22,20 +22,15 @@ On a fresh login setup, open Hex and enable its own **Launch at Login** setting 
 
 Hyprland starts OpenCode's shared service at login. Connect Cerebras once with `opencode auth login cerebras`. Cohere transcribes audio locally, then Hex sends the text through OpenCode to Qwen for cleanup. Leave **Clean up what I say** off: it can remove “I mean” while keeping both versions of a sentence, so Qwen can't tell which one to keep. Edit the rewrite under **Modes → Global**.
 
-`omarchy-config` installs Crypt's dev AppImage as the `mailto:` handler and leaves updates to Crypt. On a fresh profile, add Gmail with a [Google app password](https://myaccount.google.com/apppasswords). In **Settings → Advanced → OpenCode**, choose **Connect** to sort incoming mail with a remote model through the same local service Hex uses. Connect Zen separately with `opencode auth login opencode --method device`.
+Crypt opens [mail.thurstons.house](https://mail.thurstons.house/) as an Omarchy web app. It uses the server mailbox only. The 0.2.7 web client doesn't accept incoming `mailto:` links. Use a separate mail client for those, or copy the address into a new message.
 
-Omarchy regenerates both apps' themes on a palette change. Open **Settings → Appearance** or restart OpenCode Desktop to pick up a new palette.
+NetworkManager's `90-crypt` dispatcher adds a volatile systemd-resolved record for mail on the YoRHa Wi-Fi profile and removes it everywhere else. This affects this laptop only. Other devices use the public Cloudflare Access route. See [pod042's Crypt setup](../pod042/crypt/README.md) for the trust boundary and server setup.
+
+Omarchy regenerates OpenCode Desktop's theme on a palette change. Open **Settings → Appearance** or restart OpenCode Desktop to pick up a new palette.
 
 The [OpenCode desktop tasks](../../capabilities/agent-harness/README.md) use Rune's client MCP. This target enables `experimental.mcp_apps` for them.
 
-Start Crypt before using `inboxctl`. The launcher finds the CLI bundled with the running AppImage. Use `inboxctl mcp --client amp` for Amp. In **Settings → Agents**, grant Send and Manage to the named client. Crypt refuses those grants for `unbound` even though it shows the checkboxes.
-
-Restore Crypt's preferences from this directory with Crypt running:
-
-```sh
-reg=~/.local/share/ly.anoma.inbox/profile/service.json
-jq -r '"Authorization: Bearer " + .secret' "$reg" | curl -fsS -H @- -X PUT -H 'Content-Type: application/json' --data-binary @omarchy/crypt-preferences.json "$(jq -r .url "$reg")/api/desktop/preferences" -o /dev/null
-```
+Connect OpenCode Zen separately with `opencode auth login opencode --method device`.
 
 Set the built-in display to 2880×1920 at 120 Hz and 2× scale in Omarchy's Displays panel. The panel remembers those choices for the physical display; `omarchy/hypr/monitors.lua` keeps only the Alienware's link-dependent mode preference.
 

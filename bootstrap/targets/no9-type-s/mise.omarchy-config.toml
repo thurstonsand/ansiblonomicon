@@ -161,10 +161,17 @@ owner = "root"
 group = "root"
 mode = "0755"
 
+[bootstrap.files."/etc/NetworkManager/dispatcher.d/90-crypt"]
+source = "omarchy/NetworkManager/dispatcher-crypt"
+owner = "root"
+group = "root"
+mode = "0755"
+
 # Reload without restarting logind or disconnecting the network; the udev triggers reach only an attached Dygma keyboard and USB.
 [bootstrap.hooks.pre-repos]
 run = '''
 sudo -n nmcli connection reload
+sudo -n /etc/NetworkManager/dispatcher.d/90-crypt
 sudo -n udevadm control --reload-rules
 sudo -n udevadm trigger --property-match=ID_VENDOR_ID=35ef
 sudo -n udevadm trigger --subsystem-match=usb --property-match=DEVTYPE=usb_device
@@ -207,11 +214,6 @@ if [ ! -x ~/.local/share/t3code/T3-Code.AppImage ] || ! (
 ) || omarchy pkg present t3code-bin || omarchy pkg present t3code-nightly-bin; then
   omarchy install ai t3-code nightly --no-launch
 fi
-# Even the installer at the dev URL defaults to stable without CRYPT_CHANNEL.
-if [ ! -x ~/.local/bin/inbox ] || ! jq -e '.channel == "dev"' ~/.local/share/crypt/install.json >/dev/null; then
-  crypt_installer=$(curl -fsSL https://anoma.ly/release/crypt/desktop/dev/linux-install)
-  CRYPT_CHANNEL=dev bash -c "$crypt_installer"
-fi
 # Pods has no Omarchy package yet. Its web installer installs or upgrades to the latest release, keeping pairing keys and settings.
 pods_latest=$(curl -fsS -o /dev/null -w '%{redirect_url}' https://github.com/superultrainc/pods/releases/latest)
 if [ "$(~/.local/bin/pods --version 2>/dev/null)" != "pods ${pods_latest##*/v}" ]; then
@@ -249,7 +251,7 @@ esac
 # or a consumer's copy is missing, as on a fresh home where the hooks first ran before agent-config created ~/.claude.
 changed=$(find -L ~/.config/omarchy/themed ~/.config/omarchy/themes -newer ~/.local/state/omarchy/current/theme.name -type f -print -quit)
 if [ -n "$changed" ] || [ ! -f ~/.codex/themes/omarchy.tmTheme ] || [ ! -f ~/.config/bat/themes/omarchy.tmTheme ] || [ ! -f ~/.claude/themes/omarchy.json ] || [ ! -f ~/.config/Sidra/custom-theme.json ] ||
-  [ ! -f ~/.local/share/ly.anoma.inbox/themes/omarchy.json ] || [ ! -f ~/.config/opencode/themes/omarchy.json ]; then
+  [ ! -f ~/.config/opencode/themes/omarchy.json ]; then
   omarchy-theme-refresh
 fi
 '''
@@ -284,7 +286,6 @@ unit = "claude-auth-refresh"
 "~/.config/omarchy/shell.json" = { source = "omarchy/shell.json", mode = "symlink" }
 "~/.config/omarchy/extensions/omarchy-menu.jsonc" = { source = "omarchy/extensions/omarchy-menu.jsonc", mode = "symlink" }
 "~/.local/bin/reboot-into-windows" = { source = "omarchy/bin/reboot-into-windows", mode = "symlink" }
-"~/.local/bin/inboxctl" = { source = "omarchy/bin/inboxctl", mode = "symlink" }
 "~/.config/omarchy/branding/about.txt" = { source = "omarchy/branding/about.txt", mode = "symlink" }
 "~/.config/omarchy/branding/screensaver.txt" = { source = "omarchy/branding/screensaver.txt", mode = "symlink" }
 "~/.config/omarchy/themes/city-ruins" = { source = "omarchy/themes/city-ruins", mode = "symlink" }
@@ -308,7 +309,7 @@ unit = "claude-auth-refresh"
 "~/.config/omarchy/backgrounds/city-ruins/4-ether.jpg" = { mode = "absent" }
 "~/.config/omarchy/backgrounds/city-ruins/5-eyed.jpg" = { mode = "absent" }
 "~/.config/omarchy/themed" = { source = "omarchy/themed", mode = "symlink-each" }
-"~/.config/omarchy/hooks/theme-set.d/anomaly" = { source = "omarchy/hooks/theme-set.d/anomaly", mode = "symlink" }
+"~/.config/omarchy/hooks/theme-set.d/opencode" = { source = "omarchy/hooks/theme-set.d/opencode", mode = "symlink" }
 "~/.config/opencode/opencode.json/preferences" = { source = "omarchy/opencode.json", merge = true }
 "~/.config/opencode/cli.json/preferences" = { source = "omarchy/opencode-cli.json", merge = true }
 "~/.config/omarchy/hooks/theme-set.d/codex" = { source = "omarchy/hooks/theme-set.d/codex", mode = "symlink" }
@@ -369,9 +370,8 @@ unit = "claude-auth-refresh"
 "~/.local/share/icons/hicolor/256x256/apps/dodosend.png" = { source = "omarchy/icons/dodosend.png", mode = "symlink" }
 "~/.local/share/applications/comail.desktop" = { source = "omarchy/applications/comail.desktop", mode = "symlink" }
 "~/.local/share/icons/hicolor/256x256/apps/comail.png" = { source = "omarchy/icons/comail.png", mode = "symlink" }
-"~/.local/share/applications/ly.anoma.inbox.desktop" = { source = "omarchy/applications/ly.anoma.inbox.desktop", mode = "symlink" }
-"~/.local/share/icons/hicolor/512x512/apps/ly.anoma.inbox.png" = { source = "omarchy/icons/ly.anoma.inbox.png", mode = "symlink" }
-"~/.config/mimeapps.list/mail" = { source = "omarchy/mimeapps.list", merge = true, format = "ini" }
+"~/.local/share/applications/Crypt.desktop" = { source = "omarchy/applications/Crypt.desktop", mode = "symlink" }
+"~/.local/share/icons/hicolor/256x256/apps/crypt.png" = { source = "omarchy/icons/crypt.png", mode = "symlink" }
 "~/.local/share/applications/pod042 Desktop.desktop" = { source = "omarchy/applications/pod042 Desktop.desktop", mode = "symlink" }
 "~/.local/bin/pod042-desktop" = { source = "omarchy/bin/pod042-desktop", mode = "symlink" }
 "~/.local/share/applications/pod153 Desktop.desktop" = { source = "omarchy/applications/pod153 Desktop.desktop", mode = "symlink" }

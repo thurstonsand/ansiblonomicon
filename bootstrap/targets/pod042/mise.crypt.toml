@@ -1,0 +1,21 @@
+[bootstrap.packages]
+"apt:squashfs-tools" = "latest"
+"apt:xxd" = "latest"
+"apt:jq" = "latest"
+
+[bootstrap.hooks.post-dotfiles]
+run = "bash crypt/install.sh"
+
+[bootstrap.linux.systemd.units.crypt]
+description = "Crypt mailbox and web client"
+exec_start = "/bin/bash -o pipefail -c 'systemd-creds decrypt --user .config/crypt/login.cred - | .local/bin/inbox --profile %h/.local/share/ly.anoma.inbox/profile --serve --online --allow-host mail.thurstons.house --port 52732'"
+working_directory = "~"
+restart = "always"
+restart_sec = "30"
+
+[bootstrap.linux.systemd.units.crypt-bridge]
+description = "Crypt browser sessions for Caddy"
+exec_start = "%h/.local/bin/crypt-bridge"
+working_directory = "~/.local/share/ly.anoma.inbox"
+restart = "always"
+restart_sec = "5"

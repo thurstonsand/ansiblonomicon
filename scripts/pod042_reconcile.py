@@ -58,6 +58,7 @@ CAPABILITIES = (
     "terminal-tools",
     "operator",
     "t3",
+    "crypt",
     "vcs",
     "ssh-client",
     "agent-harness",

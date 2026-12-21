@@ -1,11 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 theme=~/.local/state/omarchy/current/theme
-crypt=~/.local/share/ly.anoma.inbox/themes
 opencode=~/.config/opencode/themes
-mkdir -p "$crypt" "$opencode"
-cp "$theme/crypt.json" "$crypt/omarchy.json.tmp"
-mv "$crypt/omarchy.json.tmp" "$crypt/omarchy.json"
+mkdir -p "$opencode"
 # Desktop requires both variants. Omarchy supplies a new palette on each light/dark switch.
 jq '{name, light: {palette}, dark: {palette}}' "$theme/opencode-desktop.json" > "$opencode/omarchy.json.tmp"
 mv "$opencode/omarchy.json.tmp" "$opencode/omarchy.json"

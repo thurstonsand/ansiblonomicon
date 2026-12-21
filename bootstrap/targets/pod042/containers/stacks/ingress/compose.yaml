@@ -17,11 +17,15 @@ services:
       start_period: 10s
     restart: unless-stopped
     networks:
-      - ingress
+      ingress: {}
+      crypt:
+        aliases: [crypt-origin]
+        ipv4_address: 10.42.250.3
     extra_hosts:
       - host.docker.internal:host-gateway
     volumes:
       - ./caddy:/etc/caddy:ro
+      - /home/thurstonsand/.local/share/ly.anoma.inbox/web:/run/crypt:ro
       - /mnt/black-box/docker/caddy/caddy/data:/data
       - /mnt/black-box/docker/caddy/caddy/config:/config
 
@@ -43,7 +47,9 @@ services:
       start_period: 10s
     restart: unless-stopped
     networks:
-      - ingress
+      ingress: {}
+      crypt:
+        ipv4_address: 10.42.250.2
 
   ddclient:
     image: lscr.io/linuxserver/ddclient:latest
@@ -67,6 +73,11 @@ services:
       - /etc/localtime:/etc/localtime:ro
 
 networks:
+  crypt:
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.42.250.0/29
   ingress:
     name: ingress
     external: true

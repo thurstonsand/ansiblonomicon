@@ -34,9 +34,30 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "home" {
         hostname = "${app.host}.${local.zone_name}"
         service  = "ssh://${app.ip}:${app.port}"
       } if app.tunnel == "home"],
+      [{
+        hostname = "mail.${local.zone_name}"
+        service  = "http://crypt-origin:8273"
+        origin_request = merge(local.tunnel_origin_request_defaults, {
+          access = {
+            required  = true
+            team_name = local.team_name
+            aud_tag   = [cloudflare_zero_trust_access_application.mail.aud]
+          }
+        })
+      }],
       [{ service = "http_status:404" }],
     )
   }
+}
+
+resource "cloudflare_dns_record" "mail" {
+  zone_id    = local.zone_id
+  name       = "mail.${local.zone_name}"
+  type       = "CNAME"
+  content    = local.tunnel_cname_target
+  proxied    = true
+  ttl        = 1
+  depends_on = [cloudflare_zero_trust_tunnel_cloudflared_config.home]
 }
 
 # DNS records for tunnel apps

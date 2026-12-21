@@ -26,6 +26,30 @@ blog.thurstons.house, http://blog.thurstons.house {
 	}
 }
 
+(crypt) {
+	@blocked path /api/service/* /auth/login
+	respond @blocked 403
+	reverse_proxy unix//run/crypt/bridge.sock {
+		header_up -Cf-Access-*
+		header_up -X-Forwarded-*
+	}
+}
+
+mail.thurstons.house {
+	@outside not remote_ip 10.10.20.0/24
+	respond @outside 403
+	import crypt
+}
+
+# Only the connector that verifies the mail Access audience can enter here.
+http://mail.thurstons.house:8273 {
+	@outside not remote_ip 10.42.250.2
+	respond @outside 403
+	@unsigned not header Cf-Access-Jwt-Assertion *
+	respond @unsigned 403
+	import crypt
+}
+
 cli-proxy-api.thurstons.house, http://cli-proxy-api.thurstons.house {
 	reverse_proxy cli-proxy-api:8317
 }

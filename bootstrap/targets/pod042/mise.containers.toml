@@ -125,6 +125,17 @@ owner = "thurstonsand"
 group = "media"
 mode = "0750"
 
+# Compose runs before user hooks. Don't let Docker create Crypt's socket directory as root.
+[bootstrap.directories."/home/thurstonsand/.local/share/ly.anoma.inbox"]
+owner = "thurstonsand"
+group = "thurstonsand"
+mode = "0700"
+
+[bootstrap.directories."/home/thurstonsand/.local/share/ly.anoma.inbox/web"]
+owner = "thurstonsand"
+group = "thurstonsand"
+mode = "0700"
+
 [bootstrap.directories."/etc/ansiblonomicon/containers/ingress"]
 owner = "root"
 group = "docker"

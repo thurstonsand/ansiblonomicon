@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=Crypt
+Comment=Crypt
+Exec=omarchy-launch-webapp "https://mail.thurstons.house/"
+Terminal=false
+Type=Application
+Icon=crypt
+StartupNotify=true
+StartupWMClass=chrome-mail.thurstons.house__-Default
