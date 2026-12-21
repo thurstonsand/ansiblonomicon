@@ -1,6 +1,6 @@
-amends "package://github.com/jdx/hk/releases/download/v2.17.0/hk@2.17.0#/Config.pkl"
+amends "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Config.pkl"
 
-import "package://github.com/jdx/hk/releases/download/v2.17.0/hk@2.17.0#/Builtins.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.18.0/hk@2.18.0#/Builtins.pkl"
 
 // Unlike wt and ghosttykit, no step here dispatches into `mise run check`. A step
 // with no glob always runs, and this repo's full graph is 27.3s, so the sibling
@@ -56,10 +56,10 @@ local linters = new Mapping<String, Step> {
     check = #"for f in {{files}}; do visudo -cf "$f" || exit 1; done"#
   }
 
+  ["arbitre"] = Builtins.arbitre
+
   // Each Go subproject carries a go.mod, so workspace_indicator fans these out per
   // project without naming its path.
-  ["jactionlint"] = Builtins.jactionlint
-
   ["go-fmt"] = (Builtins.go_fmt) {}
   ["go-lint"] = (Builtins.golangci_lint) {}
 }
