@@ -92,27 +92,28 @@ def _profile(
     data: Mapping[str, Any],
 ) -> dict[str, Any]:
     astra_effort = models["openai"]["gpt_astra"]["agent_harness"]["effort"]
+    opus_effort = models["anthropic"]["opus"]["agent_harness"]["effort"]
     if hostname == WORK_HOST:
         wm = data["work_models"]
         gateway = data["work_gateway"]
         sol, opus = wm["gpt_sol"]["pi_alias"], wm["opus"]["pi_alias"]
         fable, astra = wm["fable"]["pi_alias"], wm["gpt_astra"]["pi_alias"]
         return {
-            "provider": gateway["openai_provider"],
-            "model": wm["gpt_astra"]["version"],
+            "provider": gateway["anthropic_provider"],
+            "model": str(wm["opus"]["version"]).removesuffix("[1m]"),
             "librarian": sol,
             "auto_title": wm["sonnet"]["pi_alias"],
             "handoff": sol,
             "vibe": wm["gpt_luna"]["pi_alias"],
             "enabled": [
+                f"{opus}:{opus_effort}",
                 f"{astra}:{astra_effort}",
-                f"{opus}:high",
                 f"{fable}:high",
                 f"{sol}:medium",
             ],
             "roster": [
+                f"{opus}:{opus_effort}",
                 f"{astra}:{astra_effort}",
-                f"{opus}:high",
                 f"{fable}:xhigh",
                 f"{sol}:low",
             ],
@@ -129,28 +130,28 @@ def _profile(
             ("haiku", "anthropic", "haiku"),
         )
     }
-    astra_provider, astra_model = aliases["astra"].split("/", 1)
+    opus_provider, opus_model = aliases["opus"].split("/", 1)
     packages = [f"npm:{npm}" for npm in PERSONAL_PACKAGES]
     if hostname == OMARCHY_HOST:
         packages[packages.index("npm:glimpseui")] = GLIMPSE_LINUX_FORK
     return {
-        "provider": astra_provider,
-        "model": astra_model,
+        "provider": opus_provider,
+        "model": opus_model,
         "librarian": aliases["sol"],
         "auto_title": aliases["haiku"],
         "handoff": aliases["sol"],
         "vibe": aliases["haiku"],
         "enabled": [
+            f"{aliases['opus']}:{opus_effort}",
             f"{aliases['astra']}:{astra_effort}",
             f"{aliases['neon']}:high",
-            f"{aliases['opus']}:high",
             f"{aliases['fable']}:high",
             f"{aliases['sol']}:medium",
         ],
         "roster": [
+            f"{aliases['opus']}:{opus_effort}",
             f"{aliases['astra']}:{astra_effort}",
             f"{aliases['neon']}:high",
-            f"{aliases['opus']}:high",
             f"{aliases['fable']}:xhigh",
             f"{aliases['sol']}:low",
         ],
@@ -235,9 +236,7 @@ def _settings(
     settings: dict[str, Any] = {
         "defaultProvider": profile["provider"],
         "defaultModel": profile["model"],
-        "defaultThinkingLevel": models["openai"]["gpt_astra"]["agent_harness"][
-            "effort"
-        ],
+        "defaultThinkingLevel": models["anthropic"]["opus"]["agent_harness"]["effort"],
         "notices": {
             "cacheMisses": True,
             "cacheWarming": True,

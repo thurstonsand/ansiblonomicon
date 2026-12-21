@@ -28,26 +28,28 @@ models:
       zed: true
 
     opus:
-      version: "claude-opus-5-5"
-      display_name: "Claude Opus 5.5"
+      version: "claude-opus-5-6"
+      display_name: "Claude Opus 5.6"
       max_input: 1000000
       max_output: 128000
       vision: true
       supports_temperature: false
       agent_harness:
+        effort: &opus_effort medium
         aliases:
           claude: "opus[1m]"
-          amp: "anthropic/claude-opus-5-5"
+          amp: "anthropic/claude-opus-5-6"
+          # Antigravity does not serve Opus 5.6 yet; check with `agy models`.
           agy: "claude-opus-5-5-high"
-          pi: "doppelclaude/claude-opus-5-5"
+          pi: "doppelclaude/claude-opus-5-6"
       vscode:
         include: true
         thinking: true
       zed: true
 
     sonnet:
-      version: "claude-sonnet-5-5"
-      display_name: "Claude Sonnet 5.5"
+      version: "claude-sonnet-5-6"
+      display_name: "Claude Sonnet 5.6"
       max_input: 1000000
       max_output: 128000
       vision: true
@@ -55,7 +57,7 @@ models:
       agent_harness:
         aliases:
           claude: "sonnet"
-          pi: "doppelclaude/claude-sonnet-5-5"
+          pi: "doppelclaude/claude-sonnet-5-6"
       vscode:
         include: true
         thinking: true
@@ -231,13 +233,20 @@ models:
 
 # Personal delegation roles, shared by host instructions and Puck.
 delegation_roles:
-  General or complex work (default):
+  Implementation, workhorse, coordinator (default):
+    model: anthropic.opus
+    effort: *opus_effort
+    cost: 7
+    intelligence: 9
+    taste: 8
+    notes: best leader of other agents
+  Well-scoped work or second opinion:
     model: openai.gpt_astra
     effort: *astra_effort
     cost: 6
     intelligence: 9
     taste: 7
-    notes: strong on visual and audio understanding
+    notes: works best with a settled plan, or for hunting bugs; native audio and video processing
   Human-facing prose or performance optimization:
     model: google.gemini_neon
     effort: high
@@ -245,13 +254,6 @@ delegation_roles:
     intelligence: 7
     taste: 5
     notes: best coherence and readability
-  Implementation or coordination:
-    model: anthropic.opus
-    effort: high
-    cost: 6
-    intelligence: 8
-    taste: 8
-    notes: best for coordinating other agents
   Exploration or investigation:
     model: openai.gpt_sol
     effort: low
@@ -270,16 +272,16 @@ amp:
   # thread, read its keys with manage_amp and update only those that differ.
   # No CLI or CI path can apply them.
   account:
-    default: openai.gpt_astra
+    default: anthropic.opus
     modes:
       puck: &coordinator
         model: anthropic.opus
-        effort: medium
+        effort: *opus_effort
       project-puck: *coordinator
     top_models:
+      - anthropic.opus
       - openai.gpt_astra
       - google.gemini_neon
-      - anthropic.opus
       - anthropic.fable
     puck_speed: standard
   plugins:

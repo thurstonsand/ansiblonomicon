@@ -106,11 +106,11 @@ When delegating, use the tools below:
 {% else -%}
 If you're reaching for a subagent, consider the following:
 {% if vars.host_profile == "work" %}
-| model                 | role                                | thinking level | cost | intelligence | taste | notes                                                                                                            |
-| --------------------- | ----------------------------------- | -------------- | ---- | ------------ | ----- | ---------------------------------------------------------------------------------------------------------------- |
-| bedrock.gpt-6.3-astra | default, general workhorse, prose   | medium         | 2    | 9            | 7     | default model for general and complex work; best for prose and human-facing writing; strong on visual and audio |
-| claude-5-5-opus       | implementer, coordinator            | high           | 4    | 8            | 8     | best for coordinating other agents                                                                               |
-| bedrock.gpt-6.2-sol   | exploration subagent                | low            | 9    | 4            | 3     | digging for answers/explanations                                                                                 |
+| model                 | role                                             | thinking level | cost | intelligence | taste | notes                                                                                                                           |
+| --------------------- | ------------------------------------------------ | -------------- | ---- | ------------ | ----- | ------------------------------------------------------------------------------------------------------------------------------- |
+| claude-5-5-opus       | implementation, workhorse, coordinator (default) | medium         | 4    | 8            | 8     | best leader of other agents                                                                                                     |
+| bedrock.gpt-6.3-astra | well-scoped work or second opinion, prose        | medium         | 2    | 9            | 7     | works best with a settled plan, or for hunting bugs; best for prose and human-facing writing; native audio and video processing |
+| bedrock.gpt-6.2-sol   | exploration subagent                             | low            | 9    | 4            | 3     | digging for answers/explanations                                                                                                |
 {% else %}
 | model           | role                             | thinking level | cost | intelligence | taste | notes                                                                                |
 | --------------- | -------------------------------- | -------------- | ---- | ------------ | ----- | ------------------------------------------------------------------------------------ |

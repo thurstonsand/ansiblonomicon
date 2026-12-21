@@ -6,15 +6,15 @@ from typing import Any
 import tomlkit
 
 WORK_HOST = "ML-DFC6YK6VJQ"
+OPUS = "Default; implementation, workhorse, coordinator; best leader of other agents"
 ASTRA = (
-    "Default, general workhorse; default model for general and complex work; strong"
-    " on visual and audio understanding"
+    "Well-scoped work or second opinion; works best with a settled plan, or for"
+    " hunting bugs; native audio and video processing"
 )
 NEON = (
     "Human-facing, prose, performance; best coherence and readability; great for"
     " performance and optimizations"
 )
-IMPLEMENTER = "Implementer, coordinator; best for coordinating other agents"
 EXPLORER = "Exploration subagent; digging for answers/explanations"
 
 
@@ -47,7 +47,7 @@ def _profile(hostname: str, data: dict[str, Any]) -> dict[str, str]:
         "pi_sol": openai["gpt_sol"]["agent_harness"]["aliases"]["pi"],
         "astra": _scores(9, 7, 6),
         "neon": _scores(7, 5, 7),
-        "workhorse": _scores(8, 8, 6),
+        "workhorse": _scores(9, 8, 7),
         "explorer": _scores(4, 3, 9),
     }
 
@@ -63,7 +63,9 @@ def _pi(alias: str, effort: str, use: str) -> dict[str, Any]:
     }
 
 
-def _presets(profile: dict[str, str], astra_effort: str) -> list[dict[str, Any]]:
+def _presets(
+    profile: dict[str, str], opus_effort: str, astra_effort: str
+) -> list[dict[str, Any]]:
     # swb's picker lists presets in this order, starting from the default.
     neon = (
         [_pi(profile["pi_neon"], "high", f"{NEON} ({profile['neon']})")]
@@ -72,15 +74,12 @@ def _presets(profile: dict[str, str], astra_effort: str) -> list[dict[str, Any]]
     )
     return [
         {
-            **_pi(profile["pi_astra"], astra_effort, f"{ASTRA} ({profile['astra']})"),
+            **_pi(profile["pi_opus"], opus_effort, f"{OPUS} ({profile['workhorse']})"),
             "default": True,
-        },
-        *neon,
-        _pi(profile["pi_opus"], "high", f"{IMPLEMENTER} ({profile['workhorse']})"),
-        {
-            **_pi(profile["pi_opus"], "medium", "Use for Operator sessions."),
             "operator_default": True,
         },
+        _pi(profile["pi_astra"], astra_effort, f"{ASTRA} ({profile['astra']})"),
+        *neon,
         _pi(profile["pi_sol"], "high", "Use when pi on GPT Sol is requested."),
         {
             "harness": "claude",
@@ -117,6 +116,7 @@ def render(
         del document["presets"]
     document["presets"] = _presets(
         _profile(hostname, data),
+        data["models"]["anthropic"]["opus"]["agent_harness"]["effort"],
         data["models"]["openai"]["gpt_astra"]["agent_harness"]["effort"],
     )
     return {relative: tomlkit.dumps(document)}
