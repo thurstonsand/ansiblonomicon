@@ -44,6 +44,8 @@ wtype -M ctrl c -m ctrl              # hold, press, release
 wtype -M ctrl -M shift v -m shift -m ctrl   # paste in foot
 ```
 
+Group predictable keystrokes in one `wtype` call. End the call at any key that can submit, open a dialog, or change windows. Confirm the active target again before sending more keys.
+
 `wlrctl pointer move` is relative and works in logical pixels, while `grim` captures physical pixels. The user's viewer sets the output scale, so divide screenshot coordinates by `wlr-randr`'s `Scale:` and anchor at the top-left corner:
 
 ```sh
@@ -75,7 +77,9 @@ grim /absolute/path/desktop.png
 grim -g '400,0 400x720' /absolute/path/region.png   # -g takes logical pixels
 ```
 
-The viewer can resize and rescale the output at any time, so check `wlr-randr` and a fresh capture before choosing points, and capture again after every input. A dispatched action is not success: verify the changed window, field, or file.
+Before choosing coordinates, check `wlr-randr` and a fresh capture because the viewer can resize or rescale the output at any time.
+
+A dispatched action is not success. Verify the result with `wlrctl` window state or the output file when possible. Capture the screen when you need to see a field, dialog, or other visual change.
 
 ## Browser
 

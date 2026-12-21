@@ -37,9 +37,11 @@ Give each task its own named tab, and pass its id as `--tab` to every tool. Brow
 
 ```sh
 browse tabs --action new --id my-task --url https://example.com
-browse screenshot my-task --output "$PWD/page.png"
+browse snapshot --tab my-task
 browse tabs --action close --tab my-task
 ```
+
+Group known inputs with `browse fill --fields`. For sequences that wait or branch on page state, use `browse execute` and return only the relevant values. End the batch before submitting or taking an irreversible action so you can verify the target and values first. Check the result with a snapshot or DOM read. Use screenshots for visual checks or when those reads fall short.
 
 At completion, close only the tabs you opened; leave other agents' tabs and the user's alone.
 
