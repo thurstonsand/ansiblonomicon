@@ -181,6 +181,7 @@ def install_nurb(version: str) -> None:
         )
         subprocess.run(
             ["uv", "pip", "sync", "--quiet", "--python", python, requirements],
+            cwd=source / "engine",
             check=True,
         )
         subprocess.run(
