@@ -60,7 +60,7 @@ services:
     networks: [telemetry, ingress]
 
   cpa-collector:
-    image: python:3.13-alpine
+    image: python:3.15-alpine
     user: "3456:3456"
     init: true
     command: ["python", "-B", "/app/cpa_collector.py", "--url", "${CPA_USAGE_URL:-http://cli-proxy-api:8317/v8/management/observability/usage/queue?count=1000}", "--key-file", "/run/secrets/cpa-management-key", "--output", "/var/lib/cpa/records.jsonl"]
@@ -86,7 +86,7 @@ services:
     networks: [ingress]
 
   usage-index:
-    image: python:3.13-alpine
+    image: python:3.15-alpine
     user: "3456:3456"
     init: true
     command:
