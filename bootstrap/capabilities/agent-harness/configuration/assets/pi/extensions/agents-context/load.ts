@@ -6,8 +6,7 @@ import { extractRefs, localCompanionBasename } from "./detect.js";
 export const DEFAULT_MAX_DEPTH = 5;
 
 export type LoadedContextSource =
-  | { type: "reference"; ref: string; from: string }
-  | { type: "local"; from: string };
+  { type: "reference"; ref: string; from: string } | { type: "local"; from: string };
 
 export interface LoadedContextFile {
   resolvedPath: string;
