@@ -1,0 +1,10 @@
+# A machine pod042's Pi Roam works on through Radius's agent, pi-env.
+[bootstrap.directories."~/.config/systemd/user/pi-env.service.d"]
+mode = "0755"
+
+[dotfiles]
+# The plugins call wt and librarian on the session's machine, and the agent can start before a graphical login sets PATH.
+"~/.config/systemd/user/pi-env.service.d/path.conf" = { content = "[Service]\nEnvironment=PATH=%h/.local/bin:%h/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin\n" }
+
+[bootstrap.hooks.final]
+run = "python3 roam/install.py machine"

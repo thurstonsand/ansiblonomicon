@@ -1,0 +1,7 @@
+{
+  "name": "yorha.bunker",
+  "version": "1.0.0",
+  "title": "Bunker",
+  "description": "This Pi's public address and the SSH machines its sessions work on.",
+  "requires": ["pi.public-address", "pi.ssh"]
+}

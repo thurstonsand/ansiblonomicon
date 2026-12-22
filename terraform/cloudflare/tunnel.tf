@@ -45,6 +45,17 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "home" {
           }
         })
       }],
+      [{
+        hostname = "roam.${local.zone_name}"
+        service  = "http://10.10.10.42:8799"
+        origin_request = merge(local.tunnel_origin_request_defaults, {
+          access = {
+            required  = true
+            team_name = local.team_name
+            aud_tag   = [cloudflare_zero_trust_access_application.roam.aud]
+          }
+        })
+      }],
       [{ service = "http_status:404" }],
     )
   }
@@ -53,6 +64,16 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "home" {
 resource "cloudflare_dns_record" "mail" {
   zone_id    = local.zone_id
   name       = "mail.${local.zone_name}"
+  type       = "CNAME"
+  content    = local.tunnel_cname_target
+  proxied    = true
+  ttl        = 1
+  depends_on = [cloudflare_zero_trust_tunnel_cloudflared_config.home]
+}
+
+resource "cloudflare_dns_record" "roam" {
+  zone_id    = local.zone_id
+  name       = "roam.${local.zone_name}"
   type       = "CNAME"
   content    = local.tunnel_cname_target
   proxied    = true

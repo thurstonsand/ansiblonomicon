@@ -1,0 +1,11 @@
+{
+  "name": "yorha-bunker",
+  "version": "1.0.0",
+  "type": "module",
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  }
+}

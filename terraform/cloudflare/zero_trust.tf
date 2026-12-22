@@ -54,6 +54,21 @@ resource "cloudflare_zero_trust_access_application" "mail" {
   ]
 }
 
+# Roam runs commands on every machine it works on, so home and WARP get no bypass.
+resource "cloudflare_zero_trust_access_application" "roam" {
+  account_id                 = local.account_id
+  name                       = "Pi Roam"
+  type                       = "self_hosted"
+  http_only_cookie_attribute = true
+  session_duration           = "24h"
+  auto_redirect_to_identity  = true
+  allowed_idps               = [cloudflare_zero_trust_access_identity_provider.google.id]
+  destinations               = [{ type = "public", uri = "roam.${local.zone_name}" }]
+  policies = [
+    { id = cloudflare_zero_trust_access_policy.admin_access.id, precedence = 1 },
+  ]
+}
+
 # Bypass Access for home network (by public IP)
 # IP is derived from the home-ip DNS record, which ddclient keeps updated
 resource "cloudflare_zero_trust_access_policy" "home_network_bypass" {

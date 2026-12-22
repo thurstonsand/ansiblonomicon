@@ -1,0 +1,41 @@
+# Pi Roam's server. It works on this host, on pod153 over SSH, and on the machines enrolled with Radius.
+[bootstrap.packages]
+"apt:socat" = "latest"
+
+# Roam refuses settings in a folder other people can write to.
+[bootstrap.directories."~/.config/pi/server"]
+mode = "0700"
+
+[bootstrap.directories."~/.config/pi/server/default"]
+mode = "0700"
+
+[bootstrap.directories."~/.config/systemd/user/dev.mise.roam.service.d"]
+mode = "0755"
+
+[bootstrap.repos]
+"~/.cache/ansiblonomicon/roam/pi-doppelclaude" = { url = "https://github.com/thurstonsand/pi-doppelclaude.git", ref = "main" }
+"~/.cache/ansiblonomicon/roam/pi-permissions" = { url = "https://github.com/thurstonsand/pi-permissions.git", ref = "main" }
+"~/.cache/ansiblonomicon/roam/pi-sessions" = { url = "https://github.com/thurstonsand/pi-sessions.git", ref = "main" }
+"~/.cache/ansiblonomicon/roam/wt" = { url = "https://github.com/thurstonsand/wt.git", ref = "main" }
+
+[dotfiles]
+# User services must remain runnable while this checkout is unavailable.
+"~/.config/systemd/user/dev.mise.roam.service.d/server.conf" = { source = "roam/systemd.conf", mode = "copy" }
+
+[bootstrap.hooks.post-dotfiles]
+run = "uv run --script roam/roam.py prepare"
+
+[bootstrap.linux.systemd.units.roam]
+description = "Pi Roam server"
+exec_start = "~/.local/bin/pi-roam server"
+working_directory = "~"
+
+# Roam listens on loopback alone, and cloudflared runs in a container.
+[bootstrap.linux.systemd.units.roam-lan]
+description = "Pi Roam's port on the LAN address, for cloudflared"
+exec_start = "/usr/bin/socat TCP-LISTEN:8799,bind=10.10.10.42,reuseaddr,fork TCP:127.0.0.1:8799"
+restart = "always"
+restart_sec = "5"
+
+[bootstrap.hooks.final]
+run = "uv run --script roam/roam.py apply"

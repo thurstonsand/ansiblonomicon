@@ -296,6 +296,34 @@ if [ -n "${usage_check:-}" ]; then
 fi
 exec mise -C "$target" bootstrap --only files,dotfiles,macos-launchd-agents,final-hook --yes
 '''
+[tasks.roam]
+description = "Reconcile Pi Roam: its server on pod042, Radius's machine agent on no9-type-s"
+usage = 'flag "-c --check" help="Show changes without applying them"'
+run = '''
+set -e
+host=$(hostname -s 2>/dev/null || hostname)
+target="$MISE_PROJECT_ROOT/bootstrap/targets/$host"
+export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$target" MISE_ENV=roam
+case "$host" in
+  pod042)
+    if [ -n "${usage_check:-}" ]; then
+      mise -C "$target" bootstrap --dry-run --update
+      uv run --script "$target/roam/roam.py" prepare --check
+      exec uv run --script "$target/roam/roam.py" apply --check
+    fi
+    exec mise -C "$target" bootstrap --yes --update
+    ;;
+  no9-type-s)
+    if [ -n "${usage_check:-}" ]; then
+      mise -C "$target" bootstrap --only files,dotfiles --dry-run
+      exec python3 "$target/roam/install.py" machine --check
+    fi
+    exec mise -C "$target" bootstrap --only files,dotfiles,final-hook --yes
+    ;;
+  *) echo "roam is registered only on pod042 and no9-type-s" >&2; exit 1 ;;
+esac
+'''
+
 [tasks.pi]
 run = "mise run //:software:dispatch pi ${usage_check:+--check}"
 usage = 'flag "-c --check"'
@@ -744,7 +772,7 @@ export MISE_TRUSTED_CONFIG_PATHS="$target"
 # Omarchy's commands, and the package builds they start, expect the system's Python ahead of this repo's tools.
 export PATH="/usr/bin:$PATH"
 tags="${usage_tags:-}"
-supported=" all omarchy-loadout mise omarchy-config shell terminal-tools tmux editor-config vcs ssh-client user-tools neovim berkeley-mono browser agent-harness agent-config "
+supported=" all omarchy-loadout mise omarchy-config shell terminal-tools tmux editor-config vcs ssh-client user-tools neovim berkeley-mono browser agent-harness agent-config roam "
 unsupported=
 for tag in $(printf '%s' "$tags" | tr ',' ' '); do
   case "$supported" in
@@ -799,6 +827,9 @@ if selected agent-harness; then
   mise run //:agent-harness ${usage_check:+--check}
 elif selected agent-config; then
   mise run //:agent-config ${usage_check:+--check}
+fi
+if selected roam; then
+  mise run //:roam ${usage_check:+--check}
 fi
 '''
 

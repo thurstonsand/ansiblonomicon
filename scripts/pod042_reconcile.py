@@ -70,6 +70,7 @@ CAPABILITIES = (
     "pinefall",
     "doppelclaude",
     "observability",
+    "roam",
 )
 FULL_CAPABILITIES = (
     *CAPABILITIES,
@@ -210,6 +211,7 @@ def run_local(capability: str | None, check_mode: bool) -> None:
         "neovim-personal",
         "terminal-tools",
         "terminal-tools-plugins",
+        "roam",
     }
     if "doppelclaude" in selected or "observability" in selected:
         run_command(["findmnt", "--mountpoint", "/mnt/black-box/docker"])
@@ -301,6 +303,8 @@ def run_local(capability: str | None, check_mode: bool) -> None:
             run_command(["mise", "-C", str(ROOT), "run", "user-tools", "--check"])
         if "neovim" in selected:
             run_command(["mise", "-C", str(ROOT), "run", "neovim", "--check"])
+        if "roam" in selected:
+            run_command(["mise", "-C", str(ROOT), "run", "roam", "--check"])
         if "base" in selected:
             run_command(
                 [
@@ -419,6 +423,9 @@ def run_local(capability: str | None, check_mode: bool) -> None:
             run_command(["mise", "-C", str(ROOT), "run", "neovim"])
         if "agent-harness" in selected:
             run_command(["mise", "-C", str(ROOT), "run", "agent-harness"])
+        # Roam loads plugins and settings that agent-harness installs.
+        if "roam" in selected:
+            run_command(["mise", "-C", str(ROOT), "run", "roam"])
 
 
 def build_parser() -> argparse.ArgumentParser:
