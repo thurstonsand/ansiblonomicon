@@ -36,10 +36,8 @@
 -- Variable refresh rate (0 = off, 1 = always, 2 = fullscreen only, 3 = fullscreen games/video).
 -- hl.config({ misc = { vrr = 2 } })
 
--- AW3423DW: DisplayPort from the eGPU carries 175 Hz, while the hub/HDMI path tops out at 100 Hz.
--- uwsm/egpu sets AQ_DRM_DEVICES only when the eGPU is attached at login.
-if os.getenv("AQ_DRM_DEVICES") then
-  hl.monitor({ output = "desc:Dell Inc. Dell AW3423DW", mode = "3440x1440@175", position = "auto", scale = 1 })
-else
-  hl.monitor({ output = "desc:Dell Inc. Dell AW3423DW", mode = "3440x1440@100", position = "auto", scale = 1 })
-end
+-- Booting docked can leave the RTX firmware framebuffer active at 1024x768 alongside Intel HDMI.
+hl.monitor({ output = "Unknown-1", disabled = true })
+
+-- AW3423DW: highrr would pick 1920x1080@120 over HDMI instead of 3440x1440@100.
+hl.monitor({ output = "desc:Dell Inc. Dell AW3423DW", mode = "highres", position = "auto", scale = 1 })

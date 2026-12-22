@@ -140,7 +140,7 @@ owner = "root"
 group = "root"
 mode = "0644"
 
-# The NVIDIA GPU is an eGPU, so it loads once Thunderbolt has settled instead of from the initramfs, unlike Omarchy's nvidia.sh.
+# Even with the RTX enabled, loading NVIDIA before Thunderbolt settles can drop the enclosure off the bus.
 [bootstrap.files."/etc/mkinitcpio.conf.d/nvidia.conf"]
 state = "absent"
 
