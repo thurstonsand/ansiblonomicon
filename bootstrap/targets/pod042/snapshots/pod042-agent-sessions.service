@@ -1,0 +1,13 @@
+[Unit]
+Description=Copy agent session data into black-box/agents
+After=zfs-mount.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=thurstonsand
+ExecStart=/usr/local/bin/agent-sessions
+ExecStopPost=-+/usr/local/bin/hc-ping finish pod042-agent-sessions
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

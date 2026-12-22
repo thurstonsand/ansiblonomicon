@@ -1,0 +1,9 @@
+[Unit]
+Description=Copy agent session data shortly before each hourly snapshot
+
+[Timer]
+OnCalendar=*-*-* *:50:00 America/New_York
+Persistent=true
+
+[Install]
+WantedBy=timers.target

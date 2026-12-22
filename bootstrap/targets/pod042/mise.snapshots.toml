@@ -4,6 +4,7 @@
 [bootstrap.secrets]
 sanoid_ping_url = "POD042_SANOID_PING_URL"
 sanoid_prune_ping_url = "POD042_SANOID_PRUNE_PING_URL"
+agent_sessions_ping_url = "POD042_AGENT_SESSIONS_PING_URL"
 
 [bootstrap.directories."/etc/sanoid"]
 owner = "root"
@@ -19,6 +20,11 @@ mode = "0755"
 owner = "root"
 group = "root"
 mode = "0755"
+
+[bootstrap.directories."/mnt/black-box/agents"]
+owner = "thurstonsand"
+group = "thurstonsand"
+mode = "0700"
 
 [bootstrap.files."/etc/sanoid/sanoid.conf"]
 source = "snapshots/sanoid.conf"
@@ -58,7 +64,38 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+[bootstrap.files."/etc/alerting/checks/pod042-agent-sessions.url"]
+content = '{{ secret(name="agent_sessions_ping_url") }}'
+template = true
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.files."/usr/local/bin/agent-sessions"]
+source = "snapshots/agent-sessions.py"
+owner = "root"
+group = "root"
+mode = "0755"
+
+[bootstrap.files."/etc/systemd/system/pod042-agent-sessions.service"]
+source = "snapshots/pod042-agent-sessions.service"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["pod042-agent-sessions.timer"]
+
+[bootstrap.files."/etc/systemd/system/pod042-agent-sessions.timer"]
+source = "snapshots/pod042-agent-sessions.timer"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["pod042-agent-sessions.timer"]
+
 [bootstrap.services."sanoid.timer"]
+enabled = true
+on_change = "restart"
+
+[bootstrap.services."pod042-agent-sessions.timer"]
 enabled = true
 on_change = "restart"
 

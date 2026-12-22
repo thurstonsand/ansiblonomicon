@@ -4,6 +4,15 @@ name = "Hark"
 kind = "webhook"
 
 [[checks]]
+slug = "pod042-agent-sessions"
+name = "pod042-agent-sessions"
+schedule = "50 * * * *"
+tz = "America/New_York"
+grace = 1800
+methods = "POST"
+manual_resume = false
+
+[[checks]]
 slug = "pod042-heartbeat"
 name = "pod042-heartbeat"
 schedule = "*/15 * * * *"

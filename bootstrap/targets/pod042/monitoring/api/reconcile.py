@@ -12,6 +12,7 @@ from typing import cast
 from uuid import UUID
 
 PING_ENV = {
+    "pod042-agent-sessions": "POD042_AGENT_SESSIONS_PING_URL",
     "pod042-heartbeat": "POD042_HEARTBEAT_PING_URL",
     "pod042-mam-update": "POD042_MAM_UPDATE_PING_URL",
     "pod042-pon-monitor": "POD042_PON_MONITOR_PING_URL",
