@@ -128,7 +128,8 @@ mode = "0755"
 [bootstrap.files."/etc/tmpfiles.d/sleep-diagnostics.conf"]
 content = """
 w /sys/power/pm_debug_messages - - - - 1
-w /sys/kernel/debug/dynamic_debug/control - - - - func handle_port_status +p
+w /proc/dynamic_debug/control - - - - func handle_port_status +p
+w /sys/module/intel_pmc_core/parameters/warn_on_s0ix_failures - - - - Y
 """
 owner = "root"
 group = "root"
