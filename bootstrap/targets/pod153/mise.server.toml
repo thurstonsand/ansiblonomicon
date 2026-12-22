@@ -156,6 +156,25 @@ content = '''{"token": "{{ secret(name="nurb_mcp_token") | trim }}", "port": 737
 template = true
 mode = "0600"
 
+[bootstrap.files."~/.config/nurb/config.toml"]
+content = '''# Thurston's workshop: Prusa CORE One+ (Gen 2) with the INDX 4-tool changer (HF 0.4mm nozzles).
+#
+# nurb 1.23+ ships `prusa_core_one` and slices it through PrusaSlicer (`Prusa CORE One 0.4 nozzle`),
+# though it has no INDX-specific profile yet. The bed override below is the real usable build
+# volume and what every check reads: CORE One+ is 250 x 220 x 270, and the INDX toolhead dock
+# costs 2mm of X and 15mm of Y, leaving 248 x 205 x 270.
+profile = "prusa_core_one"
+bed = [248.0, 205.0, 270.0]
+'''
+mode = "0644"
+
+# PrusaSlicer CLI wrapper and workshop defaults from ~/Develop/prusa so every remote session
+# (Thurston, William, and agents) slices with skirts = 1 on PATH.
+[dotfiles]
+"~/.local/bin/PrusaSlicer" = { source = "~/Develop/prusa/slicer/PrusaSlicer", mode = "symlink" }
+"~/.local/bin/prusa-slicer" = { source = "~/Develop/prusa/slicer/PrusaSlicer", mode = "symlink" }
+"~/Library/Application Support/PrusaSlicer/workshop-defaults.ini" = { source = "~/Develop/prusa/slicer/workshop-defaults.ini", mode = "symlink" }
+
 [bootstrap.macos.launchd.agents."house.thurstons.reconcile"]
 program = "~/Develop/ansiblonomicon/scripts/reconcile-or-fix"
 working_directory = "~/Develop/ansiblonomicon"
@@ -235,7 +254,7 @@ set -eu
 mode=--yes
 [ -z "${usage_check:-}" ] || mode=--dry-run
 python3 server/mac_mcp.py ${usage_check:+--check}
-mise bootstrap --only files,macos-defaults,macos-launchd-agents "$mode"
+mise bootstrap --only files,dotfiles,macos-defaults,macos-launchd-agents "$mode"
 python3 server/reconcile.py ${usage_check:+--check}
 [ -z "${usage_check:-}" ] || exit 0
 # A tailscaled that server/reconcile.py just restarted onto a new binary is still starting up.
