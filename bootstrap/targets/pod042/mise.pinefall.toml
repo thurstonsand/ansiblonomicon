@@ -1,0 +1,18 @@
+[bootstrap.packages]
+"apt:blender" = "latest"
+"apt:python3-numpy" = "latest"
+
+[bootstrap.linux.systemd.units.pinefall]
+description = "Pinefall winter post · Christmas 2026"
+working_directory = "~/code/pinefall"
+exec_start = "%h/.local/bin/fnox-host exec --secret ANTHROPIC_API_KEY -- %h/.local/share/mise/shims/node production.js"
+restart = "on-failure"
+restart_sec = "30"
+
+[bootstrap.linux.systemd.units.pinefall.environment]
+PATH = "/home/thurstonsand/.local/bin:/home/thurstonsand/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin"
+HOST = "10.10.10.42"
+PORT = "39714"
+PINEFALL_HOME = "/home/thurstonsand/.local/share/pinefall/christmas-2026"
+PINEFALL_BUILDER = "amp"
+PINEFALL_MODEL = "claude-opus-5-5"

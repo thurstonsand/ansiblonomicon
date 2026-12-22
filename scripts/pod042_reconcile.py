@@ -67,6 +67,7 @@ CAPABILITIES = (
     "shell",
     "user-tools",
     "neovim",
+    "pinefall",
     "doppelclaude",
     "observability",
 )

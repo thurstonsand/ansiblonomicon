@@ -1,0 +1,67 @@
+#!/bin/sh
+# Run on pod153 beside render.py. Only setup needs internet access.
+set -eu
+umask 077
+root=$HOME/.local/share/pinefall-audio
+source_dir=$(dirname "$0")
+export UV_CACHE_DIR="$root/cache" HF_HOME="$root/hf"
+export HF_HUB_DISABLE_IMPLICIT_TOKEN=1 HF_HUB_DISABLE_TELEMETRY=1
+mkdir -p "$root"
+python=$root/env/bin/python
+if [ ! -x "$python" ]; then
+    uv venv --python 3.12 "$root/env"
+fi
+uv pip install --python "$python" mlx-audio mlx-music soundfile
+
+"$python" - "$root" <<'PY'
+import fcntl
+import shutil
+import sys
+from pathlib import Path
+
+import mlx.core as mx
+import numpy as np
+from huggingface_hub import snapshot_download
+from mlx_lm.utils import DEFAULT_ALLOW_PATTERNS
+from mlx_music.models.acestep.convert import convert_dit_weights, convert_vae_weights
+
+root = Path(sys.argv[1])
+lock = (root / 'render.lock').open('a')
+fcntl.flock(lock, fcntl.LOCK_EX)
+for name in ('stable-audio-3-small-sfx', 'stable-audio-3-medium'):
+    snapshot_download(f'mlx-community/{name}', local_dir=root / name, token=False)
+
+snapshot_download('Qwen/Qwen3-Embedding-0.6B', allow_patterns=DEFAULT_ALLOW_PATTERNS, token=False)
+source = root / 'ace-source'
+snapshot_download('ACE-Music/Ace-Step1.5', local_dir=source, token=False, allow_patterns=[
+    'acestep-v15-turbo/model.safetensors', 'acestep-v15-turbo/config.json',
+    'vae/diffusion_pytorch_model.safetensors', 'vae/config.json',
+])
+# The MLX export provides the silence latent as NumPy instead of a PyTorch pickle.
+snapshot_download('mlx-community/ACE-Step-v1.5-turbo-bf16', local_dir=source,
+                  allow_patterns='silence_latent.npy', token=False)
+
+ace = root / 'ace'
+for file, name, convert in [
+    ('acestep-v15-turbo/model.safetensors', 'dit', convert_dit_weights),
+    ('vae/diffusion_pytorch_model.safetensors', 'vae', convert_vae_weights),
+]:
+    target = ace / name
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile((source / file).with_name('config.json'), target / 'config.json')
+    output = target / 'model.safetensors'
+    if not output.exists() or output.stat().st_mtime < (source / file).stat().st_mtime:
+        weights = convert(mx.load(str(source / file)))
+        pending = target / 'pending.safetensors'
+        mx.save_safetensors(str(pending), weights)
+        pending.replace(output)
+silence = np.load(source / 'silence_latent.npy').transpose(0, 2, 1)
+mx.save_safetensors(str(ace / 'dit/silence_latent.safetensors'), {'silence_latent': mx.array(silence)})
+PY
+
+{
+    printf '#!%s -I\n' "$python"
+    cat "$source_dir/render.py"
+} > "$root/render.new"
+chmod 700 "$root/render.new"
+mv "$root/render.new" "$root/render"

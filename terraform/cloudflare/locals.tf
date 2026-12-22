@@ -42,6 +42,7 @@ locals {
     # Furniture and lighting layout studio for the lighting designer; the server answers only
     # under a secret path, so the hostname alone exposes nothing.
     { host = "layout", service = "http://10.10.10.42:8772" },
+    { host = "pinefall", service = "http://10.10.10.42:39714" },
   ]
 
   internal_tunnel_apps = [
