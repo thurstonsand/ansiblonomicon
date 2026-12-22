@@ -1,0 +1,46 @@
+[data-composer-footer]:has(> div > .figures) {
+  flex-wrap: nowrap;
+}
+
+[data-composer-footer] > div:has(> .figures) {
+  flex-shrink: 0;
+}
+
+.figures {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  gap: 12px;
+  padding-inline: 6px;
+  font: var(--semantic-typography-ui-tertiary);
+  color: var(--semantic-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.branch {
+  max-inline-size: 92px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+@container (inline-size < 760px) {
+  .branch {
+    display: none;
+  }
+}
+
+@container (inline-size < 680px) {
+  .codex,
+  .label {
+    display: none;
+  }
+  .figures {
+    padding-inline: 2px;
+  }
+}
+
+@container (inline-size < 350px) {
+  .figures {
+    display: none;
+  }
+}

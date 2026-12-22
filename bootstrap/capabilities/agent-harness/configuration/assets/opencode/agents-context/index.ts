@@ -2,14 +2,15 @@ import { realpathSync } from "node:fs";
 import { isAbsolute, sep } from "node:path";
 import { Plugin } from "@opencode/plugin";
 import { contextFileKind } from "./shared/detect.js";
-import { collectContextFiles, DEFAULT_MAX_DEPTH } from "./shared/load.js";
+import { DEFAULT_MAX_DEPTH } from "./shared/load.js";
+import { collectContextFiles } from "./shared/local.js";
 import { renderBlocks } from "./shared/render.js";
 
 export default Plugin.define({
   id: "agents-context",
   async setup(ctx) {
     const scope = realpathSync(ctx.location.project.directory);
-    await ctx.session.hook("context", (event) => {
+    await ctx.session.hook("context", async (event) => {
       // OpenCode groups the ambient files in a single core/instructions entry.
       const files = event.system
         .flatMap((part) => part.metadata?.experimental?.instructions ?? [])
@@ -23,7 +24,7 @@ export default Plugin.define({
       const roots = files.filter(
         (file) => file.path.startsWith(scope + sep) && contextFileKind(file.path),
       );
-      const loaded = collectContextFiles(
+      const loaded = await collectContextFiles(
         roots,
         files,
         DEFAULT_MAX_DEPTH,

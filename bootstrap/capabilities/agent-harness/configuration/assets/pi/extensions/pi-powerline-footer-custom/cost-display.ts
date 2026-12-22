@@ -1,4 +1,4 @@
-import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 
 import { BudgetClient, type BudgetStatus, type DailyCost } from "./budget-client.js";
 import { colorForPercent } from "./gauge.js";
@@ -12,7 +12,7 @@ export class CostBudgetStatus {
 
   sessionStart(ctx: ExtensionContext): void {
     const budget = getBudgetSettings();
-    this.client = new BudgetClient(budget.url, budget.costsUrl);
+    this.client = new BudgetClient(getAgentDir(), budget.url, budget.costsUrl);
     void this.refresh(ctx);
   }
 

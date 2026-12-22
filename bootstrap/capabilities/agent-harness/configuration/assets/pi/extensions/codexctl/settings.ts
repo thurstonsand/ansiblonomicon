@@ -2,28 +2,23 @@ import { existsSync, type FSWatcher, readFileSync, watch, writeFileSync } from "
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
-export const VERBOSITY_VALUES = ["low", "medium", "high"] as const;
-export const REASONING_SUMMARY_VALUES = ["auto", "concise", "detailed", "off"] as const;
+import {
+  type CodexSettings,
+  DEFAULT_CODEX_SETTINGS,
+  isObject,
+  REASONING_SUMMARY_VALUES,
+  VERBOSITY_VALUES,
+} from "./request.js";
+
+export { type CodexSettings, DEFAULT_CODEX_SETTINGS, REASONING_SUMMARY_VALUES, VERBOSITY_VALUES };
 
 export type CodexVerbosity = (typeof VERBOSITY_VALUES)[number];
 export type CodexReasoningSummary = (typeof REASONING_SUMMARY_VALUES)[number];
-
-export interface CodexSettings {
-  fast: boolean;
-  verbosity: CodexVerbosity;
-  reasoningSummary: CodexReasoningSummary;
-}
 
 export interface CodexSettingsState {
   settings: CodexSettings;
   issues: string[];
 }
-
-export const DEFAULT_CODEX_SETTINGS: CodexSettings = {
-  fast: false,
-  verbosity: "low",
-  reasoningSummary: "auto",
-};
 
 let cachedState: CodexSettingsState | undefined;
 let settingsWatcher: FSWatcher | undefined;
@@ -153,8 +148,4 @@ function normalizeOneOf<T extends string>(
 
 function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-export function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

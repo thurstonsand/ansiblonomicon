@@ -1,0 +1,14 @@
+{
+  "name": "yorha.pilot",
+  "version": "1.0.0",
+  "title": "Pilot",
+  "description": "Instruction imports, shell timing, per-place Codex controls and workspace status.",
+  "requires": [
+    "pi.harness",
+    "pi.prompt",
+    "pi.sessions",
+    "pi.transcript",
+    "pi.preferences",
+    "pi.vcs"
+  ]
+}

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { collectContextFiles, DEFAULT_MAX_DEPTH } from "./load.js";
+import { DEFAULT_MAX_DEPTH } from "./load.js";
+import { collectContextFiles } from "./local.js";
 import { renderBlocks } from "./render.js";
 
 function projectDirectories(cwd: string): string[] {
@@ -12,7 +13,7 @@ function projectDirectories(cwd: string): string[] {
   }
 }
 
-function context(cwd: string, codex: boolean): string {
+async function context(cwd: string, codex: boolean): Promise<string> {
   const directories = projectDirectories(realpathSync(cwd));
   const scope = directories[0];
   const names = codex ? ["AGENTS.override.md", "AGENTS.md"] : ["AGENTS.md"];
@@ -29,7 +30,7 @@ function context(cwd: string, codex: boolean): string {
     }
   }
   return renderBlocks(
-    collectContextFiles(roots, roots, DEFAULT_MAX_DEPTH, { notify: console.error }, scope),
+    await collectContextFiles(roots, roots, DEFAULT_MAX_DEPTH, { notify: console.error }, scope),
   );
 }
 
@@ -37,7 +38,7 @@ const input = JSON.parse(readFileSync(0, "utf8"));
 const codex = input.hook_event_name === "SessionStart";
 if (!codex && input.hookEventName !== "SessionStart") throw new Error("Expected SessionStart");
 if (input.cwd) {
-  const text = context(input.cwd, codex);
+  const text = await context(input.cwd, codex);
   if (text) {
     const output = codex
       ? { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text } }

@@ -77,6 +77,18 @@ harness = 'agy'
 mode = 'symlink'
 
 [[files]]
+source = 'assets/pi/roam'
+destination = '.config/pi/plugins/pilot'
+harness = 'pi'
+mode = 'symlink'
+
+[[files]]
+source = 'assets/pi/roam/timing.ts'
+destination = '.pi/agent/roam/timing.ts'
+harness = 'pi'
+mode = 'symlink'
+
+[[files]]
 source = 'assets/pi/extensions/command-timing.ts'
 destination = '.pi/agent/extensions/command-timing.ts'
 harness = 'pi'
@@ -175,6 +187,12 @@ mode = 'symlink'
 [[files]]
 source = 'assets/pi/extensions/agents-context/load.ts'
 destination = '.pi/agent/extensions/agents-context/load.ts'
+harness = 'pi'
+mode = 'symlink'
+
+[[files]]
+source = 'assets/pi/extensions/agents-context/local.ts'
+destination = '.pi/agent/extensions/agents-context/local.ts'
 harness = 'pi'
 mode = 'symlink'
 

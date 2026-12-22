@@ -1,0 +1,14 @@
+{
+  "name": "yorha-pilot",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    "./contract": "./contract.ts"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-roam": "^1.10.0"
+  }
+}

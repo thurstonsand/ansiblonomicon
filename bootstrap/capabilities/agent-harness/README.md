@@ -1,5 +1,7 @@
 # Declarative agent harness capability
 
+Pi hosts also get [Pilot](configuration/assets/pi/roam/README.md), a native Pi Roam plugin at `~/.config/pi/plugins/pilot`. `agent-instructions` renders the same global instructions for both clients. `agent-config` links existing Pi skills and prompts into `~/.config/pi`. Install Roam separately and run `pi-roam apply` to reload plugin changes on a running server.
+
 Pi, OpenCode, Codex, and Antigravity share the `agents-context` loader for `@` references and local companions such as `AGENTS.local.md`. The default depth is five. OpenCode expands project instructions from `core/instructions` before model requests. Its plugin directory is symlinked as a unit so the server can resolve its shared imports.
 
 Codex and Antigravity run the Bun adapter at `SessionStart`. It scans `AGENTS.md` from the nearest Git root to the working directory, or just the working directory outside Git. Codex prefers `AGENTS.override.md`, reruns the hook after compaction, and allows 5,000 estimated tokens before spilling to disk. Review the hook in `/hooks` after reconciliation. Antigravity injects once per new conversation. The adapter and OpenCode restrict imports to the project.

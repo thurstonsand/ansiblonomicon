@@ -793,6 +793,11 @@ def reconcile(
             home, outputs[".claude/settings.json"], _read_owned_names(hook_ownership)
         )
     links, packages, absent = _assets(repo, hostname, harnesses)
+    if "pi" in harnesses:
+        for name in ("skills", "prompts"):
+            source = home / ".pi/agent" / name
+            if source.exists():
+                links.append((source, f".config/pi/{name}"))
     package_states: list[tuple[Path, list[str], str, Path, Path | None]] = []
     for package in packages:
         source = Path(__file__).parent / package["source"]
