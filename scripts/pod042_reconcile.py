@@ -429,10 +429,6 @@ def run_local(capability: str | None, check_mode: bool) -> None:
         # Roam loads plugins and settings that agent-harness installs.
         if "roam" in selected:
             run_command(["mise", "-C", str(ROOT), "run", "roam"])
-        # Renews Pi's ChatGPT login, which OpenAI ends after 30 days without a renewal. Last, so a
-        # login that needs Thurston holds nothing else up.
-        if "agent-harness" in selected:
-            run_command(["pi", "auth", "check", "--provider", "openai"])
 
 
 def build_parser() -> argparse.ArgumentParser:

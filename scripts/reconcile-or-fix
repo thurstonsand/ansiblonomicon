@@ -116,30 +116,36 @@ def pull(log: TextIO) -> int:
     return run(log, "git", "rebase", "--autostash")
 
 
+def reconcile(log: TextIO) -> int:
+    status = pull(log) or run(log, "mise", "run", "reconcile")
+    if (
+        status
+        or not subprocess.run(
+            ["git", "diff", "--quiet", "--", LOCK], cwd=REPO
+        ).returncode
+    ):
+        return status
+    return (
+        run(
+            log,
+            "git",
+            "commit",
+            "-m",
+            "chore(neovim): update lazy-lock",
+            "--",
+            LOCK,
+        )
+        or pull(log)
+        or run(log, "git", "push")
+    )
+
+
 def run_reconcile() -> int:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("w") as log:
-        status = pull(log) or run(log, "mise", "run", "reconcile")
-        if (
-            status
-            or not subprocess.run(
-                ["git", "diff", "--quiet", "--", LOCK], cwd=REPO
-            ).returncode
-        ):
-            return status
-        return (
-            run(
-                log,
-                "git",
-                "commit",
-                "-m",
-                "chore(neovim): update lazy-lock",
-                "--",
-                LOCK,
-            )
-            or pull(log)
-            or run(log, "git", "push")
-        )
+        # OpenAI ends Pi's ChatGPT login after 30 days without a renewal, and this check renews it.
+        # Last, so a login that needs Thurston holds nothing else up.
+        return reconcile(log) or run(log, "pi", "auth", "check", "--provider", "openai")
 
 
 def main() -> int:
