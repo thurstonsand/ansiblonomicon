@@ -16,7 +16,15 @@ The Doppelclaude plugin runs pod042's own `~/.local/bin/claude`. Claude Code run
 
 Claude Code uses the long-lived `CLAUDE_CODE_OAUTH_TOKEN`, as Pi does in the terminal, and not the login in `~/.claude/.credentials.json` that lapses after about 28 days. `thurstonsand.doppelclaude.json` names the `fnox-host` command that reads it. The server reads the token once, so restart it after replacing the token.
 
-Roam does not read Pi's `auth.json`: sign in to ChatGPT once under **Models → Add provider**.
+OpenCode Zen comes from `models.json`, which reads its key from Pi's `~/.pi/agent/auth.json` at each request. Nothing else in that file reaches Roam: sign in to ChatGPT once under **Models → Add provider**.
+
+## MCP servers
+
+Executor is an MCP server in the Ansiblonomicon project, made once in Roam. Every session in that project gets it, on any machine, with one sign-in.
+
+Roam also runs the servers in `.pi/mcp.json` of a session's working folder, though not of the folders above it. `pi.json` turns that on, so any repo opened in Roam can start the programs its file names. Those servers have their own sign-in, under **mcp.json** in the Settings of a session in that folder. In the Ansiblonomicon project, the project's Executor replaces the file's.
+
+`mcp.json` in Roam's config folder adds Cloudflare to every session. Roam doesn't load the Pi extension that adds it in the terminal, and its config takes no headers, so Cloudflare uses a sign-in instead of the API token: **Settings → Global → cloudflare-api**.
 
 ## Plugins
 
@@ -47,7 +55,7 @@ After that, `mise omarchy -t roam` keeps the agent current. The laptop is reacha
 
 ## How a reconcile runs
 
-`mise pod042 roam` runs after agent-harness, whose files the plugins need. `roam.py prepare` installs whichever of the stable and nightly channels has the newer build, installs and builds any plugin checkout that moved, and writes `pi.json` and `thurstonsand.doppelclaude.json`. mise then starts the units, and `roam.py apply` restarts the server if its unit, its build, or a plugin changed. It fails unless every plugin loads and every setting applies.
+`mise pod042 roam` runs after agent-harness, whose files the plugins need. `roam.py prepare` installs whichever of the stable and nightly channels has the newer build, installs the latest plugin packages, and writes `pi.json`, `mcp.json`, `models.json` and `thurstonsand.doppelclaude.json`. mise then starts the units, and `roam.py apply` restarts the server if its unit, its build, or a plugin changed. It fails unless every plugin loads and every setting applies.
 
 Roam's installer only knows the stable channel, so `install.py` rewrites that path in the script and stops if it is no longer there. Builds never go backwards.
 

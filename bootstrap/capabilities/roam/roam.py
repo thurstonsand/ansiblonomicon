@@ -91,7 +91,21 @@ def pi_json(opus: dict[str, Any]) -> dict[str, Any]:
                 }
             },
             "pi.radius.account": {"value": {"remote": True}},
+            "pi.mcp.files": {"value": {"projectFile": True}},
         },
+    }
+
+
+def mcp_json() -> dict[str, Any]:
+    # A project's .pi/mcp.json cannot name this one: Pi would take it over the extension that adds it with a token.
+    return {"mcpServers": {"cloudflare-api": {"url": "https://mcp.cloudflare.com/mcp"}}}
+
+
+def models_json() -> dict[str, Any]:
+    return {
+        "providers": {
+            "opencode": {"apiKey": f"!jq -er .opencode.key {HOME}/.pi/agent/auth.json"}
+        }
     }
 
 
@@ -107,6 +121,8 @@ def render(check: bool) -> None:
     opus = yaml.safe_load(MODELS.read_text())["models"]["anthropic"]["opus"]
     for name, document in (
         ("pi.json", pi_json(opus)),
+        ("mcp.json", mcp_json()),
+        ("models.json", models_json()),
         ("thurstonsand.doppelclaude.json", doppelclaude_json()),
     ):
         path = CONFIG / name

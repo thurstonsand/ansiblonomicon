@@ -6,6 +6,7 @@ import {
   HeldThings,
   thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { agentsSection, startAgent } from "./agents.ts";
 import { contextSection } from "./context.ts";
 import { CodexKind } from "./contract.ts";
 import { pilot } from "./plugin.ts";
@@ -20,7 +21,8 @@ export default defineFacet((host) => {
     self.contribute(HarnessPlugins, [
       defineExtension({
         name: pilot.id("agent"),
-        sections: [contextSection()],
+        sections: [contextSection(), agentsSection()],
+        tools: [startAgent],
         hooks: [
           hook(GenerationTask, {
             beforeProviderRequest({ model, payload }) {
