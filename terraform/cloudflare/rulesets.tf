@@ -80,6 +80,25 @@ resource "cloudflare_ruleset" "redirects" {
   ]
 }
 
+resource "cloudflare_ruleset" "config_settings" {
+  kind    = "zone"
+  name    = "default"
+  phase   = "http_config_settings"
+  zone_id = local.zone_id
+
+  rules = [
+    {
+      # Roam's Content-Security-Policy blocks Rocket Loader's script, so none of the page's own scripts would run.
+      ref               = "roam_without_rocket_loader"
+      action            = "set_config"
+      description       = "serve Pi Roam without Rocket Loader"
+      enabled           = true
+      expression        = "(http.host eq \"roam.${local.zone_name}\")"
+      action_parameters = { rocket_loader = false }
+    },
+  ]
+}
+
 resource "cloudflare_ruleset" "response_headers" {
   kind    = "zone"
   name    = "default"
