@@ -60,7 +60,7 @@ resource "cloudflare_zero_trust_access_application" "roam" {
   name                       = "Pi Roam"
   type                       = "self_hosted"
   http_only_cookie_attribute = true
-  session_duration           = "24h"
+  session_duration           = "730h"
   auto_redirect_to_identity  = true
   allowed_idps               = [cloudflare_zero_trust_access_identity_provider.google.id]
   destinations               = [{ type = "public", uri = "roam.${local.zone_name}" }]
