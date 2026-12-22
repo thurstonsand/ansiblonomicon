@@ -25,3 +25,15 @@ I came here from nix, home-manager, and NixOS. I loved writing configuration onc
 ## Development Guidelines
 
 See @DEV.md for style, commands, and Executor integrations.
+
+## One-time: move the work machine to mise's fnox grants
+
+Only for `ML-DFC6YK6VJQ`; every other host leaves this section alone. Tasks now get their secrets from mise's `[secrets.fnox]` instead of `scripts/fnox-host exec` ([design](docs/designs/27-consumer-scoped-credentials.md)). No work-machine run has tested it. If a step fails, leave this section in place and report the step and its error.
+
+1. Run `mise self-update` if `mise --version` is older than 2026.10.4, then `mise run pull`, even if an earlier pull stopped at `mise version 2026.10.4 is required`. Done when the pull exits 0.
+2. Fix the gitignored files, which no other machine can see: `bootstrap/targets/ML-DFC6YK6VJQ/*.local.toml`, `bootstrap/targets/ML-DFC6YK6VJQ/local/`, and the root `mise.local.toml`. Rename `HOMEBREW_SUDO_ASKPASS_PASS_WORK` to `HOMEBREW_SUDO_ASKPASS_PASS`. Where a template reads a secret from `fnox.work.toml` with `get_env()`, use `[bootstrap.secrets]` and `secret()` as `mise.shell-work-secrets.toml` does, because mise hides granted values from `get_env()`.
+3. Run `mise laptop --check`. Done when it exits 0 and every change it lists is explained by this move or by commits since the last reconcile.
+4. With Thurston at the keyboard for 1Password's Touch ID, run `mise laptop`. Done when it exits 0 and a new login shell has nonempty `SOURCEGRAPH_TOKEN`, `GITLAB_ACCESS_TOKEN`, `BITBUCKET_TOKEN`, and `GENAIHUB_API_KEY`; check their lengths, not their values.
+5. Delete this section, commit, and push to `main`.
+
+If the machine must reconcile before a failure is fixed, `git switch --detach f41d3184` is the last commit before the move. Undo step 2's edits first, and return with `git switch main`.
