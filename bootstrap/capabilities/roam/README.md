@@ -1,12 +1,16 @@
 # Pi Roam
 
-[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is Pi in the browser. One server on pod042 answers at `https://roam.thurstons.house`, and its sessions work on pod042, on pod153 over SSH, and on no9-type-s through Radius.
+[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is Pi in the browser. One server on pod042 answers through Radius and at `https://roam.thurstons.house`, and its sessions work on pod042, on pod153 over SSH, and on no9-type-s through Radius.
 
 ## Reaching it
 
-`roam.thurstons.house` goes through Cloudflare Access and the home tunnel ([`terraform/cloudflare/`](../../../terraform/cloudflare/)), with no bypass for home or WARP because the site runs commands. Roam listens on `127.0.0.1:8799` alone and cloudflared runs in a container, so the `roam-lan` unit forwards `10.10.10.42:8799` to it. Roam refuses any host name but its public one there, and has its own sign-in behind Access.
+**Radius**, Pi's own service, relays the server to an address of its own that opens from any browser. pod042 connects out to it, so it needs no DNS record, tunnel or open port. `pi.json` turns remote access on, and it starts once an owner signs pod042 in to Radius at **Settings → Global → Radius**, which also shows the address under **Open in Radius**. That Radius account then opens Roam as its owner, with no owner link; anyone else needs a role or an invite in Roam. The sign-in is kept in Roam's Secrets and survives restarts, and signing out closes the address.
 
-Sign in the first browser with an owner link. `pi-roam` on pod042 prints a one-time one for `127.0.0.1:8799`; replace that origin with `https://roam.thurstons.house`. Add other devices from the account menu.
+With no browser signed in to Roam, the server's `radius-login` command starts the same sign-in over `server.sock` in Roam's data directory. It answers with a code to approve at Radius, and `radius-status` reports the result. A restart before the approval forgets the code.
+
+**Cloudflare**: `roam.thurstons.house` goes through Cloudflare Access and the home tunnel ([`terraform/cloudflare/`](../../../terraform/cloudflare/)), with no bypass for home or WARP because the site runs commands. Roam listens on `127.0.0.1:8799` alone and cloudflared runs in a container, so the `roam-lan` unit forwards `10.10.10.42:8799` to it. Roam refuses any host name but its public one there, and has its own sign-in behind Access.
+
+Sign in the first browser there with an owner link. `pi-roam` on pod042 prints a one-time one for `127.0.0.1:8799`; replace that origin with `https://roam.thurstons.house`. Add other devices from the account menu.
 
 ## Models
 
@@ -37,7 +41,7 @@ A session reads the global `AGENTS.md` of the machine it runs on, with that mach
 
 **no9-type-s** has no SSH server, so it runs Radius's agent, `pi-env`. Run `mise omarchy -t mise,roam,agent-harness` first, which installs `wt` and `librarian` and sets the agent's `PATH`. Then enroll it once:
 
-1. In Roam, open **Settings → Global → Radius** and sign in.
+1. In Roam, open **Settings → Global → Radius**. pod042 must be signed in there, as [Reaching it](#reaching-it) describes.
 2. Under **Your machines at Radius**, choose **Add a machine** and copy the code. It works once, for an hour.
 3. On no9-type-s, run `curl -fsSL https://pi.dev/roam/install.sh | sh -s -- --machine`, choose **Enter an enrollment code**, and paste it.
 

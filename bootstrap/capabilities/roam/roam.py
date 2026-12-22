@@ -110,6 +110,7 @@ def pi_json(opus: dict[str, Any]) -> dict[str, Any]:
                     "workingFolder": False,
                 }
             },
+            "pi.radius.account": {"value": {"remote": True}},
         },
     }
 
