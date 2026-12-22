@@ -15,6 +15,7 @@ locals {
     "pod042.thurstons.house",
     "prowlarr.thurstons.house",
     "radarr.thurstons.house",
+    "recyclarr.thurstons.house",
     "scrypted.thurstons.house",
     "seerr.thurstons.house",
     "sonarr.thurstons.house",
