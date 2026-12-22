@@ -25,7 +25,7 @@ Roam does not read Pi's `auth.json`: sign in to ChatGPT once under **Models → 
 | Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | the latest npm release of each, installed in `~/.cache/ansiblonomicon/roam`             |
 | Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs |
 | Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                |
-| Bunker                                               | [`plugin/`](plugin/), which adds the SSH machines; `pi.json` can't declare them         |
+| Bunker                                               | [`plugin/`](plugin/): the SSH machines `pi.json` can't declare, and sign-in renewal     |
 
 To add one, extend `PACKAGES` in `roam.py` if it is on npm, or else `SOURCES`. Each reconcile installs the packages' latest releases, so a plugin change reaches Roam once it is released. npm installs them because installed Roam builds bundle none: `pi-roam plugin install npm:…` fails there with "npm isn't available to this Pi".
 

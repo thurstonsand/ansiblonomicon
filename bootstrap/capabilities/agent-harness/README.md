@@ -71,7 +71,7 @@ Run `mise agent-config --check` to preview and `mise agent-config` to apply. `mi
 
 ## Pi's ChatGPT login
 
-OpenAI ends Pi's ChatGPT login 30 days after its last renewal, and Pi renews it only when something uses an OpenAI model. On pod042 and pod153, the daily `scripts/reconcile-or-fix` therefore ends with `pi auth check --provider openai`, which renews an expired token and fails if OpenAI refuses, so the failure agent notifies Thurston. A manual `mise pod042` or `mise laptop` does not run it. To log in again, run `pi auth login openai` on the pod and open the URL it prints in a browser on that pod, which reaches Pi's callback on `127.0.0.1:1455`. From another machine, `ssh -L 1455:127.0.0.1:1455 <pod>` carries the callback. Roam keeps a ChatGPT login of its own, which this does not renew.
+OpenAI ends Pi's ChatGPT login 30 days after its last renewal, and Pi renews it only when something uses an OpenAI model. On pod042 and pod153, the daily `scripts/reconcile-or-fix` therefore ends with `pi auth check --provider openai`, which renews an expired token and fails if OpenAI refuses, so the failure agent notifies Thurston. A manual `mise pod042` or `mise laptop` does not run it. To log in again, run `pi auth login openai` on the pod and open the URL it prints in a browser on that pod, which reaches Pi's callback on `127.0.0.1:1455`. From another machine, `ssh -L 1455:127.0.0.1:1455 <pod>` carries the callback. Roam keeps a ChatGPT login of its own, which its [Bunker plugin](../roam/plugin/README.md) renews.
 
 ## Browser automation
 
