@@ -28,8 +28,5 @@ description = "Pi Roam server"
 exec_start = "~/.local/bin/pi-roam server"
 working_directory = "~"
 
-[bootstrap.linux.systemd.units.roam-lan]
-state = "absent"
-
 [bootstrap.hooks.final]
 run = "uv run --script roam/roam.py apply"
