@@ -305,7 +305,7 @@ fi
 exec mise -C "$target" bootstrap --only files,dotfiles,macos-launchd-agents,final-hook --yes
 '''
 [tasks.roam]
-description = "Reconcile Pi Roam: its server on pod042, Radius's machine agent on no9-type-s"
+description = "Reconcile Pi Roam: its server on pod042, Radius's machine agent on no9-type-s and eve, eve's web app"
 usage = 'flag "-c --check" help="Show changes without applying them"'
 run = '''
 set -e
@@ -328,7 +328,8 @@ case "$host" in
     fi
     exec mise -C "$target" bootstrap --only files,dotfiles,final-hook --yes
     ;;
-  *) echo "roam is registered only on pod042 and no9-type-s" >&2; exit 1 ;;
+  eve) exec mise -C "$target" run roam ${usage_check:+--check} ;;
+  *) echo "roam is registered only on pod042, no9-type-s, and eve" >&2; exit 1 ;;
 esac
 '''
 
@@ -860,7 +861,7 @@ target="$MISE_PROJECT_ROOT/bootstrap/targets/eve"
 export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets"
 export MISE_TRUSTED_CONFIG_PATHS="$target"
 tags="${usage_tags:-}"
-supported=" all mise windows-system windows-apps vcs amp-cli "
+supported=" all mise windows-system windows-apps vcs amp-cli roam "
 unsupported=
 for tag in $(printf '%s' "$tags" | tr ',' ' '); do
   case "$supported" in
@@ -889,7 +890,10 @@ if selected vcs; then
   mise run //:vcs ${usage_check:+--check} || exit "$?"
 fi
 if selected amp-cli; then
-  mise run //:amp-cli ${usage_check:+--check}
+  mise run //:amp-cli ${usage_check:+--check} || exit "$?"
+fi
+if selected roam; then
+  mise run //:roam ${usage_check:+--check}
 fi
 '''
 

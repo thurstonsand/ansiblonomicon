@@ -114,7 +114,9 @@ If you're reaching for a subagent, consider the following:
 {% else %}
 | model           | role                             | thinking level | cost | intelligence | taste | notes                                                                                |
 | --------------- | -------------------------------- | -------------- | ---- | ------------ | ----- | ------------------------------------------------------------------------------------ |
-{{ exec(command="../../../.venv/bin/python ../../capabilities/agent-harness/delegation_roles.py") | trim }}
+{% set venv = "bin" -%}
+{% if os() == "windows" %}{% set venv = "Scripts" %}{% endif -%}
+{{ exec(command="../../../.venv/" ~ venv ~ "/python ../../capabilities/agent-harness/delegation_roles.py") | trim }}
 {% endif %}
 (1-10, higher is better across all axes)
 

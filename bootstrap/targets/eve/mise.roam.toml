@@ -1,0 +1,43 @@
+[dotfiles]
+# Pilot loads this file for every Roam session here.
+"~/.config/pi/AGENTS.md" = { source = "../../capabilities/agent-harness/instructions/AGENTS.md.tera", mode = "template" }
+"~/.local/share/icons/pi-roam.ico" = { source = "roam/pi-roam.ico", mode = "symlink" }
+# Keep the agent startable when this checkout is unavailable.
+"~/.local/bin/pi-env-agent.ps1" = { source = "roam/pi-env-agent.ps1", mode = "copy" }
+
+# pi-env's own Scheduled Task starts the agent, a console program, with nothing to hide its window.
+[bootstrap.services.pi-env]
+scope = "user"
+description = "Radius agent that lets Pi Roam work on eve"
+command = "C:/Windows/System32/conhost.exe --headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:/Users/thurs/.local/bin/pi-env-agent.ps1"
+working_directory = "~/Code"
+
+[tasks.roam]
+usage = 'flag "-c --check" help="Show Pi Roam web app and machine agent drift"'
+run = '''
+agent="$LOCALAPPDATA/mise/installs/npm-earendil-works-pi-env/latest/node_modules/@earendil-works/pi-env/bin/pi-env-windows-x64/pi-env.exe"
+script="$HOME/.local/bin/pi-env-agent.ps1"
+script_changed=false
+cmp -s "$MISE_PROJECT_ROOT/roam/pi-env-agent.ps1" "$script" || script_changed=true
+enrolled() { "$agent" status | grep -q '"enrolled":true'; }
+
+if [ -n "${usage_check:-}" ]; then
+  if [ ! -x "$agent" ]; then
+    echo "BLOCKED: Radius's agent is absent; mise windows -t mise installs it"
+  elif ! enrolled; then
+    echo "eve would be enrolled with Radius, which asks you to approve it in a browser"
+  fi
+  [ -f "$APPDATA/Microsoft/Windows/Start Menu/Programs/Pi Roam.lnk" ] || echo "Pi Roam would be added to the Start menu"
+  exec mise bootstrap --only dotfiles,services --dry-run
+fi
+
+[ -x "$agent" ] || { echo "Radius's agent is absent; run mise windows -t mise first" >&2; exit 1; }
+mise bootstrap --only dotfiles --yes
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File roam/web-app.ps1
+enrolled || "$agent" enroll
+mise bootstrap services apply --yes
+if $script_changed; then
+  MSYS_NO_PATHCONV=1 schtasks /end /tn 'mise\pi-env'
+  MSYS_NO_PATHCONV=1 schtasks /run /tn 'mise\pi-env'
+fi
+'''

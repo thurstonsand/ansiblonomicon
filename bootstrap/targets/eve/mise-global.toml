@@ -8,6 +8,10 @@ python = "3.15"
 node = "lts"
 # Official Anomaly package, published with npm provenance; younger than the package-age gate.
 "npm:@opencode/browse" = { version = "latest", allow_low_downloads = true }
+# The agent that lets Pi Roam work here, as current as the Windows support it needs.
+"npm:@earendil-works/pi-env" = { version = "latest", minimum_release_age = "0s" }
+# Only git-wt reaches PATH, where wt.exe would hide Windows Terminal's.
+"github:thurstonsand/wt" = { version = "latest", minimum_release_age = "0s", filter_bins = "git-wt.exe" }
 
 [settings]
 # Tasks are POSIX shell. The bare name `bash` makes mise find Git Bash and skip

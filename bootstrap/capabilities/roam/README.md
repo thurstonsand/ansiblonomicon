@@ -1,6 +1,6 @@
 # Pi Roam
 
-[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is Pi in the browser. One server on pod042 answers through Radius, and its sessions work on pod042, on pod153 over SSH, and on no9-type-s through Radius.
+[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is Pi in the browser. One server on pod042 answers through Radius, and its sessions work on pod042, on pod153 over SSH, and on no9-type-s and eve through Radius.
 
 ## Reaching it
 
@@ -39,7 +39,7 @@ To add one, extend `PACKAGES` in `roam.py` if it is on npm, or else `SOURCES`. E
 
 ## Machines
 
-The Worktrees and Librarian plugins run `wt` and `librarian` on the session's machine. agent-harness installs `librarian` everywhere; `wt` comes from the global mise tools on pod042 and no9-type-s and from Homebrew on pod153.
+The Worktrees and Librarian plugins run `wt` and `librarian` on the session's machine. agent-harness installs `librarian` everywhere but eve, which has none; `wt` comes from the global mise tools on pod042, no9-type-s and eve and from Homebrew on pod153.
 
 A session reads the global `AGENTS.md` of the machine it runs on, with that machine's `~/.agents/local.md`, and no other machine's. [Pilot](../agent-harness/configuration/assets/pi/roam/README.md) loads these and the project's files, so `pi.json` turns off Roam's AGENTS.md switches. Leave them off in Settings too.
 
@@ -52,6 +52,10 @@ A session reads the global `AGENTS.md` of the machine it runs on, with that mach
 3. On no9-type-s, run `curl -fsSL https://pi.dev/roam/install.sh | sh -s -- --machine`, choose **Enter an enrollment code**, and paste it.
 
 After that, `mise omarchy -t roam` keeps the agent current. The laptop is reachable only while it is awake.
+
+**eve** runs the same agent from its global mise tools. `mise windows -t mise,roam` installs it, prints a Radius link to approve the machine in a browser the first time, and runs it as the `mise\pi-env` Scheduled Task from logon. `mise upgrade` updates the agent, and the next logon runs the new one. The same tag adds Roam to the Start menu as an Edge app; [`web-app.ps1`](../../targets/eve/roam/web-app.ps1) and no9-type-s's `Pi Roam.desktop` both hold pod042's Radius address.
+
+Commands on eve run in Git Bash. [`pi-env-agent.ps1`](../../targets/eve/roam/pi-env-agent.ps1) gives the agent a `PATH` with `sh` and the real `wt`, because `wt` is Windows Terminal there. The Worktrees plugin can list worktrees on eve, but not fork, check out, merge or remove them: `wt` reports where it went on file descriptor 3, which Git Bash does not pass to Windows programs. Fork and check out fail after making the worktree.
 
 ## How a reconcile runs
 
