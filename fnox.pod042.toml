@@ -19,6 +19,9 @@ QBITTORRENT_USERNAME = { provider = "agent", value = "op://agent/u7mtgl5vtxpisyn
 QBITTORRENT_PASSWORD = { provider = "agent", value = "op://agent/u7mtgl5vtxpisyndwkliwkv6ju/password" }
 PROWLARR_API_KEY = { provider = "agent", value = "op://agent/v44vsx76b6hriwclevnwelhs6i/apikey" }
 RADARR_API_KEY = { provider = "agent", value = "op://agent/sil4v5ljh7d52fam7s2nxdfddu/apikey" }
+RECYCLARR_API_KEY = { provider = "agent", value = "op://agent/duhgrrfegiybfpz2lo2hxq6guq/api key" }
+RECYCLARR_USERNAME = { provider = "agent", value = "op://agent/duhgrrfegiybfpz2lo2hxq6guq/username" }
+RECYCLARR_PASSWORD = { provider = "agent", value = "op://agent/duhgrrfegiybfpz2lo2hxq6guq/password" }
 SONARR_API_KEY = { provider = "agent", value = "op://agent/oqqqt2eb5lbh4gjnxuo4jgmouu/apikey" }
 READWISE_API_TOKEN = { provider = "agent", value = "op://agent/e7aixfii4nbz2nskjjyf5hhame/access token" }
 TORRENT_WIREGUARD_PRIVATE_KEY = { provider = "agent", value = "op://agent/hyqqxr44mqyzudmu327t2aowpu/wireguard/private key" }

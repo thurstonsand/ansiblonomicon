@@ -39,6 +39,9 @@ prowlarr_api_key = "PROWLARR_API_KEY"
 qbittorrent_password = "QBITTORRENT_PASSWORD"
 qbittorrent_username = "QBITTORRENT_USERNAME"
 radarr_api_key = "RADARR_API_KEY"
+recyclarr_api_key = "RECYCLARR_API_KEY"
+recyclarr_password = "RECYCLARR_PASSWORD"
+recyclarr_username = "RECYCLARR_USERNAME"
 sonarr_api_key = "SONARR_API_KEY"
 torrent_mam_ping_url = "POD042_MAM_UPDATE_PING_URL"
 torrent_wireguard_address = "TORRENT_WIREGUARD_ADDRESS"
@@ -105,6 +108,11 @@ owner = "root"
 group = "docker"
 mode = "0750"
 
+[bootstrap.directories."/etc/ansiblonomicon/containers/arr-apps/recyclarr"]
+owner = "root"
+group = "media"
+mode = "0750"
+
 [bootstrap.directories."/etc/ansiblonomicon/containers/cli-proxy-api"]
 owner = "root"
 group = "docker"
@@ -162,6 +170,11 @@ group = "media"
 mode = "0700"
 
 [bootstrap.directories."/mnt/black-box/docker/arr-apps/cleanuparr/config"]
+owner = "thurstonsand"
+group = "media"
+mode = "0700"
+
+[bootstrap.directories."/mnt/black-box/docker/arr-apps/recyclarr/state"]
 owner = "thurstonsand"
 group = "media"
 mode = "0700"
@@ -339,12 +352,21 @@ mode = "0600"
 [bootstrap.files."/etc/ansiblonomicon/containers/arr-apps/.env"]
 content = '''
 RADARR_API_KEY="{{ secret(name="radarr_api_key") }}"
+RECYCLARR_API_KEY="{{ secret(name="recyclarr_api_key") }}"
+RECYCLARR_PASSWORD="{{ secret(name="recyclarr_password") }}"
+RECYCLARR_USERNAME="{{ secret(name="recyclarr_username") }}"
 SONARR_API_KEY="{{ secret(name="sonarr_api_key") }}"
 '''
 template = true
 owner = "root"
 group = "root"
 mode = "0600"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/arr-apps/recyclarr/recyclarr.yml"]
+source = "containers/stacks/arr-apps/recyclarr/recyclarr.yml"
+owner = "root"
+group = "media"
+mode = "0640"
 
 [bootstrap.files."/etc/ansiblonomicon/containers/cli-proxy-api/compose.yaml"]
 source = "containers/stacks/cli-proxy-api/compose.yaml"

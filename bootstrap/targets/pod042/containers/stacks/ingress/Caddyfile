@@ -121,6 +121,10 @@ radarr.thurstons.house {
 	import local_only radarr:7878
 }
 
+recyclarr.thurstons.house {
+	import local_only recyclarr:7982
+}
+
 scrypted.thurstons.house {
 	import local_only 10.10.40.43:11080
 }

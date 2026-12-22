@@ -24,6 +24,14 @@ Nichijou S01E01–E26 use Jimaku's [BD-timed Japanese subtitles](https://jimaku.
 
 Nyaa carries fake live-action releases that ship a Windows executable in place of the episode, so Sonarr and Radarr send it only titles tagged `animated`. Each app's `Animated` automatic-tagging rule applies that tag to every title whose genres include Animation or Anime. Genre covers animated series that Sonarr types as Standard, which a series-type rule would miss. Knaben, which mirrors Nyaa and The Pirate Bay, stays unscoped: its Pirate Bay results are the main source of live-action back catalogs. These tags live in the applications' persistent state; configure them through Settings → Tags and each indexer's Tags field.
 
+## Quality profiles
+
+Recyclarr runs in `arr-apps` as a server that syncs TRaSH Guides quality profiles, custom formats and naming into Sonarr and Radarr every midnight. `stacks/arr-apps/recyclarr/recyclarr.yml` declares what it syncs. The container mounts that file read-only and applies a reconciled edit within a minute, without a restart; a rejected edit leaves the last working settings in use and appears in the server's diagnostics. Preview an edit with `docker exec arr-apps-recyclarr-1 recyclarr sync --preview`, or sync at once without the flag.
+
+Its web UI is LAN-only at <https://recyclarr.thurstons.house>. The sign-in and API key are in the `Recyclarr` 1Password item. The server also answers other containers on the ingress network, so it keeps its own sign-in rather than relying on Caddy's LAN rule.
+
+`/mnt/black-box/docker/arr-apps/recyclarr/state` records which Sonarr and Radarr resources Recyclarr owns, plus its job history, and needs backing up. Logs and guide downloads live in the disposable `recyclarr-data` volume.
+
 ## Queue cleanup
 
 Cleanuparr runs in `arr-apps`, with a LAN-only interface at <https://cleanuparr.thurstons.house>. It reaches Sonarr and Radarr by service name, and qBittorrent through Gluetun's `qbittorrent` alias on the ingress network. LAN clients skip its login because it trusts Caddy's forwarded client address. The admin account and API key are in the `Cleanuparr` 1Password item (`CLEANUPARR_API_KEY`). Settings, strikes and history live under `/mnt/black-box/docker/arr-apps/cleanuparr/config`, not in the repository.
