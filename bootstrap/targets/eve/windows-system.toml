@@ -47,6 +47,8 @@ AllowDevelopmentWithoutDevLicense = 1
 # Windows leaves HOME unset, and mise templates and the repo's scripts read it.
 [registry.'HKCU\Environment']
 HOME = 'C:\Users\thurs'
+# On Windows, fnox doesn't look in ~/.config/fnox, where the automation identity is.
+FNOX_CONFIG_DIR = 'C:\Users\thurs\.config\fnox'
 
 # Restricted, the default, refuses every script, including a PowerShell profile.
 [registry.'HKCU\Software\Microsoft\PowerShell\1\ShellIds\Microsoft.PowerShell']
