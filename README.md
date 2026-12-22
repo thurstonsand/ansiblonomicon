@@ -14,7 +14,7 @@ mise laptop
 
 ### Sudo Access
 
-Run `mise laptop` normally. Each capability resolves only the credentials it needs; laptop reconciliation has no enclosing fnox invocation. Native Mac-app reconciliation bypasses credential lookup in check mode. A read can require one desktop authorization; subsequent `SUDO_ASKPASS` calls through `scripts/sudo-askpass.sh` reuse the scoped value without returning to 1Password.
+Run `mise laptop` normally. Each capability resolves only the credentials it needs; laptop reconciliation has no enclosing fnox invocation. Native Mac-app reconciliation bypasses credential lookup in check mode. A read can require one desktop authorization; subsequent `SUDO_ASKPASS` calls through `scripts/sudo-askpass.sh` reuse the password mise gave the task without returning to 1Password.
 
 Interactive sudo still uses TouchID as normal, including inside tmux sessions.
 
@@ -22,9 +22,9 @@ Interactive sudo still uses TouchID as normal, including inside tmux sessions.
 
 The shared automation identity gives fnox unattended access to the agent vault. Run `mise --no-env exec -- python3 scripts/automation_identity.py` once to enroll or rotate it through attended desktop authentication, then `mise trust` for this repository. `--no-env` keeps enrollment independent of project activation. See [the identity design](docs/designs/26-unattended-automation-identity.md) for environment boundaries.
 
-Entering ansiblonomicon activates tools and the virtualenv without reading or exporting credentials. Repo tasks request their named secrets through fnox when needed. Agents launch normally without fetching the whole host set; MCPs resolve their own credentials, and Pi resolves its Parallel key only when a web operation needs it.
+Entering ansiblonomicon activates tools and the virtualenv without reading or exporting credentials. Repo tasks receive only the secrets they name, which mise fetches from fnox as each task starts. Agents launch normally without fetching the whole host set; MCPs resolve their own credentials, and Pi resolves its Parallel key only when a web operation needs it.
 
-Use `scripts/fnox-host exec --secret NAME [--secret NAME ...] -- COMMAND` to give a command only its declared credentials. Selection is mandatory; there is no whole-host or `--all` mode. Agent-vault reads use the unattended identity; only consumers that actually request Private or corporate credentials use desktop authentication. Use `scripts/fnox-host get NAME` for one credential, or `mise run secrets:check NAME` to test its resolution without printing it. Do not export the automation service-account token into your shell. See [consumer-scoped credentials](docs/designs/27-consumer-scoped-credentials.md).
+A mise task lists its credentials in `secrets = [...]`. Outside mise, use `scripts/fnox-host exec --secret NAME [--secret NAME ...] -- COMMAND` to give a command only its declared credentials. Selection is mandatory; there is no whole-host or `--all` mode. Agent-vault reads use the unattended identity; only consumers that actually request Private or corporate credentials use desktop authentication. Use `scripts/fnox-host get NAME` for one credential, or `mise run secrets:check NAME` to test its resolution without printing it. Do not export the automation service-account token into your shell. See [consumer-scoped credentials](docs/designs/27-consumer-scoped-credentials.md).
 
 ### Terminal theme sync
 

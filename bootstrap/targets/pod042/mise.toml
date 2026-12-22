@@ -1,8 +1,14 @@
-min_version = "2026.9.11"
+min_version = "2026.10.4"
 
 [settings]
 jobs = 1
 system_packages.managers = ["apt"]
+# [secrets] is experimental. `mise x --secrets` must not install this host's missing global tools.
+experimental = true
+exec_auto_install = false
+
+[secrets.fnox]
+profile = "pod042"
 
 [vars]
 host_profile = "personal"

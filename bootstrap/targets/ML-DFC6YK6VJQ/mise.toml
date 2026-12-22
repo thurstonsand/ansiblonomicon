@@ -1,13 +1,21 @@
-min_version = "2026.9.11"
+min_version = "2026.10.4"
 
 # BeyondTrust's sudo plugin prompts on the terminal even under `sudo -n`, so the probe mise makes
 # before recording a run would ask for a password in every pass. Tasks that need root opt back
 # in with MISE_SYSTEM_PACKAGES_SUDO=true beside the askpass-sudo shim.
 [settings]
 system_packages.sudo = false
+# [secrets] is experimental. `mise x --secrets` must not install this host's missing global tools.
+experimental = true
+exec_auto_install = false
+
+[secrets.fnox]
+profile = "work"
 
 [tools]
 python = "3.14"
+# The other hosts declare it globally; this resolves to the version the repo pins.
+fnox = "latest"
 
 [vars]
 host_profile = "work"

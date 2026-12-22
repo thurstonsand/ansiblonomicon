@@ -40,7 +40,7 @@ A capability is a `mise.<capability>.toml` under `bootstrap/targets/<host>/`, se
 
 ### Secrets
 
-`fnox.toml` declares shared `op://` references and `fnox.<host>.toml` host-only ones; read one with `scripts/fnox-host get NAME`. This file is just a sublist of what is available from 1Password's `agent` vault, and when new needs arise you can add more secrets to the file.
+`fnox.toml` declares shared `op://` references and `fnox.<host>.toml` host-only ones; read one with `scripts/fnox-host get NAME`. A mise task gets them from [mise's fnox grants](docs/designs/27-consumer-scoped-credentials.md#tasks) instead. This file is just a sublist of what is available from 1Password's `agent` vault, and when new needs arise you can add more secrets to the file.
 
 ## Executor
 

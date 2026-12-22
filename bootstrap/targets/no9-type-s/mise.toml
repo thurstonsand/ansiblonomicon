@@ -1,4 +1,12 @@
-min_version = "2026.8.12"
+min_version = "2026.10.4"
+
+[settings]
+# [secrets] is experimental. `mise x --secrets` must not install this host's missing global tools.
+experimental = true
+exec_auto_install = false
+
+[secrets.fnox]
+profile = "omarchy"
 
 [vars]
 host_profile = "omarchy"

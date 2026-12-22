@@ -25,6 +25,8 @@ fi
 "~/.config/omarchy/hooks/pre-refresh-pacman.d/add-custom-repo" = { source = "omarchy/hooks/pre-refresh-pacman.d/add-custom-repo", mode = "symlink" }
 
 [tasks.omarchy-loadout]
+# Package builds can ask questions, and a task given secrets otherwise loses the terminal.
+interactive = true
 usage = '''
 flag "-c --check" help="Show install changes and undeclared installs without applying them"
 flag "--update" help="Also update installed plugins, following rewritten remote history"

@@ -248,6 +248,7 @@ mode = "0644"
 CompilationCachingDiskSizeLimit = "15G"
 
 [tasks.server]
+secrets = ["POD153_TUNNEL_TOKEN", "REMCTL_MCP_TOKEN", "NURB_MCP_TOKEN"]
 usage = 'flag "-c --check"'
 run = '''
 set -eu

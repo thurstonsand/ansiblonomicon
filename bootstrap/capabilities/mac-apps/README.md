@@ -2,7 +2,7 @@
 
 `reconcile.py --brewfile PATH [--check]` delegates the exact file path to Homebrew Bundle. It does not rewrite the Brewfile, so arbitrary Ruby, options, sorted local includes, and tap trust semantics remain intact. The caller supplies any already-scoped `SUDO_ASKPASS` value; the helper does not resolve credentials.
 
-Scoped fnox launches carry profile, selected-key, and pinned-Python metadata in `HOMEBREW_ANSIBLONOMICON_EXEC_{PROFILE,KEYS,PYTHON}`. This is the canonical transport through Homebrew's `env -i` cask boundary, which retains `HOMEBREW_*`; askpass can therefore reuse the validated credential scope without depending on sanitized `PATH` or fetching the password again. Consumers remove all three metadata fields before starting an unscoped child.
+Homebrew's `env -i` cask boundary keeps only `HOMEBREW_*` variables, which is why the sudo password is named `HOMEBREW_SUDO_ASKPASS_PASS`: askpass can print it there without fetching it again.
 
 Check mode retains Homebrew tap trust enforcement. Untrusted definitions are reported as errors rather than bypassed while checking drift. It combines `brew bundle check` for declared entries with `brew outdated --formula --json=v2` for installed formulae. Any outdated unpinned formula reports drift, including an undeclared transitive dependency; pinned formulae and casks do not. Exit 0 means the Brewfile and eligible installed formulae are current; exit 1 reports drift. Operational errors also exit nonzero with diagnostics.
 

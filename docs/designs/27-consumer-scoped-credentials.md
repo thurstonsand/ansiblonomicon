@@ -10,20 +10,32 @@ The work code-host tokens are the work-host exception. Corporate 1Password autho
 
 This supersedes design 26's whole-host execution rule. The shared identity and provider isolation remain unchanged. Project-wide exports were subsequently retired; entering the repo no longer reads secrets.
 
-## Execution
+## Tasks
+
+A mise task names its credentials, and mise fetches them from fnox in one batch as the task starts, passes them to that task alone, and redacts them from its output. This is mise's experimental `[secrets.fnox]`.
+
+- Root `mise.toml` tasks list only `fnox.toml`'s shared secrets, so the root source names no profile. Each bootstrap target's `mise.toml` names its host's profile, and that host's own secrets are granted through the target.
+- A task whose credentials never vary lists them in `secrets = [...]`. When a task picks them at run time, or needs them only to apply, it wraps the one command that needs them in `mise -C "$target" x --secrets A,B -- COMMAND`, so `--check` stays free of credentials.
+- mise hides a granted value from every mise task and `get_env()` template beneath it. `mise bootstrap` hooks, its `sudo` calls, and `secret()` templates still see it. Grant a nested task's credentials on that task, and read them in templates with `[bootstrap.secrets]` and `secret()`. `[bootstrap.secrets]` can also call fnox itself, but it runs `fnox get` once per secret.
+- A grant limits what gets fetched. Unlike `fnox-host exec`, it leaves the variables the caller already had, such as the work shell's code-host tokens.
+- A task that lists secrets loses the terminal unless it sets `interactive = true`, which also turns its redaction off.
+
+The sudo password has one name on every host, `HOMEBREW_SUDO_ASKPASS_PASS`, because Homebrew's `env -i` cask boundary keeps only `HOMEBREW_*` variables. `scripts/sudo-askpass.sh` prints it when it was granted and resolves it otherwise.
+
+## Commands outside mise
+
+Services, credential commands, and scripts that no mise task starts use `fnox-host`.
 
 `fnox-host exec --secret NAME [--secret NAME ...] -- COMMAND` requires at least one selected credential. There is no implicit whole-host execution or `--all` mode. The launcher validates every name against the current host declarations before resolving anything, resolves the selected values together through native `fnox env --json --keys`, and starts the child only after all of them resolve. Get-only `env = false` secrets and the hidden provider token cannot be selected for execution. The child receives only selected canonical credentials, with inherited canonical values and `OP_*`/`FNOX_*` authority removed.
-
-Nested launches carry `ANSIBLONOMICON_EXEC_PROFILE` and `ANSIBLONOMICON_EXEC_KEYS`, a JSON list of selected names. Missing selected values, malformed scope and profile mismatches fail. Only explicitly scoped values can be reused; extra inherited canonical values grant no trust. A declared but unselected `get NAME` resolves just that credential afresh. A narrower child drops the other inherited credentials.
 
 `mise run secrets:check NAME` checks one credential through `get` without printing it. No secret is exported by project activation.
 
 ## Consumers
 
-Laptop reconciliation selects its host's sudo password before launching Ansible. Work reconciliation also selects `ANTHROPIC_AUTH_TOKEN` so chezmoi can render the gateway credential into Claude's settings. Its fact cache stays in memory so environment facts cannot persist the scoped credentials, and repeated `SUDO_ASKPASS` calls reuse the selected password without another provider read. Agent launches remain unwrapped. Other task wrappers explicitly select their own keys; connection-time MCP reads and on-demand Parallel reads remain lazy.
+Agent launches remain unwrapped; connection-time MCP reads and on-demand Parallel reads remain lazy.
 
 Pod042 first-access Agent-vault item operations use a broker that supplies the shared service-account token only to its `op` subprocess. Enrollment of that identity remains attended. This decision does not establish that the live service account has item-write permission.
 
 ## Verification
 
-Fake-provider tests cover selection before resolution, an untouched poisoned Private provider, selected personal-provider reads, nested reuse and late reads, token isolation, and failure without child launch or secret output. Work activation remains deferred to its attended local review; no Work audit or Home Assistant probe is implied by these tests.
+`mise secrets ls`, from the root or a bootstrap target, lists the keys each task receives. `mise tasks validate` fails on a grant that names an unknown key.

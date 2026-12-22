@@ -223,10 +223,13 @@ def run_local(capability: str | None, check_mode: bool) -> None:
         item for item in selected if item not in root_capabilities
     )
     environments = ",".join(bootstrap_capabilities)
-    command = [
+    target_config = [
         "env",
         f"MISE_CEILING_PATHS={TARGET_ROOT.parent}",
         f"MISE_TRUSTED_CONFIG_PATHS={TARGET_ROOT}",
+    ]
+    command = [
+        *target_config,
         f"MISE_ENV={environments}",
         *(("MISE_JOBS=1",) if capability == "containers" else ()),
         "mise",
@@ -272,11 +275,13 @@ def run_local(capability: str | None, check_mode: bool) -> None:
         if "observability" in selected:
             secrets.append("CLI_PROXY_API_MANAGEMENT_KEY")
         command = [
-            sys.executable,
-            "-B",
-            str(ROOT / "scripts/fnox-host"),
-            "exec",
-            *(argument for secret in secrets for argument in ("--secret", secret)),
+            *target_config,
+            "mise",
+            "-C",
+            str(TARGET_ROOT),
+            "x",
+            "--secrets",
+            ",".join(secrets),
             "--",
             *command,
         ]

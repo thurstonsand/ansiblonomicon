@@ -12,23 +12,21 @@ This updates design 25's agent-launch and shell-environment rules. The per-host 
 
 ## Identity
 
-Persistent desktop hosts store the shared token as a hidden `env = false` secret in native `~/.config/fnox/config.toml`, with owner-only permissions. The agent provider references that secret. Fnox supplies its value only to the provider's `op` process; the shell and applications do not receive the provider token.
+Persistent hosts store the shared token as a hidden `env = false` secret in native `~/.config/fnox/config.toml`, with owner-only permissions. The agent provider references that secret. Fnox supplies its value only to the provider's `op` process; the shell and applications do not receive the provider token.
 
 Enrollment uses attended desktop access to the existing declared token reference, tests the candidate through fnox, and atomically installs it. Failed authentication or candidate verification must preserve the previous identity. The token file is an authentication credential, not a cache of resolved application secrets.
 
-Pod042's established operator-owned token and root/operator access remain supported. Orb continues to receive its identity privately from the runner. Neither requires a desktop session. Work's corporate providers remain separate from personal agent-vault access; the shared personal service account cannot grant corporate or built-in Private-vault access.
+Pod042's copy is installed over SSH by `mise pod042:install-service-token`. Orb continues to receive its identity privately from the runner. Neither requires a desktop session. Work's corporate providers remain separate from personal agent-vault access; the shared personal service account cannot grant corporate or built-in Private-vault access.
 
 ## Consumption
 
 No secret currently needs a global shell export. Ordinary settings such as PATH remain global and identical for the human and launched programs.
 
-Inside ansiblonomicon, mise activates tools and the virtualenv without reading credentials. Consumers request only their named secrets through `fnox-host get` or `fnox-host exec`; MCP credentials resolve at connection time rather than requiring an agent to start in this directory.
+Inside ansiblonomicon, mise activates tools and the virtualenv without reading credentials. Tasks request only their named secrets through mise, and other consumers through `fnox-host get` or `fnox-host exec`; MCP credentials resolve at connection time rather than requiring an agent to start in this directory.
 
 `CLI_PROXY_API_KEY` remains the AIG Worker's inbound authentication secret, not a local shell variable. `PARALLEL_API_KEY` belongs to its consumers on non-work hosts: Pi resolves it when a Parallel operation needs a client, OpenCode retains its rendered MCP authorization header, and Zed no longer configures Parallel.
 
 Agent launch functions no longer run `fnox-host exec`. A fresh Pi launch from any directory must not prefetch the whole host set. The Pi web-tools package accepts a trusted global `webTools.parallel.apiKeyCommand`; registration does not execute that command. Each actual operation obtains a fresh key without changing `process.env` or writing a secret cache.
-
-Explicit `fnox-host exec` remains a whole-host operation for reconciliation and existing task entrypoints. It can request Private-vault authorization. It is not an implicit prerequisite to starting an editor or agent.
 
 ## Native behavior that matters
 

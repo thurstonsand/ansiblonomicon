@@ -1,3 +1,4 @@
+min_version = "2026.10.4"
 monorepo_root = true
 
 [monorepo]
@@ -11,6 +12,8 @@ config_roots = [
 # Every tool, and every package mise locks under it, waits 3 days after release, like Renovate.
 minimum_release_age = "3d"
 auto_install = false
+# [secrets] is experimental.
+experimental = true
 
 [tools]
 python = "3.15"
@@ -28,6 +31,10 @@ shellcheck = "0.12.0"
 fnox = "1.54.0"
 "npm:mcp-remote" = "0.19.0"
 "npm:wrangler" = "4.176.0"
+
+# Tasks here list only fnox.toml's shared secrets, which need no profile. Each host's own secrets come through its
+# bootstrap target, whose mise.toml names the profile.
+[secrets.fnox]
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -164,17 +171,17 @@ usage = '''
 flag "-c --check" help="Report Brewfile drift without installing or resolving credentials"
 '''
 run = '''
-case "$(hostname -s 2>/dev/null || hostname)" in
+host=$(hostname -s 2>/dev/null || hostname)
+case "$host" in
   pod153)
     brewfile="$MISE_PROJECT_ROOT/bootstrap/capabilities/mac-apps/Brewfile.pod153"
-    sudo_secret=HOMEBREW_SUDO_ASKPASS_PASS
     ;;
   ML-DFC6YK6VJQ)
     brewfile="$MISE_PROJECT_ROOT/bootstrap/capabilities/mac-apps/Brewfile.work"
-    sudo_secret=HOMEBREW_SUDO_ASKPASS_PASS_WORK
     ;;
   *) echo "mac-apps is registered only on Mac laptops" >&2; exit 1 ;;
 esac
+target="$MISE_PROJECT_ROOT/bootstrap/targets/$host"
 set -- python3 "$MISE_PROJECT_ROOT/bootstrap/capabilities/mac-apps/reconcile.py" --brewfile "$brewfile"
 if [ -n "${usage_check:-}" ]; then
   exec "$@" --check
@@ -182,7 +189,8 @@ fi
 mise run //:mise:install || exit "$?"
 export PATH="$HOME/.local/bin:$PATH"
 export SUDO_ASKPASS="$MISE_PROJECT_ROOT/scripts/sudo-askpass.sh"
-exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret "$sudo_secret" -- "$@"
+export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$target"
+exec mise -C "$target" x --secrets HOMEBREW_SUDO_ASKPASS_PASS -- "$@"
 '''
 
 [tasks."language-tools"]
@@ -350,13 +358,7 @@ fi
 '''
 usage = 'flag "-c --check"'
 [tasks."docker-credentials"]
-run = '''
-if [ -n "${usage_check:-}" ]; then
-  exec mise run //:software:dispatch docker-credentials --check
-fi
-exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret ARTIFACTORY_USERNAME --secret ARTIFACTORY_IDENTITY_TOKEN -- \
-  mise run //:software:dispatch docker-credentials
-'''
+run = "mise run //:software:dispatch docker-credentials ${usage_check:+--check}"
 usage = 'flag "-c --check"'
 
 [tasks."terminal-theme"]
@@ -383,13 +385,9 @@ if [ -n "${usage_check:-}" ]; then
   exec mise -C "$target" bootstrap --only "$parts" --dry-run
 fi
 if [ "$host" != pod042 ]; then
-  case "$host" in
-    ML-DFC6YK6VJQ) sudo_secret=HOMEBREW_SUDO_ASKPASS_PASS_WORK ;;
-    *) sudo_secret=HOMEBREW_SUDO_ASKPASS_PASS ;;
-  esac
   export SUDO_ASKPASS="$MISE_PROJECT_ROOT/scripts/sudo-askpass.sh" MISE_SYSTEM_PACKAGES_SUDO=true
   export PATH="$MISE_PROJECT_ROOT/scripts/askpass-sudo:$PATH"
-  exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret "$sudo_secret" -- \
+  exec mise -C "$target" x --secrets HOMEBREW_SUDO_ASKPASS_PASS -- \
     mise -C "$target" bootstrap --only "$parts" --yes
 fi
 exec mise -C "$target" bootstrap --only "$parts" --yes
@@ -436,15 +434,16 @@ case "$host" in
   *) echo "Unregistered ssh-client host" >&2; exit 1 ;;
 esac
 target="$MISE_PROJECT_ROOT/bootstrap/targets/$host"
-run_ssh_client='export MISE_CEILING_PATHS="$1/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$2" MISE_ENV="$3"; exec mise -C "$2" bootstrap --only files,dotfiles "$4"'
+export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets"
+export MISE_TRUSTED_CONFIG_PATHS="$target"
+export MISE_ENV="$environments"
 mode=--yes
 [ -z "${usage_check:-}" ] || mode=--dry-run
 if [ "$host" = pod042 ] || [ "$host" = pod153 ]; then
-  exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec \
-    --secret POD042_GIT_SSH_PRIVATE_KEY --secret POD042_GIT_SSH_PUBLIC_KEY -- \
-    sh -c "$run_ssh_client" ssh-client "$MISE_PROJECT_ROOT" "$target" "$environments" "$mode"
+  exec mise -C "$target" x --secrets POD042_GIT_SSH_PRIVATE_KEY,POD042_GIT_SSH_PUBLIC_KEY -- \
+    mise -C "$target" bootstrap --only files,dotfiles "$mode"
 fi
-exec sh -c "$run_ssh_client" ssh-client "$MISE_PROJECT_ROOT" "$target" "$environments" "$mode"
+exec mise -C "$target" bootstrap --only files,dotfiles "$mode"
 '''
 
 [tasks.browser]
@@ -464,9 +463,9 @@ target="$MISE_PROJECT_ROOT/bootstrap/targets/$host"
 mode=--yes
 [ -z "${usage_check:-}" ] || mode=--dry-run
 if [ -e "$target/mise.browser.toml" ]; then
-  "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret KAGI_API_KEY --secret OPENAI_API_KEY -- \
-    env MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$target" MISE_ENV=browser \
-    LUCKY_PYTHON="$MISE_PROJECT_ROOT/.venv/bin/python" LUCKY_MODELS="$MISE_PROJECT_ROOT/bootstrap/capabilities/agent-harness/models.yml" \
+  export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$target" MISE_ENV=browser
+  export LUCKY_PYTHON="$MISE_PROJECT_ROOT/.venv/bin/python" LUCKY_MODELS="$MISE_PROJECT_ROOT/bootstrap/capabilities/agent-harness/models.yml"
+  mise -C "$target" x --secrets KAGI_API_KEY,OPENAI_API_KEY -- \
     mise -C "$target" bootstrap --only dotfiles "$mode"
 fi
 if [ -e "$target/chrome-shortcuts.toml" ]; then
@@ -542,7 +541,7 @@ if [ -n "${usage_check:-}" ]; then
 fi
 export SUDO_ASKPASS="$MISE_PROJECT_ROOT/scripts/sudo-askpass.sh" MISE_SYSTEM_PACKAGES_SUDO=true
 export PATH="$MISE_PROJECT_ROOT/scripts/askpass-sudo:$PATH"
-exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret HOMEBREW_SUDO_ASKPASS_PASS_WORK -- \
+exec mise -C "$target" x --secrets HOMEBREW_SUDO_ASKPASS_PASS -- \
   mise -C "$target" bootstrap --only files,final-hook --yes
 '''
 
@@ -560,25 +559,21 @@ case "$host" in
   *) echo "Unregistered shell host" >&2; exit 1 ;;
 esac
 target="$MISE_PROJECT_ROOT/bootstrap/targets/$host"
-run_shell='set -e
-if [ "$6" = true ] && { [ -z "${SOURCEGRAPH_TOKEN:-}" ] || [ -z "${GITLAB_ACCESS_TOKEN:-}" ] || [ -z "${BITBUCKET_TOKEN:-}" ] || [ -z "${ANTHROPIC_AUTH_TOKEN:-}" ]; }; then
-  echo "SOURCEGRAPH_TOKEN, GITLAB_ACCESS_TOKEN, BITBUCKET_TOKEN and ANTHROPIC_AUTH_TOKEN are required for work shell apply" >&2
-  exit 1
-fi
-export MISE_CEILING_PATHS="$1/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$2" MISE_ENV="$3"
-exec mise -C "$2" bootstrap --only "$4" "$5"'
+export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets"
+export MISE_TRUSTED_CONFIG_PATHS="$target"
+export MISE_ENV="$environments"
 if [ -n "${usage_check:-}" ]; then
-  exec sh -c "$run_shell" shell "$MISE_PROJECT_ROOT" "$target" "$environments" "$parts" --dry-run false
+  exec mise -C "$target" bootstrap --only "$parts" --dry-run
 fi
 if [ "$work" = true ]; then
+  export MISE_ENV="$environments,shell-work-secrets"
   export SUDO_ASKPASS="$MISE_PROJECT_ROOT/scripts/sudo-askpass.sh" MISE_SYSTEM_PACKAGES_SUDO=true
   export PATH="$MISE_PROJECT_ROOT/scripts/askpass-sudo:$PATH"
-  exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec \
-    --secret SOURCEGRAPH_TOKEN --secret GITLAB_ACCESS_TOKEN --secret BITBUCKET_TOKEN \
-    --secret ANTHROPIC_AUTH_TOKEN --secret HOMEBREW_SUDO_ASKPASS_PASS_WORK -- \
-    sh -c "$run_shell" shell "$MISE_PROJECT_ROOT" "$target" "$environments,shell-work-secrets" "$parts" --yes true
+  exec mise -C "$target" x \
+    --secrets SOURCEGRAPH_TOKEN,GITLAB_ACCESS_TOKEN,BITBUCKET_TOKEN,ANTHROPIC_AUTH_TOKEN,HOMEBREW_SUDO_ASKPASS_PASS -- \
+    mise -C "$target" bootstrap --only "$parts" --yes
 fi
-exec sh -c "$run_shell" shell "$MISE_PROJECT_ROOT" "$target" "$environments" "$parts" --yes
+exec mise -C "$target" bootstrap --only "$parts" --yes
 '''
 
 [tasks."terminal-tools"]
@@ -663,8 +658,7 @@ host=$(hostname -s 2>/dev/null || hostname)
 target="$MISE_PROJECT_ROOT/bootstrap/targets/$host"
 MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" \
   MISE_TRUSTED_CONFIG_PATHS="$target" MISE_ENV=server \
-  exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret POD153_TUNNEL_TOKEN --secret REMCTL_MCP_TOKEN --secret NURB_MCP_TOKEN -- \
-  mise -C "$target" run server ${usage_check:+--check}
+  exec mise -C "$target" run server ${usage_check:+--check}
 '''
 
 [tasks.reconcile]
@@ -724,8 +718,7 @@ if [ -n "${usage_check:-}" ]; then
 fi
 export SUDO_ASKPASS="$MISE_PROJECT_ROOT/scripts/sudo-askpass.sh"
 export PATH="$MISE_PROJECT_ROOT/scripts/askpass-sudo:$PATH"
-exec "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret OMARCHY_SUDO_PASSWORD -- \
-  mise -C "$target" run omarchy-loadout ${usage_update:+--update}
+exec mise -C "$target" run --secrets HOMEBREW_SUDO_ASKPASS_PASS omarchy-loadout ${usage_update:+--update}
 '''
 
 [tasks."amp-cli"]
@@ -777,8 +770,9 @@ if [ -n "${usage_full:-}" ]; then
     omarchy update available || true
     mise -C "$HOME" upgrade --dry-run || exit "$?"
   else
-    PATH="$MISE_PROJECT_ROOT/scripts/decline-gum:$MISE_PROJECT_ROOT/scripts/askpass-sudo:$PATH" \
-      "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret OMARCHY_SUDO_PASSWORD -- \
+    # `mise x` puts its own tools first on PATH, so the command restores this order.
+    mise -C "$target" x --secrets HOMEBREW_SUDO_ASKPASS_PASS -- \
+      env PATH="$MISE_PROJECT_ROOT/scripts/decline-gum:$MISE_PROJECT_ROOT/scripts/askpass-sudo:$PATH" \
       sh -c 'omarchy update -y && omarchy theme update' || exit "$?"
     mise -C "$HOME" upgrade --yes || exit "$?"
   fi
@@ -798,7 +792,6 @@ fi
 if selected omarchy-config; then
   hypr_before=$(sha256sum "$HOME"/.config/hypr/*.lua 2>/dev/null || true)
   PATH="$MISE_PROJECT_ROOT/scripts/askpass-sudo:$PATH" MISE_ENV=omarchy-config \
-    "$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret OMARCHY_SUDO_PASSWORD --secret YORHA_PASSPHRASE --secret LUNAR_TEAR_PASSPHRASE -- \
     mise -C "$target" run omarchy-config ${usage_check:+--check} || exit "$?"
   if [ -z "${usage_check:-}" ]; then
     hypr_after=$(sha256sum "$HOME"/.config/hypr/*.lua)
@@ -914,12 +907,14 @@ case "$host" in
   pod153|pod042|no9-type-s) secret=ANTHROPIC_API_KEY ;;
   *) echo "Native agent configuration is available only on registered systems" >&2; exit 1 ;;
 esac
-"$MISE_PROJECT_ROOT/scripts/fnox-host" exec --secret "$secret" -- \
+target="$MISE_PROJECT_ROOT/bootstrap/targets/$host"
+export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$MISE_PROJECT_ROOT"
+mise -C "$target" x --secrets "$secret" -- \
   "$MISE_PROJECT_ROOT/.venv/bin/python" \
   "$MISE_PROJECT_ROOT/bootstrap/capabilities/agent-harness/configuration/deploy.py" \
   --repo "$MISE_PROJECT_ROOT" --home "$HOME" --hostname "$host" ${usage_check:+--check}
 # deploy.py retires the instruction files it used to own, so mise renders them afterwards.
-export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$MISE_PROJECT_ROOT" MISE_ENV=agent-instructions
+export MISE_ENV=agent-instructions
 mode=--yes
 [ -z "${usage_check:-}" ] || mode=--dry-run
 mise -C "$MISE_PROJECT_ROOT/bootstrap/targets/$host" bootstrap --only dotfiles "$mode"
@@ -1031,7 +1026,10 @@ until ssh -o BatchMode=yes -o ConnectTimeout=5 cupertino true 2>/dev/null; do
   [ "$tries" -lt 24 ] || break
   sleep 5
 done
-./scripts/fnox-host exec --secret IMSGBUS_AS_TOKEN --secret IMSGBUS_HS_TOKEN --secret IMSGBUS_PROVISIONING_SECRET --secret IMSGBUS_PUBLIC_MEDIA_SIGNING_KEY --secret IMSGBUS_DIRECT_MEDIA_SERVER_KEY --secret IMSGBUS_DOUBLE_PUPPET_SECRET -- mise -C bootstrap bootstrap remote cupertino --yes ${usage_check:+--dry-run} ${usage_update_mise:+--install-mise=/Users/admin/.local/bin/mise}
+export MISE_CEILING_PATHS="$MISE_PROJECT_ROOT/bootstrap/targets" MISE_TRUSTED_CONFIG_PATHS="$MISE_PROJECT_ROOT"
+mise -C bootstrap/targets/pod153 x \
+  --secrets IMSGBUS_AS_TOKEN,IMSGBUS_HS_TOKEN,IMSGBUS_PROVISIONING_SECRET,IMSGBUS_PUBLIC_MEDIA_SIGNING_KEY,IMSGBUS_DIRECT_MEDIA_SERVER_KEY,IMSGBUS_DOUBLE_PUPPET_SECRET -- \
+  mise -C "$MISE_PROJECT_ROOT/bootstrap" bootstrap remote cupertino --yes ${usage_check:+--dry-run} ${usage_update_mise:+--install-mise=/Users/admin/.local/bin/mise}
 '''
 
 [tasks."reconcile:udmp"]
@@ -1041,7 +1039,8 @@ usage = '''
 flag "-c --check" help="Dry-run mode (no changes made)"
 flag "--update-mise" help="Install this machine's mise version on the UDM Pro"
 '''
-run = "./scripts/fnox-host exec --secret NEXTDNS_PROFILE_ID -- mise -C bootstrap bootstrap remote udmp --yes ${usage_check:+--dry-run} ${usage_update_mise:+--install-mise=/usr/local/bin/mise}"
+secrets = ["NEXTDNS_PROFILE_ID"]
+run = "mise -C bootstrap bootstrap remote udmp --yes ${usage_check:+--dry-run} ${usage_update_mise:+--install-mise=/usr/local/bin/mise}"
 
 [tasks."pod042:install-service-token"]
 description = "Install or rotate pod042's 1Password service-account token"
@@ -1077,12 +1076,15 @@ run = "./scripts/list-tags.sh ${usage_playbook:-}"
 [tasks."edge:init"]
 description = "Initialize the Cloudflare OpenTofu working directory"
 dir = "terraform/cloudflare"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY -- python3 "{{config_root}}/scripts/tofu.py" cloudflare init'
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" cloudflare init'
 
 [tasks."edge:plan"]
 description = "Plan the Cloudflare OpenTofu changes"
 dir = "terraform/cloudflare"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret CLOUDFLARE_API_TOKEN --secret PARENT_HOME_IP -- python3 "{{config_root}}/scripts/tofu.py" cloudflare plan'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "CLOUDFLARE_API_TOKEN", "PARENT_HOME_IP"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" cloudflare plan'
 
 [tasks."edge:apply"]
 description = "Apply the Cloudflare OpenTofu changes"
@@ -1090,7 +1092,9 @@ dir = "terraform/cloudflare"
 usage = '''
 flag "-y --yes" help="Auto-approve the apply (no confirmation prompt)"
 '''
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret CLOUDFLARE_API_TOKEN --secret PARENT_HOME_IP -- python3 "{{config_root}}/scripts/tofu.py" cloudflare apply ${usage_yes:+-auto-approve}'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "CLOUDFLARE_API_TOKEN", "PARENT_HOME_IP"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" cloudflare apply ${usage_yes:+-auto-approve}'
 
 # ---------------------------------------------------------------------------
 # Google Cloud
@@ -1099,12 +1103,15 @@ run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --sec
 [tasks."google:init"]
 description = "Initialize the Google Cloud OpenTofu working directory"
 dir = "terraform/google"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY -- python3 "{{config_root}}/scripts/tofu.py" google init'
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" google init'
 
 [tasks."google:plan"]
 description = "Plan the Google Cloud OpenTofu changes"
 dir = "terraform/google"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret NEST_EVENTS_TOKEN -- python3 "{{config_root}}/scripts/tofu.py" google plan'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "NEST_EVENTS_TOKEN"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" google plan'
 
 [tasks."google:apply"]
 description = "Apply the Google Cloud OpenTofu changes"
@@ -1112,7 +1119,9 @@ dir = "terraform/google"
 usage = '''
 flag "-y --yes" help="Auto-approve the apply (no confirmation prompt)"
 '''
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret NEST_EVENTS_TOKEN -- python3 "{{config_root}}/scripts/tofu.py" google apply ${usage_yes:+-auto-approve}'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "NEST_EVENTS_TOKEN"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" google apply ${usage_yes:+-auto-approve}'
 
 # ---------------------------------------------------------------------------
 # Tailscale
@@ -1121,12 +1130,15 @@ run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --sec
 [tasks."tailscale:init"]
 description = "Initialize the Tailscale OpenTofu working directory"
 dir = "terraform/tailscale"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY -- python3 "{{config_root}}/scripts/tofu.py" tailscale init'
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" tailscale init'
 
 [tasks."tailscale:plan"]
 description = "Plan the Tailscale OpenTofu changes"
 dir = "terraform/tailscale"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret TAILSCALE_ADMIN_OAUTH_CLIENT_ID --secret TAILSCALE_ADMIN_OAUTH_CLIENT_SECRET --secret NEXTDNS_PROFILE_ID -- python3 "{{config_root}}/scripts/tofu.py" tailscale plan'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TAILSCALE_ADMIN_OAUTH_CLIENT_ID", "TAILSCALE_ADMIN_OAUTH_CLIENT_SECRET", "NEXTDNS_PROFILE_ID"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" tailscale plan'
 
 [tasks."tailscale:apply"]
 description = "Apply the Tailscale OpenTofu changes"
@@ -1134,7 +1146,9 @@ dir = "terraform/tailscale"
 usage = '''
 flag "-y --yes" help="Auto-approve the apply (no confirmation prompt)"
 '''
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret TAILSCALE_ADMIN_OAUTH_CLIENT_ID --secret TAILSCALE_ADMIN_OAUTH_CLIENT_SECRET --secret NEXTDNS_PROFILE_ID -- python3 "{{config_root}}/scripts/tofu.py" tailscale apply ${usage_yes:+-auto-approve}'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "TAILSCALE_ADMIN_OAUTH_CLIENT_ID", "TAILSCALE_ADMIN_OAUTH_CLIENT_SECRET", "NEXTDNS_PROFILE_ID"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" tailscale apply ${usage_yes:+-auto-approve}'
 
 # ---------------------------------------------------------------------------
 # UniFi
@@ -1148,12 +1162,15 @@ run = "uv run scripts/install_unifi_provider.py"
 description = "Initialize the UniFi OpenTofu working directory"
 depends = ["unifi:provider:install"]
 dir = "terraform/unifi"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY -- python3 "{{config_root}}/scripts/tofu.py" unifi init'
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" unifi init'
 
 [tasks."unifi:plan"]
 description = "Plan the UniFi OpenTofu changes"
 dir = "terraform/unifi"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret UNIFI_API_KEY --secret UNIFI_WAN_MAC_OVERRIDE --secret YORHA_PASSPHRASE --secret LUNAR_TEAR_PASSPHRASE --secret THE_VILLAGE_PASSPHRASE --secret SCANNERS_PASSPHRASE --secret BUNKER_PASSPHRASE -- python3 "{{config_root}}/scripts/tofu.py" unifi plan'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "UNIFI_API_KEY", "UNIFI_WAN_MAC_OVERRIDE", "YORHA_PASSPHRASE", "LUNAR_TEAR_PASSPHRASE", "THE_VILLAGE_PASSPHRASE", "SCANNERS_PASSPHRASE", "BUNKER_PASSPHRASE"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" unifi plan'
 
 [tasks."unifi:apply"]
 description = "Apply the UniFi OpenTofu changes"
@@ -1161,23 +1178,29 @@ dir = "terraform/unifi"
 usage = '''
 flag "-y --yes" help="Auto-approve the apply (no confirmation prompt)"
 '''
-run = '"{{config_root}}/scripts/fnox-host" exec --secret AWS_ACCESS_KEY_ID --secret AWS_SECRET_ACCESS_KEY --secret UNIFI_API_KEY --secret UNIFI_WAN_MAC_OVERRIDE --secret YORHA_PASSPHRASE --secret LUNAR_TEAR_PASSPHRASE --secret THE_VILLAGE_PASSPHRASE --secret SCANNERS_PASSPHRASE --secret BUNKER_PASSPHRASE -- python3 "{{config_root}}/scripts/tofu.py" unifi apply ${usage_yes:+-auto-approve}'
+interactive = true
+secrets = ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "UNIFI_API_KEY", "UNIFI_WAN_MAC_OVERRIDE", "YORHA_PASSPHRASE", "LUNAR_TEAR_PASSPHRASE", "THE_VILLAGE_PASSPHRASE", "SCANNERS_PASSPHRASE", "BUNKER_PASSPHRASE"]
+run = 'python3 "{{config_root}}/scripts/tofu.py" unifi apply ${usage_yes:+-auto-approve}'
 
 [tasks."network:survey"]
 description = "Read-only view of what is on the network and what it resolves"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret UNIFI_USERNAME --secret UNIFI_PASSWORD --secret NEXTDNS_API_KEY --secret NEXTDNS_PROFILE_ID -- uv run scripts/network_survey.py'
+secrets = ["UNIFI_USERNAME", "UNIFI_PASSWORD", "NEXTDNS_API_KEY", "NEXTDNS_PROFILE_ID"]
+run = 'uv run scripts/network_survey.py'
 
 [tasks."network:power-cycle"]
 description = "Power-cycle one UniFi-managed PDU outlet or PoE port"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret UNIFI_USERNAME --secret UNIFI_PASSWORD -- uv run python "{{config_root}}/agents/homelab/skills/surveying-the-network/scripts/power_cycle.py"'
+secrets = ["UNIFI_USERNAME", "UNIFI_PASSWORD"]
+run = 'uv run python "{{config_root}}/agents/homelab/skills/surveying-the-network/scripts/power_cycle.py"'
 
 [tasks."outage:report"]
 description = "Collect pod042's journal, pon-monitor, and the controller's logs for an outage window"
-run = "./scripts/fnox-host exec --secret UNIFI_USERNAME --secret UNIFI_PASSWORD -- uv run scripts/outage_report.py"
+secrets = ["UNIFI_USERNAME", "UNIFI_PASSWORD"]
+run = "uv run scripts/outage_report.py"
 
 [tasks."unifi:smoke"]
 description = "Read-only smoke checks for the WAS-110 WAN path"
-run = "./scripts/fnox-host exec --secret UNIFI_USERNAME --secret UNIFI_PASSWORD -- uv run scripts/unifi_smoke.py"
+secrets = ["UNIFI_USERNAME", "UNIFI_PASSWORD"]
+run = "uv run scripts/unifi_smoke.py"
 
 # ---------------------------------------------------------------------------
 # Edge deployables
@@ -1192,16 +1215,19 @@ description = "Deploy the aig Worker, managing its secrets"
 usage = '''
 flag "-f --force-secret" help="Update secrets even if they exist"
 '''
-run = "./scripts/fnox-host exec --secret CLOUDFLARE_API_TOKEN --secret CLI_PROXY_API_KEY --secret CLOUDFLARE_AI_GATEWAY_API_TOKEN --secret CF_ACCESS_CLIENT_ID --secret CF_ACCESS_CLIENT_SECRET -- uv run scripts/aig_deploy.py ${usage_force_secret:+--force-secret}"
+secrets = ["CLOUDFLARE_API_TOKEN", "CLI_PROXY_API_KEY", "CLOUDFLARE_AI_GATEWAY_API_TOKEN", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"]
+run = "uv run scripts/aig_deploy.py ${usage_force_secret:+--force-secret}"
 
 [tasks."edge:deploy:doppelclaude"]
 description = "Deploy the Doppelclaude Worker and reconcile its secrets"
-run = "./scripts/fnox-host exec --secret CLOUDFLARE_API_TOKEN --secret CLI_PROXY_API_KEY --secret CF_ACCESS_CLIENT_ID --secret CF_ACCESS_CLIENT_SECRET -- uv run scripts/doppelclaude_deploy.py"
+secrets = ["CLOUDFLARE_API_TOKEN", "CLI_PROXY_API_KEY", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"]
+run = "uv run scripts/doppelclaude_deploy.py"
 
 [tasks."edge:deploy:tesla"]
 description = "Deploy the tesla Cloudflare Pages site"
 dir = "cloudflare-pages/tesla"
-run = '"{{config_root}}/scripts/fnox-host" exec --secret CLOUDFLARE_API_TOKEN -- wrangler pages deploy'
+secrets = ["CLOUDFLARE_API_TOKEN"]
+run = 'wrangler pages deploy'
 
 # ---------------------------------------------------------------------------
 # Checks: component first, verb second. `check` never mutates; `fix` may.
@@ -1411,4 +1437,6 @@ uv sync --dev
 
 [tasks."edge:dev:aig"]
 description = "Run the AIG Worker locally with fnox secrets"
-run = "./scripts/fnox-host exec --secret CLI_PROXY_API_KEY --secret CLOUDFLARE_AI_GATEWAY_API_TOKEN --secret CF_ACCESS_CLIENT_ID --secret CF_ACCESS_CLIENT_SECRET -- uv run scripts/worker_dev.py aig --port 8787"
+interactive = true
+secrets = ["CLI_PROXY_API_KEY", "CLOUDFLARE_AI_GATEWAY_API_TOKEN", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"]
+run = "uv run scripts/worker_dev.py aig --port 8787"

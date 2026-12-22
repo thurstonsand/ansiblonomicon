@@ -11,7 +11,7 @@ account = { secret = "FNOX_WORK_ACCOUNT" }
 auth_command = ""
 
 [secrets]
-HOMEBREW_SUDO_ASKPASS_PASS_WORK = { provider = "personal", value = "op://Private/Crowdstrike Okta/password" }
+HOMEBREW_SUDO_ASKPASS_PASS = { provider = "personal", value = "op://Private/Crowdstrike Okta/password" }
 ANTHROPIC_AUTH_TOKEN = { provider = "work", value = "op://Private/xg2nzqad3xccpjrcjjtq3zc4ra/dwtkda6l2u3vqthl6nal54e4ly" }
 ARTIFACTORY_IDENTITY_TOKEN = { provider = "work", value = "op://Employee/lzz47gb6m7dpwpuu25ydvwrbwi/identity token" }
 ARTIFACTORY_USERNAME = { provider = "work", value = "op://Employee/lzz47gb6m7dpwpuu25ydvwrbwi/username" }

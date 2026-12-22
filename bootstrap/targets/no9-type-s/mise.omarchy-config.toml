@@ -1,4 +1,5 @@
 [tasks.omarchy-config]
+secrets = ["HOMEBREW_SUDO_ASKPASS_PASS", "YORHA_PASSPHRASE", "LUNAR_TEAR_PASSPHRASE"]
 usage = 'flag "-c --check" help="Show configuration changes without applying them"'
 run = '''
 set -e

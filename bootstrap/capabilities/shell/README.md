@@ -4,7 +4,7 @@ Native mise owns `.zshenv`, `.zprofile`, `.zshrc`, the static Starship configura
 
 no9-type-s runs Omarchy's own bash instead: `~/.bashrc` follows `/etc/skel/.bashrc`, sourcing Omarchy's rc chain from the package before the personal additions, `~/.inputrc` adds one readline binding, and `XDG_CONFIG_HOME` is set for the whole session through uwsm's `env.d`.
 
-Run `mise run shell` (or `mise run shell --check`) on a registered host. Check mode uses no credentials and leaves the private work `.zshenv` out, since comparing it would need them. Apply on work resolves `SOURCEGRAPH_TOKEN`, `GITLAB_ACCESS_TOKEN`, `BITBUCKET_TOKEN`, `ANTHROPIC_AUTH_TOKEN` (exported as `GENAIHUB_API_KEY` for Codex and `GENAI_HUB_API_KEY` for web search), and the work-scoped sudo credential through `fnox-host`, then renders the mode-0600 `.zshenv` atomically, authenticating each sudo call through askpass. Personal and pod042 runs do not resolve work credentials.
+Run `mise run shell` (or `mise run shell --check`) on a registered host. Check mode uses no credentials and leaves the private work `.zshenv` out, since comparing it would need them. Apply on work resolves `SOURCEGRAPH_TOKEN`, `GITLAB_ACCESS_TOKEN`, `BITBUCKET_TOKEN`, `ANTHROPIC_AUTH_TOKEN` (exported as `GENAIHUB_API_KEY` for Codex and `GENAI_HUB_API_KEY` for web search), and the sudo password through mise's fnox grant, then renders the mode-0600 `.zshenv` atomically, authenticating each sudo call through askpass. Personal and pod042 runs do not resolve work credentials.
 
 Shell software remains owned by the existing Brewfile/base/operator capabilities. This capability only renders configuration.
 

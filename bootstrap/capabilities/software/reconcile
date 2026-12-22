@@ -95,4 +95,7 @@ if [ "$capability" = uvc-util ]; then
   mise -C "$target" run uvc-util:repo
   mise -C "$target" run uvc-util:files
 fi
+if [ "$capability" = docker-credentials ]; then
+  exec mise -C "$target" run --secrets ARTIFACTORY_USERNAME,ARTIFACTORY_IDENTITY_TOKEN "$capability"
+fi
 exec mise -C "$target" run "$capability"

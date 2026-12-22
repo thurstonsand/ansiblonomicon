@@ -52,9 +52,9 @@ Services normally use private Docker bridges. Caddy is the only general ingress 
 
 ## Secrets
 
-Secrets are declared in `fnox.toml` and `fnox.pod042.toml`. Reconciliation resolves only the capability's named secrets and renders private consumer files where required. Use `scripts/fnox-host get NAME` or `exec --secret NAME -- COMMAND` when an operation needs a credential; never print, source, or persist broad secret sets.
+Secrets are declared in `fnox.toml` and `fnox.pod042.toml`. Reconciliation resolves only the capability's named secrets and renders private consumer files where required. Reconcile tasks receive theirs from mise. Elsewhere, use `scripts/fnox-host get NAME` or `exec --secret NAME -- COMMAND` when an operation needs a credential; never print, source, or persist broad secret sets.
 
-The retained pod042 service-account token provides unattended Agent-vault access. Installing or rotating it is the separate attended `mise pod042:install-service-token` operation.
+The service-account token in `~/.config/fnox/config.toml` provides unattended Agent-vault access. Installing or rotating it is the separate attended `mise pod042:install-service-token` operation.
 
 ## Renewing Claude's login
 

@@ -28,10 +28,6 @@ HOST_PROFILES = {
     "eve": "windows",
 }
 PROFILES = ("macos", "work", "pod042", "omarchy", "windows", "orb")
-# Homebrew's `env -i` cask boundary retains HOMEBREW_* metadata only.
-EXEC_PROFILE = "HOMEBREW_ANSIBLONOMICON_EXEC_PROFILE"
-EXEC_KEYS = "HOMEBREW_ANSIBLONOMICON_EXEC_KEYS"
-EXEC_PYTHON = "HOMEBREW_ANSIBLONOMICON_EXEC_PYTHON"
 TOKEN_NAME = "FNOX_HOST_OP_TOKEN"
 
 
@@ -162,9 +158,7 @@ def authentication_environment(
     return environment
 
 
-def child_command(
-    command: list[str], environment: dict[str, str], *, profile: str | None = None
-) -> list[str]:
+def child_command(command: list[str], environment: dict[str, str]) -> list[str]:
     if "=" in command[0]:
         raise ConfigurationError(
             "exec requires an executable, not an environment assignment"
@@ -177,8 +171,6 @@ def child_command(
     for key in scrub:
         args.extend(["-u", key])
     args.append("--")
-    if profile is not None:
-        args.append(f"{EXEC_PROFILE}={profile}")
     args.extend(command)
     return args
 
@@ -206,10 +198,9 @@ def prepare_invocation(
         raise ConfigurationError("expected get NAME or exec COMMAND")
     keys = declared_keys(root)
     declarations = host_declarations(root, profile)
-    inherited_values(root, profile, inherited)
     if operation == "exec":
         validate_execution_names(secrets or [], declarations)
-        invocation = child_command(arguments, inherited, profile=profile)
+        invocation = child_command(arguments, inherited)
         values = resolve_values(
             root, profile, secrets or [], inherited, token, fnox=fnox
         )
@@ -220,9 +211,6 @@ def prepare_invocation(
             if not key.startswith(("OP_", "FNOX_"))
         }
         environment.update(values)
-        environment[EXEC_PROFILE] = profile
-        environment[EXEC_KEYS] = json.dumps(sorted(values))
-        environment[EXEC_PYTHON] = sys.executable
         return FnoxCommand(invocation, environment)
     if len(arguments) != 1:
         raise ConfigurationError("get requires exactly one secret name")
@@ -303,34 +291,6 @@ def validate_execution_names(
             )
 
 
-def inherited_values(
-    root: Path, profile: str, environment: dict[str, str]
-) -> dict[str, str]:
-    context = environment.get(EXEC_PROFILE)
-    scope = environment.get(EXEC_KEYS)
-    if context is None and scope is None:
-        return {}
-    if context != profile:
-        raise ConfigurationError("scoped secret profile does not match this launch")
-    try:
-        decoded: object = json.loads(scope) if scope is not None else None
-    except (ValueError, TypeError):
-        decoded = None
-    if not isinstance(decoded, list) or not decoded:
-        raise ConfigurationError("malformed scoped secret keys")
-    names: list[str] = []
-    for name in cast(list[object], decoded):
-        if not isinstance(name, str) or name in names:
-            raise ConfigurationError("malformed scoped secret keys")
-        names.append(name)
-    validate_execution_names(names, host_declarations(root, profile))
-    if any(not environment.get(name) for name in names):
-        raise ConfigurationError(
-            "incomplete scoped secret environment; start a fresh authenticated launch"
-        )
-    return {name: environment[name] for name in names}
-
-
 def resolved_output(invocation: FnoxCommand, names: list[str]) -> str:
     result = subprocess.run(
         invocation.argv,
@@ -366,23 +326,19 @@ def resolve_values(
     fnox: str = "fnox",
 ) -> dict[str, str]:
     validate_execution_names(names, host_declarations(root, profile))
-    values = inherited_values(root, profile, inherited)
-    if unresolved := [name for name in dict.fromkeys(names) if name not in values]:
-        invocation = resolver_command(
-            root,
-            profile,
-            ["env", "--json", "--keys", ",".join(unresolved)],
-            inherited,
-            token,
-            fnox=fnox,
-        )
-        document = json.loads(resolved_output(invocation, unresolved))
-        # 1Password returns SSH private keys with CRLF; `get` folds it by decoding text, so match it.
-        values.update(
-            (name, value.replace("\r\n", "\n"))
-            for name, value in cast(dict[str, str], document["set"]).items()
-        )
-    return {name: require_value(name, values[name]) for name in names}
+    unique = list(dict.fromkeys(names))
+    invocation = resolver_command(
+        root,
+        profile,
+        ["env", "--json", "--keys", ",".join(unique)],
+        inherited,
+        token,
+        fnox=fnox,
+    )
+    values = cast(
+        dict[str, str], json.loads(resolved_output(invocation, unique))["set"]
+    )
+    return {name: require_value(name, values[name]) for name in unique}
 
 
 def main() -> int:
@@ -398,13 +354,7 @@ def main() -> int:
     execute.add_argument("--secret", action="append", required=True)
     execute.add_argument("command", nargs=argparse.REMAINDER)
     arguments = parser.parse_args()
-    context = os.environ.get(EXEC_PROFILE)
-    profile = select_profile(
-        socket.gethostname(), orb=arguments.orb or context == "orb"
-    )
-    if context is not None and context != profile:
-        raise ConfigurationError("scoped secret profile does not match this launch")
-    cached = inherited_values(ROOT, profile, dict(os.environ))
+    profile = select_profile(socket.gethostname(), orb=arguments.orb)
     if arguments.operation == "profile":
         print(profile)
         return 0
@@ -422,28 +372,23 @@ def main() -> int:
         validate_names(command, host_declarations(ROOT, profile))
     if not command:
         parser.error("exec requires a command after --")
-    names = arguments.secret if arguments.operation == "exec" else command
     token = None
     binary = "fnox"
-    if context is None or set(names) - cached.keys():
-        identity = identity_path(Path.home())
-        if profile == "orb" and not (identity.exists() or identity.is_symlink()):
-            token = os.environ.get("OP_SERVICE_ACCOUNT_TOKEN")
-        if profile == "pod042":
-            binary = "/usr/local/bin/fnox"
-        elif profile in {"macos", "work", "omarchy", "windows"}:
-            binary = subprocess.check_output(
-                ["mise", "--no-env", "-C", str(ROOT), "which", "fnox"], text=True
-            ).strip()
+    identity = identity_path(Path.home())
+    if profile == "orb" and not (identity.exists() or identity.is_symlink()):
+        token = os.environ.get("OP_SERVICE_ACCOUNT_TOKEN")
+    if profile == "pod042":
+        binary = "/usr/local/bin/fnox"
+    elif profile in {"macos", "work", "omarchy", "windows"}:
+        binary = subprocess.check_output(
+            ["mise", "--no-env", "-C", str(ROOT), "which", "fnox"], text=True
+        ).strip()
     if arguments.operation == "get":
-        name = command[0]
-        value = cached.get(name)
-        if value is None:
-            invocation = prepare_invocation(
-                ROOT, profile, "get", command, dict(os.environ), token, fnox=binary
-            )
-            value = resolved_output(invocation, command).removesuffix("\n")
-        print(require_value(name, value))
+        invocation = prepare_invocation(
+            ROOT, profile, "get", command, dict(os.environ), token, fnox=binary
+        )
+        value = resolved_output(invocation, command).removesuffix("\n")
+        print(require_value(command[0], value))
         return 0
     invocation = prepare_invocation(
         ROOT,
