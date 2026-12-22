@@ -227,10 +227,6 @@ def prepare_invocation(
     keys = declared_keys(root)
     declarations = host_declarations(root, profile)
     inherited_values(root, profile, inherited)
-    if operation == "get":
-        if len(arguments) != 1:
-            raise ConfigurationError("get requires exactly one secret name")
-        validate_names(arguments, declarations)
     if operation == "exec":
         validate_execution_names(secrets or [], declarations)
         invocation = child_command(arguments, inherited, profile=profile)
@@ -248,6 +244,23 @@ def prepare_invocation(
         environment[EXEC_KEYS] = json.dumps(sorted(values))
         environment[EXEC_PYTHON] = sys.executable
         return FnoxCommand(invocation, environment)
+    if len(arguments) != 1:
+        raise ConfigurationError("get requires exactly one secret name")
+    validate_names(arguments, declarations)
+    return resolver_command(
+        root, profile, ["get", *arguments], inherited, token, fnox=fnox
+    )
+
+
+def resolver_command(
+    root: Path,
+    profile: str,
+    arguments: list[str],
+    inherited: dict[str, str],
+    token: str | None,
+    *,
+    fnox: str,
+) -> FnoxCommand:
     if not inherited.get("HOME"):
         raise ConfigurationError("HOME is required for the native host identity")
     home = Path(inherited["HOME"])
@@ -260,7 +273,7 @@ def prepare_invocation(
         if token is not None and token != configured_token:
             raise ConfigurationError("native and injected automation identities differ")
     environment = authentication_environment(
-        profile, inherited, keys, token, native_identity=native
+        profile, inherited, declared_keys(root), token, native_identity=native
     )
     environment["FNOX_CONFIG_DIR"] = str(identity.parent)
     environment["PATH"] = resolver_path(inherited, home)
@@ -274,9 +287,8 @@ def prepare_invocation(
         "--non-interactive",
         "--if-missing",
         "error",
+        *arguments,
     ]
-    if operation == "get":
-        command.extend(["get", *arguments])
     return FnoxCommand(command, environment)
 
 
@@ -339,7 +351,7 @@ def inherited_values(
     return {name: environment[name] for name in names}
 
 
-def resolved_output(invocation: FnoxCommand, *, name: str | None = None) -> str:
+def resolved_output(invocation: FnoxCommand, names: list[str]) -> str:
     result = subprocess.run(
         invocation.argv,
         env=invocation.environment,
@@ -348,12 +360,20 @@ def resolved_output(invocation: FnoxCommand, *, name: str | None = None) -> str:
         check=False,
     )
     if result.returncode:
-        label = f" for {name}" if name is not None else ""
         detail = result.stderr.strip()
         raise ConfigurationError(
-            f"secret resolution failed{label}" + (f": {detail}" if detail else "")
+            f"secret resolution failed for {', '.join(names)}"
+            + (f": {detail}" if detail else "")
         )
     return result.stdout
+
+
+def require_value(name: str, value: str) -> str:
+    if not value or "\0" in value:
+        raise ConfigurationError(
+            f"secret resolution returned an invalid value for {name}"
+        )
+    return value
 
 
 def resolve_values(
@@ -365,31 +385,24 @@ def resolve_values(
     *,
     fnox: str = "fnox",
 ) -> dict[str, str]:
-    validate_names(names, host_declarations(root, profile))
-    cached = inherited_values(root, profile, inherited)
-    values: dict[str, str] = {}
-    for name in dict.fromkeys(names):
-        if name in cached:
-            values[name] = cached[name]
-            continue
-        value = resolved_output(
-            prepare_invocation(
-                root,
-                profile,
-                "get",
-                [name],
-                inherited,
-                token,
-                fnox=fnox,
-            ),
-            name=name,
-        ).removesuffix("\n")
-        if not value or "\0" in value:
-            raise ConfigurationError(
-                f"secret resolution returned an invalid value for {name}"
-            )
-        values[name] = value
-    return values
+    validate_execution_names(names, host_declarations(root, profile))
+    values = inherited_values(root, profile, inherited)
+    if unresolved := [name for name in dict.fromkeys(names) if name not in values]:
+        invocation = resolver_command(
+            root,
+            profile,
+            ["env", "--json", "--keys", ",".join(unresolved)],
+            inherited,
+            token,
+            fnox=fnox,
+        )
+        document = json.loads(resolved_output(invocation, unresolved))
+        # 1Password returns SSH private keys with CRLF; `get` folds it by decoding text, so match it.
+        values.update(
+            (name, value.replace("\r\n", "\n"))
+            for name, value in cast(dict[str, str], document["set"]).items()
+        )
+    return {name: require_value(name, values[name]) for name in names}
 
 
 def main() -> int:
@@ -448,10 +461,14 @@ def main() -> int:
                 ["mise", "--no-env", "-C", str(ROOT), "which", "fnox"], text=True
             ).strip()
     if arguments.operation == "get":
-        values = resolve_values(
-            ROOT, profile, names, dict(os.environ), token, fnox=binary
-        )
-        print(values[command[0]])
+        name = command[0]
+        value = cached.get(name)
+        if value is None:
+            invocation = prepare_invocation(
+                ROOT, profile, "get", command, dict(os.environ), token, fnox=binary
+            )
+            value = resolved_output(invocation, command).removesuffix("\n")
+        print(require_value(name, value))
         return 0
     invocation = prepare_invocation(
         ROOT,
