@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# udev runs this when a Thunderbolt device leaves. A Hyprland session that renders on the eGPU (uwsm/egpu) never exits when
+# that GPU goes: its apps hang on the dead card, and the driver cannot finish removing a card Hyprland holds open, which also
+# stalls any suspend started meanwhile. Ending the session releases the card and brings back the login screen on the iGPU.
+set -euo pipefail
+
+devpath=$1
+echo "Thunderbolt device $devpath left"
+
+for pid in $(pgrep -x Hyprland); do
+  renderer=$(tr '\0' '\n' <"/proc/$pid/environ" | sed -n 's|^AQ_DRM_DEVICES=/dev/dri/\([^:]*\).*|\1|p')
+  if [ -z "$renderer" ]; then
+    echo "Hyprland $pid renders on its default GPU"
+    continue
+  fi
+
+  # A device gone from the bus reads all ones, even while its driver is still stuck removing it.
+  card=/sys/class/drm/$renderer
+  vendor=$(od -An -tx2 -N2 "$card/device/config" 2>/dev/null | tr -d ' ') || vendor=
+  if [ -n "$vendor" ] && [ "$vendor" != ffff ]; then
+    echo "Hyprland $pid renders on $renderer, still present (vendor $vendor)"
+    continue
+  fi
+
+  uid=$(stat -c %u "/proc/$pid")
+  session=$(loginctl show-user "$uid" -p Display --value)
+  echo "Hyprland $pid renders on $renderer, which is gone (vendor ${vendor:-unreadable}); terminating session $session"
+  loginctl terminate-session "$session"
+
+  started=$SECONDS
+  timeout 60 tail --pid="$pid" -f /dev/null && echo "Hyprland $pid exited after $((SECONDS - started))s" ||
+    echo "Hyprland $pid still running after 60s"
+  for _ in $(seq 60); do
+    [ -e "$card" ] || break
+    sleep 1
+  done
+  [ -e "$card" ] && echo "$renderer still registered after $((SECONDS - started))s" ||
+    echo "$renderer removed after $((SECONDS - started))s"
+done
