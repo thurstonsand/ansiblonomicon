@@ -199,7 +199,8 @@ def declarations() -> tuple[Channel, list[Metadata]]:
     if channel.name != "Hark" or channel.kind != "webhook":
         raise ReconcileError("Declaration must select the Hark webhook")
     desired = [
-        Metadata.parse({**item, "channels": channel.id})
+        # Our jobs ping with GET and POST; a POST-only check silently ignores GET.
+        Metadata.parse({**item, "channels": channel.id, "methods": ""})
         for item in records(config.get("checks"))
     ]
     if (
@@ -210,10 +211,7 @@ def declarations() -> tuple[Channel, list[Metadata]]:
             "Declaration must contain exactly the managed pod042 checks"
         )
     if any(
-        not check.schedule
-        or check.tz != "America/New_York"
-        or check.manual_resume
-        or check.methods != "POST"
+        not check.schedule or check.tz != "America/New_York" or check.manual_resume
         for check in desired
     ):
         raise ReconcileError("Invalid managed check declaration")

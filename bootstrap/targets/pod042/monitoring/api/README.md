@@ -16,6 +16,8 @@ The child receives these returned credentials in its environment:
 | ------------------------ | --------------------------------- |
 | `pod042-agent-sessions`  | `POD042_AGENT_SESSIONS_PING_URL`  |
 | `pod042-heartbeat`       | `POD042_HEARTBEAT_PING_URL`       |
+| `pod042-mam-update`      | `POD042_MAM_UPDATE_PING_URL`      |
+| `pod042-pon-monitor`     | `POD042_PON_MONITOR_PING_URL`     |
 | `pod042-scrub-ark`       | `POD042_SCRUB_ARK_PING_URL`       |
 | `pod042-scrub-black-box` | `POD042_SCRUB_BLACK_BOX_PING_URL` |
 | `pod042-sanoid`          | `POD042_SANOID_PING_URL`          |
@@ -29,4 +31,4 @@ HTTPS requests go directly to `healthchecks.io`, without environment proxies or 
 
 Full reconciliation and full `--check` require Healthchecks API availability, just as their declared secret set requires the provider. This is intentional: they must not silently skip remote desired state. An explicit `mise pod042 base` remains independent of Healthchecks for SSH/sudo repair.
 
-All schedules use the declared `America/New_York` host timezone. Ark's three-day grace covers the observed 45-hour scrub. Black-box's two-hour grace covers the packaged timer's one-hour jitter and its roughly six-minute scrub. The agent session copy runs hourly with 30 minutes of grace. Sanoid snapshot and prune checks each run every 15 minutes with 15 minutes of grace. Their finish-only hooks report each native unit's result independently; the Sanoid adapter treats stderr as failure because Sanoid can warn about failed ZFS operations and still exit zero. Creating checks does not arm monitoring: heartbeat, agent session, actual scrub, and Sanoid runs activate them after their jobs and scoped credentials are installed.
+All schedules use the declared `America/New_York` host timezone. Ark's three-day grace covers the observed 45-hour scrub. Black-box's two-hour grace covers the packaged timer's one-hour jitter and its roughly six-minute scrub. The agent session copy runs hourly with 30 minutes of grace. Sanoid snapshot and prune checks each run every 15 minutes with 15 minutes of grace. Their finish-only hooks report each native unit's result independently; the Sanoid adapter treats stderr as failure because Sanoid can warn about failed ZFS operations and still exit zero. Every check accepts both GET and POST pings. A POST-only check answers a GET ping with 200 and ignores it, so the job looks monitored but never is. Creating checks does not arm monitoring: heartbeat, agent session, actual scrub, and Sanoid runs activate them after their jobs and scoped credentials are installed.
