@@ -2,11 +2,10 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
-import { Http, makeThing, PublicAddresses, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { SshHost } from "@earendil-works/pi-roam/v1/ssh";
 import { bunker } from "./plugin.ts";
 
-const PUBLIC_HOST = "roam.thurstons.house";
 const SSH_MACHINES = ["pod153"];
 
 function pinnedKeys(machine: string): string[] {
@@ -19,10 +18,6 @@ function pinnedKeys(machine: string): string[] {
 }
 
 export default defineFacet((host) => {
-  contribute(host, bunker.id("address"), (self) => {
-    self.contribute(Http, { hosts: [PUBLIC_HOST] });
-    self.contribute(PublicAddresses, { kind: "host", origin: `https://${PUBLIC_HOST}` });
-  });
   contribute(host, bunker.id("machines"), (self) => {
     self.onLive(async (ctx) => {
       const things = await ctx.get(Things, {});

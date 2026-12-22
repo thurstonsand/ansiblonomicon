@@ -1,6 +1,4 @@
 # Pi Roam's server. It works on this host, on pod153 over SSH, and on the machines enrolled with Radius.
-[bootstrap.packages]
-"apt:socat" = "latest"
 
 # Roam refuses settings in a folder other people can write to.
 [bootstrap.directories."~/.config/pi/server"]
@@ -30,12 +28,8 @@ description = "Pi Roam server"
 exec_start = "~/.local/bin/pi-roam server"
 working_directory = "~"
 
-# Roam listens on loopback alone, and cloudflared runs in a container.
 [bootstrap.linux.systemd.units.roam-lan]
-description = "Pi Roam's port on the LAN address, for cloudflared"
-exec_start = "/usr/bin/socat TCP-LISTEN:8799,bind=10.10.10.42,reuseaddr,fork TCP:127.0.0.1:8799"
-restart = "always"
-restart_sec = "5"
+state = "absent"
 
 [bootstrap.hooks.final]
 run = "uv run --script roam/roam.py apply"

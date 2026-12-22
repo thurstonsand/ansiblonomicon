@@ -1,6 +1,6 @@
 # Pi Roam
 
-[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is Pi in the browser. One server on pod042 answers through Radius and at `https://roam.thurstons.house`, and its sessions work on pod042, on pod153 over SSH, and on no9-type-s through Radius.
+[Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam) is Pi in the browser. One server on pod042 answers through Radius, and its sessions work on pod042, on pod153 over SSH, and on no9-type-s through Radius.
 
 ## Reaching it
 
@@ -8,9 +8,7 @@
 
 With no browser signed in to Roam, the server's `radius-login` command starts the same sign-in over `server.sock` in Roam's data directory. It answers with a code to approve at Radius, and `radius-status` reports the result. A restart before the approval forgets the code.
 
-**Cloudflare**: `roam.thurstons.house` goes through Cloudflare Access and the home tunnel ([`terraform/cloudflare/`](../../../terraform/cloudflare/)), with no bypass for home or WARP because the site runs commands. Roam listens on `127.0.0.1:8799` alone and cloudflared runs in a container, so the `roam-lan` unit forwards `10.10.10.42:8799` to it. Roam refuses any host name but its public one there, and has its own sign-in behind Access.
-
-Sign in the first browser there with an owner link. `pi-roam` on pod042 prints a one-time one for `127.0.0.1:8799`; replace that origin with `https://roam.thurstons.house`. Add other devices from the account menu.
+**Without Radius**, use an SSH tunnel, since Roam listens on `127.0.0.1:8799` alone. Run `ssh -L 8799:127.0.0.1:8799 pod042`, run `pi-roam` in that shell, and open the link it prints in a browser on your own machine. The link signs you in as the owner, works once, and lasts 10 minutes. Keep the local port at 8799, which the link names.
 
 ## Models
 
@@ -22,12 +20,12 @@ Roam does not read Pi's `auth.json`: sign in to ChatGPT once under **Models → 
 
 ## Plugins
 
-| Plugin                                               | Source                                                                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | `main` of each repository, cloned to `~/.cache/ansiblonomicon/roam`                                          |
-| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs                      |
-| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                                     |
-| Bunker                                               | [`plugin/`](plugin/), which sets the public address and adds the SSH machines; `pi.json` can declare neither |
+| Plugin                                               | Source                                                                                  |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | `main` of each repository, cloned to `~/.cache/ansiblonomicon/roam`                     |
+| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs |
+| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                |
+| Bunker                                               | [`plugin/`](plugin/), which adds the SSH machines; `pi.json` can't declare them         |
 
 To add one, extend `SOURCES` in `roam.py`, and `CHECKOUTS` plus `mise.server.toml` if it is a repository. Installed Roam builds refuse npm sources.
 
