@@ -61,6 +61,8 @@ services:
     restart: unless-stopped
 
   mam-updater:
+    # Off while the MAM account has no access; docs/operations/media-torrent-seeding.md says how to turn it on.
+    scale: 0
     build:
       context: .
       dockerfile: Dockerfile.mam-updater
@@ -87,7 +89,7 @@ services:
     environment:
       COMPOSE_PROJECT_NAME: torrent
       DOCKER_HOST: unix:///run/docker-socket/docker.sock
-      DEPENDENTS: qbittorrent mam-updater
+      DEPENDENTS: qbittorrent
       GLUETUN_SERVICE: gluetun
       INTERVAL: "60"
       STACK_FILE: /etc/ansiblonomicon/containers/torrent/compose.yaml
