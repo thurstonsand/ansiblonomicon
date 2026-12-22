@@ -14,6 +14,13 @@ name = "agent-browser"
 remove = true
 
 [[sources]]
+repo = "Shpigford/nurb"
+included_on = ["pod153", "omarchy"]
+[[sources.plugins]]
+name = "nurb"
+remove = true
+
+[[sources]]
 repo = "modem-dev/hunk"
 excluded_on = ["work"]
 [[sources.plugins]]

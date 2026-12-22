@@ -45,6 +45,9 @@ destination = '.codex/themes/solitude-dark.tmTheme'
 [[absent]]
 destination = '.codex/themes/solitude-light.tmTheme'
 
+[[absent]]
+destination = '.codex/skills/truenas-docker-ops'
+
 [[files]]
 source = 'assets/oracle/config.json'
 destination = '.oracle/config.json'
