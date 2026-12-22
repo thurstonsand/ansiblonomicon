@@ -39,6 +39,9 @@ locals {
     { host = "cli-proxy-api", service = "http://caddy:80" },
     { host = "nest-events", service = "http://caddy:80" },
     { host = "doppelclaude-origin", service = "http://doppelclaude:3456" },
+    # Furniture and lighting layout studio for the lighting designer; the server answers only
+    # under a secret path, so the hostname alone exposes nothing.
+    { host = "layout", service = "http://10.10.10.42:8772" },
   ]
 
   internal_tunnel_apps = [
