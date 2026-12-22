@@ -1,0 +1,10 @@
+[dotfiles]
+# User services must remain runnable while this checkout is unavailable.
+"~/.local/share/layout-studio/server.py" = { source = "layout-studio/server.py", mode = "copy" }
+"~/.local/share/layout-studio/studio.html" = { source = "layout-studio/studio.html", mode = "copy" }
+
+[bootstrap.linux.systemd.units.layout-studio]
+description = "Furniture and lighting layout studio"
+exec_start = "/usr/bin/python3 -I %h/.local/share/layout-studio/server.py --bind 10.10.10.42 --port 8772 --data /mnt/black-box/docker/layout-studio"
+restart = "always"
+restart_sec = "5"

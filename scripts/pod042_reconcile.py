@@ -71,6 +71,7 @@ CAPABILITIES = (
     "user-tools",
     "neovim",
     "pinefall",
+    "layout-studio",
     "doppelclaude",
     "observability",
     "roam",
