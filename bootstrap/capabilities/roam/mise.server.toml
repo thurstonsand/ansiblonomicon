@@ -10,12 +10,6 @@ mode = "0700"
 [bootstrap.directories."~/.config/systemd/user/dev.mise.roam.service.d"]
 mode = "0755"
 
-[bootstrap.repos]
-"~/.cache/ansiblonomicon/roam/pi-doppelclaude" = { url = "https://github.com/thurstonsand/pi-doppelclaude.git", ref = "main" }
-"~/.cache/ansiblonomicon/roam/pi-permissions" = { url = "https://github.com/thurstonsand/pi-permissions.git", ref = "main" }
-"~/.cache/ansiblonomicon/roam/pi-sessions" = { url = "https://github.com/thurstonsand/pi-sessions.git", ref = "main" }
-"~/.cache/ansiblonomicon/roam/wt" = { url = "https://github.com/thurstonsand/wt.git", ref = "main" }
-
 [dotfiles]
 # User services must remain runnable while this checkout is unavailable.
 "~/.config/systemd/user/dev.mise.roam.service.d/server.conf" = { source = "roam/systemd.conf", mode = "copy" }

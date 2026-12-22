@@ -8,7 +8,6 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -30,31 +29,12 @@ UNIT = "dev.mise.roam.service"
 READY_TIMEOUT = 180
 
 CACHE = HOME / ".cache/ansiblonomicon/roam"
-
-
-@dataclass(frozen=True)
-class Checkout:
-    """A repository mise clones, with the folders its dependencies and its plugin are in."""
-
-    name: str
-    dependencies: str = "."
-    plugin: str = "."
-    build: bool = False
-
-    @property
-    def root(self) -> Path:
-        return CACHE / self.name
-
-    @property
-    def head(self) -> str:
-        return output("git", "-C", str(self.root), "rev-parse", "HEAD")
-
-
-CHECKOUTS = (
-    Checkout("pi-permissions"),
-    Checkout("pi-sessions"),
-    Checkout("wt", dependencies="plugins/roam", plugin="plugins/roam"),
-    Checkout("pi-doppelclaude", plugin="packages/roam-doppelclaude", build=True),
+# Installed Roam builds bundle no npm, so they refuse npm sources; Roam loads these from node_modules as folders.
+PACKAGES = (
+    "@thurstonsand/pi-permissions",
+    "pi-sessions",
+    "@thurstonsand/pi-wt",
+    "roam-doppelclaude",
 )
 # agent-harness installs this package, and ~/.local/bin/librarian runs it, so the plugin always matches its command.
 LIBRARIAN = HOME / ".pi/agent/npm/node_modules/@thurstonsand/pi-librarian/dist/roam"
@@ -63,7 +43,7 @@ PILOT = HOME / ".config/pi/plugins/pilot"
 SOURCES = [
     CAPABILITY / "plugin",
     LIBRARIAN,
-    *((checkout.root / checkout.plugin).resolve() for checkout in CHECKOUTS),
+    *(CACHE / "node_modules" / package for package in PACKAGES),
 ]
 APPLIED = CACHE / "applied"
 
@@ -139,48 +119,35 @@ def render(check: bool) -> None:
             path.write_text(text)
 
 
-def install_checkouts(check: bool) -> None:
-    """Reinstall whenever a checkout moves: a plugin can load sibling packages its lockfile does not version."""
-    # The checkouts' own untrusted mise.toml files would stop the npm shim, so tools come from home.
-    tools = ("mise", "-C", str(HOME), "exec", "--")
-    for checkout in CHECKOUTS:
-        stamp = CACHE / f"{checkout.name}.installed"
-        if check and not checkout.root.exists():
-            print(f"{checkout.name} would be cloned and installed")
-            continue
-        if stamp.exists() and stamp.read_text() == checkout.head:
-            continue
-        if check:
-            print(f"{checkout.name} would be installed")
-            continue
-        # Development dependencies include packages the plugins load.
-        run(
-            *tools,
-            "npm",
-            "--prefix",
-            str(checkout.root / checkout.dependencies),
-            "ci",
-            "--ignore-scripts",
-            "--no-audit",
-            "--no-fund",
-        )
-        if checkout.build:
-            run(
-                *tools,
-                "env",
-                f"MISE_TRUSTED_CONFIG_PATHS={checkout.root}",
-                "mise",
-                "-C",
-                str(checkout.root),
-                "run",
-                "--skip-tools",
-                "build",
+def install_packages(check: bool) -> None:
+    """Installs each plugin's latest release, with the Pi packages its peer dependencies name."""
+    # npm comes from home's tools whatever directory this runs in.
+    npm = ("mise", "-C", str(HOME), "exec", "--", "npm", "--prefix", str(CACHE))
+    if check:
+        for package in PACKAGES:
+            manifest = CACHE / "node_modules" / package / "package.json"
+            installed = (
+                json.loads(manifest.read_text())["version"]
+                if manifest.exists()
+                else None
             )
-        stamp.write_text(checkout.head)
+            latest = output(*npm, "view", package, "version").strip()
+            if installed != latest:
+                print(f"{package} would be installed: {installed} -> {latest}")
+        return
+    CACHE.mkdir(parents=True, exist_ok=True)
+    run(
+        *npm,
+        "install",
+        *(f"{package}@latest" for package in PACKAGES),
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+    )
 
 
 def plugins_digest() -> str:
-    digest = hashlib.sha256("".join(checkout.head for checkout in CHECKOUTS).encode())
+    digest = hashlib.sha256((CACHE / "package-lock.json").read_bytes())
     for root in (CAPABILITY / "plugin", LIBRARIAN, PILOT):
         for path in sorted(root.resolve(strict=True).rglob("*")):
             if path.is_file():
@@ -191,7 +158,7 @@ def plugins_digest() -> str:
 def prepare(check: bool) -> None:
     """Runs before mise starts the server, which needs its binary, its settings, and its plugins."""
     install.server(check)
-    install_checkouts(check)
+    install_packages(check)
     render(check)
     if not LIBRARIAN.is_dir():
         missing = f"{LIBRARIAN} is missing; `mise agent-harness` installs the pi-librarian release that carries it."
