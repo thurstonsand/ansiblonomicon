@@ -692,21 +692,12 @@ flag "--cached" help="Apply cached sources without fetching"
 '''
 run = '''
 set -e
-case "$(hostname -s 2>/dev/null || hostname)" in
-  pod153|ML-DFC6YK6VJQ|no9-type-s)
-    "$MISE_PROJECT_ROOT/.venv/bin/python" \
-      "$MISE_PROJECT_ROOT/bootstrap/capabilities/agent-harness/agent_harness_deploy.py" \
-      --repo "$MISE_PROJECT_ROOT" --home "$HOME" \
-      --cache "$HOME/.cache/ansiblonomicon-harness" \
-      --host-config "$MISE_PROJECT_ROOT/bootstrap/targets/$(hostname -s 2>/dev/null || hostname)/mise.agent-harness.toml" \
-      ${usage_check:+--check} ${usage_cached:+--cached}
-    ;;
-  pod042)
-    uv run --script "$MISE_PROJECT_ROOT/bootstrap/targets/pod042/agent-harness/reconcile.py" \
-      ${usage_check:+--check} ${usage_cached:+--cached}
-    ;;
-  *) echo "Native agent-harness is available only on registered systems" >&2; exit 1 ;;
-esac
+"$MISE_PROJECT_ROOT/.venv/bin/python" \
+  "$MISE_PROJECT_ROOT/bootstrap/capabilities/agent-harness/agent_harness_deploy.py" \
+  --repo "$MISE_PROJECT_ROOT" --home "$HOME" \
+  --cache "$HOME/.cache/ansiblonomicon-harness" \
+  --host-config "$MISE_PROJECT_ROOT/bootstrap/targets/$(hostname -s 2>/dev/null || hostname)/mise.agent-harness.toml" \
+  ${usage_check:+--check} ${usage_cached:+--cached}
 exec mise run //:agent-config ${usage_check:+--check}
 '''
 

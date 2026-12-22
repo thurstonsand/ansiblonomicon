@@ -1,5 +1,5 @@
 [agent_harness]
 profile = "pod153"
 hostname = "pod153"
-update = "86400s"
+update = "always"
 manifest = "macos-managed-files.json"

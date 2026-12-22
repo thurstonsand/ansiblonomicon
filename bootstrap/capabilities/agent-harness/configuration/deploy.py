@@ -26,7 +26,7 @@ import yaml
 HOST_CONFIGS = {
     "no9-type-s": "bootstrap/targets/no9-type-s/mise.agent-harness.toml",
     "pod153": "bootstrap/targets/pod153/mise.agent-harness.toml",
-    "pod042": "bootstrap/targets/pod042/agent-harness/host.toml",
+    "pod042": "bootstrap/targets/pod042/mise.agent-harness.toml",
     "ML-DFC6YK6VJQ": "bootstrap/targets/ML-DFC6YK6VJQ/mise.agent-harness.toml",
 }
 WORK_HOST = "ML-DFC6YK6VJQ"

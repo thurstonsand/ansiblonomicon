@@ -26,7 +26,7 @@ Operator tools and vendor-installed agents are installed on pod042. Codex, Claud
 
 Evidence: [physical operator and remote-agent verification](../artifacts/operator-2026-09-06/README.md).
 
-See [operator setup](../../../../bootstrap/targets/pod042/operator/README.md), [harness resources](../../../../bootstrap/targets/pod042/agent-harness/README.md), and [remote enrollment](../../../../bootstrap/targets/pod042/remote-development/README.md).
+See [operator setup](../../../../bootstrap/targets/pod042/operator/README.md), [harness resources](../../../../bootstrap/capabilities/agent-harness/README.md), and [remote enrollment](../../../../bootstrap/targets/pod042/remote-development/README.md).
 
 ## Resolution
 

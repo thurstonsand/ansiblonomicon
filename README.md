@@ -72,7 +72,7 @@ Chrome is no9-type-s's default browser, including Amp and WhatsApp web apps. Nat
 
 ### Agent catalogue
 
-On both Macs, `mise agent-harness` reconciles skills, subagents, and hook fragments through the [native catalogue capability](bootstrap/capabilities/agent-harness/README.md). `--check` compares cached sources without refreshing them; `--cached` applies those same cached sources. Normal apply refreshes declared Git sources at most once per day. Exact-file ownership preserves independently installed skills, Claude's `synced/` tree, and existing parent-directory permissions.
+On both Macs, `mise agent-harness` reconciles skills, subagents, and hook fragments through the [native catalogue capability](bootstrap/capabilities/agent-harness/README.md). `--check` compares cached sources without refreshing them; `--cached` applies those same cached sources. Normal apply refreshes declared Git sources as often as the host's `update` setting allows. Exact-file ownership preserves independently installed skills, Claude's `synced/` tree, and existing parent-directory permissions.
 
 `bootstrap/capabilities/agent-harness/configuration/` is the canonical source for harness settings, instructions, extensions, and plugins. `mise agent-config --check` previews; omit `--check` to apply. Static first-party assets are symlinked; rendered, host-dependent, and private outputs are regular files, with private outputs mode `0600`. Host-local non-secret inputs belong in `bootstrap/capabilities/agent-harness/local/<hostname>/data.toml`; credentials remain SecretRefs resolved only for the command.
 
