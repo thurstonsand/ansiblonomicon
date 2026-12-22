@@ -72,8 +72,34 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+[bootstrap.files."/etc/udev/rules.d/90-egpu-unplug-logout.rules"]
+source = "omarchy/udev/90-egpu-unplug-logout.rules"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/usr/local/libexec/egpu-unplug-logout"]
+source = "omarchy/libexec/egpu-unplug-logout"
+owner = "root"
+group = "root"
+mode = "0755"
+
+[bootstrap.files."/etc/udev/rules.d/90-egpu-link-awake.rules"]
+source = "omarchy/udev/90-egpu-link-awake.rules"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/usr/local/libexec/egpu-link-awake"]
+source = "omarchy/libexec/egpu-link-awake"
+owner = "root"
+group = "root"
+mode = "0755"
+
+# logind ignores a closed lid until HoldoffTimeoutSec after power-on, counted on the monotonic clock, which starts in firmware.
+# The default 30 s expired 8 s into the kernel, before the external display counted as docked, so a lid-closed boot suspended.
 [bootstrap.files."/etc/systemd/logind.conf.d/30-lid-sleep.conf"]
-content = "[Login]\nHandleLidSwitch=suspend\n"
+content = "[Login]\nHandleLidSwitch=suspend\nHoldoffTimeoutSec=90s\n"
 owner = "root"
 group = "root"
 mode = "0644"
@@ -114,7 +140,7 @@ owner = "root"
 group = "root"
 mode = "0644"
 
-# The NVIDIA GPU is an eGPU, so it loads once Thunderbolt has settled instead of from the initramfs, unlike Omarchy's nvidia.sh.
+# Even with the RTX enabled, loading NVIDIA before Thunderbolt settles can drop the enclosure off the bus.
 [bootstrap.files."/etc/mkinitcpio.conf.d/nvidia.conf"]
 state = "absent"
 

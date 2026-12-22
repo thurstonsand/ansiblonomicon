@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# udev runs this when the eGPU's PCI function appears. The RTX fell off the bus once idle, both seconds after the driver bound
+# it at boot and the instant a session released it, so keep every link and port between it and the root port powered.
+set -euo pipefail
+
+dev=/sys$1
+while [ -e "$dev/vendor" ]; do
+  echo on >"$dev/power/control"
+  for aspm in "$dev"/link/*_aspm; do
+    [ -e "$aspm" ] && echo 0 >"$aspm"
+  done
+  dev=$(dirname "$dev")
+done

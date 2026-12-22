@@ -1,0 +1,2 @@
+# The handler outlives udev's time limit for RUN programs, so it runs as its own transient unit, one per departing device.
+ACTION=="remove", SUBSYSTEM=="thunderbolt", ENV{DEVTYPE}=="thunderbolt_device", RUN+="/usr/bin/systemd-run --no-block --collect --unit=egpu-unplug-logout-$kernel /usr/local/libexec/egpu-unplug-logout $devpath"
