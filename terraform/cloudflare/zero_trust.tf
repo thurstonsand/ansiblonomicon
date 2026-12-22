@@ -65,8 +65,22 @@ resource "cloudflare_zero_trust_access_application" "roam" {
   allowed_idps               = [cloudflare_zero_trust_access_identity_provider.google.id]
   destinations               = [{ type = "public", uri = "roam.${local.zone_name}" }]
   policies = [
-    { id = cloudflare_zero_trust_access_policy.admin_access.id, precedence = 1 },
+    { id = cloudflare_zero_trust_access_policy.roam_access.id, precedence = 1 },
   ]
+}
+
+# A policy's session length overrides its application's, so sharing admin_access would hold Roam to 24h.
+resource "cloudflare_zero_trust_access_policy" "roam_access" {
+  account_id       = local.account_id
+  name             = "Roam Access"
+  decision         = "allow"
+  session_duration = "730h"
+
+  include = [{ email = { email = "thurstonsand@gmail.com" } }]
+
+  lifecycle {
+    create_before_destroy = true
+  }
 }
 
 # Bypass Access for home network (by public IP)
