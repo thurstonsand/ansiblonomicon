@@ -7,7 +7,6 @@ from datetime import datetime
 import json
 import os
 from pathlib import Path
-import socket
 import ssl
 import subprocess
 import sys
@@ -22,7 +21,6 @@ from automation_identity import (
     identity_path,
     read_identity,
 )
-from fnox_host import TOKEN_PATH, ConfigurationError, read_token
 import httpx
 from websockets.sync.client import ClientConnection, connect
 
@@ -69,16 +67,13 @@ class BinarySender(Protocol):
     def send(self, message: bytes) -> object: ...
 
 
-def op_environment(hostname: str, inherited: dict[str, str]) -> dict[str, str]:
+def op_environment(inherited: dict[str, str]) -> dict[str, str]:
     try:
-        if hostname.split(".", 1)[0] == "pod042":
-            token = read_token(TOKEN_PATH, os.getuid())
-        else:
-            path = identity_path(Path.home())
-            if not (path.exists() or path.is_symlink()):
-                return inherited
-            token = read_identity(path, os.getuid())
-    except (ConfigurationError, IdentityError, OSError) as error:
+        path = identity_path(Path.home())
+        if not (path.exists() or path.is_symlink()):
+            return inherited
+        token = read_identity(path, os.getuid())
+    except (IdentityError, OSError) as error:
         raise KvmError("automation identity is unavailable") from error
     environment = clean_environment(inherited, set())
     environment["OP_SERVICE_ACCOUNT_TOKEN"] = token
@@ -128,7 +123,7 @@ def op_field(item: str, field: str) -> str:
             field,
             "--reveal",
         ],
-        env=op_environment(socket.gethostname(), dict(os.environ)),
+        env=op_environment(dict(os.environ)),
         check=True,
         stdout=subprocess.PIPE,
         text=True,

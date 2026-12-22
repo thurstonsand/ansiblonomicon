@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import shutil
 import socket
-import stat
 import subprocess
 import sys
 import tomllib
@@ -34,7 +33,6 @@ EXEC_PROFILE = "HOMEBREW_ANSIBLONOMICON_EXEC_PROFILE"
 EXEC_KEYS = "HOMEBREW_ANSIBLONOMICON_EXEC_KEYS"
 EXEC_PYTHON = "HOMEBREW_ANSIBLONOMICON_EXEC_PYTHON"
 TOKEN_NAME = "FNOX_HOST_OP_TOKEN"
-TOKEN_PATH = Path("/home/thurstonsand/.config/op-service-account/token")
 
 
 class ConfigurationError(Exception):
@@ -105,24 +103,6 @@ def declared_keys(root: Path) -> set[str]:
     for profile in PROFILES:
         keys.update(load_declaration(root / f"fnox.{profile}.toml", host=True))
     return keys
-
-
-def read_token(path: Path, owner: int) -> str:
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, "r") as source:
-        metadata = os.fstat(source.fileno())
-        if (
-            not stat.S_ISREG(metadata.st_mode)
-            or stat.S_IMODE(metadata.st_mode) != 0o600
-            or metadata.st_uid != owner
-        ):
-            raise ConfigurationError(
-                "service token must be an operator-owned mode-0600 regular file"
-            )
-        token = source.read().strip()
-    if not token or "\n" in token or "\r" in token:
-        raise ConfigurationError("service token must be one nonempty line")
-    return token
 
 
 def shim_directory(inherited: dict[str, str], home: Path) -> Path:
@@ -447,13 +427,8 @@ def main() -> int:
     binary = "fnox"
     if context is None or set(names) - cached.keys():
         identity = identity_path(Path.home())
-        if not (identity.exists() or identity.is_symlink()):
-            if profile == "pod042":
-                import pwd
-
-                token = read_token(TOKEN_PATH, pwd.getpwnam("thurstonsand").pw_uid)
-            elif profile == "orb":
-                token = os.environ.get("OP_SERVICE_ACCOUNT_TOKEN")
+        if profile == "orb" and not (identity.exists() or identity.is_symlink()):
+            token = os.environ.get("OP_SERVICE_ACCOUNT_TOKEN")
         if profile == "pod042":
             binary = "/usr/local/bin/fnox"
         elif profile in {"macos", "work", "omarchy", "windows"}:

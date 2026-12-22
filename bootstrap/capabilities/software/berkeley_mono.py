@@ -12,6 +12,8 @@ import sys
 import tempfile
 import zipfile
 
+import tomllib
+
 EXPECTED = (
     "BerkeleyMonoNerdFontMono-Regular.otf",
     "BerkeleyMonoNerdFontMono-Bold.otf",
@@ -48,8 +50,8 @@ def main() -> int:
     parser.add_argument(
         "--service-account",
         nargs=2,
-        metavar=("REFERENCE", "TOKEN_FILE"),
-        help="read REFERENCE as the 1Password service account in TOKEN_FILE",
+        metavar=("REFERENCE", "IDENTITY"),
+        help="read REFERENCE as the 1Password service account in IDENTITY, fnox's own config",
     )
     args = parser.parse_args()
     font_dir = (
@@ -77,8 +79,10 @@ def main() -> int:
         environment.pop(name, None)
     command = ["op", "read", REFERENCE, "--account", ACCOUNT]
     if args.service_account:
-        reference, token_file = args.service_account
-        environment["OP_SERVICE_ACCOUNT_TOKEN"] = Path(token_file).read_text().strip()
+        reference, identity = args.service_account
+        config = tomllib.loads(Path(identity).read_text())
+        token = config["secrets"]["FNOX_HOST_OP_TOKEN"]["default"]
+        environment["OP_SERVICE_ACCOUNT_TOKEN"] = token
         command = ["op", "read", reference]
     result = subprocess.run(
         command,

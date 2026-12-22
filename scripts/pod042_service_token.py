@@ -3,22 +3,24 @@
 
 import argparse
 from collections.abc import Sequence
-import fcntl
 import os
 from pathlib import Path
-import pwd
-import secrets
 import shlex
 import socket
-import stat
 import subprocess
 import sys
 
+from automation_identity import (
+    IdentityError,
+    clean_environment,
+    current_identity_revision,
+    identity_path,
+    install_identity,
+    verify_identity,
+)
 import fnox_host
 import pod042_reconcile as reconcile
 
-USER = "thurstonsand"
-PROBE_KEY = "HARK_WEBHOOK_URL_POD042"
 REMOTE_CHECKOUT = "/home/thurstonsand/code/ansiblonomicon"
 REMOTE_SCRIPT = f"{REMOTE_CHECKOUT}/scripts/pod042_service_token.py"
 DEFAULT_REMOTE = "pod042"
@@ -140,173 +142,21 @@ def secret_command(arguments: Sequence[str], *, token: str, label: str) -> None:
         raise ServiceTokenError(f"{label} failed")
 
 
-def probe_token(token: str) -> None:
-    inherited = dict(os.environ)
-    inherited["PATH"] = "/usr/local/bin:/usr/bin:/bin"
-    invocation = fnox_host.prepare_invocation(
-        reconcile.ROOT,
-        "pod042",
-        "get",
-        [PROBE_KEY],
-        inherited,
-        token,
-        fnox="/usr/local/bin/fnox",
-    )
-    result = subprocess.run(
-        invocation.argv,
-        env=invocation.environment,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode or not result.stdout.strip():
-        raise ServiceTokenError("1Password token probe failed")
-
-
-def child_directory(
-    parent: int, name: str, uid: int, gid: int, *, private: bool
-) -> tuple[int, bool]:
-    try:
-        os.mkdir(name, mode=0o700, dir_fd=parent)
-        changed = True
-    except FileExistsError:
-        changed = False
-    descriptor = os.open(
-        name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
-    )
-    try:
-        metadata = os.fstat(descriptor)
-        if metadata.st_uid not in {0, uid}:
-            raise ServiceTokenError(f"{name}: directory belongs to another account")
-        if (metadata.st_uid, metadata.st_gid) != (uid, gid):
-            os.fchown(descriptor, uid, gid)
-            changed = True
-        if private and stat.S_IMODE(metadata.st_mode) != 0o700:
-            os.fchmod(descriptor, 0o700)
-            changed = True
-    except BaseException:
-        os.close(descriptor)
-        raise
-    return descriptor, changed
-
-
-def converge_token(home: Path, token: str, uid: int, gid: int) -> bool:
-    token = token_record(token)
-    home_fd = os.open(home, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        if os.fstat(home_fd).st_uid != uid:
-            raise ServiceTokenError("operator home belongs to another account")
-        config_fd, config_changed = child_directory(
-            home_fd, ".config", uid, gid, private=False
-        )
-        try:
-            token_dir, directory_changed = child_directory(
-                config_fd, "op-service-account", uid, gid, private=True
-            )
-        finally:
-            os.close(config_fd)
-    finally:
-        os.close(home_fd)
-    temporary = ".token-" + secrets.token_hex(12)
-    created = False
-    try:
-        fcntl.flock(token_dir, fcntl.LOCK_EX)
-        removed_stale = False
-        for name in os.listdir(token_dir):
-            if name.startswith(".token-"):
-                os.unlink(name, dir_fd=token_dir)
-                removed_stale = True
-        if removed_stale:
-            os.fsync(token_dir)
-        try:
-            current_fd = os.open(
-                "token", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=token_dir
-            )
-        except FileNotFoundError:
-            current_fd = None
-        if current_fd is not None:
-            metadata = os.fstat(current_fd)
-            if (
-                not stat.S_ISREG(metadata.st_mode)
-                or metadata.st_uid != uid
-                or metadata.st_nlink != 1
-            ):
-                os.close(current_fd)
-                raise ServiceTokenError(
-                    "existing token must be an operator-owned regular file without hard links"
-                )
-            with os.fdopen(current_fd, "rb") as source:
-                current = source.read(MAX_TOKEN_BYTES + 1)
-                if (
-                    current == (token + "\n").encode()
-                    and stat.S_IMODE(metadata.st_mode) == 0o600
-                    and metadata.st_gid == gid
-                ):
-                    return config_changed or directory_changed or removed_stale
-        descriptor = os.open(
-            temporary,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-            0o600,
-            dir_fd=token_dir,
-        )
-        created = True
-        with os.fdopen(descriptor, "w") as destination:
-            os.fchown(destination.fileno(), uid, gid)
-            destination.write(token + "\n")
-            destination.flush()
-            os.fsync(destination.fileno())
-        os.replace(temporary, "token", src_dir_fd=token_dir, dst_dir_fd=token_dir)
-        created = False
-        os.fsync(token_dir)
-        return True
-    finally:
-        if created:
-            os.unlink(temporary, dir_fd=token_dir)
-        os.close(token_dir)
-
-
 def receive_token(token: str) -> None:
     reconcile.assert_hostname()
-    if os.geteuid() != 0:
-        raise ServiceTokenError("service-token installation requires root")
-    operator = pwd.getpwnam(USER)
-    if (
-        Path(operator.pw_dir) / ".config/op-service-account/token"
-        != fnox_host.TOKEN_PATH
-    ):
-        raise ServiceTokenError("operator home does not match the declared token path")
-    probe_token(token)
-    probe_command = [
-        "sudo",
-        "-n",
-        "-u",
-        USER,
-        "--",
-        "/usr/bin/python3",
-        "-B",
-        str(Path(__file__).resolve()),
-    ]
-    secret_command(
-        [*probe_command, "--probe"],
-        token=token,
-        label="operator token probe",
+    destination = identity_path(Path.home())
+    environment = clean_environment(
+        {**os.environ, "PATH": "/usr/local/bin:/usr/bin:/bin"}, {"NEXTDNS_PROFILE_ID"}
     )
-    changed = converge_token(
-        Path(operator.pw_dir), token, operator.pw_uid, operator.pw_gid
+    install_identity(
+        destination,
+        token,
+        current_identity_revision(destination),
+        lambda candidate: verify_identity(
+            candidate, reconcile.ROOT, "/usr/local/bin/fnox", environment
+        ),
     )
-    installed = fnox_host.read_token(fnox_host.TOKEN_PATH, operator.pw_uid)
-    if installed != token:
-        raise ServiceTokenError("installed token did not match the validated candidate")
-    secret_command(
-        [*probe_command, "--probe-installed"],
-        token=token,
-        label="installed operator token probe",
-    )
-    print(
-        "pod042: service token "
-        + ("updated" if changed else "unchanged")
-        + "; root/operator probes passed"
-    )
+    print("pod042: service token installed")
 
 
 def install_remote_token(host: str) -> None:
@@ -325,7 +175,6 @@ def install_remote_token(host: str) -> None:
         raise ServiceTokenError(
             "pod042 must match the workstation revision; reconcile it first"
         )
-    reconcile.run_command(ssh_command(host, ["sudo", "-n", "true"]))
     binary = reconcile.command_output(["mise", "--no-env", "which", "fnox"])
     invocation = fnox_host.prepare_invocation(
         reconcile.ROOT,
@@ -351,7 +200,7 @@ def install_remote_token(host: str) -> None:
     secret_command(
         ssh_command(
             host,
-            ["sudo", "-n", "--", "/usr/bin/python3", "-B", REMOTE_SCRIPT, "--receive"],
+            ["/usr/bin/python3", "-B", REMOTE_SCRIPT, "--receive"],
         ),
         token=token,
         label="remote service-token installation",
@@ -361,25 +210,10 @@ def install_remote_token(host: str) -> None:
 def main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default=DEFAULT_REMOTE)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--receive", action="store_true", help=argparse.SUPPRESS)
-    mode.add_argument("--probe", action="store_true", help=argparse.SUPPRESS)
-    mode.add_argument("--probe-installed", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--receive", action="store_true", help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
     if arguments.receive:
         receive_token(read_token_input())
-    elif arguments.probe_installed:
-        reconcile.assert_hostname()
-        expected = read_token_input()
-        token = fnox_host.read_token(fnox_host.TOKEN_PATH, pwd.getpwnam(USER).pw_uid)
-        if token != expected:
-            raise ServiceTokenError(
-                "installed operator token did not match the candidate"
-            )
-        probe_token(token)
-    elif arguments.probe:
-        reconcile.assert_hostname()
-        probe_token(read_token_input())
     else:
         install_remote_token(arguments.host)
     return 0
@@ -390,6 +224,7 @@ if __name__ == "__main__":
         raise SystemExit(main(sys.argv[1:]))
     except (
         ServiceTokenError,
+        IdentityError,
         fnox_host.ConfigurationError,
         reconcile.ReconcileError,
         OSError,

@@ -225,6 +225,29 @@ def install_identity(
                 os.close(descriptor)
 
 
+def verify_identity(
+    candidate: Path, root: Path, fnox: str, environment: dict[str, str]
+) -> None:
+    probe = subprocess.run(
+        [
+            fnox,
+            "--config",
+            str(root / "fnox.toml"),
+            "--no-daemon",
+            "--non-interactive",
+            "--if-missing",
+            "error",
+            "get",
+            "NEXTDNS_PROFILE_ID",
+        ],
+        env={**environment, "FNOX_CONFIG_DIR": str(candidate.parent)},
+        capture_output=True,
+        check=False,
+    )
+    if probe.returncode or not probe.stdout.strip():
+        raise IdentityError("candidate automation identity failed its fnox probe")
+
+
 def enroll(
     destination: Path,
     root: Path,
@@ -261,28 +284,12 @@ def enroll(
         )
     token = validate_token(result.stdout.strip())
 
-    def verify(candidate: Path) -> None:
-        environment["FNOX_CONFIG_DIR"] = str(candidate.parent)
-        probe = subprocess.run(
-            [
-                fnox,
-                "--config",
-                str(root / "fnox.toml"),
-                "--no-daemon",
-                "--non-interactive",
-                "--if-missing",
-                "error",
-                "get",
-                "NEXTDNS_PROFILE_ID",
-            ],
-            env=environment,
-            capture_output=True,
-            check=False,
-        )
-        if probe.returncode or not probe.stdout.strip():
-            raise IdentityError("candidate automation identity failed its fnox probe")
-
-    install_identity(destination, token, previous, verify)
+    install_identity(
+        destination,
+        token,
+        previous,
+        lambda candidate: verify_identity(candidate, root, fnox, environment),
+    )
 
 
 def main() -> None:

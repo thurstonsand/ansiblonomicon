@@ -297,7 +297,7 @@ if ! dpkg-query -W -f '${Status}' 1password 2>/dev/null | grep -q 'ok installed'
   rm /tmp/1password-latest.deb
 fi
 python3 remote-development/services.py apply
-python3 ../../capabilities/software/berkeley_mono.py --service-account "op://agent/Berkeley Mono Font/nerd-font" /home/thurstonsand/.config/op-service-account/token
+python3 ../../capabilities/software/berkeley_mono.py --service-account "op://agent/Berkeley Mono Font/nerd-font" /home/thurstonsand/.config/fnox/config.toml
 '''
 
 [tasks."remote-development:reconcile"]
