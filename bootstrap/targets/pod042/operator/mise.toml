@@ -10,6 +10,7 @@ npm = "latest"
 "npm:sideshow" = { version = "latest", allow_low_downloads = true, trust_policy_excludes = ["@pierre/theme@2.0.0"] }
 "npm:tuistory" = "latest"
 "aqua:modem-dev/hunk" = "latest"
+"github:anomalyco/baku" = { version = "latest", asset_pattern = "baku-*-linux-x64.tar.zst", strip_components = 1, bin_path = "bin" }
 # Antigravity CLI. The vendor installer appends PATH lines to every shell profile; this does not.
 agy = "latest"
 # Pi is exempt from the supply-chain cooling. `latest` keeps whichever version is installed, so a launch upgrades it once
