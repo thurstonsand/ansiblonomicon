@@ -7,3 +7,7 @@ The adapter owns catalogue skills, supported subagent files, the hook fragment c
 The command refuses execution outside pod042 or outside the operator's UID/GID 1000 and Linux home. Git sources use the existing harness cache and fast-forward updates. Jinja templates render with pod042 facts; file lookups stay inside the checkout and unsupported lookup plugins fail rather than requesting credentials.
 
 Reconciliation records exact per-plugin ownership in `.cache/ansiblonomicon-harness/pod042-managed-files.json`. Omitting a plugin preserves both its paths and source-plus-plugin provenance; declaring that identity with `remove = true` retires only those recorded paths, even offline. There is no whole-directory prune, so independently installed skills from Codex, Pi packages or the operator remain in place. Run the script with `--check` to compare already cached sources without writes or network updates. A first-run check requires the source cache to exist. Native bootstrap check mode previews the hook but does not execute it.
+
+## Pi's ChatGPT login
+
+OpenAI ends Pi's ChatGPT login 30 days after its last renewal, and Pi renews it only when something uses an OpenAI model. The reconcile therefore ends with `pi auth check --provider openai`, which renews an expired token and fails if OpenAI refuses. To log in again, run `pi auth login openai` in a terminal on pod042 and open the URL it prints in the desktop Chromium, which reaches Pi's callback on `127.0.0.1:1455`. Roam keeps a ChatGPT login of its own, which this does not renew.
