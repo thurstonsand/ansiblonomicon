@@ -399,6 +399,8 @@ unit = "claude-auth-refresh"
 "~/.local/share/icons/hicolor/256x256/apps/comail.png" = { source = "omarchy/icons/comail.png", mode = "symlink" }
 "~/.local/share/applications/Crypt.desktop" = { source = "omarchy/applications/Crypt.desktop", mode = "symlink" }
 "~/.local/share/icons/hicolor/256x256/apps/crypt.png" = { source = "omarchy/icons/crypt.png", mode = "symlink" }
+"~/.local/share/applications/Pi Roam.desktop" = { source = "omarchy/applications/Pi Roam.desktop", mode = "symlink" }
+"~/.local/share/icons/hicolor/256x256/apps/pi-roam.png" = { source = "omarchy/icons/pi-roam.png", mode = "symlink" }
 "~/.local/share/applications/pod042 Desktop.desktop" = { source = "omarchy/applications/pod042 Desktop.desktop", mode = "symlink" }
 "~/.local/bin/pod042-desktop" = { source = "omarchy/bin/pod042-desktop", mode = "symlink" }
 "~/.local/share/applications/pod153 Desktop.desktop" = { source = "omarchy/applications/pod153 Desktop.desktop", mode = "symlink" }

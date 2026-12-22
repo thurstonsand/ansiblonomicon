@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=Pi Roam
+Comment=Pi Roam on pod042, through Radius
+Exec=omarchy-launch-webapp "https://radius.earendil.com/pi/org_35iMEyjPOII4raasWx9Sb/01a29bd0-8732-73ed-a00a-12863a9d3148"
+Terminal=false
+Type=Application
+Icon=pi-roam
+StartupNotify=true
+StartupWMClass=chrome-radius.earendil.com__pi_org_35iMEyjPOII4raasWx9Sb_01a29bd0-8732-73ed-a00a-12863a9d3148-Default
