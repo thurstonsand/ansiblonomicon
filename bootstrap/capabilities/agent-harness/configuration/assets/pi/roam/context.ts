@@ -1,53 +1,27 @@
-import {
-  type Context,
-  isFullPath,
-  parentPath,
-  type Reference,
-  withTicks,
-} from "@earendil-works/pi-roam/v1";
-import type { AgentsFilesKind } from "@earendil-works/pi-roam/v1/prompt";
+import { type Context, isFullPath, parentPath } from "@earendil-works/pi-roam/v1";
 import {
   type ExecutionEnv,
   NodeExecutionEnv,
   type PromptSection,
 } from "@earendil-works/pi-roam/v1/worker";
-import type { Holding } from "@earendil-works/pi-roam/v1/worker/harness";
-import { DEFAULT_MAX_DEPTH, type LoadedContextFile, walkContext } from "./load.ts";
+import { DEFAULT_MAX_DEPTH, walkContext } from "./load.ts";
 import { renderBlocks } from "./render.ts";
 
 const names = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
 
-// Roam owns the roots. Add only their companions and imports, respecting the same per-place switches.
-export function contextSection(holding: () => Holding | undefined | null): PromptSection {
+// Replaces Roam's own loader, whose switches must be off. Roam fixes its list of files before a session's first request,
+// when it cannot read an SSH machine yet, and so leaves that machine's files out of the first answer.
+export function contextSection(): PromptSection {
   const server = new NodeExecutionEnv({ cwd: "/" });
   return {
     key: "agents_context",
     async render({ env }, ctx) {
-      const held = holding()?.things.get("pi.prompt.agents-files")?.at(-1);
-      if (!held) return;
-      const read = withTicks(
-        held.ref as unknown as Reference<typeof AgentsFilesKind.contract>,
-        "read",
-      );
-      if (!read) return;
-      const local = !env || env.id === server.id;
-      const sections: LoadedContextFile[] = [];
-      if (!local && read.serverGlobal.value)
-        sections.push(...(await imports(server, true, false, ctx)));
-      sections.push(
-        ...(await imports(
-          env ?? server,
-          local ? read.serverGlobal.value : read.machineGlobal.value,
-          !!env && read.workingFolder.value,
-          ctx,
-        )),
-      );
-      return renderBlocks(sections).trim() || undefined;
+      return renderBlocks(await contextFiles(env ?? server, !!env, ctx)).trim() || undefined;
     },
   };
 }
 
-async function imports(env: ExecutionEnv, global: boolean, working: boolean, ctx: Context) {
+async function contextFiles(env: ExecutionEnv, working: boolean, ctx: Context) {
   const folders: string[] = [];
   if (working) {
     const cwd = await env.absolutePath(".", ctx);
@@ -59,10 +33,8 @@ async function imports(env: ExecutionEnv, global: boolean, working: boolean, ctx
       }
     }
   }
-  if (global) {
-    const home = await env.absolutePath("~/.config/pi", ctx);
-    if (home.ok) folders.unshift(home.value);
-  }
+  const global = await env.absolutePath("~/.config/pi", ctx);
+  if (global.ok) folders.unshift(global.value);
   const seen = new Set<string>();
   async function load(dir: string, ref: string) {
     const path = await (isFullPath(ref) || ref.startsWith("~/")
@@ -75,7 +47,7 @@ async function imports(env: ExecutionEnv, global: boolean, working: boolean, ctx
     const file = await env.readTextFile(path.value, ctx);
     if (file.ok) return { path: path.value, content: file.value };
   }
-  const roots = await Promise.all(
+  const found = await Promise.all(
     folders.map(async (dir) => {
       for (const name of names) {
         const root = await load(dir, name);
@@ -83,14 +55,18 @@ async function imports(env: ExecutionEnv, global: boolean, working: boolean, ctx
       }
     }),
   );
-  const sections = await walkContext(
-    roots.filter((root) => root !== undefined),
-    DEFAULT_MAX_DEPTH,
-    ({ from, ref }) => {
-      const dir = parentPath(from);
-      return dir === undefined ? undefined : load(dir, ref);
-    },
-  );
+  const roots = found.filter((root) => root !== undefined);
+  const imports = await walkContext(roots, DEFAULT_MAX_DEPTH, ({ from, ref }) => {
+    const dir = parentPath(from);
+    return dir === undefined ? undefined : load(dir, ref);
+  });
   ctx.abortSignal?.throwIfAborted();
-  return sections;
+  return [
+    ...roots.map(({ path, content }) => ({
+      resolvedPath: path,
+      content,
+      source: { type: "local" as const, ref: path, from: path },
+    })),
+    ...imports,
+  ];
 }

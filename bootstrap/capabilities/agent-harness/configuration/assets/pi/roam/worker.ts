@@ -20,7 +20,7 @@ export default defineFacet((host) => {
     self.contribute(HarnessPlugins, [
       defineExtension({
         name: pilot.id("agent"),
-        sections: [contextSection(() => held.value)],
+        sections: [contextSection()],
         hooks: [
           hook(GenerationTask, {
             beforeProviderRequest({ model, payload }) {

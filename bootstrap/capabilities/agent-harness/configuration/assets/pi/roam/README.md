@@ -1,6 +1,6 @@
 # Pilot
 
-Roam keeps loading its own instruction files. Pilot follows the same AGENTS.md switches and adds local companions and recursive imports on the machine where each file lives. Only use this plugin with trusted projects: as in Pi, imports may name absolute paths or files in your home directory.
+Pilot loads the instruction files: the global one in `~/.config/pi`, those from `/` down to the working folder, and their local companions and recursive imports. It reads all of them on the session's machine and none from the server, unless they are the same machine. Turn off all three of Roam's AGENTS.md switches (`pi.prompt.agents-files` in `pi.json`), or each file arrives twice. Roam's own loader leaves an SSH machine's files out of a session's first answer. Only use this plugin with trusted projects: as in Pi, imports may name absolute paths or files in your home directory.
 
 The bash timer measures elapsed time between Durable hooks, including any intervening approvals. Commands over a minute get feedback in the tool result.
 
