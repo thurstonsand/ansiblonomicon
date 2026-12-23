@@ -100,7 +100,7 @@ macOS can verify a passkey with the Mac account password when Touch ID is unavai
 
 ## Renewing Claude's login
 
-Claude Remote Control needs the full-scope login in the keychain, which lapses after about 28 days; `setup-token` credentials cannot run it. `env -u CLAUDE_CODE_OAUTH_TOKEN claude auth status` shows which login is in use. To renew it with nobody present:
+Claude Remote Control needs the full-scope login in the keychain, which lapses after about 28 days; `setup-token` credentials cannot run it. `env -u CLAUDE_CODE_OAUTH_TOKEN claude auth status` shows which login is in use and when it ends; over SSH it reports signed out, because the login keychain is locked there. The daily reconcile fails on `scripts/claude-login check` from four days before the end. To renew it with nobody present:
 
 1. `scripts/claude-login start` prints the authorize URL. Open it with `open -a "Google Chrome"`; Chrome holds the Google session, the default browser does not.
 2. With Cua, press "Continue with Google", choose `thurstonsand@gmail.com`, press "Continue", then "Authorize".

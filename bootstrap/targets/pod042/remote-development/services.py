@@ -62,9 +62,11 @@ def require_amp() -> None:
 
 
 def require_claude() -> None:
-    if "claudeAiOauth" not in (HOME / ".claude/.credentials.json").read_text():
+    # Claude keeps the claudeAiOauth entry and blanks its tokens when a login ends.
+    credentials = json.loads((HOME / ".claude/.credentials.json").read_text())
+    if not credentials.get("claudeAiOauth", {}).get("refreshToken"):
         raise SystemExit(
-            "Claude login missing. Run claude auth login --claudeai as thurstonsand first."
+            "Claude login missing or ended. Renew it with scripts/claude-login first."
         )
 
 

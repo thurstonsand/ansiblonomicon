@@ -4,6 +4,7 @@
 #   claude-login start        start the login and print the authorize URL to open in the browser
 #   claude-login finish       read the browser's code on stdin, finish the login, restart the server
 #   claude-login cancel       stop a started login without changing the current one
+#   claude-login check        fail when the login has ended or ends within four days
 #
 # The login reads its code from a file that `tail -f` feeds it, so the code never reaches argv or output.
 set -euo pipefail
@@ -68,8 +69,20 @@ case "${1:-}" in
   cancel)
     stop
     ;;
+  check)
+    status=$(env -u CLAUDE_CODE_OAUTH_TOKEN claude auth status) || {
+      echo "claude-login: Claude is signed out; renew it with claude-login start" >&2
+      exit 1
+    }
+    # The daily reconcile runs this, so a four-day cutoff leaves at least three days to renew.
+    days=$(jq '((.loginExpiresAt | sub("[.][0-9]+Z$"; "Z") | fromdateiso8601) - now) / 86400 | floor' <<<"$status")
+    if ((days < 4)); then
+      echo "claude-login: Claude's login ends $(jq -r .loginExpiresAt <<<"$status"); renew it with claude-login start" >&2
+      exit 1
+    fi
+    ;;
   *)
-    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 64
     ;;
 esac

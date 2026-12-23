@@ -34,7 +34,7 @@ Otherwise, find the root cause. Then:
 
 A reconcile syncs Neovim plugins and rewrites {lock}; commit that file alone as `chore(neovim): update lazy-lock`, pull, and push to main.
 
-Send Thurston one push notification with notify_user only when he must act or decide: an expired login, a credential, a physical step, a true conflict, or a behavior change you should not choose alone. Say what happened, what you did, and what he must do. A fix you pushed or a transient failure needs no notification; this thread is the record.
+Send Thurston one push notification with notify_user only when he must act or decide: an expired or expiring login, a credential, a physical step, a true conflict, or a behavior change you should not choose alone. Say what happened, what you did, and what he must do. A fix you pushed or a transient failure needs no notification; this thread is the record.
 
 ```
 {tail}
@@ -143,9 +143,14 @@ def reconcile(log: TextIO) -> int:
 def run_reconcile() -> int:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("w") as log:
-        # OpenAI ends Pi's ChatGPT login after 30 days without a renewal, and this check renews it.
+        # OpenAI ends Pi's ChatGPT login after 30 days without a renewal, and Pi's check renews it.
+        # Claude's ends after about 28 days whatever happens, so its check only warns.
         # Last, so a login that needs Thurston holds nothing else up.
-        return reconcile(log) or run(log, "pi", "auth", "check", "--provider", "openai")
+        return (
+            reconcile(log)
+            or run(log, "pi", "auth", "check", "--provider", "openai")
+            or run(log, str(REPO / "scripts/claude-login"), "check")
+        )
 
 
 def main() -> int:
