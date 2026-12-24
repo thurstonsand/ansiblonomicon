@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
 from dataclasses import dataclass
 import json
 import os
@@ -16,12 +17,13 @@ import tempfile
 import time
 
 HOME = Path.home()
+MACOS = sys.platform == "darwin"
+RUNTIMES = HOME / ".local/share/t3"
 # Each channel's launcher; an instance follows the channel whose launcher it runs.
 CHANNELS = {
-    "nightly": HOME / ".local/bin/t3",
-    "stable": HOME / ".local/share/t3/stable/t3",
+    "nightly": RUNTIMES / "nightly/t3" if MACOS else HOME / ".local/bin/t3",
+    "stable": RUNTIMES / "stable/t3",
 }
-MACOS = sys.platform == "darwin"
 PREFIX = "dev.mise.t3code-"
 VENDOR_UNIT = (
     HOME / "Library/LaunchAgents/com.t3tools.t3code.service.plist"
@@ -228,29 +230,55 @@ def require_enrollment(instance: Instance) -> None:
         )
 
 
+def install(t3: Path, version: str) -> None:
+    env = {**os.environ, "T3CODE_VERSION": version}
+    if MACOS:
+        RUNTIMES.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=RUNTIMES if MACOS else None) as directory:
+        stage = Path(directory)
+        if MACOS:
+            env.update(T3CODE_HOME=directory, T3CODE_INSTALL_BIN_DIR=str(stage / "bin"))
+        else:
+            env["T3CODE_INSTALL_BIN_DIR"] = str(t3.parent)
+        installer = stage / "install.sh"
+        run(*CURL, "-o", str(installer), "https://t3.codes/install.sh")
+        subprocess.run(("sh", str(installer)), check=True, env=env)
+        if not MACOS:
+            return
+
+        runtime = stage / "runtime/versions" / version
+        run("codesign", "--verify", "--strict", str(runtime / "t3"))
+        if not t3.parent.exists() or not any(t3.parent.iterdir()):
+            runtime.replace(t3.parent)
+            return
+
+        # Darwin's RENAME_SWAP exchanges nonempty directories without a gap at the TCC path.
+        swap = ctypes.CDLL(None, use_errno=True).renamex_np
+        if swap(os.fsencode(runtime), os.fsencode(t3.parent), 0x00000002) != 0:
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), t3.parent)
+
+
 def prepare(check: bool) -> None:
     """Runs before mise starts the instances: they need their binaries, and the vendor service holds the port.
 
     The units mise is about to write are not on disk yet, so every channel is installed, not only the ones they run.
     """
     for channel, t3 in CHANNELS.items():
-        current, latest = installed_version(t3), latest_version(channel)
+        if MACOS and not (t3.parent / ".install-complete").is_file():
+            # The original stable directory contains only the vendor's shell launcher.
+            if t3.parent.exists() and set(t3.parent.iterdir()) - {t3}:
+                raise SystemExit(f"Refusing to replace unmanaged directory {t3.parent}")
+            current = None
+        else:
+            current = installed_version(t3)
+        latest = latest_version(channel)
         if current == latest:
             continue
         if check:
             print(f"t3 {channel} would be installed: {current} -> {latest}")
             continue
-        with tempfile.NamedTemporaryFile(suffix=".sh") as installer:
-            run(*CURL, "-o", installer.name, "https://t3.codes/install.sh")
-            subprocess.run(
-                ("sh", installer.name),
-                check=True,
-                env={
-                    **os.environ,
-                    "T3CODE_VERSION": latest,
-                    "T3CODE_INSTALL_BIN_DIR": str(t3.parent),
-                },
-            )
+        install(t3, latest)
     if VENDOR_UNIT.exists():
         if check:
             print(f"t3's vendor service would be uninstalled: {VENDOR_UNIT}")
@@ -279,7 +307,16 @@ def apply(check: bool) -> None:
     for instance in instances():
         state = serving(instance)
         version = installed_version(instance.t3)
-        if reload or (state is not None and state["serverVersion"] != version):
+        # Migration can change the executable path without changing the release.
+        moved = (
+            MACOS
+            and state is not None
+            and (
+                output("ps", "-p", str(state["pid"]), "-o", "comm=").strip()
+                != str(instance.t3)
+            )
+        )
+        if reload or moved or (state is not None and state["serverVersion"] != version):
             if check:
                 print(f"{instance.name} would restart onto t3 {version}")
                 continue

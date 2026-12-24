@@ -4,8 +4,8 @@
 [bootstrap.files."~/.t3/service.env"]
 state = "absent"
 
-# The servers need the binary, and the vendor service holds their database and port.
-[bootstrap.hooks.post-dotfiles]
+# Install before replacing the working CLI with a launcher that needs the new runtime.
+[bootstrap.hooks.pre-dotfiles]
 run = "python3 t3/t3.py prepare"
 
 [bootstrap.hooks.final]

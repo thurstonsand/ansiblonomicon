@@ -1,3 +1,6 @@
+[dotfiles]
+"~/.local/bin/t3" = { source = "t3/nightly", mode = "copy" }
+
 # launchd writes each server's output to ~/Library/Logs/t3code-<person>.log and holds it open for
 # appending, so a rename would not bound it. Like T3's own launcher, copy it aside and empty it in place.
 [bootstrap.macos.launchd.agents.t3-logs]

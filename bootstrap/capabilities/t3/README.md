@@ -18,7 +18,9 @@ On pod042 the `t3-systemd` overlay installs a prefix drop-in, `dev.mise.t3code-.
 
 The drop-in's `NPM_CONFIG_USERCONFIG` selects `~/.config/t3code/npmrc` for T3 alone. Its `allow-scripts=node-pty` lets npm 12 build the native terminal module when T3 installs provider runtimes; project-scoped npm installs reject the equivalent CLI or environment allowlist, and other npm consumers keep their own policy.
 
-A server follows the release channel of the launcher it runs: `~/.local/bin/t3`, the one on PATH, is nightly and `~/.local/share/t3/stable/t3` is stable. Both launchers share the versions under `~/.t3/runtime/versions`. Every check and restart uses the server's own launcher, because an older CLI may refuse a database a newer server has migrated. Moving a server from nightly back to stable has the same problem, so do it only on a fresh `T3CODE_HOME`.
+A server follows the release channel of the executable it runs. `~/.local/bin/t3`, the one on PATH, runs nightly and `~/.local/share/t3/stable/t3` runs stable. Every check and restart uses the server's own channel, because an older CLI may refuse a database a newer server has migrated. Moving a server from nightly back to stable has the same problem, so do it only on a fresh `T3CODE_HOME`.
+
+On pod042 both launchers use `~/.t3/runtime/versions`. On pod153 launchd runs `~/.local/share/t3/<channel>/t3` directly. macOS ties privacy grants to the signed executable at that path. Grant access once per channel when prompted. T3's [service fix](https://github.com/pingdotgg/t3code/pull/25999) covers its own launcher. We run `t3 serve` directly, so `prepare` stages the complete runtime with the vendor installer and swaps it into place with its client and native modules. The channel directories belong to the installer. Keep instance data in `T3CODE_HOME`.
 
 Enroll a new server once with `<launcher> connect link --headless --base-dir <T3CODE_HOME>`; until then the reconcile fails and names that command.
 
@@ -30,9 +32,9 @@ T3 Code isolates its Antigravity provider's config and app-data directories unde
 
 `t3.py` does the work:
 
-1. `prepare`, the post-dotfiles hook, installs each channel's latest GitHub release with T3's installer when its launcher's differs, and uninstalls the vendor service if its unit is still there. It runs before mise starts the servers, which need the binary and the port.
+1. `prepare` installs each channel's latest GitHub release with T3's installer and uninstalls the vendor service if its unit is still there. It runs before mise writes dotfiles so a failed initial download leaves the working CLI in place.
 2. mise writes the units or agents and starts any that changed.
-3. `apply`, the final hook, reloads systemd if a unit changed, restarts every server whose recorded version differs from its launcher's, then runs `ready`.
+3. `apply`, the final hook, reloads systemd if a unit changed, restarts servers on the wrong version or macOS executable path, then runs `ready`.
 
 `ready` is the one wait every later `t3` command sits behind. A new server migrates its database before it serves, and the CLI refuses that database meanwhile. Once it serves, the server writes `userdata/server-runtime.json` with its pid; it removes the file on a clean stop, and a crash leaves it stale. `ready` therefore waits until the file names the pid that systemd or launchd tracks. It fails with the server's last log lines as soon as that pid changes, which means the server exited, or after 10 minutes. Then it checks enrollment with `t3 connect status --json` for each server's `T3CODE_HOME`. pod042's `remote-development/services.py` calls `ready` too.
 

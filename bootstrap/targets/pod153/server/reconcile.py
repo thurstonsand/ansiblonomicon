@@ -44,6 +44,7 @@ TIME_MACHINE_SKIPPED = [
     for name in (
         ".tart",
         ".t3/runtime/versions",
+        ".local/share/t3",
         *(
             f"{home}/{subpath}"
             for home in T3_HOMES
