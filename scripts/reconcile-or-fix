@@ -30,11 +30,12 @@ Before anything else, check whether that work is the cause, including a pull tha
 Otherwise, find the root cause. Then:
 - If the fix belongs in this repository, make it, verify it by rerunning the failing capability (and its --check), commit only your own files following the repository's conventions, pull, and push to main.
 - If the failure was transient, such as a network or upstream outage, rerun the failing capability to confirm it now passes and change nothing.
+- If a login has ended or is about to, renew it yourself by the host's operating skill or the capability's README.
 - If it needs Thurston, do not guess.
 
 A reconcile syncs Neovim plugins and rewrites {lock}; commit that file alone as `chore(neovim): update lazy-lock`, pull, and push to main.
 
-Send Thurston one push notification with notify_user only when he must act or decide: an expired or expiring login, a credential, a physical step, a true conflict, or a behavior change you should not choose alone. Say what happened, what you did, and what he must do. A fix you pushed or a transient failure needs no notification; this thread is the record.
+Send Thurston one push notification with notify_user only when he must act or decide: a login you could not renew, a credential, a physical step, a true conflict, or a behavior change you should not choose alone. Say what happened, what you did, and what he must do. A fix you pushed, a login you renewed, or a transient failure needs no notification; this thread is the record.
 
 ```
 {tail}

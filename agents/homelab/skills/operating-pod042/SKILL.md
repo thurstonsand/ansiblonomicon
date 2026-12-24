@@ -58,15 +58,15 @@ The service-account token in `~/.config/fnox/config.toml` provides unattended Ag
 
 ## Renewing Claude's login
 
-`dev.mise.claude-remote-control.service` needs the full-scope claude.ai login in `~/.claude/.credentials.json`, which lapses after about 28 days; `setup-token` credentials cannot run it. `env -u CLAUDE_CODE_OAUTH_TOKEN claude auth status` shows which login is in use, and `jq '.claudeAiOauth.refreshTokenExpiresAt / 1000 | todate' ~/.claude/.credentials.json` shows when it lapses. The daily reconcile fails on `scripts/claude-login check` from four days before that. To renew it, follow `using-pod042-desktop` for the browser:
+`dev.mise.claude-remote-control.service` needs the full-scope claude.ai login in `~/.claude/.credentials.json`, which lapses after about 28 days; `setup-token` credentials cannot run it. `env -u CLAUDE_CODE_OAUTH_TOKEN claude auth status` shows which login is in use, and `jq '.claudeAiOauth.refreshTokenExpiresAt / 1000 | todate' ~/.claude/.credentials.json` shows when it lapses. The daily reconcile fails on `scripts/claude-login check` from four days before that. Renew it without asking, following `using-pod042-desktop` for the browser:
 
 1. `scripts/claude-login start` prints the authorize URL. Open it in a named Browse tab in the desktop Chromium.
 2. Press "Continue with Google", choose `thurstonsand@gmail.com`, press "Continue", then "Authorize".
 3. Pipe the code under "Paste this into Claude Code:" into `scripts/claude-login finish` without printing it. It finishes the login and restarts the server so it stops refreshing the replaced token. `scripts/claude-login cancel` abandons a started login.
 
-When Google has signed the desktop profile out, it asks for a passkey, which 1Password's extension offers only while the 1Password app is unlocked. Ask the user to unlock it in the Desktop tab, then press "Use passkey" with the desktop pointer: Browse is blocked while a 1Password prompt covers the page.
+When Google has signed the desktop profile out, it asks for a passkey after you choose the account. 1Password is usually unlocked, and its extension then offers "Use passkey" over the page: press it and carry on. Browse is blocked while a 1Password prompt covers the page, so raise Chromium, select the tab in its collapsed Agents group, and use the desktop pointer. Only when `wlrctl toplevel list` shows 1Password's window as "Lock Screen" does the user need to unlock it in the Desktop tab; start the login again once they have.
 
-On 2026-10-25 the desktop profile had no claude.ai session, and "Continue with Google" raised an hCaptcha challenge. Agents do not solve CAPTCHAs: hand the Desktop tab to the user at that point, then finish steps 2 to 4.
+On 2026-10-25 the desktop profile had no claude.ai session, and "Continue with Google" raised an hCaptcha challenge. Agents do not solve CAPTCHAs: hand the Desktop tab to the user at that point, then finish steps 2 and 3.
 
 ## Safety boundaries
 
