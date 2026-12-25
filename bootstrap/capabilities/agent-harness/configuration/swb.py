@@ -76,9 +76,6 @@ def _presets(
         {
             **_pi(profile["pi_opus"], opus_effort, f"{OPUS} ({profile['workhorse']})"),
             "default": True,
-        },
-        {
-            **_pi(profile["pi_opus"], "medium", "Use for Operator sessions."),
             "operator_default": True,
         },
         _pi(profile["pi_astra"], astra_effort, f"{ASTRA} ({profile['astra']})"),
@@ -87,7 +84,7 @@ def _presets(
         {
             "harness": "claude",
             "model": profile["claude_opus"],
-            "effort": "high",
+            "effort": opus_effort,
             "use": "Use when Claude Code is requested.",
         },
         {
