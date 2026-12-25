@@ -1,6 +1,6 @@
 # Storage job monitoring
 
-`mise pod042 monitoring` resolves the pod042 secret set, reconciles the declared Healthchecks checks, then passes their scoped ping URLs to native bootstrap secret resources. Monitoring owns the heartbeat and two scrub credentials; the `snapshots` capability owns the two Sanoid credentials and the agent session copy's. Only the ping URLs persist, under `/etc/alerting/checks` with root ownership and mode 0600. The Healthchecks management key does not reach bootstrap or runtime jobs.
+`mise pod042 monitoring` resolves the pod042 secret set, reconciles the declared Healthchecks checks, then passes their scoped ping URLs to native bootstrap secret resources. Monitoring owns the heartbeat and two scrub credentials; the `snapshots` capability owns the two Sanoid credentials and those of the agent session and Pinefall copies. Only the ping URLs persist, under `/etc/alerting/checks` with root ownership and mode 0600. The Healthchecks management key does not reach bootstrap or runtime jobs.
 
 The heartbeat runs at boot and every fifteen minutes. It checks both SMART and ZED services independently; either failure marks the heartbeat failed. Its timer uses America/New_York, matching the host and check declarations.
 

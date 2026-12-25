@@ -5,6 +5,7 @@
 sanoid_ping_url = "POD042_SANOID_PING_URL"
 sanoid_prune_ping_url = "POD042_SANOID_PRUNE_PING_URL"
 agent_sessions_ping_url = "POD042_AGENT_SESSIONS_PING_URL"
+pinefall_ping_url = "POD042_PINEFALL_PING_URL"
 
 [bootstrap.directories."/etc/sanoid"]
 owner = "root"
@@ -22,6 +23,16 @@ group = "root"
 mode = "0755"
 
 [bootstrap.directories."/mnt/black-box/agents"]
+owner = "thurstonsand"
+group = "thurstonsand"
+mode = "0700"
+
+[bootstrap.directories."/mnt/ark/archive/pod042"]
+owner = "root"
+group = "root"
+mode = "0755"
+
+[bootstrap.directories."/mnt/ark/archive/pod042/pinefall"]
 owner = "thurstonsand"
 group = "thurstonsand"
 mode = "0700"
@@ -91,11 +102,42 @@ group = "root"
 mode = "0644"
 notify = ["pod042-agent-sessions.timer"]
 
+[bootstrap.files."/etc/alerting/checks/pod042-pinefall.url"]
+content = '{{ secret(name="pinefall_ping_url") }}'
+template = true
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.files."/usr/local/bin/pinefall-copy"]
+source = "snapshots/pinefall-copy.sh"
+owner = "root"
+group = "root"
+mode = "0755"
+
+[bootstrap.files."/etc/systemd/system/pod042-pinefall.service"]
+source = "snapshots/pod042-pinefall.service"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["pod042-pinefall.timer"]
+
+[bootstrap.files."/etc/systemd/system/pod042-pinefall.timer"]
+source = "snapshots/pod042-pinefall.timer"
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["pod042-pinefall.timer"]
+
 [bootstrap.services."sanoid.timer"]
 enabled = true
 on_change = "restart"
 
 [bootstrap.services."pod042-agent-sessions.timer"]
+enabled = true
+on_change = "restart"
+
+[bootstrap.services."pod042-pinefall.timer"]
 enabled = true
 on_change = "restart"
 

@@ -28,6 +28,14 @@ grace = 5400
 manual_resume = false
 
 [[checks]]
+slug = "pod042-pinefall"
+name = "pod042-pinefall"
+schedule = "20 4 * * *"
+tz = "America/New_York"
+grace = 3600
+manual_resume = false
+
+[[checks]]
 slug = "pod042-pon-monitor"
 name = "pod042-pon-monitor"
 schedule = "*/5 * * * *"

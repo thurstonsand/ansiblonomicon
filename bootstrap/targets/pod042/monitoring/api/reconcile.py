@@ -15,6 +15,7 @@ PING_ENV = {
     "pod042-agent-sessions": "POD042_AGENT_SESSIONS_PING_URL",
     "pod042-heartbeat": "POD042_HEARTBEAT_PING_URL",
     "pod042-mam-update": "POD042_MAM_UPDATE_PING_URL",
+    "pod042-pinefall": "POD042_PINEFALL_PING_URL",
     "pod042-pon-monitor": "POD042_PON_MONITOR_PING_URL",
     "pod042-scrub-ark": "POD042_SCRUB_ARK_PING_URL",
     "pod042-scrub-black-box": "POD042_SCRUB_BLACK_BOX_PING_URL",

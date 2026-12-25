@@ -1,0 +1,13 @@
+[Unit]
+Description=Copy the live Pinefall exchange into ark/archive
+After=zfs-mount.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=thurstonsand
+ExecStart=/usr/local/bin/pinefall-copy
+ExecStopPost=-+/usr/local/bin/hc-ping finish pod042-pinefall
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
