@@ -1,0 +1,38 @@
+automation:
+  - id: "1797979524984"
+    alias: Doors — suspend auto-lock on triple unlock
+    description: >-
+      Unlock the front or basement door three times in a row by hand, each within
+      five seconds of the last, to turn on Door automations override and announce
+      it on the HomeView. Leaves every lock as it is. Repeating it while the
+      override is on only repeats the announcement; resume from Control Room.
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id:
+          - lock.foyer_front_door
+          - lock.basement_door
+        from: locked
+        to: unlocked
+    actions:
+      - variables:
+          door: "{{ trigger.entity_id }}"
+      - repeat:
+          count: 2
+          sequence:
+            - wait_for_trigger:
+                - trigger: template
+                  value_template: "{{ is_state(door, 'unlocked') }}"
+              timeout:
+                seconds: 5
+              continue_on_timeout: false
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.door_automations_override
+      - action: media_player.play_media
+        target:
+          entity_id: media_player.kitchen_homeview
+        data:
+          media_content_id: media-source://media_source/local/announcements/auto-lock-suspended.mp3
+          media_content_type: music
