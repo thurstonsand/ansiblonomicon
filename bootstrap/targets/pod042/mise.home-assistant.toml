@@ -1,3 +1,9 @@
+[bootstrap.files."/etc/modprobe.d/blacklist-rtlsdr.conf"]
+source = "incus/blacklist-rtlsdr.conf"
+owner = "root"
+group = "root"
+mode = "0644"
+
 [bootstrap.hooks.final]
 run = "sudo -n /usr/bin/python3 incus/home_assistant.py apply"
 
