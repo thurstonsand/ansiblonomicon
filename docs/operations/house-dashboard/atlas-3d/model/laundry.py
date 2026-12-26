@@ -548,12 +548,22 @@ def sink():
             slab("stile", b - s, b, y0, y1, 0.75),
             slab("rail", a + s, b - s, y0, y0 + s, 0.75),
             slab("rail", a + s, b - s, y1 - s, y1, 0.75),
-            slab("bead", a + s, b - s, y0 + s, y1 - s, 0.35),
         ]
+        # beads and grooves lie side by side in one plane: anything raised would have sides thinner than a texel
         n = 5
+        cuts = [a + s + (b - a - 2 * s) * k / n for k in range(1, n)]
+        edges = [a + s, *(g + d for g in cuts for d in (-0.13, 0.13)), b - s]
         o += [
-            slab("groove", g - 0.09, g + 0.09, y0 + s, y1 - s, 0.4, "groove")
-            for g in (a + s + (b - a - 2 * s) * k / n for k in range(1, n))
+            quad(
+                "bead",
+                [
+                    (f + 0.35, *c)
+                    for c in ((p, y0 + s), (q, y0 + s), (q, y1 - s), (p, y1 - s))
+                ],
+                (1, 0, 0),
+                "groove" if i % 2 else "white",
+            )
+            for i, (p, q) in enumerate(zip(edges, edges[1:]))
         ]
     for z in (449.4, 452):
         o += [
