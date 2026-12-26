@@ -20,6 +20,12 @@ for (const { id, room } of rooms) {
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
   room.plan?.({ floor, slab, walls: redraw(floor.walls), windows: redraw(floor.windows), doors: redraw(floor.doors), slabs: redraw(floor.slabs, (s) => s.rect) });
   for (const [entity, [x, y]] of Object.entries(room.at ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), { x, y });
+  // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
+  for (const { entity, name, icon, x, y } of room.lights ?? []) {
+    floor.fixtures.push({ entity, room: id, icon, x, y, extra: false, layer: -1 });
+    house.entities[entity] = { name, state: "off" };
+    house.rooms[id].lights.push(entity);
+  }
   // Home Assistant has no fans yet, so these entities stand in until the Bond bridge brings them
   for (const { name, ...fan } of room.fans ?? []) {
     floor.fans.push({ ...fan, room: id });

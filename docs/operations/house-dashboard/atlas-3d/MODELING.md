@@ -31,6 +31,8 @@ Serve your checkout with `amp orb service start atlas-ROOM --command './serve.sh
 
 Most lights in the house are not connected yet. Model their fixtures as they look unlit, and give them no light of their own: no entity, no bake layer. Lights Home Assistant already has are in the plan's fixtures; those get real lamps through `lights.py` and are matched to night photos in a second pass. Fans are modeled and listed in `rooms/ROOM.mjs`; their lights stay off too.
 
+A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
+
 ## Where rooms meet
 
 - The middle of a shared wall is the border. Each room models its own side: wall face, baseboard, casing, and its half of the opening's jambs and floor. The living room and main bedroom already cover the full depth of their openings, so stop at the wall face there until the coordinating thread joins them.
