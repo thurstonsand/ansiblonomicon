@@ -1,10 +1,10 @@
-"""Bakes the full groom, half a million hairs of it, into one small picture that every pose of an animal shares.
+"""Derives the page's animal from its master: a light skin, and one picture of the whole groom that every pose shares.
 
-texture.py WHO [size] writes live/WHO.webp and live/WHO.npz, the light skin it wraps.
+texture.py WHO [--skin 9000] [--size 2048] writes live/WHO.npz, the light skin, live/WHO.webp, the picture it wears, and master/WHO-coat.png, that picture as it was baked, 4096 pixels wide.
 """
 
+import argparse
 import os
-import sys
 
 import anatomy as A
 import body as B
@@ -12,7 +12,8 @@ import bpy
 import numpy as np
 import sculpt
 from coat import COATS, Place, normals
-from groom import grow, skin_colors
+from groom import skin_colors
+from master import groomed
 from scipy.ndimage import distance_transform_edt
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -36,7 +37,10 @@ def coarse(animal, count):
     near, w, f, grown = light(animal, count)
     if animal.species == "cat":
         return near, w, f, grown
-    rows, columns = [0, 2, 4, 6, 8, 10, 12, 13, 14, 15], [0, 2, 4, 6, 8, 10, 12]
+    rows, columns = (
+        [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 21],
+        [0, 2, 4, 6, 8, 10, 12, 14, 16],
+    )
     grid = (np.array(rows)[:, None] * sculpt.WIDE + columns).ravel()
     sheet = sculpt.LONG * sculpt.WIDE
     flat = normals(animal.v, animal.f)
@@ -56,6 +60,16 @@ def light(animal, count):
     """A light skin: for each of its vertices, which full vertices it follows and how much. Decimated with the head blown up, so the face keeps more than its share."""
     face = ramp(0.16, 0.05, Place(animal).fields["muzzle"] / animal.scale**0.7)
     grown = animal.v + (animal.v - Place(animal).tip) * (0.9 * face)[:, None]
+    if animal.species == "dog":  # and his toes
+        for n in ("fingers", "toes"):
+            for s, side in (("L", -1), ("R", 1)):
+                own = (
+                    animal.feet
+                    * (animal.v[:, 0] * side > 0)
+                    * ((animal.v[:, 1] > 0) == (n == "fingers"))
+                )
+                ball = animal.rig.pivot[animal.rig.index[f"{n}_{s}"]]
+                grown = grown + (animal.v - ball) * (0.8 * own)[:, None]
     # a flat back would be cut to a few long triangles; a little roughness makes every part cost the same
     rough = np.random.default_rng(1).normal(0, 0.0011 * animal.scale, len(grown))
     skin, flat = animal.f, normals(animal.v, animal.f)
@@ -244,19 +258,18 @@ def glowing(name, v, f, c, hidden=0.0):
     return o
 
 
-def bake(who, size=1024, fine=3, skin=3600, hairs=520000):
+BAKED = 4096
+
+
+def bake(who, skin, size):
     animal = B.animal(who)
     near, w, f, grown = coarse(animal, skin)
     uv = unwrap(grown, f)
-    # Chance's ears stand out sideways here, or their linings would come out the color of the cheek they hang against
-    apart = {"flip_L": 0.5, "flip_R": 0.5} if animal.species == "dog" else {}
-    full, _ = animal.shaped(apart)
+    full, g = groomed(animal)
     v = np.einsum("ij,ijk->ik", w, full[near])
     lift = lifts(animal, near, w)
     n = normals(v, f)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    still = {"skin": (full, animal.f), "frames": (None, None, 1.0)}
-    g = grow(animal, still, hairs, points=5, bend=1.6)
     glowing(
         "fur", *ribbons(g, 0.00011 * animal.scale**0.5), hidden=0.003 * animal.scale
     )
@@ -268,9 +281,7 @@ def bake(who, size=1024, fine=3, skin=3600, hairs=520000):
     target.data.uv_layers.new(name="uv").uv.foreach_set(
         "vector", uv.astype(np.float32).ravel()
     )
-    im = bpy.data.images.new(
-        "coat", size * fine, size * fine, float_buffer=True, alpha=False
-    )
+    im = bpy.data.images.new("coat", BAKED, BAKED, float_buffer=True, alpha=False)
     m, nd, _ = nodes("target")
     t = nd.new("ShaderNodeTexImage")
     t.image = im
@@ -294,12 +305,12 @@ def bake(who, size=1024, fine=3, skin=3600, hairs=520000):
         use_selected_to_active=True,
         use_cage=True,
         cage_object="cage",
-        margin=6 * fine,
+        margin=24,
         margin_type="EXTEND",
     )
-    a = np.empty((size * fine) ** 2 * 4, np.float32)
+    a = np.empty(BAKED**2 * 4, np.float32)
     im.pixels.foreach_get(a)
-    a = a.reshape(size * fine, size * fine, 4)
+    a = a.reshape(BAKED, BAKED, 4)
     a = a[
         tuple(
             distance_transform_edt(
@@ -307,14 +318,19 @@ def bake(who, size=1024, fine=3, skin=3600, hairs=520000):
             )
         )
     ]  # a few rays find nothing
-    a = a.reshape(size, fine, size, fine, 4).mean((1, 3))[::-1, :, :3]
-    a[: int(size * (1 - ROOM)) - 1] = 1
+    a = a[::-1, :, :3]
+    a[: int(BAKED * (1 - ROOM)) - 4] = 1
     from PIL import Image
 
     os.makedirs(LIVE, exist_ok=True)
-    Image.fromarray(
+    picture = lambda a: Image.fromarray(
         (np.clip(a, 0, 1) ** (BRIGHT[who] / 2.2) * 255 + 0.5).astype(np.uint8)
-    ).save(f"{LIVE}/{who}.webp", quality=82, method=6)
+    )
+    picture(a).save(f"{A.MASTER}/{who}-coat.png")
+    fine = BAKED // size
+    picture(a.reshape(size, fine, size, fine, 3).mean((1, 3))).save(
+        f"{LIVE}/{who}.webp", quality=82, method=6
+    )
     np.savez_compressed(
         f"{LIVE}/{who}.npz",
         near=near.astype(np.int32),
@@ -334,4 +350,9 @@ def bake(who, size=1024, fine=3, skin=3600, hairs=520000):
 
 
 if __name__ == "__main__":
-    bake(sys.argv[1], *map(int, sys.argv[2:3]))
+    ask = argparse.ArgumentParser()
+    ask.add_argument("who")
+    ask.add_argument("--skin", type=int, default=9000)
+    ask.add_argument("--size", type=int, default=2048)
+    ask = ask.parse_args()
+    bake(ask.who, ask.skin, ask.size)

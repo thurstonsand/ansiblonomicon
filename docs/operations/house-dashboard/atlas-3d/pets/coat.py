@@ -5,6 +5,7 @@ Colors are linear. What a photo does not show, mostly the far side of each, mirr
 
 import numpy as np
 from mathutils import Vector, noise
+from scipy.spatial import cKDTree
 from shape import ramp, unit
 
 srgb = lambda *c: (np.array(c) / 255) ** 2.2
@@ -55,7 +56,17 @@ class Place:
             ],
             0,
         )
-        self.fields["eye"] = eye
+        tear = np.full(len(animal.v), 1.0)
+        if (
+            animal.species == "cat"
+        ):  # its lids hug the eyeball, so only their edge is bare
+            edge = rims(animal)
+            eye = cKDTree(edge).query(animal.v)[0]
+            for s in (-1, 1):
+                own = edge[edge[:, 0] * s > 0]
+                corner = own[np.argmin(own @ np.array([s, 0, 0.45]))]
+                tear = np.minimum(tear, np.linalg.norm(animal.v - corner, axis=1))
+        self.fields["eye"], self.fields["tear"] = eye, tear
         self.fields["pad"] = pads(animal)
         fore = unit((0, 1, -0.45) if animal.species == "cat" else (0, 1, -0.05))
         middle = np.flatnonzero(np.abs(animal.v[:, 0]) < 0.004 * animal.scale)
@@ -66,6 +77,20 @@ class Place:
 
     def at(self, tri, bary):
         return {k: np.einsum("ij,ij->i", v[tri], bary) for k, v in self.fields.items()}
+
+
+def rims(animal):
+    """The edges of the lids: where the skin is open beside an eye."""
+    f = animal.f
+    edge = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+    pair, uses = np.unique(edge, axis=0, return_counts=True)
+    v = animal.v[np.unique(pair[uses == 1])]
+    _, eyes = animal.shaped({})
+    near = [
+        np.linalg.norm(v - e.mean(0), axis=1) < 1.6 * np.ptp(e[:, 0]) / 2
+        for e in eyes.values()
+    ]
+    return v[near[0] | near[1]]
 
 
 def ears(animal):
@@ -87,10 +112,12 @@ def ears(animal):
 
 def pads(animal):
     n = normals(animal.v, animal.f)
-    k = 1 if animal.species == "cat" else 1.7
-    return ramp(-0.55, -0.8, n[:, 2]) * ramp(
-        0.010 * k, 0.006 * k, animal.v[:, 2] - animal.v[:, 2].min()
+    down, high = (
+        ((-0.55, -0.8), (0.010, 0.006))
+        if animal.species == "cat"
+        else ((-0.72, -0.86), (0.011, 0.007))
     )
+    return ramp(*down, n[:, 2]) * ramp(*high, animal.v[:, 2] - animal.v[:, 2].min())
 
 
 def normals(v, f):
@@ -105,8 +132,8 @@ def normals(v, f):
 
 WHITE, CREAM = srgb(244, 236, 222), srgb(232, 210, 176)
 TAN, GREY, STRIPE, RUST = (
-    srgb(104, 85, 62),
-    srgb(112, 105, 95),
+    srgb(88, 74, 57),
+    srgb(100, 94, 86),
     srgb(8, 7, 6),
     srgb(104, 60, 30),
 )
@@ -140,7 +167,7 @@ class Mochi:
             bars + 1.7 * cloud(p, 0.014, 7, (1, 1, 2.4)) + 0.25 * cloud(p, 0.004, 8),
         )
         spine = ramp(0.012, 0.004, side + 0.006 * rag) * (y < 0.1) * (z > 0.2)
-        dark = np.maximum(bars * 0.86, spine * 0.85)
+        dark = np.maximum(bars * 0.92, spine * 0.9)
         dark = np.where(at["head"] > 0.5, line, dark)
         rings = ramp(
             -0.35, 0.1, np.sin(at["along"] * 2 * np.pi * 5.2 + 0.6 + 0.8 * rag)
@@ -153,7 +180,7 @@ class Mochi:
         ground = mix(
             np.tile(TAN, (n, 1)),
             RUST[None],
-            0.8
+            0.45
             * ramp(0.12, 0.4, cloud(p, 0.045, 9))
             * (at["head"] < 0.5)
             * (tail < 0.5),
@@ -164,7 +191,7 @@ class Mochi:
         root = mix(ground * 0.55 + 0.02, STRIPE[None], dark * 0.8)
         middle = mix(ground, STRIPE[None], dark)
         tip = mix(
-            ground * 0.8, STRIPE[None], np.maximum(dark, 0.9 * (rng.random(n) < 0.28))
+            ground * 0.8, STRIPE[None], np.maximum(dark, 0.9 * (rng.random(n) < 0.36))
         )
         white = WHITE[None] * rng.uniform(0.9, 1.04, n)[:, None]
         white = mix(
@@ -173,7 +200,10 @@ class Mochi:
             (0.25 + 0.6 * ramp(-0.05, 0.4, cloud(p, 0.03, 11))) * (at["head"] < 0.5),
         )
         keep = (tabby > rng.uniform(0.25, 0.75, n)).astype(float)
-        liner = ramp(0.0032, 0.0018, at["eye"])  # dark lids, then a pale ring
+        # dark lids that run on toward the nose, then a pale ring
+        liner = np.maximum(
+            ramp(0.0020, 0.0010, at["eye"]), ramp(0.0052, 0.0028, at["tear"])
+        )
         keep = np.maximum(keep, liner > rng.random(n))
         pale = (
             ramp(0.0028, 0.0036, at["eye"])
@@ -211,7 +241,7 @@ class Mochi:
             skin,
         )
         skin = np.where((at["nose"] > 0.5)[:, None], ROSE, skin)
-        skin = np.where((at["eye"] < 0.0014)[:, None], INK, skin)
+        skin = np.where((at["eye"] < 0.0010)[:, None], INK, skin)
         return (*out, skin)
 
     def saddle(self, x, y, z, side, rag, at):
@@ -363,9 +393,9 @@ class Chance:
         patch = (
             cloud(p, 0.075, 3) + 0.7 * cloud(p, 0.028, 4) + 0.35 * cloud(p, 0.012, 5)
         )
-        chance = np.clip(0.24 + 1.05 * patch, 0.02, 0.72)
+        chance = np.clip(0.31 + 0.85 * patch, 0.04, 0.68)
         head = at["head"] > 0.5
-        chance = np.where(head, np.clip(0.26 + 0.7 * patch, 0.05, 0.6), chance)
+        chance = np.where(head, np.clip(0.33 + 0.7 * patch, 0.06, 0.65), chance)
         # black round the eyes and down the middle of his forehead and nose
         mask = np.maximum(
             ramp(0.022, 0.009, at["eye"] + 0.008 * rag),
@@ -406,7 +436,7 @@ class Chance:
             ramp(0.05, 0.03, np.abs(x))
             * ramp(-0.10, -0.12, y)
             * ramp(-0.20, -0.17, y)
-            * ramp(0.32, 0.29, z)
+            * ramp(0.29, 0.27, z)
         )
         white = np.maximum(white, 0.9 * groin)
         white = np.maximum(white, 0.36 * lips * ramp(0.541, 0.526, z))
@@ -426,14 +456,12 @@ class Chance:
         root, tip = coat * 0.7, coat * 1.0
         root[silver] = coat[silver] * 0.5
         skin = np.tile(srgb(38, 33, 32), (n, 1))
-        bare = self.bare(p, at)
-        skin = mix(skin, srgb(205, 150, 138)[None], bare)
-        skin = mix(skin, srgb(214, 196, 184)[None], white * (bare < 0.3))
+        skin = mix(skin, srgb(214, 196, 184)[None], white)
         flap = ear & (at["inner"] > 0.6)
         skin = np.where(
             flap[:, None],
             mix(
-                srgb(206, 152, 136)[None],
+                srgb(150, 112, 100)[None],
                 srgb(80, 58, 50)[None],
                 ramp(0.48, 0.66, at["ear"]),
             ),
@@ -445,17 +473,6 @@ class Chance:
             skin,
         )
         return root, coat, tip, skin
-
-    def bare(self, p, at):
-        """The pink skin of his belly and inner thighs."""
-        x, y, z = p.T
-        belly = (
-            ramp(0.075, 0.045, np.abs(x))
-            * ramp(-0.04, -0.08, y)
-            * ramp(-0.23, -0.20, y)
-            * ramp(0.345, 0.32, z)
-        )
-        return belly * (at["shin"] < 0.4)
 
     def length(self, p, at):
         _x, y, _z = p.T
@@ -479,17 +496,15 @@ class Chance:
             l,
         )
         l = np.where(at["ear"] > 0.1, np.where(at["inner"] > 0.5, 0.008, 0.009), l)
-        l = np.where(self.bare(p, at) > 0.5, 0.014, l)
         l = np.where(at["eye"] < 0.0025, 0, l)
         return np.where((at["pad"] > 0.5) | (at["nose"] > 0.5), 0, l)
 
     def thickness(self, p, at):
-        t = np.where(
+        return np.where(
             (at["ear"] > 0.28) & (at["inner"] > 0.5),
             0.12 + 0.88 * ramp(0.50, 0.72, at["ear"] + 0.05 * cloud(p, 0.012, 16)),
             1.0,
         ) * (1 + 1.6 * (at["tail"] > 0.5))
-        return t * (1 - 0.88 * self.bare(p, at))
 
     lift = 15
     clump = 0.30

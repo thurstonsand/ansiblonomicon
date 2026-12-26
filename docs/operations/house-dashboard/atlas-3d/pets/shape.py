@@ -136,6 +136,48 @@ class Ear:
         return v * (1 - w) + new * w
 
 
+def almond(v, f, eye, radius, side, slant=25):
+    """Mochi's lids: a lemon with its inner corner drawn down toward the nose and its outer corner up. The scan's are round."""
+    gaze = unit((0.42 * side, 1, -0.42))
+    across = unit(np.cross(gaze, (0, 0.41, 0.91))) * side  # from nose to cheek
+    high = np.cross(across, gaze) * side
+    d = v - eye
+    a, b, c = d @ across, d @ high, d @ gaze
+    edge = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+    pair, uses = np.unique(edge, axis=0, return_counts=True)
+    rim = np.unique(pair[uses == 1])
+    rim = rim[(np.linalg.norm(d[rim], axis=1) < 2 * radius) & (c[rim] > 0)]
+    turn = np.arctan2(b[rim], a[rim])
+    order = np.argsort(turn)
+    r, q = np.hypot(a, b), np.arctan2(b, a)
+    was = np.interp(q, turn[order], r[rim][order], period=2 * np.pi)
+    # the lemon, sampled all round
+    x = np.concatenate([np.linspace(-1, 1, 60), np.linspace(1, -1, 60)[1:-1]])
+    top = np.arange(len(x)) < 60
+    y = np.where(top, 0.60, -0.62) * (1 - np.abs(x) ** np.where(top, 2.2, 1.9))
+    x = np.where(x < 0, x * 1.18, x * 1.02) * radius
+    y = y * radius
+    s = np.radians(slant)
+    x, y = x * np.cos(s) - y * np.sin(s), x * np.sin(s) + y * np.cos(s)
+    around = np.argsort(np.arctan2(y, x))
+    want = np.interp(
+        q, np.arctan2(y, x)[around], np.hypot(x, y)[around], period=2 * np.pi
+    )
+    near = (
+        ramp(2.5, 1.0, r / was)
+        * (c > -0.2 * radius)
+        * (np.linalg.norm(d, axis=1) < 3 * radius)
+    )
+    k = 1 + (want / was - 1) * near
+    a, b = a * k, b * k
+    flat = np.hypot(a, b)
+    ball = np.sqrt(np.clip((1.05 * radius) ** 2 - flat**2, (0.25 * radius) ** 2, None))
+    hug = ramp(1.5, 1.0, r / was) * near
+    c = c + (ball - c) * hug
+    moved = eye + np.outer(a, across) + np.outer(b, high) + np.outer(c, gaze)
+    return np.where((near > 0)[:, None], moved, v)
+
+
 def shut(v, eye, radius, amount, gaze, crown):
     """Brings the lids together over the eyeball: the upper comes most of the way, the lower rises to meet it."""
     gaze, across = unit(gaze), unit(np.cross(gaze, crown))
@@ -174,7 +216,7 @@ def shut(v, eye, radius, amount, gaze, crown):
 
 # what each animal's ears do unless a pose says otherwise, and how far its eyes are shut
 MOCHI = {"ear_L": {}, "ear_R": {}, "eyes": 0.0}
-CHANCE = {"flip_L": 0.0, "flip_R": 0.0, "eyes": 0.2}
+CHANCE = {"spread": 0.0, "eyes": 0.2}
 
 
 def mochi(v, f, eyes, pose):
@@ -221,6 +263,7 @@ def mochi(v, f, eyes, pose):
         * ramp(0.12, 0.14, v[:, 2])
     )  # his belly pouch
     for s in "LR":
+        v = almond(v, f, eyes[s], 0.0086, -1 if s == "L" else 1)
         if look["eyes"]:
             v = shut(
                 v,
@@ -234,12 +277,12 @@ def mochi(v, f, eyes, pose):
 
 
 def chance(v, f, eyes, pose):
-    """sculpt.py made him; what is left to do here is what he can move, his ears and lids."""
+    """sculpt.py made him; what is left to do here is what he can move, his lids. His ears move only when his head does."""
     look = {**CHANCE, **pose}
     n = 2 * sculpt.LONG * sculpt.WIDE
     for s, at in (("L", len(v) - 2 * n), ("R", len(v) - n)):
         side = -1 if s == "L" else 1
-        v[at : at + n] = sculpt.ear(side, look[f"flip_{s}"])[0]
+        v[at : at + n] = sculpt.ear(side, look["spread"])[0]
         if look["eyes"]:
             v[: -2 * n] = shut(
                 v[: -2 * n],

@@ -31,7 +31,18 @@ def landed(animal, pose):
     names += [n for n in pose["lands"] if n not in LIMBS]
     rng = np.random.default_rng(1)
     some = lambda i, n: rng.choice(i, min(n, len(i)), False)
-    parts = [some(np.flatnonzero(joint == animal.rig.index[n]), 300) for n in names]
+    parts = {}
+    for n in names:
+        own = np.flatnonzero(joint == animal.rig.index[n])
+        if n[:-2] in (
+            "fingers",
+            "toes",
+        ):  # a foot stands flat: its front and its heel both touch
+            y = animal.v[own, 1]
+            parts[f"{n} front"] = some(own[y > np.quantile(y, 0.7)], 300)
+            parts[f"{n} heel"] = some(own[y < np.quantile(y, 0.4)], 300)
+        else:
+            parts[n] = some(own, 300)
     tail = [i for i, n in enumerate(animal.rig.names) if n.startswith("tail")]
     rest = some(np.flatnonzero(~np.isin(joint, tail)), 900)
     legs = [n for n in LEGS if n in pose]
@@ -63,7 +74,9 @@ def landed(animal, pose):
 
     def miss(q):
         frames = animal.poser.frames(moved(q))
-        touch = [np.partition(height(frames, i), 8)[:8].mean() * 300 for i in parts]
+        touch = [
+            np.partition(height(frames, i), 8)[:8].mean() * 300 for i in parts.values()
+        ]
         sunk = np.minimum(height(frames, rest) + 0.004 * animal.scale, 0) * 100
         return np.concatenate([touch, sunk, (q[:-2] - start) / 22, [q[-2] / 14]])
 
@@ -73,7 +86,9 @@ def landed(animal, pose):
         miss, first, bounds=bounds, x_scale=[20] * (len(first) - 1) + [5], max_nfev=80
     )
     print(
-        "line", "contact mm", dict(zip(names, (best.fun[: len(parts)] / 0.3).round(1)))
+        "line",
+        "contact mm",
+        dict(zip(parts, (best.fun[: len(parts)] / 0.3).round(1).tolist())),
     )
     out = moved(best.x)
     return {

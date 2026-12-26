@@ -55,7 +55,7 @@ class Tissue:
         clearance=0.0,
         hollow=0.0,
     ):
-        """goal: skinned positions. inside: a tree of posed muscle and bone. gap: resting distance to it. planes: (point, normal) nothing may cross."""
+        """goal: skinned positions. inside: a tree of posed muscle and bone. gap: how far outside it each vertex rests. planes: (point, normal) nothing may cross."""
         p, rest = goal.copy(), self.rest * size
         edge = self.edge * size
         reach = 0.05 * self.scale
@@ -89,16 +89,12 @@ class Tissue:
         if inside:
             c, n, _, d = nearest(inside, p, reach * 0.5)
             under = np.einsum("ij,ij->i", p - c, n)
-            i = np.flatnonzero(
-                (d < reach)
-                & (under < np.minimum(gap, 0.004 * self.scale) * 0.6)
-                & (d < 0.02 * self.scale)
+            # skin that stands inside a tendon at rest may stay as deep as it was
+            least = np.where(
+                gap > 0, 0.6 * np.minimum(gap, 0.004 * self.scale), 1.2 * gap - 0.001
             )
-            out["flesh"] = (
-                i,
-                c[i] + n[i] * (np.minimum(gap, 0.004 * self.scale) * 0.6)[i, None],
-                n[i],
-            )
+            i = np.flatnonzero((under < least) & (d < 0.02 * self.scale))
+            out["flesh"] = i, c[i] + n[i] * least[i, None], n[i]
         faces = np.cross(
             p[self.f[:, 1]] - p[self.f[:, 0]], p[self.f[:, 2]] - p[self.f[:, 0]]
         )

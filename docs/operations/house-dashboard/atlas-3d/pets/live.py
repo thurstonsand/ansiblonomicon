@@ -11,6 +11,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 from shape import ramp
+from shape import settle as smoothed
 from texture import BLANK, LIVE
 
 
@@ -31,7 +32,7 @@ def shade(points, n, tree, reach, rays=40):
     return open_
 
 
-def live(animal, body, planes, tufts=4400, extras=()):
+def live(animal, body, planes, tufts=6000):
     """(vertices, triangles, normals, colors, texture coordinates) of the whole animal."""
     kept = np.load(f"{LIVE}/{animal.who}.npz")
     k, w, t, uv, lift = (kept[n] for n in ("near", "weight", "triangles", "uv", "lift"))
@@ -39,6 +40,18 @@ def live(animal, body, planes, tufts=4400, extras=()):
     n = np.einsum("ij,ijk->ik", w, normals(posed, f)[k])
     n /= np.linalg.norm(n, axis=1)[:, None]
     p = np.einsum("ij,ijk->ik", w, posed[k]) + n * (lift * size)[:, None]
+    long = lambda q: np.linalg.norm(q[t] - q[np.roll(t, 1, 1)], axis=2)
+    flat = np.einsum("ij,ijk->ik", w, animal.v[k])
+    pulled = (long(p) / long(flat) / size).max(1)
+    tight = np.zeros(len(p))
+    np.maximum.at(tight, t.ravel(), np.repeat(pulled, 3))
+    tail = Place(animal).fields["tail"][k[:, 0]]  # too thin to smooth without losing it
+    # skin stretched across a fold shows its few triangles
+    p = smoothed(p, t, ramp(2.0, 3.0, tight) * (tail < 0.1), 10)
+    worn = body["collar"]
+    if worn:
+        shown = animal.pinna[k[:, 0]] == 0
+        p[shown] = worn.pressed(p[shown])
     solid = []
     for point, normal in planes:
         normal = np.array(normal, float)
@@ -86,14 +99,17 @@ def live(animal, body, planes, tufts=4400, extras=()):
         else:
             v, f, c = lashes(animal, body, s)
             out.append((v, f, normals(v, f), c))
-        out.append(claws(*body["claws"][s], animal))
+        if animal.who == "chance":  # a cat's stay hidden
+            v, f = body["claws"][s]
+            out.append((v, f, normals(v, f), np.full((len(v), 3), 0.022)))
     if animal.who == "mochi":
         out.append(whiskers(animal, body))
-    out += [(a, b, normals(a, b), c) for a, b, c in extras]
+    if worn:
+        out += [(a, b, normals(a, b), c) for a, b, c in (worn.band(36), worn.brass(5))]
     return joined(out)
 
 
-def ground(animal, v, f, planes, cells=26):
+def ground(animal, v, f, planes, cells=44):
     """The shadow an animal leaves on what it lies on, as (vertices, triangles, how dark each corner is)."""
     point, normal = planes[0]
     side = np.cross([0, 1, 0], normal)
@@ -108,6 +124,15 @@ def ground(animal, v, f, planes, cells=26):
     p = point + normal * 0.005 + np.outer(a, side) + np.outer(b, up)
     tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
     open_ = shade(p, np.tile(normal, (len(p), 1)), tree, 0.09 * animal.scale, 96)
+    # where he has sunk in the grid is inside him, or a hair's breadth under him
+    skin = len(
+        np.load(f"{LIVE}/{animal.who}.npz")["triangles"]
+    )  # the first ones; tufts face any way
+    hide = BVHTree.FromPolygons(v.tolist(), f[:skin].tolist())
+    for i, q in enumerate(p):
+        _, out, _, far = hide.ray_cast(Vector(q), Vector(normal))
+        if out and (out @ Vector(normal) > 0 or far < 0.012):
+            open_[i] = 0
     dark = 0.8 * ramp(0.97, 0.35, open_)
     i, j = (q.ravel() for q in np.meshgrid(*[np.arange(cells)] * 2, indexing="ij"))
     q = i * (cells + 1) + j
@@ -164,6 +189,11 @@ def wisps(animal, body, planes, count, p, t, uv, light):
         < 0
     )
     corners[back] = corners[back][:, [1, 0, 2]]
+    if body["collar"]:
+        shown = g["at"]["ear"] < 0.1
+        corners[shown] = (
+            body["collar"].pressed(corners[shown].reshape(-1, 3)).reshape(-1, 3, 3)
+        )
     # each corner reads the picture where it lies over the triangle it grows from
     a, b, c = (p[t[tri, i]] for i in range(3))
     e1, e2 = b - a, c - a
@@ -279,56 +309,6 @@ def lashes(animal, body, s, steps=9):
         ]
     )
     return p, f, np.full((len(p), 3), 0.004)
-
-
-def claws(v, f, animal):
-    """Each claw as one small spike; a cat's stay hidden."""
-    if animal.who == "mochi":
-        return (
-            np.zeros((0, 3)),
-            np.zeros((0, 3), int),
-            np.zeros((0, 3)),
-            np.zeros((0, 3)),
-        )
-    from scipy.sparse import coo_matrix
-    from scipy.sparse.csgraph import connected_components
-
-    _, group = connected_components(
-        coo_matrix(
-            (np.ones(len(f) * 3), (f.ravel(), np.roll(f, 1, 1).ravel())),
-            shape=(len(v),) * 2,
-        ),
-        False,
-    )
-    out_v, out_f = [], []
-    for k in np.unique(group):
-        q = v[group == k]
-        d = q - q.mean(0)
-        _, _s, vt = np.linalg.svd(d, full_matrices=False)
-        a = d @ vt[0]
-        lo, hi = q[a < np.quantile(a, 0.15)], q[a > np.quantile(a, 0.85)]
-        thick = lambda x: np.linalg.norm(x - x.mean(0), axis=1).max()
-        root, tip = (lo, hi) if thick(lo) > thick(hi) else (hi, lo)
-        n = len(out_v)
-        r = thick(root)
-        ring = [
-            root.mean(0) + (vt[1] * np.cos(t) + vt[2] * np.sin(t)) * r
-            for t in (0, 2.09, 4.19)
-        ]
-        out_v += [*ring, tip.mean(0)]
-        out_f += [(n, n + 1, n + 3), (n + 1, n + 2, n + 3), (n + 2, n, n + 3)]
-    p, t = np.array(out_v), np.array(out_f)
-    middle = p.reshape(-1, 4, 3).mean(1)[t[:, 0] // 4]
-    flip = (
-        np.einsum(
-            "ij,ij->i",
-            np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]),
-            p[t].mean(1) - middle,
-        )
-        < 0
-    )
-    t[flip] = t[flip][:, ::-1]
-    return p, t, normals(p, t), np.tile([0.012, 0.011, 0.011], (len(p), 1))
 
 
 def whiskers(animal, body):

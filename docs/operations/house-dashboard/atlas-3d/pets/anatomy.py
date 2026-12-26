@@ -10,6 +10,7 @@ from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+MASTER = f"{HERE}/master"
 SPECIES = {"mochi": "cat", "chance": "dog"}
 
 
@@ -37,7 +38,7 @@ def layer(species, name):
 
 
 def built(species, name, v):
-    """The dog scans are a greyhound's. Chance stands on much shorter legs, so every layer gives up the same height between paw and elbow; his feet, not his back, move."""
+    """The dog scans are a greyhound's. Chance stands on short, thick legs, so every layer gives up the same height between paw and elbow; his feet, not his back, move."""
     if species != "dog":
         return v
     if name == "mandible":  # scanned with the mouth open
@@ -46,7 +47,7 @@ def built(species, name, v):
             [[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]]
         ).T + hinge
     z = np.array([-0.05, 0.05, 0.10, 0.27, 0.33, 1.0])
-    slope = np.array([1.0, 0.88, 0.72, 0.88, 1.0])
+    slope = np.array([1.0, 0.85, 0.56, 0.84, 1.0])
     down = np.concatenate([[0], np.cumsum(np.diff(z) * slope)])
     return np.stack(
         [v[:, 0], v[:, 1], np.interp(v[:, 2], z, down - down[-1] + z[-1])], 1

@@ -13,7 +13,6 @@ import sys
 import anatomy as A
 import body as B
 import numpy as np
-from collar import collar
 from live import ground, live
 from pose import turns
 
@@ -126,12 +125,7 @@ def ship(name):
     pose = B.pose(name)
     animal = B.animal(name.split("-")[0])
     body = animal.posed(pose)
-    v, f, n, c, uv = live(
-        animal,
-        body,
-        B.surfaces(pose),
-        extras=collar(animal, body, around=20) if animal.who == "chance" else (),
-    )
+    v, f, n, c, uv = live(animal, body, B.surfaces(pose))
     p, t, dark = ground(animal, v, f, B.surfaces(pose))
     opaque = lambda c, a: np.column_stack([c, np.broadcast_to(a, len(c))])
     place = pose["place"]

@@ -1,12 +1,28 @@
 # Mochi and Chance
 
-One rigged model per animal, built the way film creatures are: bones, muscles hung between them, skin that slides over both, then a groom. A pose is a small JSON file, so a new spot in the house needs a new pose and never a new sculpture. The page gets a light version, under 9,000 triangles in each pose, wearing a picture baked from the full groom.
+One rigged model per animal, built the way film creatures are: bones, muscles hung between them, skin that slides over both, then a groom. A pose is a small JSON file, so a new spot in the house needs a new pose and never a new sculpture. Each animal has a full-resolution master, and everything the page shows is derived from it.
 
 Everything runs in Blender as a Python module, on pod153's GPU. `sh fetch.sh` gets the anatomy the models are built on, once. `sh remote.sh SCRIPT …` copies this folder over, runs the script there and brings back `out/`, `live/` and `poses/`. It borrows the room bakes' Python in `~/scratch/atlas-bake/venv`, which has `bpy`, `scipy` and `pillow`.
 
+## Masters
+
+A master is one animal at full resolution: `WHO.pickle` (his skin, rig, bones and muscles), `WHO-hair.npz` (all 1,200,000 hairs, combed and colored), `WHO-coat.png` (the groom painted into one picture, 4096 pixels wide) and `WHO.blend`, which opens in Blender with the hair on and the bones and muscles hidden. Edit the scripts, not the `.blend`; it is written fresh every time.
+
+They are too large for git. They live beside the photos, in `.amp/in/atlas3d/pets/` of the main checkout on pod042, and `/master/` is git-ignored here. To rebuild everything from nothing:
+
+```sh
+sh fetch.sh                                       # the anatomy, once
+sh remote.sh master.py mochi                      # then chance
+sh remote.sh texture.py mochi                     # then chance: the light skin and coat the page uses
+sh remote.sh ship.py                              # every pose that has a room, into live/
+sh remote.sh masters ~/code/ansiblonomicon/.amp/in/atlas3d/pets
+```
+
+Run `master.py` and `texture.py` again after any change to shape or coat. A new pose needs only `ship.py`. For a heavier or lighter page version, pass `texture.py` another `--skin` (triangles) or `--size` (pixels), or change `tufts` in `live.py`; the masters stay as they are.
+
 ## Posing one for a new spot
 
-1. Write `poses/WHO-WHERE.json`, starting from the nearest one there is. `mochi-sit`, `chance-sit` and `chance-floor` are general; the other two were matched to photos.
+1. Write `poses/WHO-WHERE.json`, starting from the nearest one there is. `mochi-sit`, `chance-sit` and `chance-floor` are general, `chance-couch` is flat out on his side, and `mochi-armchair` was matched to a photo.
 2. Finish it one of two ways. By hand, get roughly close and list in `lands` the parts that should touch down; `sh remote.sh land.py NAME` bends the legs until they do. From a photo, write `fits/NAME.json` and run `sh remote.sh fit.py NAME`.
 3. Look at it: `sh remote.sh picture.py NAME --layers skin --views quarter,left,top` takes seconds, and `--layers fur` shows the full coat. Pictures land in `out/`.
 4. Give it a `room` and a `place`, run `sh remote.sh ship.py`, and copy `live/*.glb`, `live/*.webp` and `live/pets.json` to `dist/pets/`.
@@ -19,8 +35,8 @@ Joint angles are degrees from standing, three to a joint; the top of `pose.py` s
 | `rests_on`                    | Surfaces as [point, normal] in metres, in the spot's own frame: right, back, up. The body flattens against them. The first one catches the shadow |
 | `sink`                        | How far the body presses into something soft, in metres                                                                                           |
 | `lying`, `turn`, `at`, `size` | Which side it lies on, how the whole body is turned, where the pelvis is, and its scale                                                           |
-| `look`                        | `eyes` 0 open to 1 shut. Chance: `flip_L`, `flip_R` 0 hanging to 1 turned inside out. Mochi: `ear_L`, `ear_R`                                     |
-| `lands`                       | For `land.py`: the joints whose parts must touch the first surface. Without a side, `femur` means both                                            |
+| `look`                        | `eyes` 0 open to 1 shut. Mochi: `ear_L`, `ear_R`. Chance's ears take no orders; they hang and fold over whatever is under them in each pose       |
+| `lands`                       | For `land.py`: the joints whose parts must touch the first surface; feet land flat. Without a side, `femur` means both                            |
 
 `up` has to clear the highest part of the cushion the animal covers, not the seam beside it, or the animal and its shadow sink out of sight.
 
@@ -28,21 +44,29 @@ A `fits` file holds what was measured in a photo: known corners of the furniture
 
 ## What does what
 
-| File                      | Part                                                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `anatomy.py`              | Bones and joints, muscles that thicken as they shorten, how skin is shared among joints                        |
-| `shape.py`, `sculpt.py`   | What makes each of them himself: Mochi's build over the scanned cat; Chance's own head and heavier body        |
-| `pose.py`                 | Joint limits, posing, and solving a pose from a photo                                                          |
-| `tissue.py`, `body.py`    | Skin settling over muscle, against itself and onto furniture; `body.py` puts an animal together                |
-| `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                               |
-| `eyes.py`, `collar.py`    | Eyes; Chance's collar                                                                                          |
-| `texture.py`              | Bakes 520,000 hairs into one 1024-pixel picture per animal. Run it for each again after changing shape or coat |
-| `live.py`, `ship.py`      | The light version of a pose with loose tufts along its outline, and the files the page loads                   |
-| `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                              |
+| File                      | Part                                                                                                               |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `anatomy.py`              | Bones and joints, muscles that thicken as they shorten, how skin is shared among joints                            |
+| `shape.py`, `sculpt.py`   | What makes each of them himself: Mochi's build over the scanned cat; Chance's own head, ears, feet and stocky body |
+| `pose.py`                 | Joint limits, posing, and solving a pose from a photo                                                              |
+| `tissue.py`, `body.py`    | Skin settling over muscle, against itself and onto furniture; `body.py` puts an animal together                    |
+| `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                                   |
+| `eyes.py`, `collar.py`    | Eyes; Chance's collar, fitted to his neck in each pose, with the coat pressed flat under it                        |
+| `master.py`               | The full-resolution master                                                                                         |
+| `texture.py`              | Derives the page's animal from the master: a light skin and one 2048-pixel picture of the groom                    |
+| `live.py`, `ship.py`      | The light version of a pose with loose tufts along its outline, and the files the page loads                       |
+| `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                                  |
 
 ## What the page loads
 
 `pets.json` maps each pose to its room. `NAME.glb` is already in place in the house, in metres, and holds two meshes. `pet-NAME` wears `WHO.webp`, shared by every pose of that animal, multiplied by its vertex colors, which hold only the shade it casts on itself. `shade-NAME` is the shadow under it, black with its strength in the alpha of the vertex colors. No skeleton reaches the browser: the pets hold still, and skinning on the phone could not settle flesh against a cushion.
+
+| Pose             | Animal, triangles | Shadow, triangles | `.glb` | Coat   |
+| ---------------- | ----------------- | ----------------- | ------ | ------ |
+| `chance-couch`   | 17,016            | 1,780             | 728 KB | 827 KB |
+| `mochi-armchair` | 15,269            | 1,900             | 693 KB | 458 KB |
+
+A coat is downloaded once per animal and takes about 21 MB of graphics memory with its smaller copies.
 
 ## Credits
 

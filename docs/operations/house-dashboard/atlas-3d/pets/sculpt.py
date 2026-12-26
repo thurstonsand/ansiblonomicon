@@ -55,7 +55,7 @@ def head(p):
         oval(p, (0, 0.332, 0.597), (0.042, 0.040, 0.027)),
         oval(p, (0.036, 0.312, 0.566), (0.026, 0.050, 0.031)),
         oval(p, (0.026, 0.290, 0.545), (0.030, 0.044, 0.034)),
-        limb(p, (0, 0.285, 0.565), (0, 0.205, 0.500), 0.050, 0.066),
+        limb(p, (0, 0.285, 0.565), (0, 0.205, 0.500), 0.053, 0.071),
     )
     brow = oval(p, (0.0275, 0.3440, 0.5985), (0.0155, 0.0150, 0.0110))
     under = oval(p, (0.0310, 0.3580, 0.5670), (0.0130, 0.0200, 0.0110))
@@ -110,8 +110,95 @@ def body(points, turned):
     return field
 
 
-def dog(v, f):
-    """Chance's whole skin as (vertices, triangles): the generic dog from the neck back, heavier, with this head on it."""
+# one paw: the knuckle, bend and tip of each toe, forward and up from the ball of the foot, and its thickness
+TOES = [
+    (0.0090, ((0.0000, 0.0300), (0.0190, 0.0285), (0.0350, 0.0125)), 0.0108),
+    (0.0245, ((-0.0080, 0.0270), (0.0065, 0.0245), (0.0215, 0.0118)), 0.0104),
+]
+
+
+class Paw:
+    """A foot with four arched toes, in the place the scan's foot had on the standing dog."""
+
+    def __init__(self, ball, wrist, floor, k):
+        self.ball = np.array([ball[0], ball[1], floor])
+        self.wrist, self.k = (wrist - self.ball) / k, k
+
+    def toes(self):
+        for side in (-1, 1):
+            for x, line, r in TOES:
+                yield (
+                    [
+                        np.array([side * x * w, y, z])
+                        for w, (y, z) in zip((0.80, 0.94, 1), line)
+                    ],
+                    r,
+                )
+
+    def field(self, p):
+        """Distance to the foot, for points beside the standing dog."""
+        q = (p - self.ball) / self.k
+        toes = []
+        for (a, b, c), r in self.toes():
+            toes.append(
+                melt(0.004, limb(q, a, b, r * 1.02, r), limb(q, b, c, r, r * 0.92))
+            )
+        foot = melt(
+            0.010,
+            oval(q, (0, -0.010, 0.0260), (0.0265, 0.0220, 0.0185)),
+            oval(q, (0, -0.006, 0.0105), (0.0200, 0.0170, 0.0105)),
+            limb(q, (0, -0.012, 0.030), self.wrist * 1.15, 0.0215, 0.0235),
+        )
+        front = toes[0]
+        for t in toes[1:]:
+            front = melt(0.0022, front, t)
+        return melt(0.007, foot, front) * self.k
+
+    def gone(self, p):
+        """How much of the scan's own foot to clear away here, 0 to 1."""
+        q = p - self.ball
+        near = np.clip((0.090 - np.linalg.norm(q[..., :2], axis=-1)) / 0.015, 0, 1)
+        return near * np.clip((0.080 * self.k - q[..., 2]) / 0.065, 0, 1)
+
+    def claws(self, around=6):
+        """Four short blunt nails, each a bent tube closed at its end."""
+        v, f = [], []
+        for (_, b, c), r in self.toes():
+            way = unit(c - b)
+            side = np.array([1.0, 0, 0])
+            line, thick = (
+                [c + way * r * 0.30 + [0, 0.001, 0.001]],
+                [0.0032, 0.0031, 0.0027, 0.0018],
+            )
+            for lean, step in ((0.45, 0.0048), (0.75, 0.0040), (1.05, 0.0022)):
+                line.append(
+                    line[-1] + np.array([0, np.cos(lean), -np.sin(lean)]) * step
+                )
+            n = len(v)
+            for i, (p, t) in enumerate(zip(line, thick)):
+                on = unit(line[min(i + 1, 3)] - line[max(i - 1, 0)])
+                up = np.cross(side, on)
+                v += [
+                    p + (side * np.cos(q) * 0.85 + up * np.sin(q)) * t
+                    for q in np.arange(around) * 2 * np.pi / around
+                ]
+            v.append(line[-1] + unit(line[-1] - line[-2]) * 0.0010)
+            for i in range(3):
+                for j in range(around):
+                    a, b2 = n + i * around + j, n + i * around + (j + 1) % around
+                    f += [(a, b2, b2 + around), (a, b2 + around, a + around)]
+            last = n + 3 * around
+            f += [
+                (last + j, last + (j + 1) % around, n + 4 * around)
+                for j in range(around)
+            ]
+        v = np.array(v)
+        v[:, 2] = np.maximum(v[:, 2], 0.0006)
+        return self.ball + v * self.k, np.array(f)
+
+
+def dog(v, f, paws):
+    """Chance's whole skin as (vertices, triangles): the generic dog from the neck back, stockier, with this head and these feet on it. `paws` are (Paw, turn, shift) where the turn and shift carry a foot from standing to where it is in `v`."""
     c = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     n = np.stack(
         [np.bincount(f.ravel(), np.repeat(c[:, k], 3), len(v)) for k in range(3)], 1
@@ -121,32 +208,53 @@ def dog(v, f):
     along = lambda p: (p - np.array([0, 0.205, 0.500])) @ up
     trunk = body(v, n)
 
+    low = min(q.ball[2] for q, _, _ in paws)
+    bell = lambda x, middle, wide: np.exp(-(((x - middle) / wide) ** 2))
+
     def field(p):
         s = along(p)
         x, y, z = p[..., 0], p[..., 1], p[..., 2]
-        barrel = np.exp(-(((y - 0.01) / 0.20) ** 2) - ((z - 0.40) / 0.10) ** 2)
-        slim = p / np.stack([1 + 0.20 * barrel, np.ones_like(x), np.ones_like(x)], -1)
+        # a greyhound is narrow, tucked up behind the ribs and thin in the rump; he is none of those
+        trunk_ = bell(z, 0.41, 0.115) * np.clip((0.24 - y) / 0.05, 0, 1)
+        wider = 1 + trunk_ * (0.20 * bell(y, 0.06, 0.13) + 0.36 * bell(y, -0.10, 0.10))
+        slim = p / np.stack([wider, np.ones_like(x), np.ones_like(x)], -1)
         slim[..., 2] += (
-            (0.022 + 0.030 * np.exp(-(((y + 0.10) / 0.07) ** 2)))
-            * barrel
-            * np.clip((0.42 - z) / 0.1, 0, 1)
+            (0.016 * bell(y, 0.06, 0.12) + 0.052 * bell(y, -0.105, 0.075))
+            * np.clip((0.43 - z) / 0.1, 0, 1)
+            * np.clip((0.085 - np.abs(x)) / 0.03, 0, 1)
         )
-        legs = np.clip((0.34 - z) / 0.06, 0, 1) * np.clip((z - 0.13) / 0.04, 0, 1)
-        feet = np.clip((v[:, 2].min() + 0.075 - z) / 0.03, 0, 1)
-        feet = feet * np.where(y > 0, 1, 0.2)  # his hind toes would close up
+        up_leg = np.clip((0.37 - z) / 0.08, 0, 1) * np.clip(
+            (z - low - 0.02) / 0.03, 0, 1
+        )
+        thigh = (
+            bell(y, -0.20, 0.07) * bell(z, 0.33, 0.06) * np.clip(np.abs(x) / 0.04, 0, 1)
+        )
         rest = (
             trunk(slim)
-            - 0.0045 * legs
-            - 0.0040 * feet
+            - 0.0065 * up_leg
+            - 0.0080 * thigh
             + 0.2 * np.clip(s / 0.05, 0, 1) ** 2
         )
         rest = melt(
             0.025,
             rest,
             oval(p, (0, -0.232, 0.325), (0.048, 0.038, 0.055)),
-            oval(p, (0, -0.212, 0.420), (0.036, 0.034, 0.055)),
+            oval(p, (0, -0.212, 0.420), (0.040, 0.036, 0.055)),
         )  # the scan is hollow between the thighs
-        return np.where(s > -0.09, melt(0.022, rest, head(p)), rest)
+        for paw, turn, shift in paws:
+            stood = (p - shift) @ turn
+            if np.abs(stood[..., 0] - paw.ball[0]).min() > 0.09:
+                continue
+            rest = np.where(
+                np.linalg.norm(stood - paw.ball, axis=-1) < 0.16,
+                melt(0.010, rest + 0.08 * paw.gone(stood), paw.field(stood)),
+                rest,
+            )
+        return np.where(
+            s > -0.09,
+            melt(0.022, rest, head(p) + 0.05 * np.clip((-0.045 - s) / 0.05, 0, 1)),
+            rest,
+        )
 
     wide = np.abs(v[:, 0]).max() + 0.02
     steps = lambda *spans: np.unique(
@@ -154,9 +262,13 @@ def dog(v, f):
     )
     return surface(
         field,
-        steps((-wide, wide, 0.0027)),
-        steps((v[:, 1].min() - 0.02, 0.31, 0.0036), (0.31, 0.475, 0.0020)),
-        steps((v[:, 2].min() - 0.02, 0.49, 0.0032), (0.49, 0.68, 0.0021)),
+        steps((-wide, -0.045, 0.0020), (-0.045, 0.045, 0.0027), (0.045, wide, 0.0020)),
+        steps((v[:, 1].min() - 0.02, 0.31, 0.0027), (0.31, 0.475, 0.0020)),
+        steps(
+            (low - 0.02, low + 0.06, 0.0018),
+            (low + 0.06, 0.49, 0.0032),
+            (0.49, 0.68, 0.0021),
+        ),
     )
 
 
@@ -244,43 +356,29 @@ def surface(field, xs, ys, zs):
 EARS = {
     "hanging": (
         [
-            (0.036, 0.280, 0.622),
-            (0.052, 0.288, 0.624),
-            (0.062, 0.298, 0.606),
-            (0.066, 0.306, 0.577),
-            (0.065, 0.311, 0.545),
-            (0.061, 0.314, 0.514),
+            (0.0400, 0.284, 0.6100),
+            (0.0540, 0.287, 0.6120),
+            (0.0640, 0.292, 0.5960),
+            (0.0680, 0.297, 0.5680),
+            (0.0680, 0.301, 0.5360),
+            (0.0660, 0.304, 0.5020),
         ],
         [
-            (-0.10, 1.0, 0.10),
-            (-0.05, 1, 0.05),
+            (-0.05, 1, 0.12),
+            (-0.05, 1, 0.08),
             (0, 1, 0),
             (0, 1, 0),
             (0, 1, 0.05),
             (0, 1, 0.1),
         ],
     ),
-    # turned inside out over his neck, as he sleeps on the couch
-    "flipped": (
-        [
-            (0.036, 0.280, 0.622),
-            (0.054, 0.264, 0.633),
-            (0.071, 0.241, 0.630),
-            (0.083, 0.215, 0.618),
-            (0.090, 0.188, 0.602),
-            (0.092, 0.163, 0.585),
-        ],
-        [
-            (-0.10, 1.0, 0.10),
-            (-0.35, 0.80, 0.15),
-            (-0.60, 0.50, 0.45),
-            (-0.68, 0.35, 0.55),
-            (-0.68, 0.30, 0.60),
-            (-0.68, 0.30, 0.60),
-        ],
+    # held straight out, for painting both of its faces
+    "spread": (
+        [(0.0400 + 0.0236 * i, 0.284 + 0.002 * i, 0.6100) for i in range(6)],
+        [(-0.05, 1, 0)] * 6,
     ),
 }
-LONG, WIDE = 16, 13
+LONG, WIDE = 22, 17
 
 
 def woven(long, wide):
@@ -307,11 +405,11 @@ def woven(long, wide):
     return np.array(f)
 
 
-def ear(side, flip=0.0):
-    """One ear as (vertices, triangles, how far up, whether inside). `flip` 0 hangs beside his cheek, 1 is thrown back to show the lining."""
-    (a, wa), (b, wb) = EARS["hanging"], EARS["flipped"]
-    line = np.array(a) * (1 - flip) + np.array(b) * flip
-    ways = np.array(wa, float) * (1 - flip) + np.array(wb) * flip
+def ear(side, spread=0.0):
+    """One ear as (vertices, triangles, how far up, how far inside)."""
+    (a, wa), (b, wb) = EARS["hanging"], EARS["spread"]
+    line = np.array(a) * (1 - spread) + np.array(b) * spread
+    ways = np.array(wa, float) * (1 - spread) + np.array(wb) * spread
     u = np.linspace(0, 1, LONG)
     knots = np.linspace(0, 1, len(line))
     mid, way = CubicSpline(knots, line)(u), CubicSpline(knots, ways)(u)
@@ -319,39 +417,96 @@ def ear(side, flip=0.0):
     along /= np.linalg.norm(along, axis=1)[:, None]
     way -= along * np.einsum("ij,ij->i", way, along)[:, None]
     way /= np.linalg.norm(way, axis=1)[:, None]
-    out = np.cross(along, way)  # the furry side
     half = np.interp(
         u,
-        [0, 0.15, 0.35, 0.6, 0.8, 0.92, 0.97, 1],
-        [0.021, 0.028, 0.0330, 0.0345, 0.0310, 0.0215, 0.0135, 0.004],
+        [0, 0.12, 0.3, 0.55, 0.75, 0.88, 0.95, 1],
+        [0.0210, 0.0290, 0.0360, 0.0420, 0.0415, 0.0340, 0.0245, 0.0120],
     )
     t = np.linspace(-1, 1, WIDE)
-    cup = 0.22 * (1 - 0.5 * u)[:, None] * t[None] ** 2 * half[:, None]
-    sheet = (
-        mid[:, None]
-        + way[:, None] * (t[None] * half[:, None])[..., None]
-        - out[:, None] * cup[..., None]
-    )
-    thick = (
+    sheet = mid[:, None] + way[:, None] * (t[None] * half[:, None])[..., None]
+    v = thick(sheet)
+    f = woven(LONG, WIDE)
+    if side < 0:
+        v, f = v * [-1, 1, 1], f[:, ::-1]
+    inside = np.append(np.zeros(LONG * WIDE), np.tile(1 - np.abs(t) ** 6, LONG))
+    return v, f, np.tile(np.repeat(u, WIDE), 2), inside
+
+
+def thick(sheet, side=1):
+    """Both faces of a flap from its middle surface, the furry one first."""
+    long, wide = sheet.shape[:2]
+    out = np.cross(np.gradient(sheet, axis=0), np.gradient(sheet, axis=1)) * side
+    out /= np.maximum(np.linalg.norm(out, axis=2), 1e-9)[..., None]
+    t = np.linspace(-1, 1, wide)
+    half = (
         0.0019
         * np.sqrt(np.clip(1.02 - t**2, 0, 1))[None]
-        * np.interp(u, [0, 0.85, 1], [1.6, 1, 0.4])[:, None]
+        * np.interp(np.linspace(0, 1, long), [0, 0.85, 1], [1.6, 1, 0.4])[:, None]
+    )[..., None]
+    return np.concatenate(
+        [(sheet + out * half).reshape(-1, 3), (sheet - out * half).reshape(-1, 3)]
     )
-    front, back = (
-        sheet + out[:, None] * thick[..., None],
-        sheet - out[:, None] * thick[..., None],
-    )
-    v = np.concatenate([front.reshape(-1, 3), back.reshape(-1, 3)])
-    n, f = LONG * WIDE, woven(LONG, WIDE)
-    e = np.cross(v[f[0, 1]] - v[f[0, 0]], v[f[0, 2]] - v[f[0, 0]])
-    if e @ out[0] < 0:
-        f = f[:, ::-1]
-    v = v * [side, 1, 1]
-    if side < 0:
-        f = f[:, ::-1]
-    return (
-        v,
-        f,
-        np.tile(np.repeat(u, WIDE), 2),
-        np.append(np.zeros(n), np.tile(1 - np.abs(t) ** 6, LONG)),
-    )
+
+
+def draped(v, side, solid, planes, size, rounds=500, near=0.0045):
+    """An ear let go: it hangs from its root like heavy felt, over whatever it touches. `v` is the ear as his head carries it, `solid` a tree of what it may fall on."""
+    n = LONG * WIDE
+    sheet = (v[:n] + v[n:]) / 2
+    at = np.arange(n).reshape(LONG, WIDE)
+    links = []
+    for a, b, stiff in (
+        (at[1:], at[:-1], 1.0),
+        (at[:, 1:], at[:, :-1], 1.0),
+        (at[1:, 1:], at[:-1, :-1], 0.7),
+        (at[1:, :-1], at[:-1, 1:], 0.7),
+        (at[2:], at[:-2], 0.5),
+        (at[:, 2:], at[:, :-2], 0.6),
+        (at[4:], at[:-4], 0.15),
+        (at[:, 4:], at[:, :-4], 0.4),
+    ):
+        links.append(
+            (
+                a.ravel(),
+                b.ravel(),
+                np.linalg.norm(sheet[a.ravel()] - sheet[b.ravel()], axis=1),
+                stiff,
+            )
+        )
+    held = 2 * WIDE  # the root is gristle
+    p, before, home = sheet.copy(), sheet.copy(), sheet[:held].copy()
+    gap = near * size
+    for _ in range(rounds):
+        speed = (p - before) * 0.94
+        before = p.copy()
+        p = p + speed + np.array([0, 0, -0.00016])
+        for _ in range(6):
+            for a, b, length, stiff in links:
+                d = p[a] - p[b]
+                far = np.linalg.norm(d, axis=1)
+                d *= (0.5 * stiff * (1 - length / np.maximum(far, 1e-9)))[:, None]
+                total = np.zeros_like(p)
+                count = np.maximum(
+                    np.bincount(a, minlength=n) + np.bincount(b, minlength=n), 1
+                )
+                np.add.at(total, a, -d)
+                np.add.at(total, b, d)
+                p += total / count[:, None] * 1.6
+            p[:held] = home
+        for i in range(held, n):
+            c, normal, _, d = solid.find_nearest(p[i], 0.03)
+            if c is None:
+                continue
+            c, normal = np.array(c), np.array(normal)
+            out = (p[i] - c) @ normal
+            if out < gap and (out > 0 or d < 0.022):
+                p[i] += normal * (gap - out)
+                before[i] = p[i] - (p[i] - before[i]) * 0.3
+        for point, normal in planes:
+            low = np.minimum((p - point) @ normal - gap * 0.6, 0)
+            p -= np.outer(low, normal)
+    p = p.reshape(LONG, WIDE, 3)
+    for _ in range(6):
+        q = np.pad(p, ((1, 1), (1, 1), (0, 0)), "reflect", reflect_type="odd")
+        around = (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 4
+        p[2:] += 0.5 * (around - p)[2:]
+    return thick(p, side)

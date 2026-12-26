@@ -1,6 +1,6 @@
 """Pictures of an animal in any pose, at any depth: bones, muscle, skin or fur. Needs a GPU to be quick.
 
-picture.py NAME [--layers bones,muscle,skin,fur] [--views quarter,left,right,front,back,top,face,photo] [--hairs 380000]
+picture.py NAME [--layers bones,muscle,skin,fur] [--views quarter,left,right,front,back,top,seat,soles,face,ear,paw,hind,photo] [--hairs 380000]
 NAME is a pose file, or an animal alone to see it standing. `photo` looks through the camera of the photo behind fits/NAME.json.
 """
 
@@ -15,7 +15,6 @@ import eyes
 import groom
 import numpy as np
 import studio
-from collar import collar
 from live import lashes
 from mathutils import Matrix, Vector
 
@@ -26,6 +25,8 @@ VIEWS = {
     "back": (-0.7, -1.5, 0.6),
     "quarter": (-1.1, 1.2, 0.5),
     "top": (-0.5, 0.2, 1.6),
+    "seat": (0.1, -1.25, 1.0),
+    "soles": (-0.1, -0.85, 0.4),
 }
 CLAW = {"mochi": (0.55, 0.45, 0.38), "chance": (0.02, 0.02, 0.02)}
 
@@ -81,15 +82,23 @@ def dressed(animal, body, layer, planes, hairs):
         return
     if layer == "skin":
         A.mesh("skin", *body["skin"], [plain("clay", (0.60, 0.55, 0.50), 0.6)])
+        if animal.who == "chance":
+            studio.painted("band", *body["collar"].band(), 0.7)
+            studio.painted("buckle", *body["collar"].brass(), 0.3)
     else:
-        studio.painted("skin", *body["skin"], groom.skin_colors(animal), 0.55, 0, 0.15)
+        studio.painted(
+            "skin",
+            *body["skin"],
+            groom.skin_colors(animal),
+            0.55,
+            0,
+            0.15 if animal.who == "mochi" else 0,
+        )
         grown = groom.grow(animal, body, hairs, planes=planes)
         studio.fur(grown, 0.00006 if animal.who == "mochi" else 0.00008)
         if animal.who == "chance":
-            for name, (v, f, c), rough in zip(
-                ("band", "buckle"), collar(animal, body), (0.7, 0.3)
-            ):
-                studio.painted(name, v, f, c, rough)
+            studio.painted("band", *body["collar"].band(), 0.7)
+            studio.painted("buckle", *body["collar"].brass(), 0.3)
     claw = plain("claw", CLAW[animal.who], 0.3)
     for s in "LR":
         studio.painted("eye", *body["eyes"][s], eyes.iris(animal, s), 0.15, 1.0)
@@ -130,6 +139,39 @@ def camera(animal, body, view, name):
         )
         lens.angle = math.radians(26)
         return aimed(o, middle + Vector(way), middle), (900, 720)
+    if view == "ear":
+        turn = body["frames"][0][animal.rig.index["head"]]
+        side = turn @ np.array([1.0, 0, 0])
+        side *= np.sign(side[2]) or 1
+        middle = Vector(
+            np.mean([v.mean(0) for v, _ in body["eyes"].values()], 0)
+            - turn @ np.array([0, 0.03, 0]) * big / 1.9
+        )
+        lens.angle = math.radians(26)
+        return aimed(
+            o,
+            middle
+            + Vector(
+                side * 0.8 + turn @ np.array([0, 0.25, 0]) + np.array([0, -0.3, 0.2])
+            )
+            * big
+            / 1.9,
+            middle,
+        ), (900, 720)
+    if view in ("paw", "hind"):
+        joint = "fingers" if view == "paw" else "toes"
+        feet = {
+            k: body["skin"][0][animal.weights[:, animal.rig.index[k]] > 0.8].mean(0)
+            for k in (f"{joint}_L", f"{joint}_R")
+        }
+        joint = max(
+            feet, key=lambda k: feet[k][2]
+        )  # the upper one, if he lies on his side
+        way = body["frames"][0][animal.rig.index[joint]] @ np.array((-0.12, 0.19, 0.13))
+        way[2] = max(way[2], 0.10)
+        middle = Vector(feet[joint])
+        lens.angle = math.radians(26)
+        return aimed(o, middle + Vector(way) * big, middle), (900, 720)
     lens.angle = math.radians(26)
     return aimed(o, middle + Vector(VIEWS[view]) * big * 0.72, middle), (900, 720)
 
@@ -168,7 +210,11 @@ if __name__ == "__main__":
     body, planes = animal.posed(pose), B.surfaces(pose)
     os.makedirs(f"{A.HERE}/out", exist_ok=True)
     for layer in ask.layers.split(","):
-        room(animal.scale, planes, -1 if "photo" in ask.views else 1)
+        room(
+            animal.scale,
+            planes,
+            -1 if "photo" in ask.views or "seat" in ask.views else 1,
+        )
         dressed(animal, body, layer, planes, ask.hairs)
         for view in ask.views.split(","):
             shoot(
