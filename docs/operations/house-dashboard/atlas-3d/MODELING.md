@@ -16,6 +16,10 @@ Other rooms are being modeled at the same time, so change shared files (`kit.py`
 
 Reuse what exists before making it again. `furniture.py` already has the IKEA Poäng, the HAY tray table, windows, shuttered doors, floor vents, outlets, ceiling fans, speakers, bookcase, fireplace and cat tree. When two rooms share a real object, import it.
 
+Products Thurston has identified:
+
+- Bath fans: the main bath's toilet room has a Panasonic FV-0511VFL1 WhisperFit with a light. The hall bath, guest bath and second floor hall bath have the FV-0511VF1, the same fan without the light. The main bath's thread builds both.
+
 ## Steps
 
 1. **Read the scan.** `tools/bpy/bin/python tools/scan.py ROOM survey` finds its heading; match a wall or two to the plan and save the result with `fit`. Then `plan`, `ceiling`, `wall` and `heights` measure everything in plan inches. Where scan and plan disagree by more than an inch or two, correct the plan in `rooms/ROOM.mjs`, keeping the neighbors' walls consistent.
