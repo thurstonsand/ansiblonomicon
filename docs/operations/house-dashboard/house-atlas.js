@@ -886,11 +886,18 @@ class HouseAtlas extends HTMLElement {
     return state.state === "docked"
       ? robot.dock
       : robot.rooms[
-          state.attributes.current_area
+          hass.states[`sensor.${id.split(".")[1]}_current_area`]?.state
             ?.trim()
             .toLowerCase()
             .replace(/^the /, "")
         ];
+  }
+
+  maticFlag(id, flag) {
+    return (
+      this._hass.states[`binary_sensor.${id.split(".")[1]}_${flag}`]?.state ===
+      "on"
+    );
   }
 
   get roomPlacements() {
@@ -2847,7 +2854,8 @@ class HouseAtlas extends HTMLElement {
     if (this.config.matics?.[entity]) {
       const state = this._hass.states[entity];
       const cleaning = state.state === "cleaning";
-      return `<svg viewBox="0 0 36 36" aria-hidden="true" style="width:34px;height:34px;color:var(--atlas-${state.attributes.problem ? "error" : cleaning ? "accent" : "fg"})"><g fill="none" stroke="currentColor" stroke-width="2">${cleaning ? '<circle cx="18" cy="18" r="16" stroke-dasharray="5 3"/>' : state.state === "docked" ? '<path d="M4 23v6h28v-6"/>' : ""}<rect x="7" y="10" width="22" height="16" rx="5" fill="var(--atlas-bg)"/><path d="M12 15h12"/></g>${state.attributes.problem ? '<text x="27" y="12" fill="currentColor" font-size="15" font-weight="bold">!</text>' : ""}</svg>`;
+      const problem = this.maticFlag(entity, "problem");
+      return `<svg viewBox="0 0 36 36" aria-hidden="true" style="width:34px;height:34px;color:var(--atlas-${problem ? "error" : cleaning ? "accent" : "fg"})"><g fill="none" stroke="currentColor" stroke-width="2">${cleaning ? '<circle cx="18" cy="18" r="16" stroke-dasharray="5 3"/>' : state.state === "docked" ? '<path d="M4 23v6h28v-6"/>' : ""}<rect x="7" y="10" width="22" height="16" rx="5" fill="var(--atlas-bg)"/><path d="M12 15h12"/></g>${problem ? '<text x="27" y="12" fill="currentColor" font-size="15" font-weight="bold">!</text>' : ""}</svg>`;
     }
     if (this.sprinklerZone(entity))
       return '<svg viewBox="0 0 40 34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><g class="sprinkler-water"><path d="M20 22Q8 -4 2 16M20 22Q32 -4 38 16"/><path class="sprinkler-drops" d="M20 22Q8 -4 2 16M20 22Q32 -4 38 16"/></g><path d="M12 29H28M17 29V24H23V29M15 24H25"/></svg><time class="sprinkler-age"></time>';
@@ -3349,12 +3357,12 @@ class HouseAtlas extends HTMLElement {
         button.setAttribute("aria-label", `${label} · ${status}`);
         button.title = `${label} · ${status}${domain === "light" ? " · Hold for controls" : ""}`;
         button.style.setProperty("--fixture-color", color);
-        if (
+        const robotState =
           this.config.matics?.[entity] &&
-          button.dataset.robotState !== `${status}:${state.attributes.problem}`
-        ) {
+          `${status}:${this.maticFlag(entity, "problem")}`;
+        if (robotState && button.dataset.robotState !== robotState) {
           button.querySelector("svg").outerHTML = this.fixtureIcon(entity);
-          button.dataset.robotState = `${status}:${state.attributes.problem}`;
+          button.dataset.robotState = robotState;
         }
         const panel = button.querySelector(".garage-panel");
         if (panel) {
@@ -3612,39 +3620,82 @@ class HouseAtlas extends HTMLElement {
       point = this.maticPoint(entity, this._hass);
     const room = this.rooms.find((r) => r.id === point?.[0]);
     const status = state ? this._hass.formatEntityState(state) : "Unavailable";
+    const refill = {
+      heading_to_sink: " · Heading to the sink",
+      waiting_for_refill: " · Waiting for a refill",
+    }[state?.attributes.water_refill];
+    const trip =
+      state?.attributes.going_to === "sink"
+        ? " · Heading to the sink"
+        : state?.attributes.going_to
+          ? " · On its way"
+          : "";
+    const problem = this.maticFlag(entity, "problem");
     dialog.querySelector("[data-status]").textContent =
-      `${status} · ${room?.name || "Location unknown"}${state?.attributes.problem ? " · Needs attention" : ""}`;
+      `${status} · ${room?.name || "Location unknown"}${refill || trip}${problem ? " · Needs attention" : ""}`;
     const battery = states[`sensor.${key}_battery`]?.state;
-    const plan = states[`select.${key}_saved_cleaning_plan`]?.state;
-    const valid = (value) =>
-      value && !["unknown", "unavailable"].includes(value);
     dialog.querySelector("small").textContent =
-      `${valid(battery) ? `Battery ${battery}%` : "Battery unknown"} · ${valid(plan) ? plan : "No selected plan"}`;
-    const stop = states[`button.${key}_stop_intelligent_cleaning`];
-    const managed = !!stop && stop.state !== "unavailable";
+      battery && !["unknown", "unavailable"].includes(battery)
+        ? `Battery ${battery}%`
+        : "Battery unknown";
+    const active = ["cleaning", "paused", "returning"].includes(state?.state);
     const start = dialog.querySelector("[data-start]"),
-      end = dialog.querySelector("[data-stop]");
-    start.hidden = managed;
+      end = dialog.querySelector("[data-stop]"),
+      sink = dialog.querySelector("[data-sink]");
+    const toDock = this.maticSendsToDock(state);
+    start.hidden = active;
     start.disabled =
-      managed ||
       dialog.pending ||
       state?.state !== "docked" ||
-      !!state.attributes.problem ||
-      !!state.attributes.low_charge ||
-      !!state.attributes.recharge_and_resume ||
-      !valid(plan);
-    end.hidden = !managed;
-    end.disabled = !managed || dialog.pending || !valid(state?.state);
+      problem ||
+      this.maticFlag(entity, "low_charge") ||
+      !!state.attributes.recharge_and_resume;
+    end.hidden = !active && !toDock;
+    end.disabled = end.hidden || dialog.pending;
+    end.textContent = toDock ? "Send to dock" : "Stop clean & dock";
+    sink.disabled =
+      dialog.pending ||
+      !["docked", "idle"].includes(state?.state) ||
+      !!state.attributes.recharge_and_resume;
+  }
+
+  maticSendsToDock(state) {
+    return state?.state === "idle" || !!state?.attributes.going_to;
   }
 
   openMatic(entity, anchor) {
     const dialog = this.openDialog(this.deviceName(entity), anchor);
     dialog.dataset.matic = entity;
     dialog.querySelector(".dialog-body").innerHTML =
-      '<b data-status></b><small></small><button class="scene" data-start>Start clean</button><button class="scene" data-stop>Stop clean &amp; dock</button><button class="scene" disabled>Summon to sink</button><small>Sink summon isn’t supported by the installed integration.</small>';
-    for (const [selector, service] of [
-      ["[data-start]", "intelligent_clean"],
-      ["[data-stop]", "stop_intelligent_cleaning"],
+      '<b data-status></b><small></small><button class="scene" data-start>Start clean</button><button class="scene" data-stop>Stop clean &amp; dock</button><button class="scene" data-sink>Summon to sink</button>';
+    for (const [selector, command] of [
+      [
+        "[data-start]",
+        () => [
+          "matic_robot",
+          "run_selected_plan",
+          { entity_id: entity, run_behavior: "intelligent" },
+        ],
+      ],
+      [
+        "[data-stop]",
+        () =>
+          this.maticSendsToDock(this._hass.states[entity])
+            ? ["vacuum", "return_to_base", { entity_id: entity }]
+            : [
+                "matic_robot",
+                "stop_intelligent_cleaning",
+                { entity_id: entity, include_unmanaged: true },
+              ],
+      ],
+      [
+        "[data-sink]",
+        () => [
+          "vacuum",
+          "send_command",
+          { entity_id: entity, command: "sink_summon" },
+        ],
+      ],
     ]) {
       const button = dialog.querySelector(selector);
       button.onclick = async () => {
@@ -3653,9 +3704,7 @@ class HouseAtlas extends HTMLElement {
         dialog.pending = true;
         this.updateMaticControls();
         try {
-          await this._hass.callService("matic_robot", service, {
-            entity_id: entity,
-          });
+          await this._hass.callService(...command());
           dialog.close();
         } catch (error) {
           dialog.querySelector(".error").textContent =
