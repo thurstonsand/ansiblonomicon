@@ -264,7 +264,7 @@ export class Floor {
       bounding([Math.min(x1, x2), Math.min(z1, z2), Math.abs(x2 - x1), Math.abs(z2 - z1)], 5, box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"), box(...long, HEAD, RAISED, wallColor, "header"), box(...long, FULL, FULL + 0.6, 0x4b5358, "lintel"));
     }
     for (const [x1, z1, x2, z2] of this.data.doors) {
-      const at = [(x1 + x2) / 2, (z1 + z2) / 2, Math.max(x2 - x1, 6), Math.max(z2 - z1, 6)];
+      const at = [(x1 + x2) / 2, (z1 + z2) / 2, x2 - x1 || 6, z2 - z1 || 6];
       bounding([x1, z1, x2 - x1, z2 - z1], 5, box(...at, HEAD, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel"));
     }
     const room = (x, z) => slabs.find(({ rect: [a, b, w, d] }) => x > a && z > b && x < a + w && z < b + d)?.room;

@@ -5,8 +5,9 @@ import { PLANKS, SUNLIGHT, paint } from "./house.js";
 
 const MAX = 24, ZONED = 3;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls.
-const FINISH = { rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 14 the main closet's drilled shelf panels.
+// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through; 0.27 marks a pier that goes down with the wall on the low-x side.
+const FINISH = { wall: [0.25, 1, 0], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], drilled: [14, 24, 0.12], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 
 const vertexShader = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
@@ -47,6 +48,14 @@ vec3 clouds(vec2 q) {
 vec3 haze(vec3 c, vec2 p) { float a = cloudy(p * 1.7), b = cloudy(p * vec2(9.0, 5.0) + 5.0); return mix(mix(c, vec3(0.50, 0.38, 0.29), 0.55 * smoothstep(0.5, 0.75, a)), vec3(0.33, 0.33, 0.35), 0.6 * smoothstep(0.42, 0.7, b) * smoothstep(0.65, 0.35, a)); }
 vec3 hide(vec3 c, vec3 p) { float a = cloudy(p.xz * 1.5 + p.y * 0.8 + 2.0); c *= 0.7 + 0.7 * cloudy(p.xz * vec2(9.0, 23.0)); return mix(c, vec3(0.70, 0.60, 0.46), smoothstep(0.59, 0.63, a + 0.06 * hash(floor(p.xz * 40.0)))); }
 vec3 quilt(vec3 c, vec3 p) { vec2 q = vec2(p.x + p.z, p.x - p.z) * 1.7 + p.y * 1.2, e = abs(fract(q) - 0.5); float soft = fwidth(q.x) + 0.02; return c * (1.0 - 0.35 * smoothstep(0.5 - soft - 0.03, 0.5, max(e.x, e.y)) * clamp(1.0 - 2.0 * fwidth(q.x), 0.0, 1.0)); }
+/** Two rows of pin holes, 1.26 inches apart, set in from the front and back edges of each run of shelves. */
+vec3 drilled(vec3 c, vec3 p, vec3 n) {
+  float gap = 99.0;
+  if (abs(n.x) > 0.7) { float rows[6] = float[6](354.4, 363.9, 428.4, 437.9, 481.0, 490.5); for (int i = 0; i < 6; i++) gap = min(gap, abs(p.z - rows[i])); }
+  else if (abs(n.z) > 0.7) { float rows[4] = float[4](557.0, 566.5, 624.0, 633.5); for (int i = 0; i < 4; i++) gap = min(gap, abs(p.x - rows[i])); }
+  float r = length(vec2(gap, (fract(p.y / 1.26) - 0.5) * 1.26)), soft = fwidth(p.y) + 0.02;
+  return c * (1.0 - 0.8 * smoothstep(0.12 + soft, 0.12 - soft, r) * clamp(1.6 - 2.0 * soft, 0.0, 1.0));
+}
 vec3 slab(vec3 c, vec2 p) {
   float w = p.x + 1.6 * sin(p.y * 0.055 + 1.0) + 0.7 * sin(p.y * 0.17), g = sin(w * 2.1) * 0.5 + 0.5;
   c *= 0.93 + 0.1 * g * g;
@@ -75,7 +84,10 @@ void main() {
   float top = mix(min(roof.x, roof.y + roof.z * (at.z - roof.w)) / 12.0, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)));
   if (vPos.y > mix(cut, top, focus * inFocus)) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
-  if (finish.x > 7.5) base = albedo;
+  if (finish.x > 0.2 && finish.x < 0.3 && dot(n, eye) < 0.0) discard;
+  if (finish.x > 0.26 && finish.x < 0.3 && vPos.y > mix(roof.x / 12.0, 1.6, (1.0 - sides.x) * focus * inFocus)) discard;
+  if (finish.x > 13.5) base = drilled(albedo, at, n);
+  else if (finish.x > 7.5) base = albedo;
   else if (finish.x > 6.5) base = quilt(albedo, vPos);
   else if (finish.x > 5.5) base = hide(albedo, vPos);
   else if (finish.x > 4.75) base = haze(albedo, vPos.xz);
@@ -98,7 +110,7 @@ void main() {
     lit += e;
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
-  if (finish.x > 7.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
+  if (finish.x > 7.5 && finish.x < 8.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
   float k = mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim;
   vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);

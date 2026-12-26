@@ -41,7 +41,8 @@ SQUARE_FEET = (
     sum(s["rect"][2] * s["rect"][3] for s in floor["slabs"] if s["room"] == NAME) / 144
 )
 FAR = 512 if SQUARE_FEET > 200 else 384 if SQUARE_FEET > 90 else 256
-FAR_TRIANGLES = int(min(8000, max(1200, 18 * SQUARE_FEET)))
+# a room packed as tightly as a closet may ask for more than its floor area earns
+FAR_TRIANGLES = getattr(R, "FAR_TRIANGLES", int(min(8000, max(1200, 18 * SQUARE_FEET))))
 TALL = R.TALL
 
 # ---- the room's own surfaces
@@ -362,7 +363,8 @@ def store(name, a):
     far_blob.append(pack(thin(a)))
 
 
-world.light_settings.distance = 36 * IN
+# a room as tight as a closet says how near something must stand to count as covering a surface
+world.light_settings.distance = getattr(R, "NEAR", 36) * IN
 a, s = bake("AO")
 # texels buried where two pieces meet carry no light and would bleed out as dark dashes
 seen = covered & (a.mean(-1) > 0.04)
