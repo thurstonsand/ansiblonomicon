@@ -58,7 +58,7 @@ ROOF = [TALL, HALL, 1000, STEP]  # so steep that it is a step
 CANVAS = None
 BENDS = ((), (STEP, NICHE))
 RISE = UP  # from here up, the landing's view of the house draws this room too
-FAR_TRIANGLES = 12000
+FAR_TRIANGLES = 7000
 CLOSE = True  # the landing's view shows this room's light version from near by
 
 # the mirror leans back against the wall beside the stairs, its foot out in the hall
@@ -441,7 +441,7 @@ def big_window():
 
 
 # ---- the stairs
-RISE = UP / 14
+CLIMB = UP / 14
 FRONTS = [
     645.4, 635.3, 625.2, 615.1, 605, 594.9, 584.8, 574.8, 564.7, 554.7, 544.6, 534.6,
 ]  # fmt: skip
@@ -454,12 +454,12 @@ def stairs():
     mid, wide = (a + b) / 2, b - a
     o = []
     for i, z in enumerate(FRONTS):
-        y = RISE * (i + 1)
+        y = CLIMB * (i + 1)
         back = FRONTS[i + 1] if i + 1 < len(FRONTS) else None
         o.append(
             quad(
                 "riser",
-                [(a, z, y - RISE), (b, z, y - RISE), (b, z, y - 1), (a, z, y - 1)],
+                [(a, z, y - CLIMB), (b, z, y - CLIMB), (b, z, y - 1), (a, z, y - 1)],
                 (0, 1, 0),
                 "trim",
             )
@@ -471,7 +471,7 @@ def stairs():
                     "tread", 0.5, 3,
                 )
             )  # fmt: skip
-    y = RISE * 12
+    y = CLIMB * 12
     (x0, z0), (x1, z1) = TURN
     o.append(
         plate(
@@ -482,13 +482,13 @@ def stairs():
             "tread",
         )
     )
-    y += RISE
+    y += CLIMB
     n = (z0 - z1, x1 - x0)  # toward whoever is climbing
     k = 1.1 / math.hypot(*n)
     o += [
         quad(
             "riser",
-            [(x0, z0, y - RISE), (x1, z1, y - RISE), (x1, z1, y - 1), (x0, z0, y - 1)],
+            [(x0, z0, y - CLIMB), (x1, z1, y - CLIMB), (x1, z1, y - 1), (x0, z0, y - 1)],
             (*n, 0),
             "trim",
         ),
@@ -522,15 +522,15 @@ def stairs():
         box("nosing", 673.8, (485.5 + RAIL[0]) / 2, 4.8, RAIL[0] - 485.5, UP - 1, UP + 0.3, "tread", 0.5, 3),
     ]  # fmt: skip
     # white stringers up both sides
-    nose = lambda z: RISE + 0.762 * (FRONTS[0] - z)
+    nose = lambda z: CLIMB + 0.762 * (FRONTS[0] - z)
     band = [
         (651.5, 0.3),
         (651.5, 5.4),
         (645.5, nose(645.5) + 3),
         (535, nose(535) + 3.4),
-        (524.6, RISE * 13 + 5.4),
-        (524.6, RISE * 12 - 4),
-        (535, RISE * 11 - 2),
+        (524.6, CLIMB * 13 + 5.4),
+        (524.6, CLIMB * 12 - 4),
+        (535, CLIMB * 11 - 2),
         (641, 0.3),
     ]
     for x, s in ((a, 1), (b, -1)):
@@ -540,7 +540,7 @@ def stairs():
         "x",
         a + 0.1,
         a + 0.8,
-        [[(524.6, RISE * 13), (524.6, RISE * 13 + 5.4), (484.6, RISE * 13 + 5.4), (484.6, RISE * 13)]],
+        [[(524.6, CLIMB * 13), (524.6, CLIMB * 13 + 5.4), (484.6, CLIMB * 13 + 5.4), (484.6, CLIMB * 13)]],
         "trim",
     )  # fmt: skip
     return o
@@ -662,8 +662,8 @@ def trim():
     o += casing("z", 659.5, 692.5, SOUTH, 1, 80)
     o += casing("z", 386.5, 418.5, 641, 1, 80, 3.4)
     o += casing("x", DOORWAY[0], DOORWAY[1], FRONT, -1, DOORWAY[2], 5)
-    # the undersides of the openings with no door in them
-    for (x, z, a, d), y in ((KITCHEN, 80), (NOOK, 81), (BEDROOM, 80)):
+    # the undersides of the openings
+    for (x, z, a, d), _, y in OPENINGS:
         o.append(
             quad(
                 "head",

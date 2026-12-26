@@ -27,7 +27,7 @@ OPENINGS = [(r, 0, 80) for r in (CLOSET, MOUTH, GUEST, OFFICE, BATH)]
 FLOORS = [
     [SOUTH, 374.8, NORTH - SOUTH, 107.6],
     [676.2, 482.4, NORTH - 676.2, 42.2],
-    [614.6, 436.8, SOUTH - 614.6, 45.6],
+    [614.6, 436.8, SOUTH - 614.6, 43.4],
     [HALL[0], HALL[2], HALL[1] - HALL[0], HALL[3] - HALL[2]],
     CLOSET,
     MOUTH,
@@ -46,7 +46,7 @@ PALETTE.update(
         "wool": ((0.075, 0.078, 0.085), 1),
         "plastic": ((0.70, 0.69, 0.65), 0.5),
         "khaki": ((0.245, 0.235, 0.165), 1),
-        "steel": ((0.42, 0.42, 0.41), 0.25),
+        "steel": ((0.27, 0.27, 0.265), 0.25),
         "marker": ((0.30, 0.21, 0.08), 0.8),
         "red": ((0.62, 0.05, 0.025), 0.8),
         "cat pink": ((0.36, 0.17, 0.20), 1),
@@ -376,7 +376,7 @@ def on_the_shelf(y, x0, z0, z1):
     )
     # the mat and her two steel bowls
     o.append(box("mat", x0 + 8, z0 + 23.4, 13.6, 13.6, y, y + 0.25, "paper"))
-    for a, b in ((8.6, 19.2), (11, 24)):
+    for a, b in ((7, 17.8), (8.6, 24.8)):
         o.append(
             lathe("bowl", x0 + a, z0 + b, [(1.9, y + 0.25), (2.7, y + 1.7), (2.9, y + 1.75), (2.5, y + 1.6), (1.7, y + 0.5), (0.05, y + 0.45)], "steel", 24)
         )  # fmt: skip
@@ -683,7 +683,7 @@ def furnish(second):
         + sconce(598, HALL[3], 81)
         + overhead()
         + detector()
-        + W.return_grille(634, 653.6, 6, 22.6, 436.8, 1, 2)
+        + W.return_grille(634, 653.6, 6, 22.6, 436.8, 1, 4)
         + W.nest(664, 436.8, 55, 1, "steel")
         + W.switches("x", 626.5, 436.8, 1, 45)
         + W.switches("x", 591, HALL[2], 1, 45)

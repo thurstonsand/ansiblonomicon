@@ -683,7 +683,7 @@ function draw(time, dt) {
     f.uniforms.base.value = anim.yard.opacity > 0.5 ? -3.4 : -0.5;
     if (!f.group.visible) continue;
     // the second floor's view shows the well open to it, up to where its own walls are cut
-    for (const m of modeled) if (m.rise && floors[house.rooms[m.id].floor] === f) { const { opacity, y, dim } = anim.second, up = floors.second.uniforms.focus.value, near = floors.second.modeled.get("landing").uniforms.inFocus.value; m.uniforms.well.value.set(m.rise / 12, (opacity * y) / STOREY.second, up * near, dim * lerp(1, lerp(0.3, 1, near), up)); }
+    for (const m of modeled) if (m.rise && floors[house.rooms[m.id].floor] === f) { const { opacity, y, dim } = anim.second, up = floors.second?.uniforms.focus.value ?? 0, near = floors.second?.modeled.get("landing").uniforms.inFocus.value ?? 0; m.uniforms.well.value.set(m.rise / 12, (opacity * y) / STOREY.second, up * near, dim * lerp(1, lerp(0.3, 1, near), up)); }
     const s = f.step(states, reduced.matches || STILL ? 1 : dt, unlit, time);
     if (s.moving) dirty = true;
     live ||= s.live;
