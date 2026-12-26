@@ -1,0 +1,601 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Floor, CUT, FULL } from "./house.js";
+import { loadFans, loadRoom } from "./room.js";
+import { Yard } from "./yard.js";
+import { Weather, bearing, sky, CONDITIONS } from "./sky.js";
+
+const $ = (s) => document.querySelector(s);
+const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); });
+const [house, yardData, lightmap, report] = await Promise.all([json("house.json"), json("yard.json"), fetch("light.bin").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)), json("weather.json")]);
+const [living, buildFan] = await Promise.all([loadRoom(json), loadFans()]);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const params = new URLSearchParams(location.search);
+const STILL = params.has("still");
+
+// ---- states: real entity names, simulated values. Nothing here talks to the house.
+const states = {};
+for (const [id, e] of Object.entries(house.entities)) states[id] = { ...e, state: id.startsWith("light.") ? "off" : e.state };
+const set = (id, patch) => Object.assign(states[id], patch);
+const light = (id, rgb, brightness = 200) => set(id, { state: "on", rgb, brightness });
+light("light.living_room_floor_light_left", [255, 96, 150]);
+light("light.living_room_floor_light_right", [120, 110, 255]);
+light("light.living_room_wall_wash_right", [255, 128, 84]);
+light("light.breakfast_nook_christmas_tree_lights", [255, 176, 92], 170);
+light("light.breakfast_nook_yellow_lamp", [255, 196, 120], 190);
+light("light.breakfast_nook_blue_lamp", [255, 196, 120], 190);
+light("light.screened_porch_string_lights", [255, 184, 104], 200);
+light("light.thurston_office_wall_wash_left", [90, 150, 255]);
+light("light.thurston_office_wall_wash_right", [255, 90, 170]);
+light("light.thurston_office_iris", [255, 140, 90]);
+const TV = "media_player.living_room_living_room", DOOR = "lock.foyer_front_door", OPEN = "binary_sensor.front_door_contact", GARAGE = "cover.garage_door";
+const POD = "media_player.main_bedroom_homepod", MATIC = "vacuum.main_floor_matic", CHARGE = "sensor.nausea_charging";
+for (const id of Object.keys(states)) {
+  if (id.startsWith("media_player.")) states[id].state = "idle";
+  if (id.startsWith("vacuum.")) states[id].state = "docked";
+  if (id.startsWith("climate.")) states[id].action = "idle";
+}
+set(OPEN, { state: "off" });
+set(TV, { state: "off" });
+set("binary_sensor.basement_door_contact", { state: "off" });
+
+const renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, alpha: true });
+const SHARP = Math.min(devicePixelRatio, 2);
+renderer.setPixelRatio(SHARP);
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(24, 1, 4, 1600);
+const controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: !reduced.matches, dampingFactor: 0.12, minPolarAngle: 0.02, maxPolarAngle: 1.2, minDistance: 18, maxDistance: 760, zoomToCursor: true });
+
+// ---- the sun's view of the whole house, redrawn only when the sun moves
+const STOREY = { basement: -9.6, main: 0, second: 9.75 };
+const depthMap = (size) => {
+  const target = new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
+  Object.assign(target.depthTexture, { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  return target;
+};
+// one map covers the lot; a second frames just the modeled room, fine enough for chair legs and window bars
+const shadow = depthMap(3072), roomShadow = depthMap(3072);
+const shared = {
+  shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, roomShadow: { value: roomShadow.depthTexture }, roomShadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
+  sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
+};
+const floors = Object.fromEntries(house.floors.map((d) => [d.id, new Floor(d, house.rooms, lightmap, shared, buildFan, d.id === "main" ? living : undefined)]));
+for (const [id, f] of Object.entries(floors)) { scene.add(f.group); f.uniforms.storey.value = STOREY[id]; f.group.position.y = STOREY[id]; }
+const caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), casting = new THREE.Scene(), roomCasting = new THREE.Scene();
+casting.add(new THREE.Mesh(mergeGeometries(Object.entries(floors).map(([id, f]) => f.casters().translate(0, STOREY[id], 0))), caster));
+roomCasting.add(casting.children[0].clone(), ...living.casters.map((g) => new THREE.Mesh(g, caster)));
+function cast(target, scene, matrix, center, half, direction) {
+  const eye = new THREE.OrthographicCamera(-half, half, half, -half, 10, 290);
+  eye.position.copy(center).addScaledVector(direction, 120);
+  eye.lookAt(center);
+  eye.updateMatrixWorld();
+  matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+  renderer.setRenderTarget(target);
+  renderer.clear();
+  renderer.render(scene, eye);
+  renderer.setRenderTarget(null);
+}
+function castShadow(direction) {
+  cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(55, 4, 38), 62, direction);
+  cast(roomShadow, roomCasting, shared.roomShadowMatrix.value, new THREE.Vector3(64.7, 4, 23.2), 17, direction);
+}
+
+// ---- time and weather: the real ones unless the preview panel overrides them
+const real = { condition: report.condition, cloud: report.cloud, temperature: report.temperature, wind: report.wind, from: report.from };
+const preview = { live: true, hour: 0, ...real };
+if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get("hour"), condition: params.get("sky") ?? "sunny", cloud: +(params.get("cloud") ?? 0) });
+const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
+const midnight = new Date(today.getFullYear(), month - 1, day).getTime();
+const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
+const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
+scene.add(yard.group);
+const sheltered = floors.main.data.slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));
+const weather = new Weather((x, z) => yard.heightAt(x, z), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
+scene.add(weather.group);
+let now = null, settled = 0, aiming;
+const LABEL = { sunny: "Sunny", "clear-night": "Clear", partlycloudy: "Partly cloudy", cloudy: "Cloudy", rainy: "Rain", pouring: "Heavy rain", snowy: "Snow", "snowy-rainy": "Sleet", fog: "Fog", lightning: "Lightning", "lightning-rainy": "Thunderstorm", windy: "Windy", "windy-variant": "Windy", hail: "Hail", exceptional: "Severe weather" };
+const unlit = new THREE.Color();
+function applySky() {
+  const w = preview.live ? real : preview, ms = clock();
+  now = sky(ms, report, w);
+  shared.skyColor.value.set(...now.ambient);
+  shared.sunColor.value.set(...now.sun);
+  shared.sunDir.value.copy(now.direction);
+  shared.indoors.value = 1 + 2.2 * now.day; // eyes adapt to a room by day; without this it reads as dusk
+  shared.wet.value = now.rain ? 1 : 0;
+  shared.snow.value = now.snow ? 0.92 : 0;
+  if (now.sun[0] > 0.002 || !applySky.cast) castShadow(now.direction);
+  applySky.cast = true;
+  aiming = living.bounce.aim(renderer, now).then((shown) => { if (shown) dirty = true; });
+  const [bx, bz] = bearing(w.from + 180), speed = w.wind * 1.467 * 0.6;
+  weather.uniforms.wind.value.set(bx * speed, bz * speed);
+  weather.uniforms.amount.value = now.rain;
+  weather.flakes.amount.value = now.snow;
+  const tone = 0.35 + 0.6 * now.day;
+  weather.uniforms.light.value.set(tone * 0.86, tone * 0.93, tone);
+  const root = document.documentElement;
+  root.style.setProperty("--sky-high", `rgb(${now.high.map(Math.round)})`);
+  root.style.setProperty("--sky-low", `rgb(${now.low.map(Math.round)})`);
+  root.dataset.theme = now.day > 0.42 ? "light" : "dark";
+  unlit.setRGB(...[0.12, 0.13, 0.14].map((v) => v + 0.45 * now.day));
+  const d = new Date(ms);
+  $("#clock").textContent = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+  $("#weather").textContent = `${Math.round(w.temperature)}° ${LABEL[w.condition === "sunny" && now.elevation < 0 ? "clear-night" : w.condition] ?? w.condition}`;
+  dirty = true;
+}
+
+// ---- views
+const ORDER = ["second", "main", "basement"];
+const NAMES = { second: "Second", main: "Main", basement: "Basement" };
+let view = "main", room = null, tween = null, dirty = true;
+/** Where each floor sits and how much of it shows. Below the floor in view, storeys close up into a solid house. */
+function arrange(view) {
+  const hidden = (id) => ({ x: 0, y: STOREY[id], z: 0, opacity: 0, cut: CUT / 12, dim: 1 }), whole = (id, dim) => ({ ...hidden(id), opacity: 1, cut: FULL / 12, dim });
+  const out = { second: hidden("second"), main: hidden("main"), basement: hidden("basement"), yard: { opacity: 1, dim: 1 } };
+  if (view === "all") {
+    const wide = innerWidth > innerHeight, middle = floorBounds("main", 0).getCenter(new THREE.Vector3());
+    ORDER.forEach((id, i) => {
+      const c = floorBounds(id, 0).getCenter(new THREE.Vector3()), at = (i - 1) * (wide ? 64 : 66);
+      out[id] = { x: middle.x - c.x + (wide ? at : 0), y: 0, z: middle.z - c.z + (wide ? 0 : at), opacity: 1, cut: CUT / 12, dim: 1 };
+    });
+    out.yard = { opacity: 0, dim: 1 };
+  } else if (view === "basement") Object.assign(out, { basement: { ...hidden("basement"), opacity: 1 }, yard: { opacity: 0, dim: 1 } });
+  else if (view === "second") Object.assign(out, { second: { ...hidden("second"), opacity: 1 }, main: whole("main", 0.42), basement: whole("basement", 0.42), yard: { opacity: 1, dim: 0.42 } });
+  else Object.assign(out, { main: { ...hidden("main"), opacity: 1 }, basement: whole("basement", 1) });
+  return out;
+}
+function floorBounds(id, y) {
+  const b = new THREE.Box3(), { slabs, walls } = floors[id].data;
+  for (const [x, z, w, d] of [...slabs.map((s) => s.rect), ...walls]) b.expandByPoint(new THREE.Vector3(x / 12, y, z / 12)).expandByPoint(new THREE.Vector3((x + w) / 12, y + CUT / 12, (z + d) / 12));
+  return b;
+}
+let anim = arrange(view);
+
+function groupOf(id) {
+  const fixture = Object.values(floors).flatMap((f) => f.data.fixtures).find((f) => f.entity === id);
+  return house.rooms[fixture.room].controls.find((c) => entityIds(c.entity).includes(id))?.entity ?? id;
+}
+const entityIds = (id) => states[id].members || [id];
+const isOn = (id) => entityIds(id).some((m) => states[m].state === "on");
+function call(service, id, data = {}) {
+  for (const m of entityIds(id)) set(m, data);
+  toast(`Simulated ${service} · ${states[id].name}`);
+  refresh();
+}
+const toggle = (id) => call(`${id.split(".")[0]}.turn_${isOn(id) ? "off" : "on"}`, id, { state: isOn(id) ? "off" : "on" });
+function toggleRoom(id) {
+  const { lights, name } = house.rooms[id], on = lit(id);
+  for (const l of lights) states[l].state = on ? "off" : "on";
+  toast(`Simulated ${on ? "off" : "on"} · ${name}`);
+  refresh();
+}
+const lit = (id) => house.rooms[id].lights.some((l) => states[l].state === "on");
+let toastTimer;
+function toast(text) {
+  $("#toast").textContent = text;
+  $("#toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("#toast").classList.remove("show"), 1600);
+}
+
+// ---- camera
+function frame(bounds, polar, azimuth) {
+  const center = bounds.getCenter(new THREE.Vector3()), dir = new THREE.Vector3().setFromSphericalCoords(1, polar, azimuth), probe = camera.clone();
+  const { width, height } = renderer.domElement.getBoundingClientRect(), pad = insets();
+  const box = { l: (pad.left / width) * 2 - 1, r: 1 - (pad.right / width) * 2, b: (pad.bottom / height) * 2 - 1, t: 1 - (pad.top / height) * 2 };
+  const corners = [];
+  for (const x of [bounds.min.x, bounds.max.x]) for (const y of [bounds.min.y, bounds.max.y]) for (const z of [bounds.min.z, bounds.max.z]) corners.push(new THREE.Vector3(x, y, z));
+  let lo = 12, hi = 760, target = center.clone(), ok = target;
+  for (let i = 0; i < 26; i++) {
+    const d = (lo + hi) / 2;
+    target = center.clone();
+    let span;
+    for (let j = 0; j < 4; j++) {
+      probe.position.copy(target).addScaledVector(dir, d);
+      probe.lookAt(target);
+      probe.updateMatrixWorld();
+      const p = corners.map((c) => c.clone().project(probe));
+      const x = [Math.min(...p.map((q) => q.x)), Math.max(...p.map((q) => q.x))], y = [Math.min(...p.map((q) => q.y)), Math.max(...p.map((q) => q.y))];
+      span = [x[1] - x[0], y[1] - y[0]];
+      const half = Math.tan((camera.fov * Math.PI) / 360) * d;
+      const right = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(probe.matrixWorld, 1);
+      target.addScaledVector(right, ((x[0] + x[1]) / 2 - (box.l + box.r) / 2) * half * camera.aspect).addScaledVector(up, ((y[0] + y[1]) / 2 - (box.b + box.t) / 2) * half);
+    }
+    if (span[0] <= box.r - box.l && span[1] <= box.t - box.b) { hi = d; ok = target.clone(); } else lo = d;
+  }
+  return { target: ok, position: ok.clone().addScaledVector(dir, hi) };
+}
+const narrow = () => innerWidth < 720;
+function insets() {
+  const panel = room ? $("#panel").getBoundingClientRect() : null;
+  return narrow() ? { left: 12, right: 12, top: 130, bottom: panel ? panel.height + 40 : 96 } : { left: 60, right: panel ? panel.width + 56 : 140, top: 56, bottom: 36 };
+}
+const ANGLE = { yard: [0.86, 0.36], all: [0.5, 0], second: [0.62, 0.16], main: [0.62, 0.16], basement: [0.6, 0.16] };
+function go() {
+  const layout = arrange(view);
+  let b = new THREE.Box3(), [polar, azimuth] = ANGLE[view];
+  if (narrow() && view !== "yard") azimuth = 0;
+  if (view === "yard") b.set(new THREE.Vector3(-8, -8, -18), new THREE.Vector3(108, 10, 96));
+  else for (const id of view === "all" ? ORDER : [view]) b.union(floorBounds(id, 0).translate(new THREE.Vector3(layout[id].x, layout[id].y, layout[id].z)));
+  if (room) {
+    floors[view].setFocus(room);
+    b = floors[view].roomBox(room).translate(new THREE.Vector3(0, layout[view].y, 0));
+    b.max.y += CUT / 12;
+    [polar, azimuth] = room === living.id ? [0.8, 0.44] : [0.58, 0.12];
+  }
+  const to = frame(b, polar, azimuth);
+  tween = {
+    start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : 760, to, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
+    from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id].uniforms.focus.value) },
+  };
+  go.ran = true;
+  controls.enabled = false;
+  dirty = true;
+}
+function setView(next, nextRoom = null) {
+  view = next;
+  room = nextRoom;
+  if (!room) picked = null;
+  refresh();
+  go();
+}
+
+// ---- what deserves attention, most urgent first; everything else stays quiet until someone touches the map
+const ICON = {
+  unlocked: '<path d="M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5z"/>', locked: '<path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z"/>', door: '<path d="M6 21V3h12v18M4 21h16M14.5 12v1"/>',
+  cover: '<path d="M4 20V9l8-5 8 5v11M7 12h10M7 15h10M7 18h10"/>', media: '<path d="M9 18V6l10-2v12M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0zM19 16a3 2 0 1 1-6 0 3 2 0 0 1 6 0z"/>',
+  tv: '<path d="M3 5h18v12H3zM8 21h8"/>', switch: '<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 5h-2M8 3v3M12 3v3"/>', robot: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>',
+  charge: '<path d="M13 3L6 13h5l-1 8 7-10h-5z"/>', heat: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 1 1 2 1 2 0 0-2 0-4 1-6z"/>', power: '<path d="M12 3v8M7 6.5a7.5 7.5 0 1 0 10 0"/>',
+};
+const svg = (name) => `<svg viewBox="0 0 24 24">${ICON[name]}</svg>`;
+function news() {
+  const list = [], say = (entity, rank, icon, text, alert) => list.push({ entity, rank, icon, text, alert });
+  const door = (lock, contact, name) => { if (states[contact].state === "on") say(lock, 100, "door", `${name} open`, true); else if (states[lock].state !== "locked") say(lock, 90, "unlocked", `${name} unlocked`, true); };
+  door(DOOR, OPEN, "Front door");
+  door("lock.basement_door", "binary_sensor.basement_door_contact", "Basement door");
+  if (states[GARAGE].state !== "closed") say(GARAGE, 95, "cover", "Garage open", true);
+  for (const f of Object.values(floors).flatMap((f) => f.data.fixtures)) {
+    const s = states[f.entity];
+    if (f.entity.startsWith("vacuum.") && s.state === "cleaning") say(f.entity, 60, "robot", "Matic cleaning");
+    if (f.entity.startsWith("media_player.") && s.state === "playing") say(f.entity, 50, f.entity === TV ? "tv" : "media", f.entity === TV ? "TV on" : `${s.name} playing`);
+    if (f.entity.startsWith("switch.") && s.state === "on") say(f.entity, 40, "switch", "Espresso machine on");
+    if (f.entity.startsWith("climate.") && s.action === "heating") say(f.entity, 20, "heat", `Heating · ${s.temperature}°`);
+  }
+  if (states[CHARGE].state === "charging") say(CHARGE, 55, "charge", `Nausea ${Math.round(states["sensor.nausea_battery_level"].state)}%`);
+  return list.sort((a, b) => b.rank - a.rank);
+}
+let active = new Map(), awake = 0;
+const tags = new Map(), anchors = [];
+function tag(key, className, onTap, anchor) {
+  const el = document.createElement("button");
+  el.className = `tag ${className}`;
+  el.addEventListener("click", onTap);
+  $("#tags").append(el);
+  tags.set(key, el);
+  anchors.push({ el, key, ...anchor });
+  return el;
+}
+for (const [id, r] of Object.entries(house.rooms)) {
+  const [x, z, w, d] = floors[r.floor].data.slabs.filter((s) => s.room === id).sort((a, b) => b.rect[2] * b.rect[3] - a.rect[2] * a.rect[3])[0].rect;
+  const el = tag(id, "room", (event) => (event.target.closest("i") ? toggleRoom(id) : openRoom(id)), { floor: r.floor, room: id, x: x + w / 2, z: z + d / 2, h: 4, area: w * d });
+  el.innerHTML = `<span>${r.name.replace(/^(Main|Second) Floor /, "")}</span>${r.lights.length ? `<i>${svg("power")}</i>` : ""}`;
+  el.classList.toggle("bare", !r.lights.length);
+}
+for (const f of Object.values(floors))
+  for (const { entity, room, x, y } of f.data.fixtures)
+    if (!entity.startsWith("light.")) tag(entity, "device", () => tapDevice(entity), { floor: f.id, room, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
+tag(CHARGE, "device", () => setView("main", "garage"), { floor: "main", room: "garage", device: true, x: 474, z: 566, h: 60 });
+for (const id of ORDER) {
+  const b = floorBounds(id, 0);
+  tag(`floor-${id}`, "storey", () => setView(id), { floor: id, storey: true, x: b.getCenter(new THREE.Vector3()).x * 12, z: b.max.z * 12 + 40, h: 0 });
+}
+function tapDevice(id) {
+  const s = states[id], domain = id.split(".")[0];
+  if (domain === "lock") call(s.state === "locked" ? "lock.unlock" : "lock.lock", id, { state: s.state === "locked" ? "unlocked" : "locked" });
+  else if (domain === "cover") call("cover.toggle", id, { state: s.state === "closed" ? "open" : "closed" });
+  else if (domain === "switch") call("switch.toggle", id, { state: s.state === "on" ? "off" : "on" });
+  else if (domain === "media_player") call("media_player.media_play_pause", id, { state: s.state === "playing" ? (id === TV ? "off" : "idle") : "playing" });
+  else if (domain === "vacuum") call(s.state === "cleaning" ? "vacuum.return_to_base" : "vacuum.start", id, { state: s.state === "cleaning" ? "docked" : "cleaning" });
+  else toast(`${s.name} opens its details in the real card`);
+}
+const rank = (a) => (active.has(a.key) ? 1e10 + active.get(a.key).rank : a.device ? 1e8 : (a.area || 0) + (a.room && lit(a.room) ? 1e9 : a.room && house.rooms[a.room].lights.length ? 5e8 : 0));
+function placeTags() {
+  const { width, height } = renderer.domElement.getBoundingClientRect(), taken = [], p = new THREE.Vector3(), open = performance.now() < awake;
+  const blocks = [...document.querySelectorAll("#top, #nav, #tools")].filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.getBoundingClientRect());
+  for (const r of blocks) taken.push([r.left, r.top, r.right, r.bottom]);
+  document.body.classList.toggle("awake", open);
+  for (const a of anchors.sort((m, n) => rank(n) - rank(m))) {
+    const here = view === a.floor || (view === "yard" && a.floor === "main"), loud = active.has(a.key);
+    let show = !tween && (a.storey ? view === "all" : room ? here && room === a.room && !!a.device && (loud || open) : view === "all" ? loud && active.get(a.key).alert : here && (loud || (view !== "yard" && (open || (!a.device && lit(a.room))))));
+    if (show) {
+      const g = floors[a.floor].group.position;
+      p.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera);
+      const x = ((p.x + 1) / 2) * width, y = ((1 - p.y) / 2) * height, w = a.el.offsetWidth / 2, h = a.el.offsetHeight / 2;
+      const shift = (a.storey ? [0] : [0, 28, -28, 46, -46]).find((s) => !taken.some((t) => x - w < t[2] && x + w > t[0] && y + s - h < t[3] && y + s + h > t[1])) ?? (a.storey || loud ? 0 : undefined);
+      if (shift === undefined || x < w || y < 0 || x > width - w || y > height) show = false;
+      else {
+        taken.push([x - w, y + shift - h, x + w, y + shift + h]);
+        a.el.style.transform = `translate(${Math.round(x - w)}px, ${Math.round(y + shift - h)}px)`;
+      }
+    }
+    a.el.classList.toggle("show", show);
+  }
+}
+/** Touching the map names everything for a few seconds; a minute of nothing returns it to the main floor. */
+let sleepTimer, homeTimer;
+function wake() {
+  awake = performance.now() + 7000;
+  dirty = true;
+  clearTimeout(sleepTimer);
+  clearTimeout(homeTimer);
+  sleepTimer = setTimeout(() => (dirty = true), 7050);
+  homeTimer = setTimeout(() => { $("#preview").classList.remove("open"); setView("main"); }, 60000);
+}
+addEventListener("pointerdown", wake, { capture: true });
+
+// ---- panel
+let picked = null;
+function openRoom(id, light = null) {
+  picked = light;
+  setView(house.rooms[id].floor, id);
+}
+const SWATCHES = [[255, 214, 160], [255, 176, 92], [255, 96, 90], [255, 96, 170], [150, 120, 255], [90, 150, 255], [90, 220, 190], [140, 220, 110]];
+function renderPanel() {
+  const panel = $("#panel");
+  panel.classList.toggle("open", !!room);
+  if (!room) return;
+  const r = house.rooms[room];
+  const rows = r.controls.length ? r.controls.map((c) => ({ id: c.entity, name: c.name })) : r.lights.map((l) => ({ id: l, name: states[l].name }));
+  const covered = new Set(rows.flatMap((c) => entityIds(c.id)));
+  for (const l of r.lights) if (!covered.has(l)) rows.push({ id: l, name: states[l].name });
+  if (picked && !rows.some((c) => c.id === picked)) rows.unshift({ id: picked, name: states[picked].name });
+  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${r.name}</h2></header>${rows.length ? "" : '<p class="empty">No lights here yet.</p>'}`;
+  $("#back").onclick = () => setView(view);
+  for (const row of rows) {
+    const members = entityIds(row.id), on = isOn(row.id), first = states[members.find((m) => states[m].state === "on") || members[0]];
+    const el = document.createElement("section");
+    el.className = on ? "row on" : "row";
+    el.style.setProperty("--glow", `rgb(${first.rgb || [255, 214, 160]})`);
+    const { dims, colors } = states[row.id], level = first.brightness ?? 255, percent = (v) => `${Math.round((v / 255) * 100)}%`;
+    el.innerHTML = `<button class="power" aria-pressed="${on}"><span>${row.name}</span><b>${!on ? "Off" : dims ? percent(level) : "On"}</b></button>${dims ? `<input type="range" min="3" max="255" value="${level}" aria-label="${row.name} brightness">` : ""}${colors && (row.id === picked || rows.length < 3) ? `<div class="swatches">${SWATCHES.map((c) => `<button style="background:rgb(${c})" data-c="${c}" aria-label="Color ${c}"></button>`).join("")}</div>` : ""}`;
+    el.querySelector(".power").onclick = () => toggle(row.id);
+    if (dims) {
+      const range = el.querySelector("input");
+      range.oninput = () => { for (const m of members) set(m, { state: "on", brightness: +range.value }); el.classList.add("on"); el.querySelector("b").textContent = percent(range.value); dirty = true; };
+      range.onchange = () => call("light.turn_on", row.id);
+    }
+    for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => call("light.turn_on", row.id, { state: "on", rgb: b.dataset.c.split(",").map(Number) });
+    panel.append(el);
+  }
+}
+function refresh() {
+  document.body.classList.toggle("focused", !!room);
+  for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-current", b.dataset.view === view);
+  const list = news();
+  active = new Map(list.map((n) => [n.entity, n]));
+  for (const id of Object.keys(house.rooms)) tags.get(id).classList.toggle("on", lit(id));
+  for (const a of anchors.filter((a) => a.device)) {
+    const s = states[a.key], n = active.get(a.key), domain = a.key.split(".")[0];
+    const icon = { lock: "locked", cover: "cover", switch: "switch", media_player: a.key === TV ? "tv" : "media", vacuum: "robot", sensor: "charge" }[domain];
+    a.el.innerHTML = n ? `${svg(n.icon)}<span>${n.text}</span>` : icon ? svg(icon) : `${s.temperature}°`;
+    a.el.setAttribute("aria-label", n?.text ?? `${s.name}: ${s.state}`);
+    a.el.classList.toggle("alert", !!n?.alert);
+    a.el.classList.toggle("loud", !!n);
+  }
+  for (const id of ORDER) {
+    const count = Object.entries(house.rooms).filter(([r, q]) => q.floor === id && lit(r)).length;
+    tags.get(`floor-${id}`).innerHTML = `${NAMES[id]}<small>${count ? `${count} lit` : "dark"}</small>`;
+  }
+  const rooms = Object.keys(house.rooms).filter(lit).length;
+  $("#status").textContent = rooms ? `${rooms} ${rooms === 1 ? "room" : "rooms"} lit` : "All dark";
+  $("#news").replaceChildren(...list.filter((n) => n.rank > 30).slice(0, 4).map((n) => {
+    const b = document.createElement("button"), a = anchors.find((a) => a.key === n.entity);
+    b.className = n.alert ? "alert" : "";
+    b.innerHTML = `${svg(n.icon)}${n.text}`;
+    b.onclick = () => setView(a.floor, a.room);
+    return b;
+  }));
+  for (const b of document.querySelectorAll("[data-sim]")) b.setAttribute("aria-pressed", SIMS[b.dataset.sim].on());
+  renderPanel();
+  dirty = true;
+}
+
+// ---- preview controls: pretend it is another hour, another sky, or that something happened
+const is = (id, state) => states[id].state === state;
+const flip = (id, on, off) => set(id, { state: is(id, on) ? off : on });
+const SIMS = {
+  "Front door": { on: () => is(OPEN, "on"), go: () => { const open = is(OPEN, "on"); set(OPEN, { state: open ? "off" : "on" }); set(DOOR, { state: open ? "locked" : "unlocked" }); } },
+  Garage: { on: () => is(GARAGE, "open"), go: () => flip(GARAGE, "open", "closed") },
+  TV: { on: () => is(TV, "playing"), go: () => flip(TV, "playing", "off") },
+  Music: { on: () => is(POD, "playing"), go: () => { flip(POD, "playing", "idle"); states[POD].rgb = [255, 120, 70]; } },
+  Matic: { on: () => is(MATIC, "cleaning"), go: () => flip(MATIC, "cleaning", "docked") },
+  Charging: { on: () => is(CHARGE, "charging"), go: () => flip(CHARGE, "charging", "complete") },
+  Heating: { on: () => states["climate.foyer_main_floor_thermostat"].action === "heating", go: () => { for (const c of ["climate.foyer_main_floor_thermostat", "climate.landing_second_floor_thermostat"]) states[c].action = states[c].action === "heating" ? "idle" : "heating"; } },
+  "Tesla away": { on: () => is("binary_sensor.garage_tesla_parked", "off"), go: () => flip("binary_sensor.garage_tesla_parked", "off", "on") },
+};
+const SKIES = { Clear: ["sunny", 0], Broken: ["partlycloudy", 45], Overcast: ["cloudy", 100], Rain: ["pouring", 100], Snow: ["snowy", 100], Storm: ["lightning-rainy", 100] };
+$("#sims").innerHTML = Object.keys(SIMS).map((n) => `<button data-sim="${n}">${n}</button>`).join("");
+$("#skies").innerHTML = Object.keys(SKIES).map((n) => `<button data-sky="${n}">${n}</button>`).join("");
+for (const b of document.querySelectorAll("[data-sim]")) b.onclick = () => { SIMS[b.dataset.sim].go(); refresh(); };
+function showPreview() {
+  $("#live").setAttribute("aria-pressed", preview.live);
+  $("#hour").value = preview.live ? (Date.now() - midnight) / 3600000 : preview.hour;
+  for (const b of document.querySelectorAll("[data-sky]")) b.setAttribute("aria-pressed", !preview.live && preview.condition === SKIES[b.dataset.sky][0]);
+  applySky();
+}
+const override = (patch) => { if (preview.live) Object.assign(preview, real, { hour: (Date.now() - midnight) / 3600000 }); Object.assign(preview, { live: false }, patch); showPreview(); };
+$("#hour").oninput = () => override({ hour: +$("#hour").value });
+for (const b of document.querySelectorAll("[data-sky]")) b.onclick = () => { const [condition, cloud] = SKIES[b.dataset.sky]; override({ condition, cloud }); };
+$("#live").onclick = () => { preview.live = true; showPreview(); };
+$("#tune").onclick = () => $("#preview").classList.toggle("open");
+setInterval(() => { if (preview.live) applySky(); }, 60000);
+setInterval(async () => { const r = await json("weather.json"); for (const k of Object.keys(real)) real[k] = r[k]; if (preview.live) applySky(); }, 300000);
+
+// ---- pointer: tap a lamp toggles its group, hold adjusts it; tap a room opens it, hold toggles it
+const ray = new THREE.Raycaster(), pointers = new Set();
+let press = null;
+function hit(event) {
+  const r = renderer.domElement.getBoundingClientRect(), px = event.clientX - r.left, py = event.clientY - r.top;
+  const shown = view === "all" ? ORDER : [view === "yard" ? "main" : view];
+  if (ORDER.includes(view)) {
+    let best = null;
+    for (const { fixture } of floors[view].glows) {
+      if (room && fixture.room !== room) continue;
+      for (const h of [fixture.height, fixture.height / 2]) {
+        const v = floors[view].world(fixture.x, fixture.y, h).project(camera), d = Math.hypot(((v.x + 1) / 2) * r.width - px, ((1 - v.y) / 2) * r.height - py);
+        if (d < (room ? 30 : 20) && (!best || d < best.d)) best = { d, light: fixture.entity };
+      }
+    }
+    if (best) return best;
+  }
+  ray.setFromCamera(new THREE.Vector2((px / r.width) * 2 - 1, 1 - (py / r.height) * 2), camera);
+  const [first] = ray.intersectObjects(shown.flatMap((id) => floors[id].targets.children));
+  return first ? { room: first.object.userData.room } : null;
+}
+const canvas = renderer.domElement;
+canvas.addEventListener("pointerdown", (e) => {
+  pointers.add(e.pointerId);
+  clearTimeout(press?.timer);
+  if (pointers.size > 1 || e.button) return void (press = null);
+  const target = hit(e);
+  press = { x: e.clientX, y: e.clientY, target };
+  press.timer = setTimeout(() => {
+    press = null;
+    if (target?.light) openRoom(floors[view].data.fixtures.find((f) => f.entity === target.light).room, target.light);
+    else if (target?.room && ORDER.includes(view) && house.rooms[target.room].lights.length) toggleRoom(target.room);
+  }, 450);
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) { clearTimeout(press.timer); press = null; }
+});
+canvas.addEventListener("pointerup", (e) => {
+  pointers.delete(e.pointerId);
+  if (!press) return;
+  clearTimeout(press.timer);
+  const { target } = press;
+  press = null;
+  if (!target) return void (room && setView(view));
+  if (target.light) toggle(groupOf(target.light));
+  else if (!ORDER.includes(view)) setView(house.rooms[target.room].floor);
+  else if (target.room !== room) openRoom(target.room);
+});
+canvas.addEventListener("pointercancel", (e) => { pointers.delete(e.pointerId); clearTimeout(press?.timer); press = null; });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+addEventListener("keydown", (e) => { if (e.key === "Escape") setView(room ? view : "main"); });
+for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => setView(b.dataset.view);
+$("#recenter").onclick = go;
+controls.addEventListener("change", () => (dirty = true));
+
+// ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
+// A slow GPU gets fewer pixels in motion, then one sharp frame at rest.
+let last = performance.now(), drawn = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, live = false;
+const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
+const lerp = (a, b, k) => a + (b - a) * k;
+function tick(t0) {
+  requestAnimationFrame(tick);
+  const gap = t0 - last, dt = Math.min(0.25, gap / 1000), time = STILL ? 4.2 : t0 / 1000;
+  last = t0;
+  if (document.hidden) return;
+  if (tween) {
+    const t = Math.min(1, (t0 - tween.start) / tween.duration), k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+    camera.position.lerpVectors(tween.from.position, tween.to.position, k);
+    controls.target.lerpVectors(tween.from.target, tween.to.target, k);
+    camera.lookAt(controls.target);
+    for (const [key, to] of Object.entries(tween.layout)) for (const p of Object.keys(to)) anim[key][p] = lerp(tween.from.layout[key][p], to[p], k);
+    ORDER.forEach((id, i) => (floors[id].uniforms.focus.value = lerp(tween.from.focus[i], tween.focus[i], k)));
+    dirty = true;
+    if (t >= 1) { tween = null; controls.enabled = true; }
+  }
+  if (controls.enabled) controls.update();
+  const alive = live && !STILL && !reduced.matches;
+  if (!dirty && !(alive && t0 - drawn > 40)) {
+    if (streak && !alive && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
+    if (!alive) streak = 0;
+    return;
+  }
+  if (++streak > 2) {
+    slow = gap > 34 ? slow + 1 : 0;
+    if (slow > 3 && moving > 0.6) { moving *= 0.75; slow = 0; }
+    ratio(moving);
+  }
+  dirty = false;
+  draw(time, Math.min(0.25, (t0 - drawn) / 1000) || dt);
+  drawn = t0;
+}
+function draw(time, dt) {
+  live = view !== "basement" && view !== "all" && (now.rain > 0 || now.snow > 0 || now.flash > 0);
+  const flash = now.flash && !STILL && Math.sin(time * 0.9) + Math.sin(time * 0.37) > 1.8 ? 0.5 * Math.abs(Math.sin(time * 23)) : 0;
+  shared.skyColor.value.set(...now.ambient.map((v) => v + flash));
+  for (const id of ORDER) {
+    const f = floors[id], a = anim[id];
+    f.group.position.set(a.x, a.y, a.z);
+    f.group.visible = a.opacity > 0.01;
+    f.uniforms.opacity.value = a.opacity;
+    f.uniforms.cut.value = a.cut;
+    f.uniforms.dim.value = a.dim;
+    f.uniforms.base.value = anim.yard.opacity > 0.5 ? -3.4 : -0.5;
+    f.glass.material.opacity = 0.2 * a.opacity;
+    if (!f.group.visible) continue;
+    const s = f.step(states, reduced.matches || STILL ? 1 : dt, unlit, time);
+    if (s.moving) dirty = true;
+    live ||= s.live;
+  }
+  yard.group.visible = anim.yard.opacity > 0.01;
+  yard.uniforms.opacity.value = anim.yard.opacity;
+  yard.uniforms.dim.value = anim.yard.dim;
+  yard.uniforms.reach.value = now.fog ? 120 : 205;
+  weather.group.visible = yard.group.visible && now.rain + now.snow > 0;
+  weather.rain.visible = weather.splash.visible = now.rain > 0;
+  weather.snow.visible = now.snow > 0;
+  weather.uniforms.time.value = time;
+  weather.uniforms.scale.value = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
+  renderer.render(scene, camera);
+  placeTags();
+  draws++;
+}
+function resize() {
+  const { clientWidth: w, clientHeight: h } = $("#stage");
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  go();
+}
+new ResizeObserver(resize).observe($("#stage"));
+for (const n of params.getAll("sim")) SIMS[n].go();
+showPreview();
+refresh();
+if (params.has("view")) setView(params.get("view"), params.get("room"));
+if (params.has("awake")) awake = Infinity;
+/** ?bench: orbits at full sharpness with no frame cap, shows how this device coped, and leaves the numbers in the server's log. */
+async function bench() {
+  const box = document.createElement("pre"), frame = () => new Promise(requestAnimationFrame), found = [], loaded = Math.round(performance.now()), gl = renderer.getContext();
+  box.id = "bench"; box.textContent = "Measuring for 20 seconds. Keep this open."; document.body.append(box);
+  ratio(SHARP);
+  for (const [name, at, distance, hour] of [["room, sun", [770, 20, 280], 45, 14.5], ["room, lamps", [770, 20, 280], 45, 20], ["whole floor", [600, 0, 380], 150, 20]]) {
+    Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); await aiming;
+    for (const l of house.rooms.living_room.lights) states[l].state = hour > 18 ? "on" : "off";
+    const gaps = []; let was = 0;
+    for (let i = 0, start = performance.now(); performance.now() - start < 6000; i++) {
+      window.atlas.look(...at, 0.85, 0.5 + 0.4 * Math.sin((performance.now() - start) / 900), distance);
+      draw(performance.now() / 1000, 0.016);
+      const t = await frame(); if (i > 5) gaps.push(t - was); was = t;
+    }
+    gaps.sort((a, b) => a - b);
+    found.push(`${name}: ${Math.round(1000 / gaps[gaps.length >> 1])} fps typical, ${Math.round(1000 / gaps[Math.floor(gaps.length * 0.95)])} fps at worst`);
+  }
+  const card = gl.getExtension("WEBGL_debug_renderer_info"), lines = [...found, `${renderer.domElement.width} x ${renderer.domElement.height}, ready in ${(loaded / 1000).toFixed(1)} s`, card ? gl.getParameter(card.UNMASKED_RENDERER_WEBGL) : "unknown GPU"];
+  box.textContent = lines.join("\n");
+  await fetch(`bench?${new URLSearchParams({ result: lines.join(" | ") })}`);
+}
+if (params.has("bench")) aiming.then(bench);
+else requestAnimationFrame(tick);
+const screen = (v) => { const r = canvas.getBoundingClientRect(); v.project(camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
+window.atlas = {
+  look(x, y, z, polar, azimuth, distance) { tween = null; controls.enabled = false; controls.target.set(x / 12, y / 12, z / 12); camera.position.setFromSphericalCoords(distance, polar, azimuth).add(controls.target); camera.lookAt(controls.target); dirty = true; },
+  states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
+  spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
+  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, aimed: () => aiming, info: renderer.info,
+};

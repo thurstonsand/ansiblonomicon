@@ -1,0 +1,40 @@
+# House Atlas 3D
+
+A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. The living room is modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Only the weather is live.
+
+## Private inputs
+
+This repository is public. `site/` (coordinates, survey, map data), `photos/` and `scan/` are ignored here and symlinked from `.amp/in/atlas3d/` in the main checkout, as is Blender's Python in `tools/bpy`. Photos and scans are for measuring and interpretation; models are always drawn clean.
+
+`model/room.py`, `model/furniture.py` and `model/house-before.json` describe the inside of the house. Decide whether they may be public before this branch is pushed.
+
+## Making it
+
+| Step                                     | Command                             | Writes                                                        |
+| ---------------------------------------- | ----------------------------------- | ------------------------------------------------------------- |
+| Measure the plans, light the plain rooms | `HA_TOKEN=… node bake.mjs`          | `model/house-before.json`, `dist/light.bin`, `dist/yard.json` |
+| Apply what the scan and photos corrected | `node patch-house.mjs`              | `dist/house.json`                                             |
+| Build the ceiling fan parts              | `tools/bpy/bin/python model/fan.py` | `dist/fan.glb`                                                |
+| Draft of the room, about 35 s            | `sh bake-remote.sh 1024 48 --few`   | `dist/room.*`, two sun positions                              |
+| Final bake, about 10 min                 | `sh bake-remote.sh 1536 1024`       | `dist/room.*`, 57 sun positions                               |
+| Bundle the page                          | `sh build.sh`                       | `dist/app.bundle.js`                                          |
+| Serve it                                 | `PORT=… ./serve.sh`                 |                                                               |
+
+`bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bake`. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
+
+## Checking it
+
+With the page served on `$PORT`, run one at a time, because they share a debugging port:
+
+```sh
+node capture/shot.mjs shots ./checks.mjs   # gestures
+node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
+node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
+ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at most four
+```
+
+`?bench` on the page measures frame rate on the device that opens it.
+
+## Fans
+
+Each floor's `fans` list in `patch-house.mjs` gives a fan's room, position, blade height, blade count, span and ceiling height, in inches. The main bedroom, both offices and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.

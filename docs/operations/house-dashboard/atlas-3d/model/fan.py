@@ -1,0 +1,13 @@
+"""Writes dist/fan.glb, the parts every ceiling fan is assembled from."""
+
+import sys
+
+sys.path.insert(0, "model")
+import bpy
+import furniture as F
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+F.ceiling_fan()
+bpy.ops.export_scene.gltf(
+    filepath="dist/fan.glb", export_apply=True, export_materials="EXPORT"
+)

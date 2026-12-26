@@ -1,0 +1,11 @@
+# inside of the house, and where it stands
+/site
+/photos
+/scan
+# built or baked
+/dist/
+/shots/
+/node_modules/
+/tools/bpy
+__pycache__/
+*.log

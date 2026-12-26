@@ -53,6 +53,10 @@ ignore = [
   "E501", # line too long (handled by line-length)
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# Blender scripts: short geometry code built on one star-imported kit.
+"docs/operations/house-dashboard/atlas-3d/**/*.py" = ["B023", "B905", "E731", "E741", "F403", "F405", "I001", "RUF005", "RUF007", "SIM115"]
+
 [tool.ruff.lint.isort]
 combine-as-imports = true
 force-sort-within-sections = true
@@ -74,6 +78,8 @@ exclude = [
   # Research prototypes import tools this repo deliberately does not depend on, so
   # every import is unresolvable here by design. Judging them is the trial's job.
   "docs/wayfinding/**/prototypes",
+  # Runs in Blender's own Python, which has bpy; this repo's environment does not.
+  "docs/operations/house-dashboard/atlas-3d",
 ]
 extraPaths = ["bootstrap/capabilities/agent-harness"]
 stubPath = "stubs"
