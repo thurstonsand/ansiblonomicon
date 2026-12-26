@@ -3,8 +3,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Floor, CUT, FULL } from "./house.js";
 import { loadFans, loadRoom } from "./room.js";
+import { SCENES, drift, swatch } from "./scenes.js";
 import { Yard } from "./yard.js";
-import { Weather, bearing, sky, CONDITIONS } from "./sky.js";
+import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
 const $ = (s) => document.querySelector(s);
 const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); });
@@ -19,10 +20,11 @@ const states = {};
 for (const [id, e] of Object.entries(house.entities)) states[id] = { ...e, state: id.startsWith("light.") ? "off" : e.state };
 const set = (id, patch) => Object.assign(states[id], patch);
 const light = (id, rgb, brightness = 200) => set(id, { state: "on", rgb, brightness });
-// the Tokyo scene as Home Assistant reported it: five colors along each light, the first at the foot
-const TOKYO = [[61, 144, 255], [92, 8, 255], [169, 24, 255], [255, 43, 120], [255, 161, 44]];
-for (const side of ["left", "right"]) set(`light.living_room_floor_light_${side}`, { state: "on", brightness: 120, rgb: TOKYO[0], segments: TOKYO });
-set("light.living_room_wall_wash_right", { state: "on", brightness: 120, rgb: TOKYO[1], segments: [1, 0, 2, 3, 4].map((i) => TOKYO[i]) });
+/** Puts a room's color lights in a Hue scene. */
+function play(id, scene) {
+  for (const l of house.rooms[id].lights) if (house.entities[l].colors) set(l, { state: "on", brightness: SCENES[scene].brightness, scene });
+}
+play("living_room", "tokyo");
 light("light.breakfast_nook_christmas_tree_lights", [255, 176, 92], 170);
 light("light.breakfast_nook_yellow_lamp", [255, 196, 120], 190);
 light("light.breakfast_nook_blue_lamp", [255, 196, 120], 190);
@@ -124,7 +126,10 @@ function applySky() {
   root.dataset.theme = now.day > 0.42 ? "light" : "dark";
   unlit.setRGB(...[0.12, 0.13, 0.14].map((v) => v + 0.45 * now.day));
   const d = new Date(ms);
-  $("#clock").textContent = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+  const zone = { timeZone: "America/New_York" };
+  $("#clock").innerHTML = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", ...zone }).replace(/\s?([AP]M)/, "<small>$1</small>");
+  $("#date").textContent = d.toLocaleDateString("en-US", { weekday: "long", day: "numeric", month: "long", ...zone });
+  drawDay((ms - new Date(ms).setHours(0, 0, 0, 0)) / 3600000, ms);
   $("#weather").textContent = `${Math.round(w.temperature)}° ${LABEL[w.condition === "sunny" && now.elevation < 0 ? "clear-night" : w.condition] ?? w.condition}`;
   dirty = true;
 }
@@ -137,6 +142,14 @@ async function dress(full) {
   roomCaster.geometry = detail.surface;
   castShadow(now.direction);
   dirty = true;
+}
+
+/** The day as a strip of half hours under the clock, taller while the sun is up, and as the sun's arc in the preview panel. */
+function drawDay(hour, ms) {
+  const start = new Date(ms).setHours(0, 0, 0, 0), up = (h) => sunAt(start + h * 3600000, report.lat, report.lon).elevation;
+  $("#day").innerHTML = Array.from({ length: 48 }, (_, i) => `<line x1="${i * 4 + 1}" x2="${i * 4 + 1}" y1="${up(i / 2) > 0 ? 0 : 4}" y2="10" class="${Math.abs(i / 2 - hour) < 0.26 ? "now" : i / 2 < hour ? "past" : ""}"/>`).join("");
+  const W = 272, at = (h) => [13 + (h / 24) * (W - 26), 46 - up(h) * 0.5], path = Array.from({ length: 97 }, (_, i) => at(i / 4).map((v) => v.toFixed(1)).join()).join(" "), [x, y] = at(hour);
+  $("#arc").innerHTML = `<clipPath id="above"><rect width="${W}" height="46"/></clipPath><path class="land" d="M0 46H${W}"/><polyline class="night" points="${path}"/><polyline class="sunlit" clip-path="url(#above)" points="${path}"/><circle class="${y < 46 ? "sunlit" : "night"}" cx="${x}" cy="${y}" r="7"/>`;
 }
 
 // ---- views
@@ -223,7 +236,7 @@ function frame(bounds, polar, azimuth) {
 const narrow = () => innerWidth < 720;
 function insets() {
   const panel = room ? $("#panel").getBoundingClientRect() : null;
-  return narrow() ? { left: 12, right: 12, top: 130, bottom: panel ? panel.height + 40 : 96 } : { left: 60, right: panel ? panel.width + 56 : 140, top: 56, bottom: 36 };
+  return narrow() ? { left: 12, right: 12, top: 168, bottom: panel ? panel.height + 40 : 96 } : { left: 60, right: panel ? panel.width + 56 : 140, top: 56, bottom: 36 };
 }
 const ANGLE = { yard: [0.86, 0.36], all: [0.5, 0], second: [0.62, 0.16], main: [0.62, 0.16], basement: [0.6, 0.16] };
 function go() {
@@ -367,21 +380,51 @@ function renderPanel() {
   if (picked && !rows.some((c) => c.id === picked)) rows.unshift({ id: picked, name: states[picked].name });
   panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${r.name}</h2></header>${rows.length ? "" : '<p class="empty">No lights here yet.</p>'}`;
   $("#back").onclick = () => setView(view);
+  cards.length = 0;
   for (const row of rows) {
     const members = entityIds(row.id), on = isOn(row.id), first = states[members.find((m) => states[m].state === "on") || members[0]];
-    const el = document.createElement("section");
-    el.className = on ? "row on" : "row";
-    el.style.setProperty("--glow", `rgb(${first.rgb || [255, 214, 160]})`);
-    const { dims, colors } = states[row.id], level = first.brightness ?? 255, percent = (v) => `${Math.round((v / 255) * 100)}%`;
-    el.innerHTML = `<button class="power" aria-pressed="${on}"><span>${row.name}</span><b>${!on ? "Off" : dims ? percent(level) : "On"}</b></button>${dims ? `<input type="range" min="3" max="255" value="${level}" aria-label="${row.name} brightness">` : ""}${colors && (row.id === picked || rows.length < 3) ? `<div class="swatches">${SWATCHES.map((c) => `<button style="background:rgb(${c})" data-c="${c}" aria-label="Color ${c}"></button>`).join("")}</div>` : ""}`;
+    const el = document.createElement("section"), { dims, colors } = states[row.id], level = first.brightness ?? 255, percent = (v) => Math.round((v / 255) * 100);
+    const face = (v) => `<b>${!on && !v ? "Off" : dims ? percent(v || level) : "On"}</b><span>${row.name}</span>`;
+    const show = (v) => { el.style.setProperty("--level", `${v ? (dims ? percent(v) : 100) : 0}%`); for (const f of el.querySelectorAll(".face")) f.innerHTML = face(v); };
+    el.className = `row${on ? " on" : ""}${dims ? " dims" : ""}`;
+    // the words are drawn twice, light on the card and dark on the part the lamp's color has filled
+    el.innerHTML = `<div class="card"><div class="face"></div><div class="fill"><div class="face"></div></div>${dims ? `<input type="range" min="3" max="255" value="${level}" aria-label="${row.name} brightness">` : ""}<button class="power" aria-pressed="${on}" aria-label="${row.name}">${svg("power")}</button></div>${colors && row.id === picked ? `<div class="swatches">${SWATCHES.map((c) => `<button style="background:rgb(${c})" data-c="${c}" aria-label="Color ${c}"></button>`).join("")}</div>` : ""}`;
+    show(on ? level : 0);
     el.querySelector(".power").onclick = () => toggle(row.id);
     if (dims) {
       const range = el.querySelector("input");
-      range.oninput = () => { for (const m of members) set(m, { state: "on", brightness: +range.value }); el.classList.add("on"); el.querySelector("b").textContent = percent(range.value); dirty = true; };
+      range.oninput = () => { for (const m of members) set(m, { state: "on", brightness: +range.value }); el.classList.add("on"); show(+range.value); dirty = true; };
       range.onchange = () => call("light.turn_on", row.id);
     }
-    for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => call("light.turn_on", row.id, { state: "on", rgb: b.dataset.c.split(",").map(Number), segments: undefined });
+    for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => call("light.turn_on", row.id, { state: "on", rgb: b.dataset.c.split(",").map(Number), segments: undefined, scene: undefined });
     panel.append(el);
+    cards.push({ el, members });
+  }
+  const tuned = r.lights.filter((l) => house.entities[l].colors);
+  if (tuned.length) {
+    const list = document.createElement("div");
+    list.className = "scenes";
+    for (const [key, scene] of Object.entries(SCENES)) {
+      const b = document.createElement("button");
+      b.innerHTML = `<i style="background:${swatch(scene)}"></i>${scene.name}`;
+      b.setAttribute("aria-pressed", tuned.every((l) => states[l].state === "on" && states[l].scene === key));
+      b.onclick = () => { play(room, key); toast(`Simulated scene · ${scene.name}`); refresh(); };
+      list.append(b);
+    }
+    panel.append(list);
+  }
+  tint();
+}
+const cards = [];
+/** Colors each card with what its lamps show at this moment. */
+function tint() {
+  const glass = (c) => `rgb(${c.map((v) => Math.round(v * 0.66 + 255 * 0.34))})`;
+  for (const { el, members } of cards) {
+    const lit = members.map((m) => states[m]).filter((s) => s.state === "on"), colors = lit.map((s) => s.rgb || [255, 214, 160]);
+    if (!colors.length) continue;
+    if (lit.length === 1 && lit[0].segments) colors.push(...lit[0].segments.slice(1));
+    el.style.setProperty("--fill", colors.length > 1 ? `linear-gradient(90deg, ${colors.map(glass).join(", ")})` : glass(colors[0]));
+    el.style.setProperty("--glow", `rgb(${colors[0].map(Math.round)})`);
   }
 }
 function refresh() {
@@ -507,7 +550,8 @@ controls.addEventListener("change", () => (dirty = true));
 
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
 // A slow GPU gets fewer pixels in motion, then one sharp frame at rest.
-let last = performance.now(), drawn = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, live = false;
+let last = performance.now(), drawn = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, live = false, calm = false, posed = 0;
+const roomOf = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => r.lights.map((l) => [l, id]))), scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
 function tick(t0) {
@@ -527,7 +571,7 @@ function tick(t0) {
   }
   if (controls.enabled) controls.update();
   const alive = live && !STILL && !reduced.matches;
-  if (!dirty && !(alive && t0 - drawn > 40)) {
+  if (!dirty && !(alive && t0 - drawn > (calm ? 90 : 40))) {
     if (streak && !alive && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
     if (!alive) streak = 0;
     return;
@@ -545,6 +589,14 @@ function draw(time, dt) {
   live = view !== "basement" && view !== "all" && (now.rain > 0 || now.snow > 0 || now.flash > 0);
   const flash = now.flash && !STILL && Math.sin(time * 0.9) + Math.sin(time * 0.37) > 1.8 ? 0.5 * Math.abs(Math.sin(time * 23)) : 0;
   shared.skyColor.value.set(...now.ambient.map((v) => v + flash));
+  let drifting = false;
+  scened.forEach((id, place) => {
+    const s = states[id];
+    if (!s.scene || s.state !== "on") return;
+    drift(s, place, STILL ? posed : reduced.matches ? 0 : time);
+    drifting ||= floors[house.rooms[roomOf[id]].floor].group.visible;
+  });
+  if (drifting && room) tint();
   for (const id of ORDER) {
     const f = floors[id], a = anim[id];
     f.group.position.set(a.x, a.y, a.z);
@@ -567,6 +619,8 @@ function draw(time, dt) {
   weather.rain.visible = weather.splash.visible = now.rain > 0;
   weather.snow.visible = now.snow > 0;
   weather.uniforms.time.value = time;
+  calm = drifting && !live;
+  live ||= drifting;
   weather.uniforms.scale.value = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
   renderer.render(scene, camera);
   placeTags();
@@ -613,7 +667,9 @@ window.atlas = {
   look(x, y, z, polar, azimuth, distance) { tween = null; controls.enabled = false; controls.target.set(x / 12, y / 12, z / 12); camera.position.setFromSphericalCoords(distance, polar, azimuth).add(controls.target); camera.lookAt(controls.target); dirty = true; },
   /** Looks from one spot in the room to another, in plan inches, the way a photo was taken. */
   stand(eye, target, fov) { tween = null; controls.enabled = false; camera.fov = fov; camera.near = 0.3; camera.updateProjectionMatrix(); const [a, b] = [eye, target].map(([x, y, z]) => new THREE.Vector3(x / 12, y / 12, z / 12)); controls.target.copy(b); camera.position.copy(a); camera.lookAt(b); dirty = true; },
+  /** With ?still, shows drifting scenes as they stand after `seconds`, so a film can be taken frame by frame. */
+  pose(seconds) { posed = seconds; dirty = true; return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); },
   states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
   spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
-  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, aimed: () => Promise.all([aiming, dressing]), full: () => living.shown !== living.far, info: renderer.info,
+  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, get drifting() { return calm; }, aimed: () => Promise.all([aiming, dressing]), full: () => living.shown !== living.far, info: renderer.info,
 };

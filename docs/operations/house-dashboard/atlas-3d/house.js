@@ -642,7 +642,7 @@ export class Floor {
       g.color.lerp(color, k);
       g.bands?.forEach((c, i) => {
         const goal = s.segments ? tint(s.segments[i]) : color;
-        if (target && Math.hypot(c.r - goal.r, c.g - goal.g, c.b - goal.b) > 0.01) moving = true;
+        if (target && !s.scene && Math.hypot(c.r - goal.r, c.g - goal.g, c.b - goal.b) > 0.01) moving = true;
         c.lerp(goal, k);
       });
       const lamplit = (out, c) => out.copy(unlit).lerp(new THREE.Color(1, 1, 1).lerp(c, 0.55).convertLinearToSRGB(), Math.min(1, 1.4 * g.level ** 0.3));

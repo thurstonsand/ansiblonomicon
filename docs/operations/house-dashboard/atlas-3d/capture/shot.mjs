@@ -37,7 +37,7 @@ const settle = async () => {
     await sleep(250);
     const n = await run("window.atlas && !atlas.busy ? atlas.draws : -1");
     if (logs.some((l) => l?.includes("context"))) { chrome.kill(); console.log("no GL context, rerun"); process.exit(75); }
-    if (n > 0 && n === prev) return;
+    if (n > 0 && (n === prev || (prev > 0 && (await run("atlas.drifting"))))) return; // a drifting scene never stops drawing
     prev = n;
   }
   console.log("never settled", logs);

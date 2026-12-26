@@ -9,7 +9,7 @@ export default async ({ open, shot, run, settle }) => {
   for (const n of (process.env.ONLY ?? Object.keys(VIEWS).join()).split(",")) {
     const [eye, to, scene] = VIEWS[n];
     await open("still=1&view=main&room=living_room&hour=23.5&date=12-25", 1200, 900);
-    await run(`for (const k in atlas.states) if (k.startsWith("light.") && (${scene === "lamps"} ? !/living_room_(front|rear)/.test(k) : !/living_room_(floor_light|wall_wash)/.test(k))) atlas.states[k].state = "off"; else if (k.startsWith("light.living_room")) atlas.states[k].state = "on"; for (const k in atlas.states) if (atlas.states[k].segments) atlas.states[k].segments = ${JSON.stringify(seen[n] ?? null)} ?? atlas.states[k].segments; for (const q of ["#panel", "#top", "#tools", "#tags", "#nav"]) document.querySelector(q).style.display = "none"; atlas.refresh()`);
+    await run(`for (const k in atlas.states) if (k.startsWith("light.") && (${scene === "lamps"} ? !/living_room_(front|rear)/.test(k) : !/living_room_(floor_light|wall_wash)/.test(k))) atlas.states[k].state = "off"; else if (k.startsWith("light.living_room")) atlas.states[k].state = "on"; for (const k in atlas.states) if (atlas.states[k].scene) { atlas.states[k].segments = ${JSON.stringify(seen[n] ?? null)} ?? atlas.states[k].segments; atlas.states[k].scene = undefined; } for (const q of ["#panel", "#top", "#tools", "#tags", "#nav"]) document.querySelector(q).style.display = "none"; atlas.refresh()`);
     await settle(); await run(`atlas.stand(${JSON.stringify(eye)}, ${JSON.stringify(to)}, 53)`); await settle(); await shot(n);
   }
 };

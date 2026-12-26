@@ -26,7 +26,11 @@ Each bake writes a room twice. Floor views draw `room.far.*` and `sun/far/`, abo
 
 ## Lights that show several colors
 
-The two floor lights and the wall washer are baked one zone at a time. `room.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light. While a dynamic Hue scene runs, Home Assistant keeps reporting the colors it started with, so the page cannot follow the drift.
+The two floor lights and the wall washer are baked one zone at a time. `room.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light.
+
+## Dynamic Hue scenes
+
+While a dynamic scene plays, the Hue bridge reports its palette and speed but not the colors the lamps have reached, so neither the bridge nor Home Assistant can say what a lamp shows right now. `scenes.js` holds the palettes as the bridge stores them and walks each light through its scene's colors. The palette is right; the moment is a guess, and so is the pace, which was judged from two photos. A light's `scene` state turns this on, and choosing a color turns it off.
 
 ## Checking it
 
@@ -36,11 +40,14 @@ With the page served on `$PORT`, run one at a time, because they share a debuggi
 node capture/shot.mjs shots ./checks.mjs   # gestures
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
+node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer
 node capture/shot.mjs shots ./detail.mjs   # full detail only while the room is open
 ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at most four
 ```
 
 `capture/night.mjs` stands where the photos in `photos/night/` were taken and renders the same lamps, for judging color and brightness.
+
+`FILM=tokyo ROOM=living_room node capture/shot.mjs shots ./drift.mjs` writes 30 seconds of a scene as frames, 15 a second, for ffmpeg.
 
 `?bench` on the page measures frame rate on the device that opens it.
 
