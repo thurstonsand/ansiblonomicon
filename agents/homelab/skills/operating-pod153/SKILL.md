@@ -106,6 +106,16 @@ Claude Remote Control needs the full-scope login in the keychain, which lapses a
 2. With Cua, press "Continue with Google", choose `thurstonsand@gmail.com`, press "Continue", then "Authorize".
 3. Pipe the code under "Paste this into Claude Code:" into `scripts/claude-login finish` without printing it. It finishes the login and restarts the server so it stops refreshing the replaced token. `scripts/claude-login cancel` abandons a started login.
 
+## Signing Apple builds
+
+The login keychain holds the Apple Development and Developer ID keys, and it is locked in every SSH session. Unlock it in the same session before `xcodebuild` or `codesign`:
+
+```sh
+printf 'unlock-keychain -p "%s" %s\n' "$(scripts/fnox-host get HOMEBREW_SUDO_ASKPASS_PASS)" ~/Library/Keychains/login.keychain-db | security -i
+```
+
+While it is locked, `codesign` fails with `errSecInternalComponent`, and `-allowProvisioningUpdates` can register a certificate whose private key is never saved. Every later build then fails with "Revoke certificate". Add a replacement in Xcode → Settings → Apple Accounts → the team → Manage Certificates → **+** → Apple Development, which leaves existing certificates alone. The first build with a new key raises a "codesign wants to access key" sheet from `SecurityAgent`: enter the login password and press **Always Allow**.
+
 ## Services
 
 | Service                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Declared in                                       |
