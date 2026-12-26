@@ -9,6 +9,14 @@ const redraw = (list, at = (r) => r) => (changes) => changes.flatMap(([[x, z], .
   return to;
 }).forEach((r) => list.push(r));
 const slab = (room, ...rect) => ({ room, rect });
+// The upstairs sheet was lined up by its far outer wall, but its living room is drawn 17.4 inches short, so all before that is too far along x. Moved back, its walls stand on the main floor's, and the window over the front door is centered on it. The guest rooms take up the difference until they are scanned.
+{
+  const { walls, windows, voids, slabs, fixtures, grid } = house.floors.find((f) => f.id === "second"), fix = (x) => +(x < 771 ? x - 17.4 : x).toFixed(1);
+  for (const r of [...walls, ...voids, ...slabs.map((s) => s.rect)]) { const end = fix(r[0] + r[2]); r[0] = fix(r[0]); r[2] = +(end - r[0]).toFixed(1); }
+  for (const w of windows) { w[0] = fix(w[0]); w[2] = fix(w[2]); }
+  for (const f of fixtures) f.x = fix(f.x);
+  grid.x = fix(grid.x);
+}
 house.modeled = {};
 for (const f of house.floors) f.fans = [];
 const rooms = await Promise.all(fs.readdirSync("rooms").sort().map(async (name) => ({ id: name.replace(".mjs", ""), room: (await import(`./rooms/${name}`)).default })));
