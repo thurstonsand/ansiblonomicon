@@ -1522,13 +1522,13 @@ def six_panel(x, z, w, y1, rot):
         L_("stile", a, b, 0.6, y1, 1.4)
         for a, b in ((0, s), (m - s / 2, m + s / 2), (w - s, w))
     ]
+    o.append(L_("slab", 0.2, w - 0.2, 0.8, y1 - 0.2, 0.7))
     rows = ((8.6, 32), (39.5, 64), (68, y1 - 5))
     for a, b in ((s, m - s / 2), (m + s / 2, w - s)):
         edges = [0.6, *(v for r in rows for v in r), y1]
         o += [L_("rail", a, b, p, q, 1.4) for p, q in zip(edges[::2], edges[1::2])]
         for p, q in rows:
             o += [
-                L_("panel", a, b, p, q, 0.7),
                 L_("field", a + 1.5, b - 1.5, p + 1.5, q - 1.5, 1.2),
             ]
     for d in (-1, 1):
