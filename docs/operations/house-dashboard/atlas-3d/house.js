@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const FT = 1 / 12;
 export const CUT = 50;
-export const FULL = 108;
+export const FULL = 98;
 const SILL = 30;
 const HEAD = 84;
 const MAX_LIGHTS = 24;
@@ -66,9 +66,9 @@ void main() {
     vec4 lowered = walls * (1.0 - sides);
     top = mix(cut, mix(roof, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
   }
-  if (kind > 6.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(1)} : -0.4;
+  if (kind > 6.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
   else if (kind > 5.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? min(q.y, top) : -0.4;
-  else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(1)};
+  else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(4)};
   else if (kind > 3.5) q.y = clamp(q.y, base, top);
   vec4 p = modelMatrix * vec4(q, 1.0);
   vColor = color; vKind = kind; vNormal = mat3(modelMatrix) * normal;
@@ -523,12 +523,12 @@ export class Floor {
   /** Full-height geometry that blocks the sun, whatever is cut away on screen. */
   casters() {
     const { walls, windows, doors, slabs, voids } = this.data, wide = (a, b, t) => Math.max(Math.abs(b - a), t), parts = [];
-    const living = ([x, z]) => this.id === "second" && x > 640 && x < 900 && z < 186;
+    const living = ([x, z]) => this.id === "second" && x > 630 && x < 900 && z < 186;
     for (const w of walls) {
       if (living(w)) continue;
       if (this.id !== "second" || w[0] !== 920.3) { parts.push(slab(w, -6, FULL + 9, 0)); continue; }
       const [x, z, t, d] = w;
-      parts.push(slab([x, z, t, 245 - z], -6, FULL + 9, 0), slab([x, 307, t, z + d - 307], -6, FULL + 9, 0), slab([x, 245, t, 62], -6, 3, 0), follow(slab([x, 245, t, 62], 0, 1, 0), (at) => 21 + (at - 245) * 0.645, 60));
+      parts.push(slab([x, z, t, 245 - z], -6, FULL + 9, 0), slab([x, 307, t, z + d - 307], -6, FULL + 9, 0), slab([x, 245, t, 62], -6, 13, 0), follow(slab([x, 245, t, 62], 0, 1, 0), (at) => 31 + (at - 245) * 0.645, 60));
     }
     if (this.id === "main") {
       const edges = [626, 710, 732, 801, 824, 928];
@@ -541,12 +541,12 @@ export class Floor {
       parts.push(box(...at, -6, low, 0), box(...at, HEAD, FULL + 9, 0));
     }
     for (const [x1, z1, x2, z2] of doors) {
-      const solid = this.id === "basement" || z1 > 700 || x1 === x2;
+      const solid = this.id === "basement" || z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
       parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5), solid ? 0 : HEAD, FULL + 9, 0));
     }
     const grow = ([x, z, w, d]) => slab([x - 9, z - 9, w + 18, d + 18], FULL, FULL + 9, 0);
     for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow));
-    for (const v of voids) if (v[0] !== 648.3) parts.push(grow(v));
+    for (const v of voids) if (v[0] !== 630.9) parts.push(grow(v));
     return mergeGeometries(parts);
   }
 

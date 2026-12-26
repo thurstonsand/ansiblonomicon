@@ -6,7 +6,7 @@ from kit import *
 from mathutils import Matrix
 import numpy as np
 
-FULL, SILL, HEAD, UP = 108, 30, 84, 117
+FULL, SILL, HEAD, UP = 96, 30, 84, 107
 DOWN = -115.2  # the basement floor
 vault = lambda z: min(
     204, 96 + 0.83 * (z - 190)
@@ -130,14 +130,12 @@ def build(room):
         )
     for floor, y in ((main, 0), (second, UP)):
         for w in floor["walls"]:
-            if (y and w[1] == 179.8 and w[0] > 640 and w[0] < 900) or (
-                y and w[:2] == [642.4, 179.8]
-            ):
+            if y and w[1] == 179.8 and w[0] > 630 and w[0] < 900:
                 continue
             if y and w[0] == 920.3:
                 rect([w[0], 179.8, w[2], 65.2], y, y + UP, "wall")
                 rect([w[0], 307, w[2], 263.9], y, y + UP, "wall")
-                rect([w[0], 245, w[2], 62], y, y + 3, "wall")
+                rect([w[0], 245, w[2], 62], y, 120, "wall")
                 shell.append(
                     slope(
                         w[0],
@@ -151,15 +149,18 @@ def build(room):
                 )
                 continue
             rect(w, y, y + UP, "wall")
-        if y:
-            rect([626.2, 186.3, 5.2, 150], y, y + UP, "wall")
         for w in floor["windows"]:
             if y and w[1] == 182.8 and w[0] > 700:
                 continue
             rect(span(w), y, y + (w[4] if len(w) > 4 else SILL), "wall")
             rect(span(w), y + HEAD, y + UP, "wall")
         for d in floor["doors"]:
-            rect(span(d), y if d[1] > 700 or d[0] == d[2] else y + HEAD, y + UP, "wall")
+            rect(
+                span(d),
+                y if d[1] > 700 or (d[0] == d[2] and d[0] < 360) else y + HEAD,
+                y + UP,
+                "wall",
+            )
     for s in main["slabs"]:
         r = [s["rect"][0] - 3.5, s["rect"][1] - 3.5, s["rect"][2] + 7, s["rect"][3] + 7]
         rect(r, -6, -0.05, "floor")
@@ -190,9 +191,9 @@ def build(room):
     if own is not basement:
         shell.append(box("shell", 640, 450, 9000, 9000, -45, -40, "ground"))
     shell.append(tray((353, 602, 183, 351), TRAYS))
-    rect([574, 351, 107, 67], 96, UP, "ceiling")
+    rect([574, 351, 107, 73], 96, UP, "ceiling")
     rect([602, 313, 12, 38], 96, UP, "ceiling")
-    rect([350, 178, 256, 176], TRAY_TOP + 0.5, UP, "ceiling")
+    rect([350, 178, 256, 176], TRAY_TOP + 0.5, TRAY_TOP + 6, "ceiling")
     for o in shell:
         o.data.transform(Matrix.Translation((0, 0, -base * IN)))
     return own, shell

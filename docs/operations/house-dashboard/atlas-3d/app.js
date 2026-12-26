@@ -60,7 +60,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 Object.assign(controls, { enableDamping: !reduced.matches, dampingFactor: 0.12, minPolarAngle: 0.02, maxPolarAngle: 1.2, minDistance: 18, maxDistance: 760, zoomToCursor: true });
 
 // ---- the sun's view of the whole house, redrawn only when the sun moves
-const STOREY = { basement: -9.6, main: 0, second: 9.75 };
+const STOREY = { basement: -9.6, main: 0, second: 107 / 12 };
 const depthMap = (size) => {
   const target = new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
   Object.assign(target.depthTexture, { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });

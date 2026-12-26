@@ -163,7 +163,7 @@ def grow(
         hair = hair - np.minimum(low, 0)[..., None] * normal
     worn = body.get("collar")
     if worn:
-        shown = at["ear"] < 0.1
+        shown = (at["ear"] < 0.1) & (at["head"] < 0.5)
         hair[shown] = worn.pressed(hair[shown].reshape(-1, 3)).reshape(-1, points, 3)
     low, mid, tip, _ = coat.color(root0, at, rng)
     return {
