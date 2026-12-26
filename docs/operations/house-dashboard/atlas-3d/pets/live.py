@@ -49,9 +49,9 @@ def live(animal, body, planes, tufts=6000):
     # skin stretched across a fold shows its few triangles
     p = smoothed(p, t, ramp(2.0, 3.0, tight) * (tail < 0.1), 10)
     worn = body["collar"]
-    if worn:
-        shown = animal.pinna[k[:, 0]] == 0
-        p[shown] = worn.pressed(p[shown])
+    head = animal.weights[k[:, 0], animal.rig.index["head"]]
+    shown = (animal.pinna[k[:, 0]] == 0) & (head < 0.5)
+    p[shown] = worn.pressed(p[shown])
     solid = []
     for point, normal in planes:
         normal = np.array(normal, float)
@@ -104,8 +104,7 @@ def live(animal, body, planes, tufts=6000):
             out.append((v, f, normals(v, f), np.full((len(v), 3), 0.022)))
     if animal.who == "mochi":
         out.append(whiskers(animal, body))
-    if worn:
-        out += [(a, b, normals(a, b), c) for a, b, c in (worn.band(36), worn.brass(5))]
+    out += [(a, b, normals(a, b), c) for a, b, c, _ in worn.parts(36, 5)]
     return joined(out)
 
 
@@ -189,11 +188,10 @@ def wisps(animal, body, planes, count, p, t, uv, light):
         < 0
     )
     corners[back] = corners[back][:, [1, 0, 2]]
-    if body["collar"]:
-        shown = g["at"]["ear"] < 0.1
-        corners[shown] = (
-            body["collar"].pressed(corners[shown].reshape(-1, 3)).reshape(-1, 3, 3)
-        )
+    shown = (g["at"]["ear"] < 0.1) & (g["at"]["head"] < 0.5)
+    corners[shown] = (
+        body["collar"].pressed(corners[shown].reshape(-1, 3)).reshape(-1, 3, 3)
+    )
     # each corner reads the picture where it lies over the triangle it grows from
     a, b, c = (p[t[tri, i]] for i in range(3))
     e1, e2 = b - a, c - a
@@ -276,6 +274,17 @@ def eye(animal, body, s, across=12, rings=6):
     tri = np.array(tri)
     if np.cross(p[tri[0, 1]] - p[tri[0, 0]], p[tri[0, 2]] - p[tri[0, 0]]) @ n[0] < 0:
         tri = tri[:, ::-1]
+    # a dark lining behind it: past the edge of his lids one would look clean through the hollow head
+    ring = np.cos(q := np.arange(across) * 2 * np.pi / across)[:, None] * u
+    ring = (ring + np.sin(q)[:, None] * w) * 1.35 - 0.3 * fore
+    k = len(p)
+    lining = np.array([(k, k + 1 + i, k + 1 + (i + 1) % across) for i in range(across)])
+    back = np.vstack([-0.3 * fore, ring]) @ r.T * radius + middle
+    if np.cross(back[1] - back[0], back[2] - back[0]) @ (r @ fore) < 0:
+        lining = lining[:, ::-1]
+    p, tri = np.vstack([p, back]), np.vstack([tri, lining])
+    n = np.vstack([n, np.tile(r @ fore, (len(back), 1))])
+    c = np.vstack([c, np.full((len(back), 3), 0.004)])
     return p, tri, n, c
 
 
