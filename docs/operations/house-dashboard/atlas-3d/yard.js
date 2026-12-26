@@ -15,7 +15,7 @@ void main() {
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
-uniform sampler2D paint; uniform sampler2DArray maps; uniform vec4 grid; uniform float dayLayer, opacity, dim, reach; uniform vec4 extent;
+uniform sampler2D paint; uniform sampler2DArray maps; uniform vec4 grid; uniform float dayLayer, opacity, dim, reach; uniform vec2 center; uniform vec4 extent;
 varying vec3 vColor, vWorld, vN; varying float vPainted;
 void main() {
   vec3 n = normalize(vN), albedo = vColor; float ao = 1.0;
@@ -31,9 +31,13 @@ void main() {
   albedo = mix(albedo * (1.0 - 0.38 * wet * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), lying);
   vec3 lit = skyColor * (0.7 + 0.3 * n.y) * ao + sunColor * max(dot(n, sunDir), 0.0) * sunlight(vWorld, n);
   vec3 c = 1.0 - exp(-albedo * lit * dim * 1.35);
-  float d = length(vWorld.xz - vec2(55.0, 42.0));
+  float d = length(vWorld.xz - center);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity * (1.0 - smoothstep(reach * 0.62, reach, d)));
 }`;
+
+/** How far from the house the yard shows, in feet, and the point it is measured from. */
+export const REACH = 205;
+const CENTER = new THREE.Vector2(55, 42);
 
 const tint = (g, color) => {
   if (g.index) g = g.toNonIndexed();
@@ -60,7 +64,7 @@ export class Yard {
     this.group = new THREE.Group();
     this.uniforms = {
       ...shared, maps: main.uniforms.maps, grid: main.uniforms.grid, dayLayer: main.uniforms.dayLayer,
-      paint: { value: null }, opacity: { value: 1 }, dim: { value: 1 }, reach: { value: 200 }, extent: { value: new THREE.Vector4(data.x, data.z, data.size, data.size) },
+      paint: { value: null }, opacity: { value: 1 }, dim: { value: 1 }, reach: { value: REACH }, center: { value: CENTER }, extent: { value: new THREE.Vector4(data.x, data.z, data.size, data.size) },
     };
     const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true });
     const trees = this.scatter();
@@ -69,6 +73,9 @@ export class Yard {
     const land = new THREE.PlaneGeometry(data.size, data.size, data.n - 1, data.n - 1).rotateX(-Math.PI / 2).translate(data.x + data.size / 2, 0, data.z + data.size / 2);
     for (let i = 0; i < data.heights.length; i++) land.attributes.position.setY(i, data.heights[i]);
     land.computeVertexNormals();
+    // the yard has faded out by REACH, so the ground's corners past it would never show
+    const seen = (i) => Math.hypot(land.attributes.position.getX(i) - CENTER.x, land.attributes.position.getZ(i) - CENTER.y) < REACH, corners = land.index.array;
+    land.setIndex(Array.from({ length: corners.length / 3 }, (_, i) => [...corners.slice(i * 3, i * 3 + 3)]).filter((t) => t.some(seen)).flat());
     const parts = [tint(land, null)];
     for (const b of data.buildings) parts.push(...this.neighbor(b));
     const porch = new THREE.Shape(data.porch.map(([x, z]) => new THREE.Vector2(x, -z)));
@@ -76,9 +83,9 @@ export class Yard {
     this.group.add(new THREE.Mesh(mergeGeometries(parts), material));
 
     const winter = month < 2 || month > 10, leaf = month === 9 || month === 10 ? 0x8a5a2c : 0x3f5c35;
-    const pine = mergeGeometries([tint(new THREE.CylinderGeometry(0.02, 0.03, 0.5, 5).translate(0, 0.25, 0), 0x4b3a2e), ...[[0.2, 0.3, 0.42], [0.16, 0.5, 0.36], [0.1, 0.72, 0.3]].map(([r, y, h]) => tint(new THREE.ConeGeometry(r, h, 7).translate(0, y + h / 2 - 0.1, 0), 0x2f4a38))]);
-    const limbs = [tint(new THREE.CylinderGeometry(0.012, 0.028, 0.6, 5).translate(0, 0.3, 0), 0x5b5049)];
-    if (winter) for (let i = 0; i < 11; i++) limbs.push(tint(new THREE.CylinderGeometry(0.002, 0.009, 0.42, 3).translate(0, 0.21, 0).rotateZ(0.35 + (i % 3) * 0.22).rotateY(i * 2.4).translate(0, 0.34 + i * 0.035, 0), 0x6a5e55));
+    const pine = mergeGeometries([tint(new THREE.CylinderGeometry(0.02, 0.03, 0.5, 5, 1, true).translate(0, 0.25, 0), 0x4b3a2e), ...[[0.2, 0.3, 0.42], [0.16, 0.5, 0.36], [0.1, 0.72, 0.3]].map(([r, y, h]) => tint(new THREE.ConeGeometry(r, h, 7, 1, true).translate(0, y + h / 2 - 0.1, 0), 0x2f4a38))]);
+    const limbs = [tint(new THREE.CylinderGeometry(0.012, 0.028, 0.6, 5, 1, true).translate(0, 0.3, 0), 0x5b5049)];
+    if (winter) for (let i = 0; i < 11; i++) limbs.push(tint(new THREE.ConeGeometry(0.009, 0.42, 3, 1, true).translate(0, 0.21, 0).rotateZ(0.35 + (i % 3) * 0.22).rotateY(i * 2.4).translate(0, 0.34 + i * 0.035, 0), 0x6a5e55));
     else limbs.push(tint(new THREE.IcosahedronGeometry(0.27, 1).translate(0, 0.66, 0), leaf), tint(new THREE.IcosahedronGeometry(0.2, 1).translate(0.16, 0.52, 0.06), leaf));
     for (const [kind, geometry] of [["pine", pine], ["hardwood", mergeGeometries(limbs)]]) {
       const some = trees.filter((t) => t.kind === kind), mesh = new THREE.InstancedMesh(geometry, material, some.length);

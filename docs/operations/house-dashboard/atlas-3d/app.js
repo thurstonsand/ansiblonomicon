@@ -9,7 +9,7 @@ import { whereabouts } from "./pets.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
 import { SCENES, drift, swatch, tint as hue } from "./scenes.js";
-import { Yard } from "./yard.js";
+import { REACH, Yard } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
 const $ = (s) => document.querySelector(s);
@@ -660,7 +660,7 @@ function draw(time, dt) {
   yard.group.visible = anim.yard.opacity > 0.01;
   yard.uniforms.opacity.value = anim.yard.opacity;
   yard.uniforms.dim.value = anim.yard.dim;
-  yard.uniforms.reach.value = now.fog ? 120 : 205;
+  yard.uniforms.reach.value = now.fog ? 120 : REACH;
   weather.group.visible = yard.group.visible && now.rain + now.snow > 0;
   weather.rain.visible = weather.splash.visible = now.rain > 0;
   weather.snow.visible = now.snow > 0;
