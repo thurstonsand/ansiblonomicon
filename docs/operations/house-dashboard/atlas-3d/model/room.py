@@ -107,7 +107,8 @@ for r, low, high in R.OPENINGS:
     wall_faces(r, high, TALL, solids)
 for i, p, q, f, sign in runs:
     P = lambda t, o, y: (t, o, y) if i == 0 else (o, t, y)
-    face, back = f + sign * 0.4, f - sign * 0.2
+    # its top edge meets whatever stands on the wall there, such as a wainscot
+    face, back = f + sign * 0.4, f + sign * (getattr(R, "SKIRT", 0.2) - 0.4)
     n = (0, sign, 0) if i == 0 else (sign, 0, 0)
     # one sloped face: a separate top edge would be thinner than a texel
     skirts.append(

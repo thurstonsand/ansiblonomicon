@@ -13,6 +13,7 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 | Measure the plans, light the plain rooms | `HA_TOKEN=… node bake.mjs`             | `model/house-before.json`, `dist/light.bin`, `dist/yard.json` |
 | Apply what the scan and photos corrected | `node patch-house.mjs`                 | `dist/house.json`                                             |
 | Build the ceiling fan parts              | `tools/bpy/bin/python model/fan.py`    | `dist/fan.glb`                                                |
+| Build the Christmas tree                 | `tools/bpy/bin/python model/tree.py`   | `dist/tree/`                                                  |
 | Draft of a room, about 35 s              | `sh bake-remote.sh ROOM 1024 48 --few` | `dist/ROOM/`, two sun positions                               |
 | Final bake, about 10 min                 | `sh bake-remote.sh ROOM 1536 1024`     | `dist/ROOM/`, 57 sun positions                                |
 | Bundle the page                          | `sh build.sh`                          | `dist/app.bundle.js`                                          |
@@ -76,6 +77,7 @@ node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
 node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer
 node capture/shot.mjs shots ./detail.mjs   # full detail only for the room that is open
+node capture/shot.mjs shots ./tree.mjs     # the Christmas tree's season, and nothing left of it afterwards
 ROOM=main_bedroom ONLY=open,night node capture/shot.mjs shots ./rooms.mjs   # named views of a room; at most four
 ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at most four
 ```
@@ -99,3 +101,9 @@ The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade 
 ## Pets
 
 Mochi the cat and Chance the dog turn up in the places they like. `pets/` holds a rig for each, and its README says how to pose one for a new spot. Its shipped files go in `dist/pets/`: `pets.json` gives the room each pose is in, and the page fetches a pose the first time the pet is there, so a new spot needs neither a page change nor a room bake. `pets.js` draws each pet's day from the date: one to three hours in a spot, then either another spot or 20 to 50 minutes out of sight. Every screen in the house agrees on it. Add `?pets` to show every spot at once. The pets are lit live.
+
+## The Christmas tree
+
+It stands in the breakfast nook from the day after Thanksgiving through January 6; `treeStands` in `tree.js` is the only place that says so. `?date=12-26` or `?date=7-1` shows either season. A page left open reloads itself when the tree goes up or comes down.
+
+The tree is not in the nook's bake. `model/tree.py` writes it as `dist/tree/full.glb` for the open room and `far.glb` for floor views, and the page lights it live and gives it its own shadows. Only the glow of its lights on the room is baked, as a layer like any other lamp's, traced with a stand-in tree that no other layer sees. Out of season the page drops its fixture, light and control before anything is built, and never downloads it.

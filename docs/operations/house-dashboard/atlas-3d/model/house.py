@@ -196,8 +196,20 @@ def build(room):
     gables = main.get("gables", [])
     for g in gables:
         shell += gable(g)
+
+    def grown(r):
+        """A room's rectangle reaching under its walls, but not out the far side into a gabled room."""
+        x0, z0, x1, z1 = r[0] - 3.5, r[1] - 3.5, r[0] + r[2] + 3.5, r[1] + r[3] + 3.5
+        for a, b, w, d in (g["rect"] for g in gables):
+            if x0 < a + w and x1 > a and z0 < b + d and z1 > b:
+                if z0 < b < z1:
+                    z1 = b
+                elif x0 < a < x1:
+                    x1 = a
+        return [x0, z0, x1 - x0, z1 - z0]
+
     for s in main["slabs"]:
-        r = [s["rect"][0] - 3.5, s["rect"][1] - 3.5, s["rect"][2] + 7, s["rect"][3] + 7]
+        r = grown(s["rect"])
         rect(r, -6, -0.05, "floor")
         if s["room"] not in (
             "wood_deck",

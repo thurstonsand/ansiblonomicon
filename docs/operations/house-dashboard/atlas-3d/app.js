@@ -6,6 +6,7 @@ import { loadFans, loadRoom } from "./room.js";
 import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
 import { whereabouts } from "./pets.js";
+import { TREE, loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
 import { SCENES, drift, swatch, tint as hue } from "./scenes.js";
@@ -15,9 +16,12 @@ import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 const $ = (s) => document.querySelector(s);
 const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); });
 const [house, yardData, lightmap, report] = await Promise.all([json("house.json"), json("yard.json"), fetch("light.bin").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)), json("weather.json")]);
-const [buildFan, ...modeled] = await Promise.all([loadFans(), ...Object.keys(house.modeled).map((id) => loadRoom(json, id))]);
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
+const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
+const midnight = new Date(today.getFullYear(), month - 1, day).getTime(), festive = treeStands(new Date(midnight));
+if (!festive) putAway(house);
+const [buildFan, ...modeled] = await Promise.all([loadFans(), ...Object.keys(house.modeled).map((id) => loadRoom(json, id, festive && id === "breakfast_nook" ? (version) => loadTree(house, version) : undefined))]);
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const STILL = params.has("still");
 
 // ---- states: real entity names, simulated values. Nothing here talks to the house.
@@ -31,7 +35,7 @@ function play(id, scene) {
 }
 play("living_room", "tokyo");
 play("main_bedroom", "pensive");
-light("light.breakfast_nook_christmas_tree_lights", [255, 176, 92], 170);
+if (festive) light(TREE, [255, 176, 92], 170);
 light("light.breakfast_nook_yellow_lamp", [255, 196, 120], 190);
 light("light.breakfast_nook_blue_lamp", [255, 196, 120], 190);
 light("light.screened_porch_string_lights", [255, 184, 104], 200);
@@ -77,9 +81,9 @@ const floors = Object.fromEntries(house.floors.map((d) => [d.id, new Floor(d, ho
 for (const [id, f] of Object.entries(floors)) { scene.add(f.group); f.uniforms.storey.value = STOREY[id]; f.group.position.y = STOREY[id]; }
 const caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), casting = new THREE.Scene(), roomCasting = new THREE.Scene();
 casting.add(new THREE.Mesh(mergeGeometries(Object.entries(floors).map(([id, f]) => f.casters().translate(0, STOREY[id], 0))), caster));
-const roomCaster = new THREE.Mesh(undefined, caster), roomShadowMatrix = new THREE.Matrix4();
-roomCasting.add(casting.children[0].clone(), roomCaster);
-for (const m of modeled) { const mesh = new THREE.Mesh(m.far.surface, caster); mesh.position.y = STOREY[house.rooms[m.id].floor]; casting.add(mesh); }
+const roomCaster = new THREE.Mesh(undefined, caster), treeCaster = new THREE.Mesh(undefined, caster), roomShadowMatrix = new THREE.Matrix4();
+roomCasting.add(casting.children[0].clone(), roomCaster, treeCaster);
+for (const m of modeled) for (const g of [m.far.surface, m.far.loose.tree]) if (g) { const mesh = new THREE.Mesh(g, caster); mesh.position.y = STOREY[house.rooms[m.id].floor]; casting.add(mesh); }
 let dressed = null; // the modeled room drawn in full
 function cast(target, scene, matrix, center, half, direction) {
   const eye = new THREE.OrthographicCamera(-half, half, half, -half, 10, 290);
@@ -97,7 +101,9 @@ function castShadow(direction) {
   if (dressed) {
     const { floor } = house.rooms[dressed.id], box = floors[floor].roomBox(dressed.id), size = box.getSize(new THREE.Vector3());
     roomCaster.geometry = dressed.shown.surface;
-    roomCaster.position.y = STOREY[floor];
+    treeCaster.visible = !!dressed.shown.loose.tree;
+    if (treeCaster.visible) treeCaster.geometry = dressed.shown.loose.tree;
+    roomCaster.position.y = treeCaster.position.y = STOREY[floor];
     cast(roomShadow, roomCasting, roomShadowMatrix, box.getCenter(new THREE.Vector3()).setY(STOREY[floor] + 4), Math.hypot(size.x, size.z) / 2 + 2.5, direction);
   }
   for (const m of modeled) {
@@ -112,8 +118,6 @@ function castShadow(direction) {
 const real = { condition: report.condition, cloud: report.cloud, temperature: report.temperature, wind: report.wind, from: report.from };
 const preview = { live: true, hour: 0, ...real };
 if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get("hour"), condition: params.get("sky") ?? "sunny", cloud: +(params.get("cloud") ?? 0) });
-const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
-const midnight = new Date(today.getFullYear(), month - 1, day).getTime();
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
 // the spots each pet has, as { "mochi-armchair": room }; ?pets shows them all at once
 const haunts = await json("pets/pets.json"), spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
@@ -520,7 +524,10 @@ for (const b of document.querySelectorAll("[data-sky]")) b.onclick = () => { con
 $("#live").onclick = () => { preview.live = true; showPreview(); };
 $("#tune").hidden = !params.has("test"); // the real page only ever shows the real time and weather
 $("#tune").onclick = () => $("#preview").classList.toggle("open");
-setInterval(() => { if (preview.live) applySky(); }, 60000);
+setInterval(() => {
+  if (!params.has("date") && treeStands(new Date()) !== festive) location.reload(); // the tree went up or came down overnight
+  if (preview.live) applySky();
+}, 60000);
 setInterval(async () => { const r = await json("weather.json"); for (const k of Object.keys(real)) real[k] = r[k]; if (preview.live) applySky(); }, 300000);
 
 // ---- pointer: tap a lamp toggles its group, hold adjusts it; tap a room opens it, hold toggles it

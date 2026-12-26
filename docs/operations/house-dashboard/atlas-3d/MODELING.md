@@ -46,6 +46,13 @@ A light added to Home Assistant after the plan was measured goes in the room fil
 - **Stained glass**: `STAIN` and `picture()` give the window's place and its picture; alpha is how milky the glass is. It colors the daylight in the bake and the live sunlight.
 - **Tile**: give a rectangle in `FLOORS` a fifth value to name its material. `marble`, `penny`, `ribs` and `courses` are drawn by the page from house coordinates; their colors come from `PALETTE`.
 
+## Ceilings that are not flat
+
+`model/breakfast_nook.py` has a ridge down its middle and a window up in the gable.
+
+- In `rooms/ROOM.mjs`, `plan()` adds an entry to `floor.gables`: the room's rectangle, its ridge, the ceiling's height at the side walls (`foot`), its `slope`, and in `fronts` the wall shapes that close its ends. The rest of the house, the sun's shadows and the raised walls follow it. A window's fifth and sixth numbers are its sill and head; 999 leaves the wall above it to the gable.
+- In `model/ROOM.py`, `ROOF` takes the ridge as a fifth number, `top(x, z)` gives the wall's height at a spot, `BENDS` lists where along x and z a wall's top turns, and `walls()` returns wall faces the plan cannot describe. A ceiling in the `vault` material shows only from below.
+
 ## Where rooms meet
 
 - The middle of a shared wall is the border. Each room models its own side: wall face, baseboard, casing, and its half of the opening's jambs and floor. The living room and main bedroom already cover the full depth of their openings, so stop at the wall face there until the coordinating thread joins them.
