@@ -16,7 +16,12 @@ for (const name of fs.readdirSync("rooms").sort()) {
   house.modeled[id] = room.angle;
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
   room.plan?.({ floor, slab, walls: redraw(floor.walls), windows: redraw(floor.windows), doors: redraw(floor.doors), slabs: redraw(floor.slabs, (s) => s.rect) });
-  for (const [entity, [x, y]] of Object.entries(room.at ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), { x, y });
+  // an entity with several fixtures lists a spot for each, in the plan's order
+  for (const [entity, at] of Object.entries(room.at ?? {})) {
+    const spots = Array.isArray(at[0]) ? at : [at], fixtures = floor.fixtures.filter((f) => f.entity === entity);
+    if (spots.length !== fixtures.length) throw new Error(`${entity} has ${fixtures.length} fixtures, not ${spots.length}`);
+    fixtures.forEach((f, i) => Object.assign(f, { x: spots[i][0], y: spots[i][1] }));
+  }
   // Home Assistant has no fans yet, so these entities stand in until the Bond bridge brings them
   for (const { name, ...fan } of room.fans ?? []) {
     floor.fans.push({ ...fan, room: id });
