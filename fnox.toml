@@ -42,3 +42,4 @@ NURB_MCP_TOKEN = { provider = "agent", value = "op://agent/yepuncd223mealzleq4jn
 SAMBA_MEDIA_PASSWORD = { provider = "agent", value = "op://agent/rqdlvwpivnndduj4wyhxqwqa4a/password" }
 KAGI_API_KEY = { provider = "agent", value = "op://agent/lsu7wrxh2rlobvdus3mj2uuhnq/apikey" }
 OPENAI_API_KEY = { provider = "agent", value = "op://agent/ztqf4pfwuett4julc5ubeks6km/credential" }
+OPENCODE_ZEN_API_KEY = { provider = "agent", value = "op://agent/pxty3wxrjminrzgjemxm337kgq/add more/opencode zen apikey" }
