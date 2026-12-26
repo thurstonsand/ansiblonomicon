@@ -23,6 +23,8 @@ RECYCLARR_API_KEY = { provider = "agent", value = "op://agent/duhgrrfegiybfpz2lo
 RECYCLARR_USERNAME = { provider = "agent", value = "op://agent/duhgrrfegiybfpz2lo2hxq6guq/username" }
 RECYCLARR_PASSWORD = { provider = "agent", value = "op://agent/duhgrrfegiybfpz2lo2hxq6guq/password" }
 SONARR_API_KEY = { provider = "agent", value = "op://agent/oqqqt2eb5lbh4gjnxuo4jgmouu/apikey" }
+SUWAYOMI_USERNAME = { provider = "agent", value = "op://agent/kz6wy7pse7b5mchodej5twarcq/username" }
+SUWAYOMI_PASSWORD = { provider = "agent", value = "op://agent/kz6wy7pse7b5mchodej5twarcq/password" }
 READWISE_API_TOKEN = { provider = "agent", value = "op://agent/e7aixfii4nbz2nskjjyf5hhame/access token" }
 TORRENT_WIREGUARD_PRIVATE_KEY = { provider = "agent", value = "op://agent/hyqqxr44mqyzudmu327t2aowpu/wireguard/private key" }
 TORRENT_WIREGUARD_ADDRESS = { provider = "agent", value = "op://agent/hyqqxr44mqyzudmu327t2aowpu/wireguard/address" }

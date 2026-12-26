@@ -35,6 +35,9 @@
           type: overseerr
           url: http://seerr:5055
           key: "{{HOMEPAGE_VAR_OVERSEERR_API_KEY}}"
+    - Suwayomi:
+        href: https://manga.thurstons.house
+        icon: suwayomi.svg
     - Plex:
         href: https://app.plex.tv/desktop/
         icon: plex.svg

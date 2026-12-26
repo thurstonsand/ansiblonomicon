@@ -43,6 +43,8 @@ recyclarr_api_key = "RECYCLARR_API_KEY"
 recyclarr_password = "RECYCLARR_PASSWORD"
 recyclarr_username = "RECYCLARR_USERNAME"
 sonarr_api_key = "SONARR_API_KEY"
+suwayomi_password = "SUWAYOMI_PASSWORD"
+suwayomi_username = "SUWAYOMI_USERNAME"
 torrent_mam_ping_url = "POD042_MAM_UPDATE_PING_URL"
 torrent_wireguard_address = "TORRENT_WIREGUARD_ADDRESS"
 torrent_wireguard_private_key = "TORRENT_WIREGUARD_PRIVATE_KEY"
@@ -223,6 +225,21 @@ mode = "0750"
 owner = "root"
 group = "docker"
 mode = "0750"
+
+[bootstrap.directories."/etc/ansiblonomicon/containers/suwayomi"]
+owner = "root"
+group = "docker"
+mode = "0750"
+
+[bootstrap.directories."/mnt/black-box/docker/suwayomi"]
+owner = "thurstonsand"
+group = "media"
+mode = "0700"
+
+[bootstrap.directories."/mnt/ark/media/manga"]
+owner = "thurstonsand"
+group = "media"
+mode = "2775"
 
 [bootstrap.directories."/etc/ansiblonomicon/containers/torrent"]
 owner = "root"
@@ -670,6 +687,22 @@ owner = "root"
 group = "root"
 mode = "0600"
 
+[bootstrap.files."/etc/ansiblonomicon/containers/suwayomi/compose.yaml"]
+source = "containers/stacks/suwayomi/compose.yaml"
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/suwayomi/.env"]
+content = '''
+SUWAYOMI_PASSWORD="{{ secret(name="suwayomi_password") }}"
+SUWAYOMI_USERNAME="{{ secret(name="suwayomi_username") }}"
+'''
+template = true
+owner = "root"
+group = "root"
+mode = "0600"
+
 [bootstrap.files."/etc/ansiblonomicon/containers/torrent/compose.yaml"]
 source = "containers/stacks/torrent/compose.yaml"
 owner = "root"
@@ -880,6 +913,19 @@ sudo = true
 pull = "always"
 wait = true
 wait_timeout = 300
+remove_orphans = true
+depends_on = ["service:docker"]
+
+[bootstrap.compose.suwayomi]
+project_dir = "/etc/ansiblonomicon/containers/suwayomi"
+files = ["compose.yaml"]
+env_files = [".env"]
+project_name = "suwayomi"
+state = "running"
+sudo = true
+pull = "always"
+wait = true
+wait_timeout = 180
 remove_orphans = true
 depends_on = ["service:docker"]
 

@@ -1,0 +1,30 @@
+services:
+  suwayomi:
+    image: ghcr.io/suwayomi/suwayomi-server:stable
+    user: "1000:3000"
+    environment:
+      TZ: America/New_York
+      # Suwatte signs in only with Basic Auth.
+      AUTH_MODE: basic_auth
+      AUTH_USERNAME: "${SUWAYOMI_USERNAME:?required}"
+      AUTH_PASSWORD: "${SUWAYOMI_PASSWORD:?required}"
+      DOWNLOAD_AS_CBZ: "true"
+      EXTENSION_STORES: '["https://github.com/keiyoushi/extensions/raw/repo/index.pb"]'
+    volumes:
+      # Suwayomi requires the downloads mount to come first.
+      - /mnt/ark/media/manga:/home/suwayomi/.local/share/Tachidesk/downloads
+      - /mnt/black-box/docker/suwayomi:/home/suwayomi/.local/share/Tachidesk
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --user \"$$AUTH_USERNAME:$$AUTH_PASSWORD\" http://127.0.0.1:4567/ >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    networks:
+      - ingress
+    restart: unless-stopped
+
+networks:
+  ingress:
+    external: true
+    name: ingress

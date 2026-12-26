@@ -7,6 +7,7 @@ locals {
     "cli-proxy-api.thurstons.house",
     "dash.thurstons.house",
     "logs.thurstons.house",
+    "manga.thurstons.house",
     "netdata.thurstons.house",
     "neutarr.thurstons.house",
     "no9-type-s.thurstons.house",

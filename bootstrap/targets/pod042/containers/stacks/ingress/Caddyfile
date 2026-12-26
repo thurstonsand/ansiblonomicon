@@ -54,6 +54,10 @@ cli-proxy-api.thurstons.house, http://cli-proxy-api.thurstons.house {
 	reverse_proxy cli-proxy-api:8317
 }
 
+manga.thurstons.house, http://manga.thurstons.house {
+	reverse_proxy suwayomi:4567
+}
+
 seerr.thurstons.house, http://seerr.thurstons.house {
 	reverse_proxy seerr:5055
 }

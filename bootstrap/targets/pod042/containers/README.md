@@ -20,6 +20,14 @@ The series match-score cutoff is 85%; Jimaku's series/season/episode/year matche
 
 Nichijou S01E01–E26 use Jimaku's [BD-timed Japanese subtitles](https://jimaku.cc/entry/704), aligned against the existing English tracks and uploaded through Bazarr. The Netflix-timed files do not match these releases' mid-episode breaks and extended episodes. Check timing when replacing the videos; matching episode numbers alone is insufficient.
 
+## Manga
+
+Suwayomi runs in `suwayomi` at <https://manga.thurstons.house>, on the LAN and through the Cloudflare tunnel. It fetches chapters with Mihon source extensions and stores them as CBZ files in `/mnt/ark/media/manga`; its library, extensions and read state live in `/mnt/black-box/docker/suwayomi`.
+
+It uses Basic Auth because Suwatte, one of the iOS clients, supports no other login; Suwayomi marks the mode deprecated. Cloudflare Access is absent because the native clients cannot complete its sign-in. The account is in the `Suwayomi` 1Password item.
+
+The compose file declares authentication, CBZ output and the extension store. Installed extensions, the 12-hour update interval and automatic downloads of new chapters are persistent server settings; change them in the web interface.
+
 ## Indexer scope
 
 Nyaa carries fake live-action releases that ship a Windows executable in place of the episode, so Sonarr and Radarr send it only titles tagged `animated`. Each app's `Animated` automatic-tagging rule applies that tag to every title whose genres include Animation or Anime. Genre covers animated series that Sonarr types as Standard, which a series-type rule would miss. Knaben, which mirrors Nyaa and The Pirate Bay, stays unscoped: its Pirate Bay results are the main source of live-action back catalogs. These tags live in the applications' persistent state; configure them through Settings → Tags and each indexer's Tags field.
