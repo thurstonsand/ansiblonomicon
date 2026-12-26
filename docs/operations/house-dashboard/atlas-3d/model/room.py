@@ -220,9 +220,16 @@ def cull(o):
             for j in range(1, 24 - i):
                 p = a + (b - a) * i / 24 + (c - a) * j / 24
                 d = f.normal
-                if tree.ray_cast(p + d * 0.02 * IN, d, 6 * IN)[0] is None:
+                if open_to(p + d * 0.02 * IN, d):
                     return True
         return False
+
+    def open_to(p, d):
+        """Whether a spot has room before it that way. Meeting the back of a face means it is inside a hollow piece."""
+        if tree.ray_cast(p, d, 6 * IN)[0]:
+            return False
+        _, normal, _, _ = tree.ray_cast(p, d)
+        return normal is None or normal.dot(d) < 0
 
     for f in bm.faces:
         c, n = f.calc_center_median(), f.normal
@@ -232,7 +239,7 @@ def cull(o):
                 d = r if r.dot(n) > 0 else -r
                 if d.dot(n) > 0.15:
                     tried += 1
-                    free += tree.ray_cast(p + n * 0.02 * IN, d, 6 * IN)[0] is None
+                    free += open_to(p + n * 0.02 * IN, d)
         if free < 0.05 * tried and not shows(f):
             gone.append(f)
     print("culled", len(gone), "of", len(bm.faces))
@@ -396,10 +403,12 @@ def store(name, a):
 
 
 # a room as tight as a closet says how near something must stand to count as covering a surface
+world.light_settings.distance = 2 * IN
+near = bake("AO")[0].mean(-1)
 world.light_settings.distance = getattr(R, "NEAR", 36) * IN
 a, s = bake("AO")
-# texels buried where two pieces meet carry no light and would bleed out as dark dashes
-seen = covered & (a.mean(-1) > 0.04)
+# texels buried where two pieces meet carry no light and would bleed out as dark dashes; a narrow gap is only dim, and its light is real
+seen = covered & (near > 0.04)
 print("buried", round(float((covered & ~seen).sum() / covered.sum()), 3))
 tree = cKDTree(position[seen])
 gap, neighbours = tree.query(
@@ -412,7 +421,9 @@ weights = np.where(alone, 0, np.exp(-((gap / (1.3 * IN)) ** 2)) * facing**12).as
     np.float32
 )
 weights[:, 0] = np.maximum(weights[:, 0], 1e-4)
-_, nearest = tree.query(position[covered & ~seen], workers=8)
+# a dark cranny borrows from a surface that faces its way, even two feet off, before one hidden just behind it that faces another
+place = np.concatenate((position, normal * 24 * IN), -1)
+_, nearest = cKDTree(place[seen]).query(place[covered & ~seen], workers=8)
 places = position[..., [0, 1, 2]] / IN
 beside = {
     e: seen
