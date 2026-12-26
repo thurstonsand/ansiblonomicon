@@ -35,6 +35,10 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 
 `?bench` on the page measures frame rate on the device that opens it.
 
+## Trying a pendant
+
+`sh pendants.sh 256 chronos-50,chaos-61 room,side night,day` renders candidates from `model/pendants.py` hanging where the living room fan is, into `shots/`. Each is built from its maker's line drawing and shines its published lumens; the log compares its share of light sent upward with the maker's IES file. These are still pictures, separate from the live page.
+
 ## Fans
 
 Each floor's `fans` list in `patch-house.mjs` gives a fan's room, position, blade height, blade count, span and ceiling height, in inches. The main bedroom, both offices and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.

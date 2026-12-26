@@ -417,6 +417,12 @@ S.cycles.max_bounces = 6
 S.cycles.diffuse_bounces = 6
 S.cycles.caustics_reflective = S.cycles.caustics_refractive = False
 S.cycles.sample_clamp_indirect = 4
+if "--pendants" in sys.argv:
+    import pendants
+
+    S["pendants"] = sys.argv[sys.argv.index("--pendants") + 1 :]
+    pendants.show(S, shell, keep, glows, lamps, switch, sky, vault, robot)
+    sys.exit()
 if "--still" in sys.argv:
     # the reference: a path-traced picture of the same scene
     for e, c in {
