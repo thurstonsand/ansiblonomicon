@@ -398,75 +398,28 @@ def tile(mat, wall, face, a0, a1, y0, y1, hole=None):
 def casing(a0, a1, wall, face, y0, y1, wide=4.2, sill=False):
     """Stepped trim round an opening on a wall, all the way round for a window."""
     sign, axis = (1 if face[0] == "+" else -1), face[1]
-    b = lambda p, q, r, s, out, t: box(
+    b = lambda p, q, r, s, t: box(
         "casing",
         *(
-            (wall + sign * (out + t / 2), (p + q) / 2, t, q - p)
+            (wall + sign * t / 2, (p + q) / 2, t, q - p)
             if axis == "x"
-            else ((p + q) / 2, wall + sign * (out + t / 2), q - p, t)
+            else ((p + q) / 2, wall + sign * t / 2, q - p, t)
         ),
         r,
         s,
         "trim",
     )
     o = []
-    for inset, out, t in ((0, 0, 0.9), (wide * 0.55, 0.9, 0.7)):
-        low = y0 - wide if sill else y0
+    for near, far, t in ((0, wide * 0.55, 0.9), (wide * 0.55, wide, 1.6)):
+        low = y0 - far if sill else y0
         o += [
-            b(a0 - wide, a0 - inset, low, y1 + wide, out, t),
-            b(a1 + inset, a1 + wide, low, y1 + wide, out, t),
-            b(a0 - inset, a1 + inset, y1 + inset, y1 + wide, out, t),
+            b(a0 - far, a0 - near, low, y1 + far, t),
+            b(a1 + near, a1 + far, low, y1 + far, t),
+            b(a0 - near, a1 + near, y1 + near, y1 + far, t),
         ]
         if sill:
-            o.append(b(a0 - inset, a1 + inset, low, y0 - inset, out, t))
+            o.append(b(a0 - near, a1 + near, low, y0 - near, t))
     return o
-
-
-def six_panel(x, z, w, y1, rot):
-    """A white six-panel door leaf hung at x, z and running w along +x before turning, with black knobs and hinges."""
-    L_ = lambda n, u0, u1, y0, y2, t, m="trim", r=0: box(
-        n, x + (u0 + u1) / 2, z, u1 - u0, t, y0, y2, m, r
-    )
-    s, m = 4.4, w / 2
-    o = [
-        L_("stile", a, b, 0.6, y1, 1.4)
-        for a, b in ((0, s), (m - s / 2, m + s / 2), (w - s, w))
-    ]
-    o.append(L_("slab", 0.2, w - 0.2, 0.8, y1 - 0.2, 0.7))
-    rows = ((8.6, 32), (39.5, 64), (68, y1 - 5))
-    for a, b in ((s, m - s / 2), (m + s / 2, w - s)):
-        edges = [0.6, *(v for r in rows for v in r), y1]
-        o += [L_("rail", a, b, p, q, 1.4) for p, q in zip(edges[::2], edges[1::2])]
-        for p, q in rows:
-            o += [
-                L_("field", a + 1.5, b - 1.5, p + 1.5, q - 1.5, 1.2),
-            ]
-    for d in (-1, 1):
-        o += [
-            strut(
-                "rose",
-                (x + w - 2.6, z + d * 0.7, 36),
-                (x + w - 2.6, z + d * 1.1, 36),
-                1.25,
-                1.25,
-                "metal",
-                16,
-            ),
-            strut(
-                "knob",
-                (x + w - 2.6, z + d * 1.1, 36),
-                (x + w - 2.6, z + d * 2.7, 36),
-                0.5,
-                1.15,
-                "metal",
-                16,
-            ),
-        ]
-    o += [
-        box("hinge", x - 0.1, z, 0.6, 1.8, y, y + 3.6, "metal")
-        for y in (9, 38, y1 - 11)
-    ]
-    return spun(o, x, z, rot)
 
 
 def stadium(w, h, n=8):
@@ -596,15 +549,24 @@ def vanity(x0, x1):
                 6,
             ),
         ]
-    # the top, in strips round its two basins
     y0, y1, f, b = top - 1.3, top, z - 0.8, back + 0.4
     bz0, bz1, bw = 476.6, 488.4, 8.7
-    slab = lambda a, c, p, q: box(
-        "top", (a + c) / 2, (p + q) / 2, c - a, q - p, y0, y1, "quartz"
-    )
-    cuts = [x0 - 0.5, *(v for c in sorted(BASINS) for v in (c - bw, c + bw)), x1 + 0.5]
-    o += [slab(x0 - 0.5, x1 + 0.5, f, bz0), slab(x0 - 0.5, x1 + 0.5, bz1, b)]
-    o += [slab(p, q, bz0, bz1) for p, q in zip(cuts[::2], cuts[1::2])]
+    # the top is one slab with two holes: strips meeting edge to edge bake a dark line where they join
+    xs = [x0 - 0.5, *(v for c in sorted(BASINS) for v in (c - bw, c + bw)), x1 + 0.5]
+    bm = bmesh.new()
+    grid = [[bm.verts.new(at(a, c, y1)) for a in xs] for c in (f, bz0, bz1, b)]
+    solid = [
+        bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        for j in range(3)
+        for i in range(len(xs) - 1)
+        if j != 1 or i % 2 == 0
+    ]
+    lower = bmesh.ops.extrude_face_region(bm, geom=solid, use_keep_orig=True)["geom"]
+    for v in lower:
+        if isinstance(v, bmesh.types.BMVert):
+            v.co.z -= (y1 - y0) * IN
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o.append(finish(bm, "top", "quartz"))
     o.append(box("splash", mid, back, w + 1, 0.8, top, top + 4, "quartz"))
     for c in BASINS:
         bm = bmesh.new()
@@ -1485,8 +1447,8 @@ def furnish(main):
             )
         ]
         + [box("threshold", 510.3, 441, 2.7, 30, 0.3, 0.75, "oak")]
-        + six_panel(480, 352.8, 26.6, 80.6, 84)
-        + six_panel(418.4, 393, 23.8, 80, 253)
+        + F.six_panel(480, 352.8, 26.6, 80.6, 84)
+        + F.six_panel(418.4, 393, 23.8, 80, 253)
         + shower()
         + vanity(429.6, 502.6)
         + [o for c, r, y0, y1 in MIRRORS["panes"] for o in mirror(c, r, y0, y1)]
