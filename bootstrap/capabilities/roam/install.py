@@ -7,7 +7,6 @@ import argparse
 import json
 from pathlib import Path
 import subprocess
-import tempfile
 
 HOME = Path.home()
 CHANNELS = ("stable", "nightly")
@@ -49,16 +48,12 @@ def installed() -> int:
 
 def run_installer(channel: str, *arguments: str) -> None:
     script = output(*CURL, "https://pi.dev/roam/install.sh")
-    # The installer has no channel option.
-    pinned = "/pi-roam/stable"
-    if script.count(pinned) != 1:
-        raise SystemExit(
-            f"Roam's installer no longer names {pinned} once; recheck how it picks a channel."
-        )
-    with tempfile.NamedTemporaryFile("w", suffix=".sh") as installer:
-        installer.write(script.replace(pinned, f"/pi-roam/{channel}"))
-        installer.flush()
-        subprocess.run(("sh", installer.name, "--yes", *arguments), check=True)
+    subprocess.run(
+        ("sh", "-s", "--", "--yes", "--channel", channel, *arguments),
+        input=script,
+        text=True,
+        check=True,
+    )
 
 
 def server(check: bool) -> None:

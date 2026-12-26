@@ -57,6 +57,6 @@ After that, `mise omarchy -t roam` keeps the agent current. The laptop is reacha
 
 `mise pod042 roam` runs after agent-harness, whose files the plugins need. `roam.py prepare` installs whichever of the stable and nightly channels has the newer build, installs the latest plugin packages, and writes `pi.json`, `mcp.json`, `models.json` and `thurstonsand.doppelclaude.json`. mise then starts the units, and `roam.py apply` restarts the server if its unit, its build, or a plugin changed. It fails unless every plugin loads and every setting applies.
 
-Roam's installer only knows the stable channel, so `install.py` rewrites that path in the script and stops if it is no longer there. Builds never go backwards.
+Roam's installer remembers the last channel it was given, so `install.py` always names one. Builds never go backwards.
 
 systemd is the server's only supervisor, so Roam hides its own Restart button and refuses the agents' restart tool. Restart it with `systemctl --user restart dev.mise.roam` on pod042. `KillMode=process` leaves terminals running across a restart.
