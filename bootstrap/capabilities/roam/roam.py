@@ -77,7 +77,7 @@ def pi_json(opus: dict[str, Any]) -> dict[str, Any]:
                         "kind": "folder",
                         "location": {
                             "machine": {"thing": "pi.environments.this-device"},
-                            "folder": str(HOME / "code"),
+                            "folder": str(HOME / "code/ansiblonomicon"),
                         },
                     },
                 }

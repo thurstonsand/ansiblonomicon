@@ -12,7 +12,7 @@ With no browser signed in to Roam, the server's `radius-login` command starts th
 
 ## Models
 
-The Doppelclaude plugin runs pod042's own `~/.local/bin/claude`. Claude Code runs on pod042 even when the session's tools run on another machine. New sessions start on [`models.yml`](../agent-harness/models.yml)'s Opus in `~/code`.
+The Doppelclaude plugin runs pod042's own `~/.local/bin/claude`. Claude Code runs on pod042 even when the session's tools run on another machine. New sessions start on [`models.yml`](../agent-harness/models.yml)'s Opus in `~/code/ansiblonomicon`. Projects keep only their own folder: Bunker holds their model to the global one.
 
 Claude Code uses the long-lived `CLAUDE_CODE_OAUTH_TOKEN`, as Pi does in the terminal, and not the login in `~/.claude/.credentials.json` that lapses after about 28 days. `thurstonsand.doppelclaude.json` names the `fnox-host` command that reads it. The server reads the token once, so restart it after replacing the token.
 
@@ -28,12 +28,12 @@ Roam also runs the servers in `.pi/mcp.json` of a session's working folder, thou
 
 ## Plugins
 
-| Plugin                                               | Source                                                                                  |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | the latest npm release of each, installed in `~/.cache/ansiblonomicon/roam`             |
-| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs |
-| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                |
-| Bunker                                               | [`plugin/`](plugin/): the SSH machines `pi.json` can't declare, and sign-in renewal     |
+| Plugin                                               | Source                                                                                                            |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | the latest npm release of each, installed in `~/.cache/ansiblonomicon/roam`                                       |
+| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs                           |
+| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                                          |
+| Bunker                                               | [`plugin/`](plugin/): the SSH machines `pi.json` can't declare, the global model in projects, and sign-in renewal |
 
 To add one, extend `PACKAGES` in `roam.py` if it is on npm, or else `SOURCES`. Each reconcile installs the packages' latest releases, so a plugin change reaches Roam once it is released. npm installs them because installed Roam builds bundle none: `pi-roam plugin install npm:…` fails there with "npm isn't available to this Pi".
 
@@ -57,6 +57,6 @@ After that, `mise omarchy -t roam` keeps the agent current. The laptop is reacha
 
 `mise pod042 roam` runs after agent-harness, whose files the plugins need. `roam.py prepare` installs whichever of the stable and nightly channels has the newer build, installs the latest plugin packages, and writes `pi.json`, `mcp.json`, `models.json` and `thurstonsand.doppelclaude.json`. mise then starts the units, and `roam.py apply` restarts the server if its unit, its build, or a plugin changed. It fails unless every plugin loads and every setting applies.
 
-Roam's installer remembers the last channel it was given, so `install.py` always names one. Builds never go backwards.
+Roam's installer remembers the last channel it was given, so `install.py` always names one. Nightlies are published by hand and can fall behind a release, so it takes whichever channel is newer. Builds never go backwards.
 
 systemd is the server's only supervisor, so Roam hides its own Restart button and refuses the agents' restart tool. Restart it with `systemctl --user restart dev.mise.roam` on pod042. `KillMode=process` leaves terminals running across a restart.
