@@ -2,11 +2,12 @@
 
 import json
 
-import bpy
 from kit import *
 from mathutils import Matrix
+import numpy as np
 
 FULL, SILL, HEAD, UP = 108, 30, 84, 117
+DOWN = -115.2  # the basement floor
 vault = lambda z: min(
     204, 96 + 0.83 * (z - 190)
 )  # the living room scan: 8 ft at the windows, 17 ft past the ridge
@@ -64,15 +65,48 @@ def tray(outer, holes):
     return finish(bm, "shell", "ceiling")
 
 
+def slope_outside(slabs):
+    """The yard's real slope, left open over the basement, so its windows see as much sky as they do and the buried walls stay dark."""
+    yard = json.load(open("dist/yard.json"))
+    n, step = yard["n"], yard["step"]
+    heights = np.array(yard["heights"]).reshape(n, n)
+
+    def height(x, z):
+        a, b = (x - yard["x"]) / step, (z - yard["z"]) / step
+        i, j = int(a), int(b)
+        p, q = a - i, b - j
+        (h00, h10), (h01, h11) = heights[j : j + 2, i : i + 2]
+        return (h00 * (1 - p) + h10 * p) * (1 - q) + (h01 * (1 - p) + h11 * p) * q
+
+    under = lambda x, z: any(
+        s["rect"][0] - 6 < x * 12 < s["rect"][0] + s["rect"][2] + 6
+        and s["rect"][1] - 6 < z * 12 < s["rect"][1] + s["rect"][3] + 6
+        for s in slabs
+    )
+    bm = bmesh.new()
+    corner = {
+        (x, z): bm.verts.new(at(x * 12, z * 12, height(x, z) * 12))
+        for x in range(-30, 141)
+        for z in range(-60, 121)
+    }
+    for x, z in corner:
+        if x < 140 and z < 120 and not under(x + 0.5, z + 0.5):
+            bm.faces.new(
+                [corner[p] for p in ((x, z), (x + 1, z), (x + 1, z + 1), (x, z + 1))]
+            )
+    return finish(bm, "shell", "ground")
+
+
 def build(room):
     """Returns the data of the floor `room` is on and the whole house as slabs, set so that floor is at zero."""
     house = json.load(open("dist/house.json"))
-    main, second = [
-        next(f for f in house["floors"] if f["id"] == i) for i in ("main", "second")
+    basement, main, second = [
+        next(f for f in house["floors"] if f["id"] == i)
+        for i in ("basement", "main", "second")
     ]
     height = lambda r: house["rooms"][r].get("ceiling", FULL)
     own = next(f for f in house["floors"] if f["id"] == house["rooms"][room]["floor"])
-    base = {"main": 0, "second": UP}[own["id"]]  # the basement is not built yet
+    base = {"basement": DOWN, "main": 0, "second": UP}[own["id"]]
     shell = []
 
     def rect(r, y0, y1, mat):
@@ -80,6 +114,20 @@ def build(room):
             box("shell", r[0] + r[2] / 2, r[1] + r[3] / 2, r[2], r[3], y0, y1, mat)
         )
 
+    if own is basement:
+        for w in basement["walls"]:
+            rect(w, DOWN, -6, "wall")
+        for w in basement["windows"]:
+            rect(span(w), DOWN, DOWN + (w[4] if len(w) > 4 else SILL), "wall")
+            rect(span(w), DOWN + HEAD, -6, "wall")
+        for d in basement["doors"]:
+            rect(span(d), DOWN + HEAD, -6, "wall")
+        for s in basement["slabs"]:
+            x, z, w, d = s["rect"]
+            rect([x - 3.5, z - 3.5, w + 7, d + 7], DOWN - 6, DOWN - 0.05, "floor")
+        shell.append(
+            slope_outside([s for s in basement["slabs"] if s["room"] == "basement"])
+        )
     for floor, y in ((main, 0), (second, UP)):
         for w in floor["walls"]:
             if (y and w[1] == 179.8 and w[0] > 640 and w[0] < 900) or (
@@ -139,12 +187,12 @@ def build(room):
         for z0, z1 in [(178, 222), (250, 320)] if i % 2 else [(178, 320)]:
             shell.append(slope(a, b, z0, z1, vault, 7, "ceiling"))
     rect([626, 320, 302, 58], 204, 211, "ceiling")
-    box("shell", 640, 450, 9000, 9000, -45, -40, "ground")
+    if own is not basement:
+        shell.append(box("shell", 640, 450, 9000, 9000, -45, -40, "ground"))
     shell.append(tray((353, 602, 183, 351), TRAYS))
     rect([574, 351, 107, 67], 96, UP, "ceiling")
     rect([602, 313, 12, 38], 96, UP, "ceiling")
     rect([350, 178, 256, 176], TRAY_TOP + 0.5, UP, "ceiling")
-    shell.append(bpy.data.objects["shell"])
     for o in shell:
         o.data.transform(Matrix.Translation((0, 0, -base * IN)))
     return own, shell
