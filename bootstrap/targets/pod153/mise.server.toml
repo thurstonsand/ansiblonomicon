@@ -184,6 +184,15 @@ environment = { PATH = "/Users/thurstonsand/.local/bin:/Users/thurstonsand/.amp/
 stdout_path = "~/Library/Logs/ansiblonomicon-reconcile.log"
 stderr_path = "~/Library/Logs/ansiblonomicon-reconcile.log"
 
+# Signing uses the Xcode account and login keychain, which only a job in the desktop session can reach.
+[bootstrap.macos.launchd.agents."house.thurstons.tsumiru-testflight"]
+program = "~/Develop/ansiblonomicon/bootstrap/targets/pod153/server/tsumiru_testflight.py"
+start_calendar_interval = { hour = 6, minute = 0 }
+process_type = "Background"
+environment = { PATH = "/Users/thurstonsand/.local/bin:/Library/Frameworks/Python.framework/Versions/Current/bin:/Users/thurstonsand/.local/share/mise/shims:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin" }
+stdout_path = "~/Library/Logs/tsumiru-testflight.log"
+stderr_path = "~/Library/Logs/tsumiru-testflight.log"
+
 [bootstrap.files."/Users/thurstonsand/.ssh/authorized_keys"]
 source = "ssh-client/authorized_keys"
 mode = "0600"
