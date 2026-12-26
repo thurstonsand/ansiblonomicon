@@ -632,6 +632,7 @@ export class Floor {
   show(room, detail) {
     room.shown = detail;
     this.group.getObjectByName(room.id).geometry = detail.surface;
+    room.panes.geometry = detail.panes;
     for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture]]) room.uniforms[name].value = value;
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
@@ -703,6 +704,7 @@ export class Floor {
     let moving = false, live = false, count = 0;
     const used = new Set(), homes = [];
     for (const m of this.modeled.values()) for (const c of m.uniforms.zoneColor.value) c.set(0, 0, 0);
+    for (const m of this.modeled.values()) m.tend?.();
     this.time = time;
     for (const update of this.updates) {
       const r = update(states, time, dt);

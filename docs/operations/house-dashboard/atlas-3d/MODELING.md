@@ -18,7 +18,7 @@ Reuse what exists before making it again. `furniture.py` already has the IKEA Po
 
 ## Steps
 
-1. **Read the scan.** `tools/bpy/bin/python tools/scan.py ROOM survey` finds its heading; match a wall or two to the plan and save the result with `fit`. Then `plan`, `ceiling`, `wall` and `heights` measure everything in plan inches. Where scan and plan disagree by more than an inch or two, correct the plan in `rooms/ROOM.mjs`, keeping the neighbors' walls consistent.
+1. **Read the scan.** `tools/bpy/bin/python tools/scan.py ROOM survey` finds its heading; match a wall or two to the plan and save the result with `fit`. Then `plan`, `ceiling`, `wall` and `heights` measure everything in plan inches. Where scan and plan disagree by more than an inch or two, correct the plan in `rooms/ROOM.mjs`, keeping the neighbors' walls consistent. When a neighbor's file already moved a wall you need to move again, set `after` to that room's name.
 2. **Look up real products.** Use the maker's dimensions for anything recognizable, and check them against the scan.
 3. **Model it clean.** Photos and scans are for measuring and interpretation only. Leave out clutter, cables, laundry, packages, people and anything Thurston says to skip; keep what gives the room its character. Never publish or commit photos, scans or renders of scans.
 4. **Draft.** `node patch-house.mjs`, `sh bake-remote.sh ROOM 1024 32 --few` (about 35 s), `sh build.sh`, then look at it with `ROOM=ROOM ONLY=open,… node capture/shot.mjs shots ./rooms.mjs`. Put each picture beside the photo taken from the same spot and fix what differs.
@@ -32,6 +32,15 @@ Serve your checkout with `amp orb service start atlas-ROOM --command './serve.sh
 Most lights in the house are not connected yet. Model their fixtures as they look unlit, and give them no light of their own: no entity, no bake layer. Lights Home Assistant already has are in the plan's fixtures; those get real lamps through `lights.py` and are matched to night photos in a second pass. Fans are modeled and listed in `rooms/ROOM.mjs`; their lights stay off too.
 
 A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
+
+## Mirrors, glass and tile
+
+`model/main_bath.py` uses all of these.
+
+- **Mirrors**: set `MIRRORS` to the way the mirrors' wall faces (`normal`), where their glass stands on that axis (`at`), and up to four `panes` as (middle, half width, foot, top). Arched tops only: the top is a half circle as wide as the mirror. Model the frame, and a plain `mirror` surface half an inch or more behind `at`. The page draws the room's light version a second time, reflected and only inside the panes, and only while that wall is standing.
+- **Clear glass**: return pieces named `glass:…` from `panes()`, in a material listed in `GLASS` in `room.js`: `pane` for shower doors, `globe` for lamp shades, `crystal` for drops. They are not baked and do not block lamps. Model polished edges, hinges and handles as ordinary pieces.
+- **Stained glass**: `STAIN` and `picture()` give the window's place and its picture; alpha is how milky the glass is. It colors the daylight in the bake and the live sunlight.
+- **Tile**: give a rectangle in `FLOORS` a fifth value to name its material. `marble`, `penny`, `ribs` and `courses` are drawn by the page from house coordinates; their colors come from `PALETTE`.
 
 ## Where rooms meet
 
