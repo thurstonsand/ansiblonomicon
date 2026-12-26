@@ -1127,12 +1127,12 @@ def shutters(x, z0, z1, y0, y1):
     for a, b in ((z0, mid - 0.1), (mid + 0.1, z1)):
         c = (a + b) / 2
         o += [
-            box("stile", x - 0.2, z, 1.1, 1.9, y0 + 0.2, y1, "trim")
+            box("stile", x + 0.95, z, 1.1, 1.9, y0, y1, "trim")
             for z in (a + 0.95, b - 0.95)
         ]
         o += [
-            box("rail", x - 0.2, c, 1.1, b - a - 3.8, p, q, "trim")
-            for p, q in ((y0 + 0.2, y0 + 4), (y1 - 3, y1))
+            box("rail", x + 0.95, c, 1.1, b - a - 3.8, p, q, "trim")
+            for p, q in ((y0, y0 + 4), (y1 - 3, y1))
         ]
         y = y0 + 5.2
         while y < y1 - 3.6:
@@ -1140,19 +1140,19 @@ def shutters(x, z0, z1, y0, y1):
                 quad(
                     "louvre",
                     [
-                        (x + 0.8, a + 1.9, y - 0.95),
-                        (x + 0.8, b - 1.9, y - 0.95),
-                        (x - 1.4, b - 1.9, y + 0.75),
-                        (x - 1.4, a + 1.9, y + 0.75),
+                        (x + 1.95, a + 1.9, y - 0.95),
+                        (x + 1.95, b - 1.9, y - 0.95),
+                        (x - 0.25, b - 1.9, y + 0.75),
+                        (x - 0.25, a + 1.9, y + 0.75),
                     ],
                     (0.6, 0, 0.8),
                     "trim",
                 )
             )
             y += 2.35
-        o.append(box("rod", x + 0.9, c, 0.4, 0.6, y0 + 4.6, y1 - 4, "trim"))
+        o.append(box("rod", x + 2.05, c, 0.4, 0.6, y0 + 4.6, y1 - 4, "trim"))
     return o + [
-        box("hinge", x + 0.5, z, 0.3, 0.5, y, y + 2.6, "metal")
+        box("hinge", x + 1.4, z, 0.3, 0.5, y, y + 2.6, "metal")
         for z in (z0 + 0.1, z1 - 0.1)
         for y in (y0 + 4, y1 - 7)
     ]
@@ -1419,10 +1419,11 @@ def furnish(main):
             for y in (30, 80.3)
         ]
         + shutters(355.8, SHUTTERS[1], SHUTTERS[1] + SHUTTERS[3], 44, 82)
-        + casing(TOILET[0], TOILET[0] + TOILET[2], 397.9, "+z", 0.3, 81, 3.6)
-        + casing(TOILET[0], TOILET[0] + TOILET[2], 394, "-z", 0.3, 81, 3.6)
-        + [box("jamb", x, 395.95, 0.7, 4.4, 0.3, 81, "trim") for x in (394.7, 419.3)]
-        + [box("jamb", 407, 395.95, 25, 4.4, 80.4, 81, "trim")]
+        # the casing starts at the jambs' inner face, so no sliver of their edge is left to bake dark
+        + casing(395.2, 418.8, 397.9, "+z", 0.3, 80.3, 4.3)
+        + casing(395.2, 418.8, 394, "-z", 0.3, 80.3, 4.3)
+        + [box("jamb", x, 395.95, 0.7, 3.9, 0.3, 81, "trim") for x in (394.85, 419.15)]
+        + [box("jamb", 407, 395.95, 23.6, 3.9, 80.3, 81, "trim")]
         # the bedroom built this doorway to the wall's face; above it the wall is the bath's
         + [
             quad(
