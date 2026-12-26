@@ -48,7 +48,7 @@ const SURFACE = {
 };
 const WOOD = ["wood", 0xc09a6b];
 /** Walls are built this tall; an open room raises its own to its ceiling. */
-const RAISED = 170;
+const RAISED = 204;
 /** The living room ceiling from the scan, in inches: 8 ft at its windows, climbing toward the ridge. */
 const vault = (z) => Math.min(204, 96 + 0.83 * (z - 190));
 const TALL = { "dining table": 30, "couch chaise": 17, couch: 30, tv: 48, bed: 24, "LC4 Chaise": 20, table: 30, "cooktop counter": 36, "sink counter": 36, "fridge counter": 36, fridge: CUT + 14, cooktop: 37, sink: 36.5, "full height cabinet": CUT + 14, oven: CUT + 14 };
@@ -208,6 +208,8 @@ const CARS = {
 /** A soft dark patch, `w` by `d` inches, under something that moves and so has no baked shadow. */
 const shadow = (w, d, opacity) => new THREE.Mesh(new THREE.PlaneGeometry(w * FT, d * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
 
+/** One leaf of a modeled front door, which stands to its full height in the open room and is cut with the walls otherwise. */
+export const hinged = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n).fill(94 / 12), 1)).setAttribute("walls", new THREE.BufferAttribute(Uint8Array.from({ length: n * 4 }, (_, i) => +(i % 4 === 3)), 4)); };
 /** Walls of the open room rise to its ceiling; until then every wall stops at the floor's cut. */
 const raisable = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n), 1)).setAttribute("walls", new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); };
 
@@ -250,14 +252,14 @@ export class Floor {
   }
 
   build(rooms) {
-    const { walls, windows, slabs, furniture, fixtures, gables = [] } = this.data;
+    const { walls, windows, slabs, furniture, fixtures, gables = [], stops = [] } = this.data;
     const parts = [];
     const wallColor = 0xd9d0c0;
     // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
     const bounding = (rect, reach, ...pieces) => { for (const g of pieces) g.userData = { rect, reach }; parts.push(...pieces); };
     const bends = [...this.modeled.values()].filter((m) => m.roof[2] && !m.roof[4]).map(({ roof: [top, foot, slope, start] }) => start + (top - foot) / slope);
     for (const [x, z, w, d] of walls) {
-      const cuts = [z, ...bends.filter((b) => z < b && b < z + d), z + d];
+      const cuts = [z, ...[...bends, ...stops.map(([, at]) => at)].filter((b) => z < b && b < z + d).sort((a, b) => a - b), z + d];
       cuts.slice(1).forEach((to, i) => { const r = [x, cuts[i], w, to - cuts[i]]; bounding([x, z, w, d], 1.2, slab(r, this.id === "main" ? -40 : -6, RAISED, wallColor, "wall"), slab(r, FULL, FULL + 0.6, 0x4b5358, "cap")); });
     }
     for (const { room, rect: [x, z, w, d] } of slabs) {
@@ -272,9 +274,9 @@ export class Floor {
       bounding([Math.min(x1, x2), Math.min(z1, z2), Math.abs(x2 - x1), Math.abs(z2 - z1)], 5, box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"), ...split(long).flatMap((at) => [...(high < FULL ? [box(...at, high, RAISED, wallColor, "header")] : []), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
     }
     for (const { fronts } of gables) for (const { z: [z0, z1], over = [] } of fronts) for (const shape of over) { const xs = shape.map(([x]) => x), x = Math.min(...xs); bounding([x, (z0 + z1) / 2, Math.max(...xs) - x, 0], 5, prism(shape, z0, z1, wallColor, "header")); }
-    for (const [x1, z1, x2, z2] of this.data.doors) {
+    for (const [x1, z1, x2, z2, high = HEAD] of this.data.doors) {
       const at = [(x1 + x2) / 2, (z1 + z2) / 2, x2 - x1 || 6, z2 - z1 || 6];
-      bounding([x1, z1, x2 - x1, z2 - z1], 5, ...split(at).flatMap((at) => [box(...at, HEAD, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
+      bounding([x1, z1, x2 - x1, z2 - z1], 5, ...split(at).flatMap((at) => [box(...at, high, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
     }
     const room = (x, z) => slabs.find(({ rect: [a, b, w, d] }) => x > a && z > b && x < a + w && z < b + d)?.room;
     for (const f of furniture) {
@@ -305,7 +307,6 @@ export class Floor {
       }
     }
     if (this.id === "main") {
-      for (let i = 0; i < 9; i++) parts.push(box(634, 633 - i * 13, 40, 13, 0, 5.2 * (i + 1), 0x9a7a5a));
       this.rails(parts, [[352, 31, 758, 31], [352, 31, 352, 180]], true);
       this.rails(parts, [[760, 31, 785, 31], [785, 31, 855, 103], [855, 103, 975, 103], [975, 103, 975, 372]]);
     }
@@ -341,6 +342,54 @@ export class Floor {
     return mesh;
   }
 
+  /** The foyer's modeled front doors, hung on their hinges. The one with the lock opens into the house. */
+  frontDoor({ entity: lock, room }, contact) {
+    const foyer = this.modeled.get(room), lifted = { value: 0 }, [x0, z, x1] = this.data.doors.find((d) => d[4]), wide = 27.8, uniforms = { ...this.uniforms, lifted };
+    const material = new THREE.ShaderMaterial({ uniforms, vertexShader: vertexShader.replaceAll("focus", "lifted"), fragmentShader, transparent: true });
+    // rippled glass: it lets the day in, and shows no more of the yard than its color
+    const glass = new THREE.ShaderMaterial({ uniforms, vertexShader: material.vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: `${SUNLIGHT} uniform float opacity; varying vec3 vPos;
+float drop(vec2 p) { vec2 i = floor(p); p -= i; p = p * p * (3.0 - 2.0 * p); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); return mix(mix(h.x, h.y, p.x), mix(h.z, h.w, p.x), p.y); }
+void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * vec2(19.0, 9.0)), 0.5, clamp(4.0 * fwidth(vPos.x), 0.0, 1.0)); vec3 c = 1.0 - exp(-(skyColor * mix(vec3(0.6, 0.72, 0.62), vec3(1.6), smoothstep(2.0, 7.0, vPos.y + wave)) * (0.7 + 0.6 * wave) + sunColor * 0.04 + 0.02) * 1.35); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 0.78 * opacity); }` });
+    const hang = (name, x, way) => {
+      const door = new THREE.Mesh(foyer.shown.loose[name], material), pane = new THREE.Mesh(hinged(box((-way * wide) / 2, 0, wide - 5, 0.5, 8, 89, 0xffffff, "wall")), glass);
+      door.name = name;
+      door.position.set(x * FT, 0, z * FT);
+      pane.renderOrder = 4; // over the yard and the room, which it does not hide
+      this.group.add(door.add(pane));
+      return door;
+    };
+    hang("leaf_fixed", x0 + 1.7, -1);
+    const swing = hang("leaf", x1 - 1.7, 1), bolt = this.emissive(paint(new THREE.CylinderGeometry(0.75 * FT, 0.75 * FT, 5 * FT, 20).rotateX(Math.PI / 2), 0xffffff), 0xffffff);
+    bolt.position.set((2.6 - wide) * FT, 48.6 * FT, 0);
+    swing.add(bolt);
+    this.updates.push((states) => {
+      lifted.value = this.uniforms.focus.value * foyer.uniforms.inFocus.value;
+      bolt.visible = this.uniforms.sides.value.w > 0.5 || lifted.value < 0.5;
+      bolt.material.color.set(states[lock].state === "locked" ? 0x5abb88 : 0xff5a36);
+      return { on: swing.rotation, key: "y", to: states[contact].state === "on" ? -1.3 : 0 };
+    });
+  }
+
+  /** What a wall thermostat shows: its room's temperature while it rests, and where it is heading on orange or blue while it works. It goes with the wall it hangs on. */
+  thermostat({ entity, room, x, y: z, high, facing }) {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 128, height: 128 }), pen = canvas.getContext("2d"), map = new THREE.CanvasTexture(canvas), { inFocus } = this.modeled.get(room).uniforms;
+    const face = new THREE.Mesh(new THREE.CircleGeometry(1.68 * FT, 40), new THREE.MeshBasicMaterial({ map, transparent: true }));
+    face.position.set(x * FT, high * FT, (z + facing * 0.12) * FT);
+    if (facing < 0) face.rotation.y = Math.PI;
+    this.group.add(face);
+    this.lamps.push(face);
+    let drawn;
+    this.updates.push((states) => {
+      const s = states[entity], busy = { heating: "#e8684a", cooling: "#3f9fe0" }[s.action], goal = s.state === "heat_cool" ? (s.action === "cooling" ? s.target_temp_high : s.target_temp_low) : s.temperature, key = [busy, goal, s.current_temperature].join();
+      face.visible = this.uniforms.focus.value * inFocus.value * this.uniforms.sides.value.getComponent(facing > 0 ? 2 : 3) > 0.9;
+      if (key === drawn) return;
+      drawn = key;
+      pen.fillStyle = busy ?? "#0b0d0f"; pen.fillRect(0, 0, 128, 128);
+      pen.fillStyle = busy ? "#fff" : "#aeb6b9"; pen.textAlign = "center"; pen.textBaseline = "middle"; pen.font = "500 52px Hanken Grotesk Variable, sans-serif"; pen.fillText(Math.round(busy ? goal : s.current_temperature), 64, 67);
+      map.needsUpdate = true;
+    });
+  }
+
   /** Two leaves; the one that opens hangs from the +x jamb. `inward` is the side it swings to: 1 for +z, -1 for -z. */
   doubleDoor(lock, contact, leaf, inward, color) {
     const { x, y: z } = this.data.fixtures.find((f) => f.entity === lock);
@@ -361,7 +410,7 @@ export class Floor {
   devices(fixtures) {
     const at = (entity) => fixtures.find((f) => f.entity === entity);
     if (this.id === "main") {
-      this.doubleDoor("lock.foyer_front_door", "binary_sensor.front_door_contact", 33, -1, 0x275b7a);
+      this.frontDoor(at("lock.foyer_front_door"), "binary_sensor.front_door_contact");
       const garage = at("cover.garage_door"), door = this.mesh(mergeGeometries([0, 1, 2, 3].map((i) => box(garage.x, garage.y, 3, 208, i * 21 + 0.5, (i + 1) * 21, 0xc6cbcd, "wall"))));
       this.updates.push((states) => {
         const top = Math.min(this.uniforms.cut.value, HEAD * FT);
@@ -397,6 +446,7 @@ export class Floor {
     if (this.id === "basement") this.doubleDoor("lock.basement_door", "binary_sensor.basement_door_contact", 30, 1, 0x6d7a80);
     if (this.id === "second") this.speaker(at("media_player.thurston_office_nest_hub"), [box(0, 0, 9, 1.4, 31, 37, 0x1b1e20), box(0, 0, 26, 15, 0, 30, 0x7a5a40)], box(0, 0.9, 8, 0.3, 31.6, 36.4, 0xffffff));
     for (const f of fixtures.filter((f) => f.entity.startsWith("climate."))) {
+      if (f.facing) { this.thermostat(f); continue; }
       const ring = this.emissive(paint(new THREE.TorusGeometry(3 * FT, 0.8 * FT, 10, 28).rotateX(Math.PI / 2).translate(f.x * FT, 46 * FT, f.y * FT), 0xffffff), 0xffffff);
       this.mesh(rod(f.x, f.y, 2.6, 45, 46.6, 0x1b1e20));
       this.updates.push((states) => { ring.material.color.set({ heating: 0xe8684a, cooling: 0x6db4e6 }[states[f.entity].action] ?? 0x5d666b); });
@@ -437,16 +487,17 @@ export class Floor {
     });
   }
 
-  /** The main floor robot, modeled in Blender. It idles in its dock, or works the open floor behind the couch. */
+  /** A robot vacuum modeled in Blender. It idles in its dock, or works the open floor its room gives it. */
   matic(f) {
     const robot = this.mesh(this.modeled.get(f.room).shown.loose.matic), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
     const shade = shadow(20, 24, this.uniforms.opacity);
     shade.position.y = 0.6 * FT;
     robot.name = "matic";
     robot.add(light, shade);
-    let heading = 0, leg = 0;
+    const { lane, parked: rest } = f;
+    let heading = rest, leg = 0;
     this.updates.push((states, time, dt) => {
-      const cleaning = states[f.entity].state === "cleaning", lane = [[690, 352], [885, 352], [885, 360], [690, 360]], goal = cleaning ? lane[leg % 4] : [f.x, f.y], gap = new THREE.Vector2(...goal).sub(here), reach = gap.length();
+      const cleaning = states[f.entity].state === "cleaning", goal = cleaning ? lane[leg % lane.length] : [f.x, f.y], gap = new THREE.Vector2(...goal).sub(here), reach = gap.length();
       if (dt >= 1) here.set(...goal);
       else if (reach > 0.5) {
         const want = Math.atan2(-gap.x, -gap.y), turn = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
@@ -454,11 +505,11 @@ export class Floor {
         if (Math.abs(turn) < 0.3) here.addScaledVector(gap, Math.min(1, (dt * 11) / reach));
       } else if (cleaning) leg++;
       const parked = !cleaning && reach <= 0.5;
-      if (parked) { const turn = Math.atan2(Math.sin(-heading), Math.cos(-heading)); heading += Math.sign(turn) * Math.min(Math.abs(turn), dt * 2.2); }
+      if (parked) { const turn = Math.atan2(Math.sin(rest - heading), Math.cos(rest - heading)); heading += Math.sign(turn) * Math.min(Math.abs(turn), dt * 2.2); }
       robot.position.set(here.x * FT, 0.3 * FT, here.y * FT);
       robot.rotation.y = heading;
       light.material.color.set(cleaning ? 0x7fd4ff : 0x5d666b);
-      return { live: cleaning || !parked || Math.abs(Math.sin(heading / 2)) > 0.002 };
+      return { live: cleaning || !parked || Math.abs(Math.sin((heading - rest) / 2)) > 0.002 };
     });
   }
 
@@ -553,9 +604,11 @@ export class Floor {
       const at = [(x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5)];
       parts.push(box(...at, -6, low, 0), ...(high < FULL ? [box(...at, high, FULL + 9, 0)] : []));
     }
-    for (const [x1, z1, x2, z2] of doors) {
+    for (const [x1, z1, x2, z2, high] of doors) {
       const solid = this.id === "basement" || z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
-      parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5), solid ? 0 : HEAD, FULL + 9, 0));
+      parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5), high ?? (solid ? 0 : HEAD), FULL + 9, 0));
+      // its leaves shade what their glass does not light
+      if (high) for (const [name, x] of [["leaf", x2 - 1.7], ["leaf_fixed", x1 + 1.7]]) { const leaf = paint(this.modeled.get("foyer").far.loose[name].clone(), 0).translate(x * FT, 0, z1 * FT); for (const extra of ["roof", "walls"]) leaf.deleteAttribute(extra); parts.push(leaf); }
     }
     const grow = ([x, z, w, d]) => slab([x - 9, z - 9, w + 18, d + 18], FULL, FULL + 9, 0);
     for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow));
@@ -669,6 +722,7 @@ export class Floor {
     const room = this.modeled.get(id), { roof, walls, position } = this.shell.attributes, rects = this.data.slabs.filter((s) => s.room === id).map((s) => s.rect);
     if (this.raised === id) return;
     this.raised = id;
+    const { stops = [] } = this.data, middle = (get, from, to) => { let low = Infinity, high = -Infinity; for (let i = from; i < to; i++) { low = Math.min(low, get(i)); high = Math.max(high, get(i)); } return (low + high) / 2 / FT; };
     roof.array.fill(0);
     if (room) for (const { rect: [x, z, w, d], reach, from, to } of this.bounds) {
       const { edges, roof: height } = room, sides = [0, 0, 0, 0], close = (a, b) => Math.abs(a - b) < reach;
@@ -682,7 +736,9 @@ export class Floor {
       if (!sides.some(Boolean)) continue;
       const cx = x + w / 2, cz = z + d / 2;
       [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]].forEach((past, i) => { if (past) sides[i] = 1; });
-      for (let i = from; i < to; i++) { roof.setX(i, ceilingAt(height, position.getX(i) / FT, position.getZ(i) / FT) * FT); walls.setXYZW(i, ...sides); }
+      const mx = middle((i) => position.getX(i), from, to), mz = middle((i) => position.getZ(i), from, to), step = height[2] > 99; // a ceiling this steep is a step, and a piece of wall is on one side of it
+      const most = Math.min(...stops.filter(([a, b, c, e]) => mx > a && mx < a + c && mz > b && mz < b + e).map((s) => s[4]));
+      for (let i = from; i < to; i++) { roof.setX(i, Math.min(most, step ? ceilingAt(height, mx, mz) : ceilingAt(height, position.getX(i) / FT, position.getZ(i) / FT)) * FT); walls.setXYZW(i, ...sides); }
     }
     roof.needsUpdate = walls.needsUpdate = true;
   }

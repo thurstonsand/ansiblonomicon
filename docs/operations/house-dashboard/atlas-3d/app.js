@@ -275,15 +275,15 @@ function insets() {
 const ANGLE = { yard: [0.86, 0.36], all: [0.5, 0], second: [0.62, 0.16], main: [0.62, 0.16], basement: [0.6, 0.16] };
 function go() {
   const layout = arrange(view);
-  let b = new THREE.Box3(), [polar, azimuth] = ANGLE[view];
+  let b = new THREE.Box3(), [polar, azimuth] = ANGLE[view], high;
   if (upright() && view !== "yard") azimuth = 0;
   if (view === "yard") b.set(new THREE.Vector3(-8, -8, -18), new THREE.Vector3(108, 10, 96));
   else for (const id of view === "all" ? ORDER : [view]) b.union(floorBounds(id, 0).translate(new THREE.Vector3(layout[id].x, layout[id].y, layout[id].z)));
   if (room) {
     floors[view].setFocus(room);
     b = floors[view].roomBox(room, true).translate(new THREE.Vector3(0, layout[view].y, 0));
-    b.max.y += CUT / 12;
-    [polar, azimuth] = house.modeled[room] ?? [0.58, 0.12]; // modeled rooms open to the side that shows most of what is in them
+    [polar, azimuth, high = CUT] = house.modeled[room] ?? [0.58, 0.12]; // modeled rooms open to the side that shows most of what is in them, and a tall one says how much of its height to fit
+    b.max.y += high / 12;
   }
   const to = frame(b, polar, azimuth);
   tween = {
@@ -651,6 +651,8 @@ function draw(time, dt) {
     f.uniforms.dim.value = a.dim;
     f.uniforms.base.value = anim.yard.opacity > 0.5 ? -3.4 : -0.5;
     if (!f.group.visible) continue;
+    // the second floor's view shows the well open to it, up to where its own walls are cut
+    for (const m of modeled) if (m.rise && floors[house.rooms[m.id].floor] === f) { const { opacity, y, dim } = anim.second, up = floors.second.uniforms.focus.value, near = floors.second.modeled.get("landing").uniforms.inFocus.value; m.uniforms.well.value.set(m.rise / 12, (opacity * y) / STOREY.second, up * near, dim * lerp(1, lerp(0.3, 1, near), up)); }
     const s = f.step(states, reduced.matches || STILL ? 1 : dt, unlit, time);
     if (s.moving) dirty = true;
     live ||= s.live;

@@ -34,7 +34,8 @@ for (const { id, room } of rooms) {
   for (const [entity, at] of Object.entries(room.at ?? {})) {
     const spots = Array.isArray(at[0]) ? at : [at], fixtures = floor.fixtures.filter((f) => f.entity === entity);
     if (spots.length !== fixtures.length) throw new Error(`${entity} has ${fixtures.length} fixtures, not ${spots.length}`);
-    fixtures.forEach((f, i) => Object.assign(f, { x: spots[i][0], y: spots[i][1] }));
+    // what hangs on a wall also says how high, and which way along z it faces
+    fixtures.forEach((f, i) => { const [x, y, high, facing] = spots[i]; Object.assign(f, { x, y }, facing && { high, facing }); });
   }
   // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
   for (const { entity, name, icon, x, y } of room.lights ?? []) {
@@ -42,6 +43,7 @@ for (const { id, room } of rooms) {
     house.entities[entity] = { name, state: "off" };
     house.rooms[id].lights.push(entity);
   }
+  for (const [entity, path] of Object.entries(room.robots ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), path);
   // Home Assistant has no fans yet, so these entities stand in until the Bond bridge brings them
   for (const { name, ...fan } of room.fans ?? []) {
     floor.fans.push({ ...fan, room: id });

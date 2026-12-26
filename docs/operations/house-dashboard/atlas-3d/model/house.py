@@ -189,7 +189,12 @@ def build(room):
         for d in floor["doors"]:
             rect(
                 span(d),
-                y if d[1] > 700 or (d[0] == d[2] and d[0] < 360) else y + HEAD,
+                # a way out is shut, unless it says how high its glass reaches
+                y + d[4]
+                if len(d) > 4
+                else y
+                if d[1] > 700 or (d[0] == d[2] and d[0] < 360)
+                else y + HEAD,
                 y + UP,
                 "wall",
             )
@@ -209,6 +214,10 @@ def build(room):
         ):
             rect(r, height(s["room"]), UP, "ceiling")
     for s in second["slabs"]:
+        if (
+            s["room"] == "landing"
+        ):  # over the foyer, which has no ceiling of its own above
+            rect(s["rect"], FULL - 0.5, UP - 0.05, "floor")
         if height(s["room"]) != FULL:
             x, z, w, d = s["rect"]
             rect(

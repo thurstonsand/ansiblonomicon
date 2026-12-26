@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { PLANKS, SUNLIGHT, paint } from "./house.js";
+import { PLANKS, SUNLIGHT, hinged, paint } from "./house.js";
 
 const MAX = 24, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels.
-// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it; 0.27 marks a pier that goes down with the wall on the low-x side.
-const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.5 the litter closet's; 15 what glows on its own.
+// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it; 0.27 marks a pier that goes down with the wall on the low-x side, and 0.29 a ceiling that goes with the walls on the high sides, which it springs from.
+const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], barrel: [0.29, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 40, 0.8], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.5, 24, 0.12], "blue glow": [15, 1, 0], "blue litter": [15, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], oyster: [0, 40, 0.3], dark: [0, 90, 0.35] };
 
 // How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture.
 const GLASS = { pane: 0.1, globe: 0.18, crystal: 0.42, stain: 2 };
@@ -22,12 +22,13 @@ void main() {
 }`;
 /** Everything above this height at a spot is cut away, in feet. A wall the viewer looks over takes what hangs on it along. */
 const CUTAWAY = `
-uniform vec4 edges, roof, sides; uniform float ridge, cut, focus, inFocus; // a ridge above 0 is where along x the ceiling peaks; without one it climbs with z
+uniform vec4 edges, roof, sides, well; uniform float ridge, cut, focus, inFocus; // well is for a room open to the storey above: that storey's floor, how much of it shows, how far the room beside the well is open, and how bright; a ridge above 0 is where along x the ceiling peaks; without one it climbs with z
 float topAt(vec3 at, bool hung) {
   float lip = at.y > 87.5 ? 5.6 : 0.0; // crown molding goes with its wall
   vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
-  float top = mix(min(roof.x, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w)) / 12.0, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)));
-  return mix(cut, top, focus * inFocus);
+  float down = max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)), full = (well.x > 0.0 ? roof.x : min(roof.x, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w))) / 12.0;
+  float top = mix(cut, mix(full, 1.6, down), focus * inFocus);
+  return mix(top, mix(well.x + 4.17, mix(full, well.x + 1.6, down), well.z), well.y);
 }`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
@@ -64,7 +65,8 @@ vec3 quilt(vec3 c, vec3 p) { vec2 q = vec2(p.x + p.z, p.x - p.z) * 1.7 + p.y * 1
 /** Two rows of pin holes, 1.26 inches apart, set in from the front and back edges of each run of shelves. */
 vec3 drilled(vec3 c, vec3 p, vec3 n) {
   float gap = 99.0;
-  if (abs(n.x) > 0.7) { float rows[6] = float[6](354.4, 363.9, 428.4, 437.9, 481.0, 490.5); for (int i = 0; i < 6; i++) gap = min(gap, abs(p.z - rows[i])); }
+  if (finish.x > 14.25) gap = abs(n.x) > 0.7 ? min(abs(p.z - 407.2), abs(p.z - 413.8)) : min(abs(p.x - 618.9), abs(p.x - 628.5));
+  else if (abs(n.x) > 0.7) { float rows[6] = float[6](354.4, 363.9, 428.4, 437.9, 481.0, 490.5); for (int i = 0; i < 6; i++) gap = min(gap, abs(p.z - rows[i])); }
   else if (abs(n.z) > 0.7) { float rows[4] = float[4](557.0, 566.5, 624.0, 633.5); for (int i = 0; i < 4; i++) gap = min(gap, abs(p.x - rows[i])); }
   float r = length(vec2(gap, (fract(p.y / 1.26) - 0.5) * 1.26)), soft = fwidth(p.y) + 0.02;
   return c * (1.0 - 0.8 * smoothstep(0.12 + soft, 0.12 - soft, r) * clamp(1.6 - 2.0 * soft, 0.0, 1.0));
@@ -131,9 +133,11 @@ void main() {
   if (vPos.y > topAt(at, hung)) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
   if (finish.x > 0.2 && finish.x < 0.3 && dot(n, eye) < 0.0) discard;
-  if (finish.x > 0.26 && finish.x < 0.3 && vPos.y > mix(roof.x / 12.0, 1.6, (1.0 - sides.x) * focus * inFocus)) discard;
+  if (finish.x > 0.26 && finish.x < 0.28 && vPos.y > mix(roof.x / 12.0, 1.6, (1.0 - sides.x) * focus * inFocus)) discard;
+  if (finish.x > 0.28 && finish.x < 0.3 && min(sides.y, sides.w) < 0.99 && max(focus * inFocus, well.y * well.z) > 0.0) discard;
   vec2 face = abs(n.x) > 0.5 ? at.zy : at.xy;
-  if (finish.x > 13.5) base = drilled(albedo, at, n);
+  if (finish.x > 14.75) shine = albedo * (0.12 + 0.5 * abs(dot(n, eye)));
+  else if (finish.x > 13.5) base = drilled(albedo, at, n);
   else if (finish.x > 12.5) { vec4 c = cane(albedo, abs(n.y) > 0.6 ? at.xz : face); if (c.a > 0.5) discard; base = c.rgb; }
   else if (finish.x > 11.5) base = penny(albedo, abs(n.y) > 0.6 ? at.xz : face);
   else if (finish.x > 10.5) base = fluted(albedo, face, 0.88, 5.85, 0.3);
@@ -163,7 +167,7 @@ void main() {
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
   if (finish.x > 7.5 && finish.x < 8.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
-  float k = mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim;
+  float k = mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y * smoothstep(0.2, 1.0, vPos.y / max(well.x, 0.1)));
   vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
@@ -204,22 +208,22 @@ void main() {
     c = albedo * (air * mix(0.75, 1.5, rim) + lamp * (0.35 + 2.0 * finish.x)) + spark * 1.5;
     a = clamp(a + 0.5 * max(spark.r, spark.g) , 0.0, 0.95);
   }
-  c = 1.0 - exp(-c * mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim * 1.35);
+  c = 1.0 - exp(-c * mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y) * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
 }`;
 
 /** The room again, as its mirrors show it: the light version drawn where its reflection stands, kept only where the line from the eye crosses a mirror, and pressed flat against the glass in depth so faucets and towels in front still cover it. */
 const REFLECTED = {
-  vertexShader: vertexShader.replace("void main() {", "uniform vec3 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
-  q.xz -= 2.0 * (dot(mirror.xy, q.xz) - mirror.z) * mirror.xy;
-  vSeen = q; vEye = cameraPosition - place - q; vEye.xz -= 2.0 * dot(mirror.xy, vEye.xz) * mirror.xy;
+  vertexShader: vertexShader.replace("void main() {", "uniform vec4 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
+  q -= 2.0 * (dot(mirror.xyz, q) - mirror.w) * mirror.xyz;
+  vSeen = q; vEye = cameraPosition - place - q; vEye -= 2.0 * dot(mirror.xyz, vEye) * mirror.xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
-  fragmentShader: fragmentShader.replace("void main() {", `uniform vec3 mirror, place; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
+  fragmentShader: fragmentShader.replace("void main() {", `uniform vec4 mirror; uniform vec3 place; uniform float corner; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
 void main() {
-  vec3 from = cameraPosition - place, way = vSeen - from; float along = dot(mirror.xy, way.xz), t = (mirror.z - dot(mirror.xy, from.xz)) / along;
+  vec3 from = cameraPosition - place, way = vSeen - from; float along = dot(mirror.xyz, way), t = (mirror.w - dot(mirror.xyz, from)) / along;
   if (along >= 0.0 || t <= 0.0 || t >= 1.0) discard;
-  vec3 hit = (from + way * t) * 12.0; bool shows = false;
-  for (int i = 0; i < ${MIRRORS}; i++) { float side = abs((abs(mirror.x) > 0.5 ? hit.z : hit.x) - panes[i].x), r = panes[i].y; if (side < r && hit.y > panes[i].z && hit.y < panes[i].w - r + sqrt(r * r - side * side)) shows = true; }
+  vec3 hit = (from + way * t) * 12.0; hit.y /= length(mirror.xz); bool shows = false; // up the glass, which may lean
+  for (int i = 0; i < ${MIRRORS}; i++) { float side = abs((abs(mirror.x) > 0.5 ? hit.z : hit.x) - panes[i].x), r = panes[i].y; if (corner > 0.0) { vec2 d = max(vec2(side - r, abs(hit.y - (panes[i].z + panes[i].w) * 0.5) - (panes[i].w - panes[i].z) * 0.5) + corner, 0.0); if (length(d) < corner) shows = true; } else if (side < r && hit.y > panes[i].z && hit.y < panes[i].w - r + sqrt(r * r - side * side)) shows = true; }
   if (!shows) discard;
   float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`)
     .replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
@@ -294,8 +298,8 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
   const surfaces = [], panes = [], shades = {}, loose = {};
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
-    const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^matic/.test(p.name))?.name.replace(/\d{3}$/, "");
-    if (own) (loose[own] ??= []).push(paint(geometry, o.material.color));
+    const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^(matic|leaf)/.test(p.name))?.name.replace(/\d{3}$/, "");
+    if (own) (loose[own] ??= []).push(own.startsWith("leaf") ? hinged(paint(geometry, o.material.color, "wall")) : paint(geometry, o.material.color));
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color, glass = GLASS[o.material.name];
@@ -318,12 +322,12 @@ export async function loadRoom(json, id) {
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   let full;
   return {
-    id, layers, far, edges: meta.edges, roof: meta.roof, mirrored: !!meta.mirrors, shown: far,
+    id, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, mirrored: !!meta.mirrors, shown: far,
     full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`).catch((error) => { full = undefined; throw error; })),
     build(floorUniforms, inFocus) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
       const uniforms = this.uniforms = {
-        ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, ridge: { value: meta.roof[4] ?? 0 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus,
+        ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, ridge: { value: meta.roof[4] ?? 0 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus, well: { value: new THREE.Vector4((meta.rise ?? 0) / 12, 0, 0, 1) },
         roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
         stain: { value: stain ?? null }, stainBox: { value: new THREE.Vector4(...(meta.stain?.box ?? [0, 0, 0, 0])) }, stainPlane: { value: new THREE.Vector2(...(meta.stain?.plane ?? [0, 0])) },
         aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale },
@@ -333,12 +337,12 @@ export async function loadRoom(json, id) {
       this.panes.renderOrder = 4;
       mesh.add(this.panes);
       if (meta.mirrors) {
-        const { normal: [x, z], at, panes } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, opacity = { value: 0 };
-        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector3(x, z, (at * (x + z)) / 12) }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
+        const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
+        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
         reflection.renderOrder = 2;
         reflection.frustumCulled = false; // it is drawn far from where its corners are
         mesh.add(reflection);
-        this.tend = () => { opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
+        this.tend = () => { opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (lean || uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
       }
       return mesh;
     },

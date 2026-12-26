@@ -84,7 +84,11 @@ def wall_faces(r, y0, y1, others):
             n = (0, sign, 0) if i == 0 else (sign, 0, 0)
             f = side + sign * 0.12
             P = lambda t, y: (t, f, y) if i == 0 else (f, t, y)
-            high = [min(y1, top_at(*((t, f) if i == 0 else (f, t)))) for t in (p, q)]
+            # a step in the ceiling belongs to the side of it this piece is on
+            high = [
+                min(y1, top_at(*((t, f) if i == 0 else (f, t))))
+                for t in (p + 0.01, q - 0.01)
+            ]
             if max(high) > y0:
                 keep.append(
                     quad(
@@ -425,8 +429,8 @@ beside = {
 
 
 # ---- the same room for floor views: a tenth of the triangles, its light copied from the full room's surfaces
-def slim(o, goal, smallest=5):
-    """A copy of `o` cut to `goal` triangles, without the loose pieces under `smallest` inches."""
+def slim(o, goal, smallest=5, close=False):
+    """A copy of `o` cut to `goal` triangles, without the loose pieces under `smallest` inches. One that is seen from close by keeps the corners of its walls."""
     o = o.copy()
     o.data = o.data.copy()
     S.collection.objects.link(o)
@@ -447,10 +451,18 @@ def slim(o, goal, smallest=5):
             tiny += piece
     bmesh.ops.delete(bm, geom=tiny, context="VERTS")
     bm.to_mesh(o.data)
+    bm.verts.index_update()
+    corners = {
+        v.index for f in bm.faces if f.calc_area() > 150 * IN**2 for v in f.verts
+    }
     bm.free()
     o.data.calc_loop_triangles()
     m = o.modifiers.new("slim", "DECIMATE")
     m.ratio = min(1, goal / len(o.data.loop_triangles))
+    if close:
+        free = o.vertex_groups.new(name="free")
+        free.add([v.index for v in o.data.vertices if v.index not in corners], 1, "ADD")
+        m.vertex_group = "free"
     bpy.ops.object.select_all(action="DESELECT")
     bpy.context.view_layer.objects.active = o
     o.select_set(True)
@@ -461,7 +473,7 @@ def slim(o, goal, smallest=5):
     return o
 
 
-far = slim(room, FAR_TRIANGLES)
+far = slim(room, FAR_TRIANGLES, *((2, True) if hasattr(R, "CLOSE") else ()))
 far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
 far_loose = [slim(o, 900, 1) for o in loose]
 bpy.ops.object.select_all(action="DESELECT")
@@ -637,6 +649,7 @@ json.dump(
         "edges": R.EDGES,
         "roof": R.ROOF,
         "canvas": R.CANVAS,
+        "rise": getattr(R, "RISE", None),
         "mirrors": getattr(R, "MIRRORS", None),
         "stain": getattr(R, "STAIN", None),
         "size": SIZE,

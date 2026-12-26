@@ -1591,8 +1591,8 @@ def shutter_door(x, z, w, y1):
     ]
 
 
-def matic(name="matic"):
-    """The main floor robot at the origin, nose toward -z: white tub, black crown, white lid with his cat-face sticker, big side wheels, roller head."""
+def matic(name="matic", face="cat"):
+    """A Matic robot at the origin, nose toward -z: white tub, black crown, white lid with a cat's or a dog's face for a sticker, big side wheels, roller head."""
     o = [
         plate("tub", oblong(0, 0.6, 9.8, 9.6, 1.9), 1.4, 7.3, "white", 0.7),
         plate("crown", oblong(0, 0.6, 10.1, 9.9, 2), 6.9, 8.5, "dark", 0.35),
@@ -1632,39 +1632,56 @@ def matic(name="matic"):
             )
         ]
 
-    for s in (-1, 1):
-        ear = [(s * 3.7, 4.6), (s * 1.5, 3.9), (s * 3.5, 2.5)]
-        mid = [sum(p[i] for p in ear) / 3 for i in (0, 1)]
+    if face == "dog":
         o += [
-            ink("ear", ear, "walnut"),
-            ink(
-                "inner ear",
-                [
-                    (mid[0] + (x - mid[0]) * 0.55, mid[1] + (z - mid[1]) * 0.55)
-                    for x, z in ear
-                ],
-                "blush",
-                1,
-            ),
+            ink("patch", oval(-2.05, 2.6, 2.9, 2.2, 20), "hide"),
+            ink("muzzle", oval(0, -0.2, 4.6, 2.2), "blush"),
+            ink("muzzle", oval(0, -0.05, 4.3, 2), "cream", 1),
+            ink("tongue", oval(-0.45, -1.5, 1.4, 1.3), "rose", 1),
+            ink("nose", oval(0, 0.75, 1.7, 0.95), "leather", 2),
+            ink("lip", oval(0, -0.25, 0.14, 1.2), "leather", 2),
+            ink("lip", oval(0.75, -0.9, 1.6, 0.14, 12), "leather", 2),
+            ink("lip", oval(-0.75, -0.9, 1.6, 0.14, -12), "leather", 2),
         ]
+        for s in (-1, 1):
+            o += [
+                ink("eye", oval(s * 2.1, 2.35, 1.5, 0.95, -s * 12), "dark", 1),
+                ink("glint", oval(s * 1.95, 2.6, 0.4, 0.28), "white", 2),
+            ]
+    else:
+        for s in (-1, 1):
+            ear = [(s * 3.7, 4.6), (s * 1.5, 3.9), (s * 3.5, 2.5)]
+            mid = [sum(p[i] for p in ear) / 3 for i in (0, 1)]
+            o += [
+                ink("ear", ear, "walnut"),
+                ink(
+                    "inner ear",
+                    [
+                        (mid[0] + (x - mid[0]) * 0.55, mid[1] + (z - mid[1]) * 0.55)
+                        for x, z in ear
+                    ],
+                    "blush",
+                    1,
+                ),
+            ]
+            o += [
+                ink("eye", oval(s * 1.75, 1.75, 1.7, 0.95, -s * 16), "leather"),
+                ink("iris", oval(s * 1.75, 1.75, 0.95, 0.7), "cream", 1),
+                ink("pupil", oval(s * 1.75, 1.75, 0.4, 0.6), "dark", 2),
+            ]
+            o += [
+                ink(
+                    "whisker",
+                    oval(s * 3, -0.1 - i * 0.5, 1.5, 0.13, s * (1 - i) * 10),
+                    "leather",
+                )
+                for i in range(3)
+            ]
         o += [
-            ink("eye", oval(s * 1.75, 1.75, 1.7, 0.95, -s * 16), "leather"),
-            ink("iris", oval(s * 1.75, 1.75, 0.95, 0.7), "cream", 1),
-            ink("pupil", oval(s * 1.75, 1.75, 0.4, 0.6), "dark", 2),
+            ink("muzzle", oval(0, -0.35, 2.7, 1.5), "heather"),
+            ink("nose", oval(0, 0.05, 1.15, 0.65), "leather", 1),
+            ink("mouth", oval(0, -0.65, 0.14, 0.6), "leather", 1),
         ]
-        o += [
-            ink(
-                "whisker",
-                oval(s * 3, -0.1 - i * 0.5, 1.5, 0.13, s * (1 - i) * 10),
-                "leather",
-            )
-            for i in range(3)
-        ]
-    o += [
-        ink("muzzle", oval(0, -0.35, 2.7, 1.5), "heather"),
-        ink("nose", oval(0, 0.05, 1.15, 0.65), "leather", 1),
-        ink("mouth", oval(0, -0.65, 0.14, 0.6), "leather", 1),
-    ]
     bpy.ops.object.select_all(action="DESELECT")
     for p in o:
         p.select_set(True)
