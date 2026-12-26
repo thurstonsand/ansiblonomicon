@@ -1,4 +1,4 @@
-// Films a finger using the controls, 60 frames a second. STYLE=cards|sliders
+// Films a finger using the controls, 60 frames a second. STYLE=cards|sliders, or CLOSE=1 for only the touches that bounce
 // The page's clock is stepped one frame at a time, so the film shows the motion as designed; smooth.mjs measures how well it is kept up live.
 import fs from "node:fs";
 const clock = () => {
@@ -26,7 +26,7 @@ const clock = () => {
   };
 };
 export default async ({ open, run, send, settle, sleep }) => {
-  const style = process.env.STYLE, dir = `shots/film-${style}`;
+  const { CLOSE } = process.env, style = CLOSE ? "cards" : process.env.STYLE, dir = `shots/film-${CLOSE ? "close" : style}`;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${clock})()` });
   const page = "view=main&hour=20&date=12-26";
@@ -54,7 +54,11 @@ export default async ({ open, run, send, settle, sleep }) => {
   await wait(500);
   await tap(await J("atlas.spot(845, 350)"), 1500);
   const rows = `#panel [data-controls] > :nth-child`;
-  if (style === "cards") {
+  if (CLOSE) {
+    await go(await mid(`${rows}(1) .card`, 0.47)); const y = at[1], x = async (f) => [(await mid(`${rows}(1) .card`, f))[0], y];
+    await drag(line(at, at), 500); await travel(line(at, await x(0.76)), 1100); await travel(line(at, await x(0.2)), 900); await lift(900);
+    await tap(await mid(`${rows}(1) .power`), 900); await tap(at, 900);
+  } else if (style === "cards") {
     await tap(await mid(`${rows}(1) .power`), 900); await tap(at, 1000);
     await go(await mid(`${rows}(1) .card`, 0.47)); const y = at[1], x = async (f) => [(await mid(`${rows}(1) .card`, f))[0], y];
     await drag(line(at, await x(0.76)), 800); await travel(line(at, await x(0.14)), 1100); await travel(line(at, await x(0.6)), 800); await lift(500);
@@ -72,6 +76,12 @@ export default async ({ open, run, send, settle, sleep }) => {
   await tap(chip, 1500);
   if (style === "cards") {
     const c = await mid(".dial svg", 0.5, 124 / 214), knob = async (k) => mid(`circle.${k}`);
+    if (CLOSE) {
+      await go(await knob("heat")); await drag(arc(c, at, 75), 1500); await travel(arc(c, at, -55), 700); await lift(900);
+      await tap(await mode("heat_cool"), 1000); await go(await knob("heat")); await drag(arc(c, at, 90), 1700); await lift(700); // pushes cool ahead of it
+      await go(await knob("cool")); await drag(arc(c, at, -110), 1700); await lift(900); // and the other way
+      show = false; await wait(400); return console.log(n, "frames");
+    }
     await go(await knob("heat")); await drag(arc(c, at, 48), 1300); await travel(arc(c, at, -20), 700); await lift(900);
     await tap(await mid("[aria-label=Cooler]"), 350); await tap(at, 700);
     await tap(await mode("heat_cool"), 1000); await go(await knob("cool")); await drag(arc(c, at, 40), 900); await lift(500);

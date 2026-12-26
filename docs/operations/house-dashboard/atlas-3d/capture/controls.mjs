@@ -19,6 +19,8 @@ export default async ({ open, run, tap, settle, expect, send }) => {
   expect("arrow keys step it", await state("temperature"), 81); expect("and keep the focus", await run("document.activeElement.dataset.key"), "temperature");
   await click("[data-mode=heat_cool]"); await click("[data-aim=target_temp_low]"); for (let i = 0; i < 6; i++) await click("[aria-label=Warmer]");
   expect("warming the low target pushes the high one", `${await state("target_temp_low")} ${await state("target_temp_high")}`, "74 77");
+  await click("[data-aim=target_temp_high]"); for (let i = 0; i < 5; i++) await click("[aria-label=Cooler]");
+  expect("cooling the high target pushes the low one", `${await state("target_temp_low")} ${await state("target_temp_high")}`, "69 72");
   await click("[data-mode=cool]"); expect("cooling to 81 from 71 rests", await state("action"), "idle");
   await click("[data-mode=off]"); expect("off shows no targets", await run(`document.querySelectorAll(".dial circle[data-key]").length`), 0);
   await choose("sliders"); expect("the other style draws the thermostat", await run(`!!document.querySelector(".climate") && !document.querySelector(".dial")`), true);
