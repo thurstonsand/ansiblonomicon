@@ -66,6 +66,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.mam-updater
+      pull: true
     pull_policy: build
     labels:
       com.centurylinklabs.watchtower.enable: "false"

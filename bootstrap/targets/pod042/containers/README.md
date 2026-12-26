@@ -2,6 +2,10 @@
 
 Docker plus one compose project per stack under `/etc/ansiblonomicon/containers/<stack>`, each declared as a `[bootstrap.compose.*]` resource in `mise.containers.toml` and ordered after `service:docker`. `finalize.py` fixes up the group memberships that package installation creates. Netdata reaches Docker only through the read-only socket proxy.
 
+## Images built here
+
+`nextdns-pause`, `pon-monitor` and `torrent`'s `mam-updater` are built on pod042. Every containers reconcile runs `docker compose up --build` on each stack whose compose file has a `build:` section, because mise starts a build only when the Compose configuration changes. Docker's cache makes that a no-op until the source, a lockfile or a base image changes; `pull: true` checks for a newer base image each time. A new built stack needs `build:` with `pull: true` and nothing else.
+
 ## PON monitor shutdown
 
 Docker's live restore keeps containers running after the daemon stops, including during host shutdown. `pon-monitor-shutdown.service` stops the monitor before Docker and `networking.service` stop, so tearing down the host's network does not produce a false WAN outage. The monitor uses Docker's init process to handle termination and `restart: always` so this explicit stop does not leave it disabled after the next boot. A manual container stop therefore lasts only until Docker restarts. Ordinary Docker daemon restarts still leave the monitor running through live restore.

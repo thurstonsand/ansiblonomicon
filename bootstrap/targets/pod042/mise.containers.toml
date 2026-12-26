@@ -874,7 +874,6 @@ project_name = "nextdns-pause"
 state = "running"
 sudo = true
 pull = "missing"
-build = "always"
 wait = true
 wait_timeout = 300
 remove_orphans = true
@@ -900,7 +899,6 @@ project_name = "pon-monitor"
 state = "running"
 sudo = true
 pull = "missing"
-build = "always"
 wait = true
 wait_timeout = 180
 remove_orphans = true
@@ -939,7 +937,6 @@ project_name = "torrent"
 state = "running"
 sudo = true
 pull = "always"
-build = "auto"
 wait = true
 wait_timeout = 300
 remove_orphans = true
@@ -975,6 +972,13 @@ depends_on = ["service:docker"]
 run = [
   "sudo -n systemctl daemon-reload",
   "sudo -n /usr/bin/python3 containers/finalize.py",
+  # mise compares Compose's config hash, which leaves out build inputs, so it never sees changed source.
+  '''
+for file in $(grep -l '^    build:' containers/stacks/*/compose.yaml); do
+  stack=$(basename "$(dirname "$file")")
+  sudo -n /usr/bin/docker compose --progress plain --project-directory "/etc/ansiblonomicon/containers/$stack" up --detach --build --wait
+done
+''',
   "sudo -n /usr/bin/python3 containers/check.py",
 ]
 
