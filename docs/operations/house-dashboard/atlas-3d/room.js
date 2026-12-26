@@ -170,11 +170,11 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
   };
   const [gltf, light, shares] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, meta.layers.filter((l) => l.zones).length, THREE.RGBAFormat)]);
   gltf.scene.updateMatrixWorld(true);
-  const surfaces = [], shades = {}, robot = [];
+  const surfaces = [], shades = {}, loose = {};
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
-    const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow"));
-    if ([o, o.parent].some((p) => p.name.startsWith("matic"))) robot.push(paint(geometry, o.material.color));
+    const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^(matic|pet-)/.test(p.name))?.name.replace(/\d{3}$/, "");
+    if (own) (loose[own] ??= []).push(paint(geometry, geometry.attributes.color ? null : o.material.color));
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color;
@@ -187,7 +187,7 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
     for (const g of parts) for (const name of Object.keys(g.attributes)) if (!["position", "normal", ...(paper ? ["color"] : [])].includes(name)) g.deleteAttribute(name);
     shades[key] = Object.assign(mergeGeometries(parts), { userData: { paper } });
   }
-  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), robot: robot.length ? mergeGeometries(robot) : null, shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
+  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), loose: Object.fromEntries(Object.entries(loose).map(([name, parts]) => [name, mergeGeometries(parts)])), shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
 }
 
 /** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when the room is first opened. */

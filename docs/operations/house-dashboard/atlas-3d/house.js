@@ -142,11 +142,12 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
 
+/** Readies a geometry for the house's own material, in one color or, given none, in the colors its vertices came with. */
 export const paint = (geometry, color, kind = "plain") => {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  const n = g.attributes.position.count;
-  const c = new THREE.Color(color), colors = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+  const n = g.attributes.position.count, own = g.attributes.color;
+  const c = new THREE.Color(color ?? 0), colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) colors.set(color === null ? [own.getX(i), own.getY(i), own.getZ(i)] : [c.r, c.g, c.b], i * 3);
   g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   g.setAttribute("kind", new THREE.BufferAttribute(new Float32Array(n).fill(KIND[kind]), 1));
   g.deleteAttribute("uv");
@@ -184,6 +185,9 @@ const CARS = {
     profile([[-46, 32], [-18, 49], [10, 54], [40, 49], [74, 34]], 58, 0x1c2023), ...wheels(57, 31),
   ]),
 };
+
+/** A soft dark patch, `w` by `d` inches, under something that moves and so has no baked shadow. */
+const shadow = (w, d, opacity) => new THREE.Mesh(new THREE.PlaneGeometry(w * FT, d * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
 
 /** Walls of the open room rise to its ceiling; until then every wall stops at the floor's cut. */
 const raisable = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n), 1)).setAttribute("walls", new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); };
@@ -376,7 +380,7 @@ export class Floor {
       this.updates.push((states) => { ring.material.color.set({ heating: 0xe8684a, cooling: 0x6db4e6 }[states[f.entity].action] ?? 0x5d666b); });
     }
     for (const f of fixtures.filter((f) => f.entity.startsWith("vacuum."))) {
-      if (this.modeled.get(f.room)?.shown.robot) { this.matic(f); continue; }
+      if (this.modeled.get(f.room)?.shown.loose.matic) { this.matic(f); continue; }
       const robot = this.mesh(mergeGeometries([rod(0, 0, 8, 1, 8, 0xe7e6e1), rod(0, 0, 4, 8, 9, 0x3a3f42)]));
       this.mesh(box(f.x, f.y, 15, 5, 0, 13, 0xd2d2cd));
       const eye = this.emissive(rod(0, 0, 1.6, 9, 11, 0xffffff), 0xffffff);
@@ -413,9 +417,10 @@ export class Floor {
 
   /** The main floor robot, modeled in Blender. It idles in its dock, or works the open floor behind the couch. */
   matic(f) {
-    const robot = this.robot = this.mesh(this.modeled.get(f.room).shown.robot), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
-    const shade = new THREE.Mesh(new THREE.PlaneGeometry(20 * FT, 24 * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity: this.uniforms.opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
+    const robot = this.mesh(this.modeled.get(f.room).shown.loose.matic), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
+    const shade = shadow(20, 24, this.uniforms.opacity);
     shade.position.y = 0.6 * FT;
+    robot.name = "matic";
     robot.add(light, shade);
     let heading = 0, leg = 0;
     this.updates.push((states, time, dt) => {
@@ -433,6 +438,26 @@ export class Floor {
       light.material.color.set(cleaning ? 0x7fd4ff : 0x5d666b);
       return { live: cleaning || !parked || Math.abs(Math.sin(heading / 2)) > 0.002 };
     });
+  }
+
+  /** Mochi and Chance fade in and out of the places they like as their day goes on. `showing` says whether one is in a spot now. */
+  pets(showing) {
+    for (const { shown } of this.modeled.values()) for (const [name, geometry] of Object.entries(shown.loose)) {
+      const [kind, who, where] = name.split("-");
+      if (kind !== "pet") continue;
+      const opacity = { value: 0 }, material = this.material.clone(), pet = this.mesh(geometry), { min, max } = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
+      const shade = shadow(((max.x - min.x) / FT) * 1.15, ((max.z - min.z) / FT) * 1.15, opacity);
+      shade.position.set((min.x + max.x) / 2, min.y + 0.8 * FT, (min.z + max.z) / 2);
+      Object.assign(pet, { name, material: Object.assign(material, { uniforms: { ...this.uniforms, opacity } }) }).add(shade);
+      let there;
+      this.updates.push((states, time, dt) => {
+        const goal = showing(who, where) ? 1 : 0;
+        there = there === undefined || dt >= 1 ? goal : there + Math.sign(goal - there) * Math.min(Math.abs(goal - there), dt * 0.8);
+        opacity.value = there * this.uniforms.opacity.value;
+        pet.visible = there > 0;
+        return { live: there !== goal };
+      });
+    }
   }
 
   /** Seen from above a fan thins to a ghost that hides nothing; from a low angle it is solid. It shows only while its room is open. */
@@ -587,7 +612,7 @@ export class Floor {
     room.shown = detail;
     this.group.getObjectByName(room.id).geometry = detail.surface;
     for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture]]) room.uniforms[name].value = value;
-    if (detail.robot) this.robot.geometry = detail.robot;
+    for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
   }
 

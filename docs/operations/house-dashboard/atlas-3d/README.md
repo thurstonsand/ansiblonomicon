@@ -95,3 +95,7 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 ## Fans
 
 Each floor's `fans` list in `patch-house.mjs` gives a fan's room, position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's and `drum` the main bedroom's. Both offices and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.
+
+## Pets
+
+Mochi the cat and Chance the dog turn up in the places they like. `model/pets.py` builds them, and each room's `furnish` returns the ones that lie in it as loose meshes named `pet-WHO-WHERE`, such as `pet-mochi-armchair`; the page finds every such mesh by its name, so a new spot needs no page change. `pets.js` draws each pet's day from the date: one to three hours in a spot, then either another spot or 20 to 50 minutes out of sight. Every screen in the house agrees on it. Add `?pets` to show all of them at once. They carry vertex colors and are lit live, so the bake leaves them out.

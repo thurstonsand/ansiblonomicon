@@ -172,6 +172,9 @@ def cull(o):
     """Drops faces sealed against other pieces: they are never seen and would take light map space."""
     bm = bmesh.new()
     bm.from_mesh(o.data)
+    # the middle of a bent quad can lie under its own surface, which would then hide it
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.normal_update()
     tree = BVHTree.FromBMesh(bm)
     gone = []
     rng = np.random.default_rng(1)

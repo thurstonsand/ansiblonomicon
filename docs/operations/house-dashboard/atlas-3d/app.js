@@ -5,6 +5,7 @@ import { Floor, CUT, FULL } from "./house.js";
 import { loadFans, loadRoom } from "./room.js";
 import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
+import { whereabouts } from "./pets.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
 import { SCENES, drift, swatch, tint as hue } from "./scenes.js";
@@ -114,6 +115,9 @@ if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get(
 const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
 const midnight = new Date(today.getFullYear(), month - 1, day).getTime();
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
+// every place a modeled room keeps for a pet, by pet; ?pets shows them all at once
+const haunts = Object.groupBy(modeled.flatMap((m) => Object.keys(m.shown.loose)).filter((n) => n.startsWith("pet-")).map((n) => n.split("-").slice(1)), ([who]) => who);
+for (const f of Object.values(floors)) f.pets((who, where) => params.has("pets") || whereabouts(who, haunts[who].map(([, spot]) => spot), clock()) === where);
 const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
 scene.add(yard.group);
 const sheltered = floors.main.data.slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));

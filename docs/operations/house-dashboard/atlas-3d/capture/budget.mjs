@@ -4,9 +4,11 @@ import zlib from "node:zlib";
 const LIMITS = { triangles: 140000, draws: 140, "first load MB": 8, "open room MB": 13 };
 export default async ({ open, run }) => {
   let over = false;
-  const check = (view, what, got) => { const ok = got <= LIMITS[what]; over ||= !ok; console.log(ok ? "ok  " : "OVER", view.padEnd(12), what.padEnd(14), got, "of", LIMITS[what]); };
-  for (const [name, query] of [["living room", "view=main&room=living_room"], ["bedroom", "view=main&room=main_bedroom"], ["main floor", "view=main"], ["whole house", "view=all"], ["yard", "view=yard"]]) {
-    await open(`still=1&hour=19&${query}`, 1280, 800);
+  const check = (view, what, got) => { const ok = got <= LIMITS[what]; over ||= !ok; console.log(ok ? "ok  " : "OVER", view.padEnd(18), what.padEnd(14), got, "of", LIMITS[what]); };
+  const views = [["living room", "view=main&room=living_room"], ["bedroom", "view=main&room=main_bedroom"], ["main floor", "view=main"], ["whole house", "view=all"], ["yard", "view=yard"]];
+  // an upright phone takes in more of the house round a room; ?pets because a pet may be in any of its spots
+  for (const [name, query, w, h, phone] of [...views.map((v) => [...v, 1280, 800, false]), ...views.slice(0, 2).map(([n, q]) => [`${n}, phone`, q, 402, 874, true])]) {
+    await open(`still=1&hour=19&pets&${query}`, w, h, phone);
     check(name, "triangles", await run("atlas.info.render.triangles")); check(name, "draws", await run("atlas.info.render.calls"));
   }
   const ROOMS = ["living_room", "main_bedroom"];

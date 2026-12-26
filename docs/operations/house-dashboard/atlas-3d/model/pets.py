@@ -114,7 +114,7 @@ def cat_body():
         ],
         0.2,
         5,
-        8500,
+        3600,
     )
     for v in o.data.vertices:
         v.co += v.normal * 0.16 * noise.noise(v.co * 2.6)
@@ -168,7 +168,7 @@ def cat_head():
         ],
         0.1,
         4,
-        5500,
+        3400,
     )
 
     def fur(p):
@@ -223,7 +223,7 @@ def cat_head():
                 else mix((0.44, 0.42, 0.10), BLACK, ramp(0.78, 0.92, rim))
             )
 
-        parts.append(ball(center, (0.52, 0.44, 0.52), iris, 36, 26))
+        parts.append(ball(center, (0.52, 0.44, 0.52), iris, 22, 16))
     parts.append(ball((0, -0.55, 2.12), (0.27, 0.19, 0.17), PINK))
     for s in (-1, 1):
         for i in range(4):
@@ -371,7 +371,7 @@ def dog_body():
         ],
         0.25,
         5,
-        9000,
+        3200,
     )
     for v in o.data.vertices:
         v.co += v.normal * 0.14 * noise.noise(v.co * 1.9)
@@ -453,7 +453,7 @@ def dog_head():
         ],
         0.14,
         5,
-        6500,
+        2600,
     )
 
     def fur(p):
