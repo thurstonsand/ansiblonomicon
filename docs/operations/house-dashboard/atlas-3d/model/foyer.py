@@ -56,6 +56,7 @@ FLOORS = [
 EDGES = [617, 744.2, 382.8, 701.4]
 ROOF = [TALL, HALL, 1000, STEP]  # so steep that it is a step
 CANVAS = None
+CROWN = 0
 BENDS = ((), (STEP, NICHE))
 RISE = UP  # from here up, the landing's view of the house draws this room too
 FAR_TRIANGLES = 7000
@@ -92,7 +93,7 @@ PALETTE.update(
         "ink": ((0.022, 0.023, 0.028), 1),
         "sand": ((0.33, 0.185, 0.095), 1),
         "suede": ((0.27, 0.13, 0.055), 1),
-        "slate": ((0.10, 0.12, 0.15), 1),
+        "dusk": ((0.10, 0.12, 0.15), 1),
         "teal": ((0.03, 0.12, 0.13), 1),
         "lining": ((0.025, 0.02, 0.018), 1),
         "tulip": ((0.55, 0.05, 0.03), 0.8),
@@ -977,7 +978,7 @@ def shoe_racks():
     ]
     for y, row in (
         (5, ("cream", "white", "heather")),
-        (13, ("slate", "ink", "suede")),
+        (13, ("dusk", "ink", "suede")),
     ):
         for k, m in enumerate(row):
             o += pair(x0 + 5 + k * 8.9, 697.6, y, m)
