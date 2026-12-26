@@ -157,13 +157,6 @@ group = "root"
 mode = "0644"
 notify = ["systemd-resolved"]
 
-[bootstrap.files."/etc/systemd/system/tailscale-split-dns.service"]
-source = "network/tailscale-split-dns.service"
-owner = "root"
-group = "root"
-mode = "0644"
-notify = ["tailscale-split-dns"]
-
 [bootstrap.services.forward-policy]
 state = "running"
 enabled = true
@@ -187,11 +180,6 @@ on_change = "restart"
 state = "running"
 enabled = true
 
-[bootstrap.services.tailscale-split-dns]
-state = "running"
-enabled = true
-on_change = "restart"
-
 [bootstrap.services."u7-broadcast-watch.timer"]
 state = "running"
 enabled = true
@@ -205,7 +193,6 @@ run = [
 if [ "$(sudo -n /usr/bin/tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["BackendState"])')" = "Running" ]; then
   sudo -n /usr/bin/tailscale up --reset --hostname=pod042 --accept-dns=false --accept-routes=false --advertise-tags=tag:pod042 --advertise-routes= --advertise-exit-node=false --exit-node= --exit-node-allow-lan-access=false --report-posture=false --ssh=true
   sudo -n /usr/bin/tailscale wait --timeout=15s
-  sudo -n /usr/bin/systemctl restart tailscale-split-dns.service
 fi
 ''',
   "sudo -n /usr/bin/python3 network/check.py",

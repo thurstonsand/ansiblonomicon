@@ -3,7 +3,6 @@
 
 import json
 from pathlib import Path
-import socket
 import subprocess
 from typing import Any, cast
 
@@ -180,23 +179,6 @@ def verify_tailscale(status: dict[str, Any], preferences: dict[str, Any]) -> lis
         errors.append("Tailscale must not use an exit node")
     if preferences.get("RunSSH") is not True:
         errors.append("Tailscale SSH must be enabled")
-    try:
-        resolved = {
-            info[4][0]
-            for info in socket.getaddrinfo(
-                TAILSCALE_DNS_NAME.rstrip("."), None, socket.AF_INET
-            )
-        }
-    except OSError as error:
-        errors.append(
-            f"Tailscale MagicDNS name {TAILSCALE_DNS_NAME} failed to resolve: {error}"
-        )
-    else:
-        if TAILSCALE_ADDRESS not in resolved:
-            errors.append(
-                f"Tailscale MagicDNS name {TAILSCALE_DNS_NAME} resolved to "
-                f"{sorted(resolved)}, not {TAILSCALE_ADDRESS}"
-            )
     return errors
 
 
