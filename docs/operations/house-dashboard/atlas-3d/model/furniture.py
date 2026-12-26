@@ -200,98 +200,83 @@ def ledgestone(rng, along, plane, depth, a0, a1, y0, y1, holes=(), back=True):
     return o
 
 
-def fireplace(face, z):
-    """Stacked stone from hearth to mantel, on the wall at x = face."""
+def fireplace(face, z, half, top, fire, hearth, mantel, doors):
+    """Stacked stone from hearth to mantel, on the wall at x = face. `fire` is the opening's (half width, foot, head), `hearth` its (half width, depth, height), `mantel` rows of (depth, width, foot, head)."""
     rng = random.Random(4)
-    fire = (z - 19, z + 19, 14, 39)
+    fw, f0, f1 = fire
+    hw, deep, high = hearth
+    side = half - fw
     o = (
-        ledgestone(rng, "z", face, 4.2, z - 31, z + 31, 14, 52, [fire])
+        ledgestone(
+            rng, "z", face, 4.2, z - half, z + half, f0, top, [(z - fw, z + fw, f0, f1)]
+        )
         + [
-            box("mortar", face + 1.4, z + s * 25, 2.6, 11.6, 12, 52, "mortar")
+            box(
+                "mortar",
+                face + 1.4,
+                z + s * (fw + side / 2),
+                2.6,
+                side - 0.4,
+                high - 2,
+                top,
+                "mortar",
+            )
             for s in (-1, 1)
         ]
-        + [box("mortar", face + 1.4, z, 2.6, 38, 39.2, 52, "mortar")]
+        + [box("mortar", face + 1.4, z, 2.6, 2 * fw, f1 + 0.2, top, "mortar")]
     )
+    o.append(box("firebox", face + 0.6, z, 1, 2 * fw, f0, f1, "dark"))
+    posts = (0.4 - fw + 0.2, 0, fw - 0.6) if doors else (0.6 - fw, -9, 0, 9, fw - 0.6)
+    o += [box("screen", face + 2.6, z + a, 0.9, 1, f0, f1, "metal") for a in posts] + [
+        box("screen", face + 2.6, z, 0.9, 2 * fw - 0.2, y, y + 1.6, "metal")
+        for y in (f0, f1 - 1.8)
+    ]
+    if doors:
+        o.append(box("glass", face + 2, z, 0.5, 2 * fw - 1, f0 + 1, f1 - 1, "smoked"))
+    front = deep - 5
     o += (
-        [box("firebox", face + 0.6, z, 1, 38, 14, 39, "dark")]
+        ledgestone(rng, "z", face + front, 4, z - hw, z + hw, 0.3, high - 2)
+        + ledgestone(rng, "x", z - hw + 2, 4, face, face + front, 0.3, high - 2)
+        + ledgestone(rng, "x", z + hw - 2, 4, face, face + front, 0.3, high - 2)
         + [
-            box("screen", face + 2.6, z + a, 0.9, 1, 14, 39, "metal")
-            for a in (-18.4, -9, 0, 9, 18.4)
-        ]
-        + [
-            box("screen", face + 2.6, z, 0.9, 37.8, y, y + 1.6, "metal")
-            for y in (14, 37.2)
+            box(
+                "mortar",
+                face + 0.4 + (deep - 4) / 2,
+                z,
+                deep - 4,
+                2 * hw - 4,
+                0.3,
+                high - 1.6,
+                "mortar",
+            )
         ]
     )
-    o += (
-        ledgestone(rng, "z", face + 17, 4, z - 36, z + 36, 0.3, 12)
-        + ledgestone(rng, "x", z - 34, 4, face, face + 17, 0.3, 12)
-        + ledgestone(rng, "x", z + 34, 4, face, face + 17, 0.3, 12)
-        + [box("mortar", face + 9.4, z, 18, 68, 0.3, 12.4, "mortar")]
-    )
-    a = z - 37
-    while a < z + 36.9:
-        w = min(rng.uniform(11, 19), z + 37 - a)
-        w = z + 37 - a if z + 37 - a - w < 6 else w
+    a = z - hw - 1
+    while a < z + hw + 0.9:
+        w = min(rng.uniform(11, 19), z + hw + 1 - a)
+        w = z + hw + 1 - a if z + hw + 1 - a - w < 6 else w
         split = rng.uniform(8, 14)
-        o += [
-            rough(
-                box(
-                    "flag",
-                    face + split / 2,
-                    a + w / 2,
-                    split - 0.4,
-                    w - 0.4,
-                    12.2,
-                    14,
-                    rng.choice(("stone", "stone2", "stone4")),
-                ),
-                rng,
-                0.14,
-            ),
-            rough(
-                box(
-                    "flag",
-                    face + (split + 22) / 2,
-                    a + w / 2,
-                    22 - split - 0.4,
-                    w - 0.4,
-                    12.2,
-                    14,
-                    rng.choice(("stone", "stone2", "stone4")),
-                ),
-                rng,
-                0.14,
-            ),
-        ]
+        for x0, x1 in ((0, split), (split, deep)):
+            o.append(
+                rough(
+                    box(
+                        "flag",
+                        face + (x0 + x1) / 2,
+                        a + w / 2,
+                        x1 - x0 - 0.4,
+                        w - 0.4,
+                        high - 1.8,
+                        high,
+                        rng.choice(("stone", "stone2", "stone4")),
+                    ),
+                    rng,
+                    0.14,
+                )
+            )
         a += w
-    for d, w, y0, y1 in (
-        (5, 74, 52, 58.5),
-        (6.5, 77, 58.5, 60.8),
-        (8, 80, 60.8, 63),
-        (10, 85, 63, 65.4),
-    ):
-        o.append(box("mantel", face + d / 2, z, d, w, y0, y1, "trim"))
-    o.append(
-        lathe(
-            "hearth vase",
-            face + 16,
-            z + 21,
-            [
-                (2, 14.1),
-                (4, 15.2),
-                (4.9, 17.6),
-                (4.3, 20),
-                (2.3, 21.2),
-                (2.5, 22),
-                (2, 22),
-                (1.8, 21),
-            ],
-            "cream",
-            28,
-        )
-    )
-    return o + [box("center speaker", face + 17, z, 8, 24, 14.1, 22, "dark", 0.5)]
+    return o + [
+        box("mantel", face + d / 2, z, d, w, y0, y1, "trim") for d, w, y0, y1 in mantel
+    ]
 
 
 def panelled(face, z0, z1, top, clear):
@@ -559,8 +544,8 @@ def subwoofer(x, z):
     ]
 
 
-def lounge(x, z):
-    """Bent-birch armchair in denim, looking +x, with the mustard throw over its back."""
+def lounge(x, z, wood, cloth):
+    """Bentwood armchair looking +x."""
     o = [
         ribbon(
             "frame",
@@ -577,14 +562,19 @@ def lounge(x, z):
             z + s * 12.5,
             2.4,
             0.9,
-            "birch",
+            wood,
         )
         for s in (-1, 1)
-    ] + [box("cross", x + a, z, 2, 24, 1, 2, "birch") for a in (-9, 9)]
+    ] + [box("cross", x + a, z, 2, 24, 1, 2, wood) for a in (-9, 9)]
     o += [
-        cushion("seat", x + 2, z, 23, 21, 11, 15.5, "denim", 0.7, tilt=-7),
-        cushion("back", x - 15, z, 4.5, 21, 14, 41, "denim", 0.7, "x", tilt=-17),
+        cushion("seat", x + 2, z, 23, 21, 11, 15.5, cloth, 0.7, tilt=-7),
+        cushion("back", x - 15, z, 4.5, 21, 14, 41, cloth, 0.7, "x", tilt=-17),
     ]
+    return o
+
+
+def throws(x, z):
+    """Two throws over the back of the armchair at x, z."""
     drape = lambda dz, w, m: ribbon(
         "throw",
         [
@@ -600,7 +590,7 @@ def lounge(x, z):
         0.7,
         m,
     )
-    return o + [drape(2.8, 9, "mustard"), drape(-4, 4.6, "cream")]
+    return [drape(2.8, 9, "mustard"), drape(-4, 4.6, "cream")]
 
 
 def wire_table(x, z):
@@ -678,7 +668,7 @@ def purifier(x, z):
     ]
 
 
-def ceiling_fan():
+def classic_fan():
     """A fan in parts, hub at the origin at blade height: the motor, one blade along +x reaching 30 in, and an inch of downrod. The page repeats, stretches and hangs them to suit each room."""
     shape = [
         (8.5, -2.2),
@@ -726,6 +716,59 @@ def ceiling_fan():
         finish(bm, "blade", "walnut"),
         strut("iron", (4, 0, 0.4), (11, 0, 0.1), 0.8, 0.5, "metal", 8),
         strut("rod", (0, 0, 0), (0, 0, 1), 0.55, 0.55, "metal", 14),
+    ]
+
+
+def drum_fan():
+    """The same parts for the plain black fan with a light disc under its drum."""
+    bm = bmesh.new()
+    shape = [
+        (5, -1.7),
+        (10, -2.1),
+        (29.4, -2.9),
+        (30, -2.5),
+        (30, 2.5),
+        (29.4, 2.9),
+        (10, 2.1),
+        (5, 1.7),
+    ]
+    hi, lo = [
+        [bm.verts.new(at(r, w, 0.6 + w * 0.22 + h)) for r, w in shape]
+        for h in (0.15, -0.15)
+    ]
+    bm.faces.new(hi)
+    bm.faces.new(lo)
+    for k in range(len(shape)):
+        bm.faces.new((hi[k], hi[(k + 1) % len(shape)], lo[(k + 1) % len(shape)], lo[k]))
+    return [
+        lathe(
+            "motor",
+            0,
+            0,
+            [
+                (4.4, -1.4),
+                (4.6, -0.4),
+                (4.6, 3.6),
+                (3.8, 5.6),
+                (2.3, 6.4),
+                (1.7, 6.6),
+                (1.7, 8.2),
+                (0.6, 8.4),
+            ],
+            "metal",
+            36,
+        ),
+        lathe(
+            "lamp",
+            0,
+            0,
+            [(0.2, -3), (3.6, -2.9), (4.2, -2.4), (4.3, -1.4)],
+            "white",
+            36,
+        ),
+        finish(bm, "blade", "metal"),
+        strut("iron", (3.6, 0, 0.6), (6.5, 0, 0.6), 0.7, 0.7, "metal", 8),
+        strut("rod", (0, 0, 0), (0, 0, 1), 0.5, 0.5, "metal", 14),
     ]
 
 
@@ -867,6 +910,86 @@ def cone_lamp(entity, x, z):
     core[0].name = "glow:" + entity
     core[0].hide_render = True
     return parts, [shade, core[0]]
+
+
+THIN = 3
+
+
+def fluff_lamp(entity, x, z, y, r, foot):
+    """A ball of white paper feathers `y` inches up, on a stand from `foot`: a tall pole out of a ring on the floor, or a short one out of a disc on a shelf."""
+    rng = random.Random(int(x * 7 + z))
+    tall = y - r - foot > 12
+    if tall:
+        ring = [
+            (x + 7 * math.cos(t), z + 7 * math.sin(t), foot + 0.5)
+            for t in (math.tau * i / 28 for i in range(29))
+        ]
+        parts = tube("ring", ring, 0.5, "white", 6) + [
+            strut("bar", (x - 7, z, foot + 0.5), (x, z, foot + 0.5), 0.5, 0.5, "white")
+        ]
+    else:
+        parts = [
+            lathe(
+                "disc",
+                x,
+                z,
+                [(2.6, foot), (2.6, foot + 0.6), (0.3, foot + 0.8)],
+                "white",
+            )
+        ]
+    parts.append(
+        strut("pole", (x, z, foot + 0.4), (x, z, y - r * 0.8), 0.4, 0.4, "white")
+    )
+    # thin feathers let the bulb show through, so the ball reads brighter than thick paper would
+    through = THIN / (r**2 + FROST**2) / (1 - REFLECT) * (1 - REFLECT - ABSORB) / IN**2
+    bm = bmesh.new()
+    level = []
+    n = round(5.2 * r**1.4 + 60)
+    for i in range(n):
+        up = 1 - 2 * (i + 0.5) / n
+        t = i * 2.399963
+        flat = math.sqrt(1 - up * up)
+        out = Vector((flat * math.cos(t), flat * math.sin(t), up))
+        turn_by = rng.uniform(0, math.tau)
+        side = out.orthogonal().normalized()
+        side = side * math.cos(turn_by) + out.cross(side) * math.sin(turn_by)
+        along = out.cross(side)
+        w, l, lift = (
+            r * rng.uniform(a, b) for a, b in ((0.16, 0.26), (0.24, 0.4), (0.06, 0.24))
+        )
+        curl = r * rng.uniform(0.03, 0.12)
+        shine = rng.uniform(0.35, 1.25)
+        rows = []
+        for a in (-1, 0, 1):
+            row = []
+            for b in (-1, 0, 1):
+                h = (
+                    r * 0.86
+                    + lift * (a + 1) / 2
+                    + curl * abs(b) * (1 if i % 2 else -0.6)
+                )
+                spot = out * h + side * w * b * (1 - 0.3 * (a > 0)) + along * l * a
+                row.append(bm.verts.new(at(x, z, y) + spot * IN))
+                level.append(
+                    through * shine * (1.25 - 0.4 * (a + 1) / 2 - 0.15 * abs(b))
+                )
+            rows.append(row)
+        for p, q in zip(rows, rows[1:]):
+            for k in (0, 1):
+                bm.faces.new((p[k], p[k + 1], q[k + 1], q[k]))
+    core = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=r * 0.86 * IN)["verts"]
+    for v in core:
+        v.co = v.co * (1 + 0.05 * noise.noise(v.co * 60)) + at(x, z, y)
+        level.append(through * (0.95 + 0.7 * noise.noise(v.co * 45)))
+    me = bpy.data.meshes.new("glow:" + entity)
+    bm.to_mesh(me)
+    bm.free()
+    for p in me.polygons:
+        p.use_smooth = True
+    o = bpy.data.objects.new("glow:" + entity, me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(material("shade"))
+    return parts, [glowing(o, level)]
 
 
 def signe(entity, x, z, angle):

@@ -16,6 +16,8 @@ export default async ({ open, run, sleep, send, expect }) => {
   await measure("open the living room, first time", () => run(`atlas.setView("main", "living_room")`), 3500);
   await measure("back to the floor", () => run(`document.querySelector("#back").click()`), 1500);
   await measure("open it again", () => run(`atlas.setView("main", "living_room")`), 1500);
+  await measure("straight to the bedroom", () => run(`atlas.setView("main", "main_bedroom")`), 3500);
+  await run(`atlas.setView("main", "living_room")`); await sleep(2500);
   await measure("turn a card off", async () => click(await mid(".power"))); await measure("turn it on", async () => click(await mid(".power")));
   await measure("drag a card's level", async () => drag(await mid(".card", 0.4), await mid(".card", 0.7)));
   await measure("change scene", async () => click(await mid(".scenes button:last-child")));

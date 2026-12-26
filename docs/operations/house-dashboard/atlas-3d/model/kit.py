@@ -4,7 +4,7 @@ import math
 
 import bmesh
 import bpy
-from mathutils import Vector, noise
+from mathutils import Matrix, Vector, noise
 
 IN = 0.0254
 at = lambda x, z, y=0: Vector((x * IN, -z * IN, y * IN))
@@ -43,6 +43,18 @@ PALETTE = {
     "stone3": ((0.17, 0.125, 0.095), 0.95),
     "stone4": ((0.27, 0.215, 0.165), 0.95),
     "mortar": ((0.05, 0.038, 0.03), 1),
+    "hide": ((0.17, 0.062, 0.028), 1),
+    "chrome": ((0.55, 0.56, 0.57), 0.2),
+    "haze": ((0.60, 0.57, 0.53), 1),
+    "frame": ((0.8, 0.79, 0.75), 0.5),
+    "cut": ((0.071, 0.089, 0.1), 1),
+    "canvas": ((0.6, 0.66, 0.7), 0.9),
+    "quilt": ((0.17, 0.19, 0.225), 1),
+    "linen": ((0.80, 0.76, 0.69), 1),
+    "rose": ((0.50, 0.265, 0.225), 0.6),
+    "sisal": ((0.50, 0.37, 0.23), 1),
+    "ash": ((0.37, 0.29, 0.21), 0.6),
+    "smoked": ((0.012, 0.012, 0.014), 0.1),
     "shade": ((0.85, 0.82, 0.76), 0.9),
 }
 
@@ -76,7 +88,7 @@ def turn(bm, x, z, rot):
     bmesh.ops.rotate(
         bm,
         cent=at(x, z),
-        matrix=__import__("mathutils").Matrix.Rotation(-math.radians(rot), 3, "Z"),
+        matrix=Matrix.Rotation(-math.radians(rot), 3, "Z"),
         verts=bm.verts,
     )
 
@@ -192,7 +204,7 @@ def cushion(name, x, z, w, d, y0, y1, mat, crown=1.0, axis="y", cuts=9, tilt=0, 
     bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=cuts, use_grid_fill=True)
     half = (w / 2, d / 2, (y1 - y0) / 2)
     k = {"x": 0, "z": 1, "y": 2}[axis]
-    r = 2.3
+    r = min(2.3, *half)
     for v in bm.verts:
         n = v.co.copy()
         a, b = [n[i] for i in range(3) if i != k]
@@ -211,7 +223,7 @@ def cushion(name, x, z, w, d, y0, y1, mat, crown=1.0, axis="y", cuts=9, tilt=0, 
         bmesh.ops.rotate(
             bm,
             cent=(0, 0, -half[2] * IN),
-            matrix=__import__("mathutils").Matrix.Rotation(math.radians(tilt), 3, "Y"),
+            matrix=Matrix.Rotation(math.radians(tilt), 3, "Y"),
             verts=bm.verts,
         )
     for v in bm.verts:
@@ -293,6 +305,32 @@ def ribbon(name, points, z, width, thick, mat, smooth=True):
     bm.faces.new(rings[0])
     bm.faces.new(rings[-1])
     return finish(bm, name, mat, False)
+
+
+def tube(name, path, r, mat, sides=8):
+    """A bent bar through (x, z, y) points."""
+    return [strut(name, p, q, r, r, mat, sides) for p, q in zip(path, path[1:])]
+
+
+def spun(objects, x, z, rot):
+    """Turns finished pieces about a point on the plan, in plan degrees."""
+    m = (
+        Matrix.Translation(at(x, z))
+        @ Matrix.Rotation(-math.radians(rot), 4, "Z")
+        @ Matrix.Translation(-at(x, z))
+    )
+    for o in objects:
+        o.data.transform(m)
+    return objects
+
+
+def mirrored(objects, x):
+    """Turns pieces built against a wall that faces +x into ones on a wall that faces -x."""
+    m = Matrix.Translation((2 * x * IN, 0, 0)) @ Matrix.Scale(-1, 4, (1, 0, 0))
+    for o in objects:
+        o.data.transform(m)
+        o.data.flip_normals()
+    return objects
 
 
 def rough(o, rng, amount=0.3):

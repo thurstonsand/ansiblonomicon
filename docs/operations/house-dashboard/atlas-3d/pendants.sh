@@ -3,6 +3,6 @@ set -e
 W=scratch/atlas-bake
 rsync -a model/*.py pod153:$W/model/
 rsync -a dist/house.json pod153:$W/dist/
-ssh pod153 "cd $W && rm -rf model/out && venv/bin/python -u model/room.py 8 $1 --pendants $2 $3 $4" > model/pendants.log 2>&1 || { tail -15 model/pendants.log; exit 1; }
+ssh pod153 "cd $W && rm -rf model/out && venv/bin/python -u model/room.py living_room 8 $1 --pendants $2 $3 $4" > model/pendants.log 2>&1 || { tail -15 model/pendants.log; exit 1; }
 mkdir -p shots; rsync -a pod153:$W/model/out/ shots/
 rg '^line' model/pendants.log

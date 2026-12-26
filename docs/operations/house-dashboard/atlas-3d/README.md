@@ -1,6 +1,6 @@
 # House Atlas 3D
 
-A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. The living room is modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Only the weather is live. Adding `?test` to the address brings back a drawer that pretends another hour, another sky, or an event such as an open garage.
+A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. The living room and main bedroom are modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Only the weather is live. Adding `?test` to the address brings back a drawer that pretends another hour, another sky, or an event such as an open garage.
 
 ## Private inputs
 
@@ -8,25 +8,31 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 ## Making it
 
-| Step                                     | Command                             | Writes                                                        |
-| ---------------------------------------- | ----------------------------------- | ------------------------------------------------------------- |
-| Measure the plans, light the plain rooms | `HA_TOKEN=… node bake.mjs`          | `model/house-before.json`, `dist/light.bin`, `dist/yard.json` |
-| Apply what the scan and photos corrected | `node patch-house.mjs`              | `dist/house.json`                                             |
-| Build the ceiling fan parts              | `tools/bpy/bin/python model/fan.py` | `dist/fan.glb`                                                |
-| Draft of the room, about 35 s            | `sh bake-remote.sh 1024 48 --few`   | `dist/room.*`, two sun positions                              |
-| Final bake, about 10 min                 | `sh bake-remote.sh 1536 1024`       | `dist/room.*`, 57 sun positions                               |
-| Bundle the page                          | `sh build.sh`                       | `dist/app.bundle.js`                                          |
-| Serve it                                 | `PORT=… ./serve.sh`                 |                                                               |
+| Step                                     | Command                                | Writes                                                        |
+| ---------------------------------------- | -------------------------------------- | ------------------------------------------------------------- |
+| Measure the plans, light the plain rooms | `HA_TOKEN=… node bake.mjs`             | `model/house-before.json`, `dist/light.bin`, `dist/yard.json` |
+| Apply what the scan and photos corrected | `node patch-house.mjs`                 | `dist/house.json`                                             |
+| Build the ceiling fan parts              | `tools/bpy/bin/python model/fan.py`    | `dist/fan.glb`                                                |
+| Draft of a room, about 35 s              | `sh bake-remote.sh ROOM 1024 48 --few` | `dist/ROOM/`, two sun positions                               |
+| Final bake, about 10 min                 | `sh bake-remote.sh ROOM 1536 1024`     | `dist/ROOM/`, 57 sun positions                                |
+| Bundle the page                          | `sh build.sh`                          | `dist/app.bundle.js`                                          |
+| Serve it                                 | `PORT=… ./serve.sh`                    |                                                               |
 
 `bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bake`. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
 
+## Adding a room
+
+`model/ROOM.py` says where a room's walls, floor and openings are and returns its furniture and lamps; `living_room.py` and `main_bedroom.py` are the examples. It draws on `furniture.py` for pieces and `lights.py` for lamps, and `house.py` builds the rest of the house around it so light enters and escapes correctly. Then add its id to the list `app.js` loads, correct the plan in `patch-house.mjs` wherever a scan disagrees with it, and give it an angle in `OPENED`.
+
+Its walls rise to its own ceiling when it opens. Whichever of them stand between the viewer and the room drop to knee height, and a picture hung on a dropped wall goes with it.
+
 ## Two versions of a modeled room
 
-Each bake writes a room twice. Floor views draw `room.far.*` and `sun/far/`, about 8,000 triangles with a 512-pixel light map. The page fetches the full `room.*` and `sun/` the first time the room opens, swaps it in when it is ready, and goes back to the light one after the room closes. The light version copies its lighting from the nearest surface of the full bake, so both always match and nothing is traced twice.
+Each bake writes a room twice. Floor views draw `far.*` and `sun/far/`, about 8,000 triangles with a 512-pixel light map. The page fetches `full.*` and `sun/` the first time the room opens, swaps it in when it is ready, and goes back to the light one after the room closes. The light version copies its lighting from the nearest surface of the full bake, so both always match and nothing is traced twice.
 
 ## Lights that show several colors
 
-The two floor lights and the wall washer are baked one zone at a time. `room.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light.
+The two floor lights, the wall washer and the strip behind the cloud painting are baked one zone at a time. `full.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light.
 
 ## Dynamic Hue scenes
 
@@ -69,7 +75,8 @@ node capture/shot.mjs shots ./poses.mjs    # nothing cut off or too small to tap
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
 node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer
-node capture/shot.mjs shots ./detail.mjs   # full detail only while the room is open
+node capture/shot.mjs shots ./detail.mjs   # full detail only for the room that is open
+ROOM=main_bedroom ONLY=open,night node capture/shot.mjs shots ./rooms.mjs   # named views of a room; at most four
 ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at most four
 ```
 
@@ -87,4 +94,4 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 
 ## Fans
 
-Each floor's `fans` list in `patch-house.mjs` gives a fan's room, position, blade height, blade count, span and ceiling height, in inches. The main bedroom, both offices and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.
+Each floor's `fans` list in `patch-house.mjs` gives a fan's room, position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's and `drum` the main bedroom's. Both offices and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.

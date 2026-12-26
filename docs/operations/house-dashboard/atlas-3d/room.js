@@ -5,8 +5,8 @@ import { PLANKS, SUNLIGHT, paint } from "./house.js";
 
 const MAX = 24, ZONED = 3;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the rug, whose arches were measured off the scan.
-const FINISH = { rug: [2, 1, 0], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls.
+const FINISH = { rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 
 const vertexShader = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
@@ -20,8 +20,8 @@ const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
 uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix;
-uniform sampler2DArray light; uniform sampler2D bounce; uniform float indoors, fill; uniform float cut, opacity, dim, focus, inFocus, aoScale, skyScale;
-uniform float tall; uniform vec2 open; uniform int count; uniform vec3 lightPos[${MAX}], lightColor[${MAX}]; uniform int baked[${MAX}]; uniform float bakedScale[${MAX}];
+uniform sampler2DArray light; uniform sampler2D bounce; uniform float indoors, fill; uniform vec2 shadowEase; uniform float cut, opacity, dim, focus, inFocus, aoScale, skyScale;
+uniform vec4 edges, roof, sides, canvas; uniform int canvasZone, count; uniform vec3 lightPos[${MAX}], lightColor[${MAX}]; uniform int baked[${MAX}]; uniform float bakedScale[${MAX}];
 uniform sampler2DArray shares; uniform int zoned[${MAX}]; uniform vec3 zoneColor[${ZONED * 5}];
 varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
 ${PLANKS}
@@ -33,6 +33,20 @@ vec3 rug(vec2 p) {
   c = mix(c, vec3(0.42, 0.13, 0.15), smoothstep(s, -s, r - 11.0)); c = mix(c, vec3(0.17, 0.05, 0.075), smoothstep(s, -s, r - 4.8));
   return c * mix(1.0, 0.86 + 0.28 * hash(floor(p * 1.6)), 1.0 - smoothstep(0.12, 0.4, fwidth(p.x) + fwidth(p.y)));
 }
+float smoothNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+float cloudy(vec2 p) { return 0.5 * smoothNoise(p) + 0.26 * smoothNoise(p * 2.1 + 7.0) + 0.15 * smoothNoise(p * 4.3 + 3.0) + 0.09 * smoothNoise(p * 9.0); }
+/** His cloud painting, loosely: cream and grey-blue cumulus, deep blue at the top right, a strip of sea. q runs right and up. */
+vec3 clouds(vec2 q) {
+  float puff = smoothstep(0.34, 0.62, cloudy(q * vec2(4.0, 6.0) + vec2(1.7, 4.0))), dab = cloudy(q * vec2(17.0, 21.0));
+  vec3 c = mix(vec3(0.30, 0.44, 0.52), vec3(0.74, 0.72, 0.64), puff);
+  c = mix(c, vec3(0.58, 0.50, 0.38), 0.5 * smoothstep(0.55, 0.7, cloudy(q * 5.0 + 11.0)));
+  c = mix(c, vec3(0.05, 0.17, 0.30), smoothstep(0.55, 1.1, q.x * 0.55 + q.y * 0.62 + 0.35 * (dab - 0.5)) * (1.0 - 0.75 * puff));
+  vec3 sea = mix(vec3(0.16, 0.32, 0.42), vec3(0.62, 0.60, 0.53), smoothstep(0.45, 0.6, cloudy(q * vec2(5.0, 40.0))));
+  return mix(sea, c, smoothstep(0.17, 0.2, q.y + 0.02 * (dab - 0.5))) * (0.72 + 0.56 * dab);
+}
+vec3 haze(vec3 c, vec2 p) { float a = cloudy(p * 1.7), b = cloudy(p * vec2(9.0, 5.0) + 5.0); return mix(mix(c, vec3(0.50, 0.38, 0.29), 0.55 * smoothstep(0.5, 0.75, a)), vec3(0.33, 0.33, 0.35), 0.6 * smoothstep(0.42, 0.7, b) * smoothstep(0.65, 0.35, a)); }
+vec3 hide(vec3 c, vec3 p) { float a = cloudy(p.xz * 1.5 + p.y * 0.8 + 2.0); c *= 0.7 + 0.7 * cloudy(p.xz * vec2(9.0, 23.0)); return mix(c, vec3(0.70, 0.60, 0.46), smoothstep(0.59, 0.63, a + 0.06 * hash(floor(p.xz * 40.0)))); }
+vec3 quilt(vec3 c, vec3 p) { vec2 q = vec2(p.x + p.z, p.x - p.z) * 1.7 + p.y * 1.2, e = abs(fract(q) - 0.5); float soft = fwidth(q.x) + 0.02; return c * (1.0 - 0.35 * smoothstep(0.5 - soft - 0.03, 0.5, max(e.x, e.y)) * clamp(1.0 - 2.0 * fwidth(q.x), 0.0, 1.0)); }
 vec3 slab(vec3 c, vec2 p) {
   float w = p.x + 1.6 * sin(p.y * 0.055 + 1.0) + 0.7 * sin(p.y * 0.17), g = sin(w * 2.1) * 0.5 + 0.5;
   c *= 0.93 + 0.1 * g * g;
@@ -44,14 +58,38 @@ vec3 blend(int z) {
   vec4 s = texture(shares, vec3(vUv, float(z)));
   return zoneColor[z * 5] * s.x + zoneColor[z * 5 + 1] * s.y + zoneColor[z * 5 + 2] * s.z + zoneColor[z * 5 + 3] * s.w + zoneColor[z * 5 + 4] * max(0.0, 1.0 - s.x - s.y - s.z - s.w);
 }
+/** The strip behind the canvas in its five colors, up the left, over the top, down the right and back: whichever part is nearest shows most. */
+vec3 behind(vec2 q) {
+  if (canvasZone < 0) return vec3(0.0);
+  vec2 spots[5] = vec2[5](vec2(0.0, 0.36), vec2(0.18, 1.0), vec2(1.0, 0.82), vec2(1.0, 0.1), vec2(0.4, 0.0));
+  vec3 sum = vec3(0.0); float all = 0.0;
+  for (int i = 0; i < 5; i++) { vec2 d = q - spots[i]; float w = 1.0 / (0.03 + dot(d, d)); sum += zoneColor[canvasZone * 5 + i] * w; all += w; }
+  return sum / all;
+}
 float layer(int i) { float v = texture(light, vec3(vUv, float(i))).r; return v * v; }
 void main() {
-  bool near = vPos.x * 12.0 > open.x || vPos.z * 12.0 > open.y;
-  if (vPos.y > (near ? mix(cut, 1.6, focus * inFocus) : mix(cut, min(tall, 96.0 + 0.83 * (vPos.z * 12.0 - 190.0)) / 12.0, focus * inFocus))) discard;
-  vec3 n = normalize(vNormal), eye = normalize(vEye), base = finish.x > 2.5 ? (n.y > 0.7 ? slab(albedo, vPos.xz * 12.0) : albedo) : finish.x > 1.5 ? rug(vPos.xz * 12.0) : finish.x > 0.5 ? planks(albedo, vPos.xz) : albedo;
+  vec3 at = vPos * 12.0;
+  bool hung = finish.x > 3.5 && finish.x < 4.75;
+  float lip = at.y > 87.5 ? 5.6 : 0.0; // crown molding goes with its wall
+  vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
+  float top = mix(min(roof.x, roof.y + roof.z * (at.z - roof.w)) / 12.0, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)));
+  if (vPos.y > mix(cut, top, focus * inFocus)) discard;
+  vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
+  if (finish.x > 7.5) base = albedo;
+  else if (finish.x > 6.5) base = quilt(albedo, vPos);
+  else if (finish.x > 5.5) base = hide(albedo, vPos);
+  else if (finish.x > 4.75) base = haze(albedo, vPos.xz);
+  else if (finish.x > 4.25) base = albedo;
+  else if (finish.x > 3.5) {
+    vec2 q = vec2(canvas.y - at.x, at.y - canvas.z) / vec2(canvas.y - canvas.x, canvas.w - canvas.z);
+    base = clouds(q);
+    shine = base * base * behind(q) * 9.0;
+  } else if (finish.x > 2.5) base = n.y > 0.7 ? slab(albedo, at.xz) : albedo;
+  else if (finish.x > 1.5) base = rug(at.xz);
+  else if (finish.x > 0.5) base = planks(albedo, vPos.xz);
   float ao = layer(0) * aoScale;
   vec3 lit = vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * (0.16 * ao + layer(1) * skyScale * 2.1), sheen = vec3(0.0);
-  float sun = max(dot(n, sunDir), 0.0) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * 0.05, 1.0)).xyz - vec3(0.0, 0.0, 0.0001));
+  float sun = max(dot(n, sunDir), 0.0) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
   lit += sunColor * (sun + indoors * texture(bounce, vUv).rgb);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= count) break;
@@ -60,8 +98,9 @@ void main() {
     lit += e;
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
+  if (finish.x > 7.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
   float k = mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim;
-  vec3 c = 1.0 - exp(-(base * lit + sheen) * k * 1.35);
+  vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
 
@@ -114,10 +153,10 @@ class Bounce {
 export async function loadFans() {
   const parts = {}, inch = 1 / 0.0254 / 12;
   (await new GLTFLoader().loadAsync("fan.glb")).scene.traverse((o) => { if (o.isMesh) { o.updateWorldMatrix(true, false); parts[o.name] = paint(o.geometry.applyMatrix4(o.matrixWorld).scale(inch, inch, inch), o.material.color); } });
-  return ({ blades, span, rod }) => {
-    const root = 8.5 / 12, stretch = (span / 24 - root) / (30 / 12 - root), blade = parts.blade.clone(), p = blade.attributes.position;
+  return ({ style, blades, span, rod }) => {
+    const root = 8.5 / 12, stretch = (span / 24 - root) / (30 / 12 - root), part = (name) => parts[`${style}_${name}`], blade = part("blade").clone(), p = blade.attributes.position;
     for (let i = 0; i < p.count; i++) p.setX(i, root + (p.getX(i) - root) * stretch);
-    return mergeGeometries([parts.motor, parts.rod.clone().scale(1, rod, 1), ...Array.from({ length: blades }, (_, i) => [blade, parts.iron].map((g) => g.clone().rotateY((i / blades) * 2 * Math.PI))).flat()]);
+    return mergeGeometries([part("motor"), part("rod").clone().scale(1, rod, 1), ...(parts[`${style}_lamp`] ? [part("lamp")] : []), ...Array.from({ length: blades }, (_, i) => [blade, part("iron")].map((g) => g.clone().rotateY((i / blades) * 2 * Math.PI))).flat()]);
   };
 }
 
@@ -148,19 +187,24 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
     for (const g of parts) for (const name of Object.keys(g.attributes)) if (!["position", "normal", ...(paper ? ["color"] : [])].includes(name)) g.deleteAttribute(name);
     shades[key] = Object.assign(mergeGeometries(parts), { userData: { paper } });
   }
-  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), robot: mergeGeometries(robot), shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
+  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), robot: robot.length ? mergeGeometries(robot) : null, shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
 }
 
 /** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when the room is first opened. */
-export async function loadRoom(json) {
-  const meta = await json("room.json"), far = await loadDetail(meta, "room.far", meta.far, meta.far, "sun/far/");
+export async function loadRoom(json, id) {
+  const meta = await json(`${id}/room.json`), far = await loadDetail(meta, `${id}/far`, meta.far, meta.far, `${id}/sun/far/`);
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   let full;
   return {
-    id: meta.room, layers, far, shown: far,
-    full: () => (full ??= loadDetail(meta, "room", meta.size, meta.size / 2, "sun/").catch((error) => { full = undefined; throw error; })),
+    id, layers, far, edges: meta.edges, roof: meta.roof, shown: far,
+    full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`).catch((error) => { full = undefined; throw error; })),
     build(floorUniforms, inFocus) {
-      const uniforms = { ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, open: { value: new THREE.Vector2(...meta.open) }, tall: { value: meta.tall }, inFocus, aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale } };
+      const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
+      const uniforms = this.uniforms = {
+        ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus,
+        roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
+        aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale },
+      };
       return new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
     },
   };

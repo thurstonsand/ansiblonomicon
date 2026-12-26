@@ -6,7 +6,7 @@ export default async ({ open, shot, run, settle, expect }) => {
     if (only && !only.includes(pose)) continue;
     for (const when of (process.env.WHEN ?? "day,night").split(",")) {
       await open(`still=1&view=main&date=12-26&hour=${HOURS[when]}`, w, h, true);
-      for (const room of [null, "living_room", "foyer"]) {
+      for (const room of [null, "living_room", "main_bedroom", "foyer"]) {
         await run(`atlas.setView("main", ${JSON.stringify(room)})`); await settle(); await run("atlas.aimed().then(() => 0)"); await settle();
         if (room === "foyer") { await run(`document.querySelector("[aria-label=Warmer]").click(); document.querySelector("[aria-label=Warmer]").click()`); await settle(); }
         await run("new Promise((r) => setTimeout(r, 700))"); await shot(`${pose}-${when}-${room ?? "floor"}`);

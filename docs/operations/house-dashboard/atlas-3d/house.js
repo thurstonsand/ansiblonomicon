@@ -27,17 +27,18 @@ const BANDS = {
 };
 /** The bloom an eye sees round a bright lamp: a soft card that faces the viewer, pulled forward so the wall and floor behind do not slice it. */
 const HALO = {
-  vertexShader: `varying vec2 q;
-void main() { q = position.xy; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * vec2(2.6, 3.7); vec4 p = projectionMatrix * c; c.z += 3.0; vec4 near = projectionMatrix * c; p.z = near.z / near.w * p.w; gl_Position = p; }`,
+  vertexShader: `uniform vec2 size; varying vec2 q;
+void main() { q = position.xy; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * size; vec4 p = projectionMatrix * c; c.z += 3.0; vec4 near = projectionMatrix * c; p.z = near.z / near.w * p.w; gl_Position = p; }`,
   fragmentShader: `uniform vec3 glow; uniform float opacity; varying vec2 q;
-void main() { float d = length(q); gl_FragColor = vec4(pow(glow, vec3(0.6)) * 0.3 * opacity * pow(max(0.0, 1.0 - d), 2.2), 1.0); }`,
+void main() { float d = length(q); gl_FragColor = vec4(pow(glow, vec3(0.6)) * 0.3 * opacity * pow(max(0.0, 1.0 - d), 2.2), 0.0); // only adds light: any alpha here would black out the page's sky behind the canvas
+}`,
 };
 const TV = "media_player.living_room_living_room";
 export const tvOn = (states) => !["off", "standby", "unavailable", "unknown"].includes(states[TV].state);
 // Thurston's timings and tape measure: seconds out from the wall, seconds down, and the wall itself in plan inches.
 const MOUNT = { out: 5, down: 15, wall: 631.4 };
 // Walls, caps and headers are built at full height; the vertex shader cuts them, so the cut can animate.
-const KIND = { plain: 0, wood: 1, tile: 2, deck: 3, wall: 4, cap: 5, header: 6, tall: 7, tallCap: 8, tallHeader: 9, near: 10, nearCap: 11 };
+const KIND = { plain: 0, wood: 1, tile: 2, deck: 3, wall: 4, cap: 5, header: 6, lintel: 7 };
 const SURFACE = {
   main_bath: ["tile", 0xb9c2c5], main_floor_hall_bath: ["tile", 0xb9c2c5], laundry: ["tile", 0xb0babd],
   guest_bath: ["tile", 0xb9c2c5], second_floor_hall_bath: ["tile", 0xb9c2c5],
@@ -45,8 +46,9 @@ const SURFACE = {
   screened_porch: ["deck", 0x9a8168], wood_deck: ["deck", 0x8f7355], covered_deck: ["deck", 0x8f7355],
 };
 const WOOD = ["wood", 0xc09a6b];
-/** The living room ceiling from the scan, in inches: 8 ft at its windows, climbing toward the ridge. Raised walls stop at RAISED. */
+/** Walls are built this tall; an open room raises its own to its ceiling. */
 const RAISED = 117;
+/** The living room ceiling from the scan, in inches: 8 ft at its windows, climbing toward the ridge. */
 const vault = (z) => Math.min(204, 96 + 0.83 * (z - 190));
 const TALL = { "dining table": 30, "couch chaise": 17, couch: 30, tv: 48, bed: 24, "LC4 Chaise": 20, table: 30, "cooktop counter": 36, "sink counter": 36, "fridge counter": 36, fridge: CUT + 14, cooktop: 37, sink: 36.5, "full height cabinet": CUT + 14, oven: CUT + 14 };
 const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1b1e20, "dining table": 0x7a5a40, table: 0x7a5a40, "LC4 Chaise": 0x3a3d3f, cooktop: 0x202325, sink: 0x8f979b, oven: 0x3b4043, fridge: 0xa9b0b3 };
@@ -54,20 +56,19 @@ const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1
 const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 34, "mdi:light-recessed": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
 
 const vertexShader = `
-attribute vec3 color; attribute float kind; uniform float cut, base, storey, focus, inFocus; uniform vec3 place;
+attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec4 sides; uniform vec3 place;
 varying vec3 vColor, vPos, vNormal, vWorld; varying float vKind;
 void main() {
   vec3 q = position;
-  float raised = mix(cut, ${(RAISED / 12).toFixed(2)}, focus * inFocus);
-  float lowered = mix(cut, 1.6, focus * inFocus);
-  if (kind > 10.5) q.y += lowered - ${(FULL / 12).toFixed(1)};
-  else if (kind > 9.5) q.y = clamp(q.y, base, lowered);
-  else if (kind > 8.5) q.y = raised > ${(HEAD / 12).toFixed(1)} ? min(q.y, raised) : -0.4;
-  else if (kind > 7.5) q.y = min(q.y, raised + 0.05);
-  else if (kind > 6.5) q.y = clamp(q.y, base, raised);
-  else if (kind > 5.5) q.y = cut > ${(HEAD / 12).toFixed(1)} ? min(q.y, cut) : ${(SILL / 12 - 0.1).toFixed(2)};
-  else if (kind > 4.5) q.y += cut - ${(FULL / 12).toFixed(1)};
-  else if (kind > 3.5) q.y = clamp(q.y, base, cut);
+  float top = cut;
+  if (roof > 0.0) { // a wall of the open room, up to its ceiling unless the viewer looks over it
+    vec4 lowered = walls * (1.0 - sides);
+    top = mix(cut, mix(roof, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
+  }
+  if (kind > 6.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(1)} : -0.4;
+  else if (kind > 5.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? min(q.y, top) : -0.4;
+  else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(1)};
+  else if (kind > 3.5) q.y = clamp(q.y, base, top);
   vec4 p = modelMatrix * vec4(q, 1.0);
   vColor = color; vKind = kind; vNormal = mat3(modelMatrix) * normal;
   vPos = p.xyz - place; vWorld = vPos + vec3(0.0, storey, 0.0);
@@ -117,7 +118,7 @@ void main() {
     }
   }
   vec2 uv = (vPos.xz + n.xz * 0.45 - grid.xy) / grid.zw;
-  float capped = max(step(4.5, vKind) * step(vKind, 5.5), max(step(7.5, vKind) * step(vKind, 8.5), step(10.5, vKind)));
+  float capped = max(step(4.5, vKind) * step(vKind, 5.5), step(6.5, vKind));
   float ao = n.y > 0.5 && vPos.y > 0.4 ? 1.0 : mix(1.0, texture(maps, vec3(uv, 0.0)).r, 0.55);
   float day = mix(texture(maps, vec3(uv, dayLayer)).r, 0.35, capped), outdoors = smoothstep(0.88, 0.98, day);
   if (vKind < 5.5) albedo = mix(albedo * (1.0 - 0.3 * wet * outdoors * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), snow * outdoors * smoothstep(0.4, 0.8, n.y) * step(2.5, vKind));
@@ -184,12 +185,14 @@ const CARS = {
   ]),
 };
 
+/** Walls of the open room rise to its ceiling; until then every wall stops at the floor's cut. */
+const raisable = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n), 1)).setAttribute("walls", new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); };
+
 export class Floor {
   constructor(data, rooms, lightmap, shared, buildFan, modeled) {
-    Object.assign(this, { modeled, buildFan, fans: [] });
+    Object.assign(this, { modeled: new Map(modeled.map((m) => [m.id, m])), buildFan, fans: [] });
     this.data = data;
     this.id = data.id;
-    this.inFocus = { value: 0 };
     this.group = new THREE.Group();
     const { grid } = data;
     const texture = new THREE.DataArrayTexture(lightmap.subarray(grid.offset, grid.offset + grid.w * grid.h * grid.layers), grid.w, grid.h, grid.layers);
@@ -199,12 +202,12 @@ export class Floor {
     texture.needsUpdate = true;
     const array = (make) => Array.from({ length: MAX_LIGHTS }, make);
     this.uniforms = {
-      ...shared, inFocus: this.inFocus, cut: { value: CUT * FT }, base: { value: -0.5 }, storey: { value: 0 }, place: { value: this.group.position }, dayLayer: { value: grid.day }, dim: { value: 1 },
+      ...shared, cut: { value: CUT * FT }, base: { value: -0.5 }, storey: { value: 0 }, place: { value: this.group.position }, dayLayer: { value: grid.day }, dim: { value: 1 },
       maps: { value: texture },
       grid: { value: new THREE.Vector4(grid.x * FT, grid.y * FT, grid.w * 3 * FT, grid.h * 3 * FT) },
       count: { value: 0 }, opacity: { value: 1 },
       lightPos: { value: array(() => new THREE.Vector3()) }, lightColor: { value: array(() => new THREE.Vector3()) },
-      beam: { value: array(() => new THREE.Vector4()) }, layer: { value: new Int32Array(MAX_LIGHTS) }, baked: { value: new Int32Array(MAX_LIGHTS) }, bakedScale: { value: new Float32Array(MAX_LIGHTS) }, fill: { value: 1 }, zoned: { value: new Int32Array(MAX_LIGHTS).fill(-1) }, zoneColor: { value: Array.from({ length: 15 }, () => new THREE.Vector3()) },
+      beam: { value: array(() => new THREE.Vector4()) }, layer: { value: new Int32Array(MAX_LIGHTS) },
       focus: { value: 0 },
       focusBox: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
       focusSize: { value: Array.from({ length: 6 }, () => new THREE.Vector3(-99, -99, 0)) },
@@ -227,26 +230,29 @@ export class Floor {
     const { walls, windows, slabs, furniture, fixtures } = this.data;
     const parts = [];
     const wallColor = 0xd9d0c0;
-    const kink = 190 + (RAISED - 96) / 0.83, crest = (z) => Math.min(RAISED, Math.max(95, vault(z)));
-    for (const [x, z, w, d] of walls.filter((w) => w[4] === 1)) for (const [a, b] of z < kink && z + d > kink ? [[z, kink], [kink, z + d]] : [[z, z + d]])
-      parts.push(follow(slab([x, a, w, b - a], -40, RAISED, wallColor, "tall"), crest), follow(slab([x, a, w, b - a], RAISED, RAISED + 0.6, 0x4b5358, "tallCap"), crest, 0.6));
-    for (const w of walls.filter((w) => w[4] === 2)) parts.push(slab(w, -40, FULL, wallColor, "near"), slab(w, FULL, FULL + 0.6, 0x4b5358, "nearCap"));
-    for (const w of walls.filter((w) => !w[4])) parts.push(slab(w, this.id === "main" ? -40 : -6, FULL, wallColor, "wall"), slab(w, FULL, FULL + 0.6, 0x4b5358, "cap"));
+    // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
+    const bounding = (rect, reach, ...pieces) => { for (const g of pieces) g.userData = { rect, reach }; parts.push(...pieces); };
+    const bends = [...this.modeled.values()].filter((m) => m.roof[2]).map(({ roof: [top, foot, slope, start] }) => start + (top - foot) / slope);
+    for (const [x, z, w, d] of walls) {
+      const cuts = [z, ...bends.filter((b) => z < b && b < z + d), z + d];
+      cuts.slice(1).forEach((to, i) => { const r = [x, cuts[i], w, to - cuts[i]]; bounding([x, z, w, d], 1.2, slab(r, this.id === "main" ? -40 : -6, RAISED, wallColor, "wall"), slab(r, FULL, FULL + 0.6, 0x4b5358, "cap")); });
+    }
     for (const { room, rect: [x, z, w, d] } of slabs) {
       const [kind, color] = SURFACE[room] || WOOD;
       const grow = rooms[room].outdoor ? 0 : 3.5;
       parts.push(slab([x - grow, z - grow, w + grow * 2, d + grow * 2], -6, 0, color, kind));
     }
-    for (const [x1, z1, x2, z2, low = SILL, tall] of windows) {
+    for (const [x1, z1, x2, z2, low = SILL] of windows) {
       const long = [(x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 5), Math.max(Math.abs(z2 - z1), 5)];
-      parts.push(box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"));
-      if (tall) parts.push(box(...long, HEAD, 95, wallColor, "tallHeader"), box(...long, 95, 95.6, 0x4b5358, "tallHeader"));
-      else parts.push(box(...long, HEAD, FULL, wallColor, "header"), box(...long, FULL, FULL + 0.6, 0x4b5358, "header"));
+      bounding([Math.min(x1, x2), Math.min(z1, z2), Math.abs(x2 - x1), Math.abs(z2 - z1)], 5, box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"), box(...long, HEAD, RAISED, wallColor, "header"), box(...long, FULL, FULL + 0.6, 0x4b5358, "lintel"));
     }
-    for (const [x1, z1, x2, z2, tall] of this.data.doors) parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(x2 - x1, 6), Math.max(z2 - z1, 6), HEAD, tall ? 95 : FULL, wallColor, tall ? "tallHeader" : "header"));
+    for (const [x1, z1, x2, z2] of this.data.doors) {
+      const at = [(x1 + x2) / 2, (z1 + z2) / 2, Math.max(x2 - x1, 6), Math.max(z2 - z1, 6)];
+      bounding([x1, z1, x2 - x1, z2 - z1], 5, box(...at, HEAD, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel"));
+    }
     const room = (x, z) => slabs.find(({ rect: [a, b, w, d] }) => x > a && z > b && x < a + w && z < b + d)?.room;
     for (const f of furniture) {
-      if (this.modeled && room(f.x, f.y) === this.modeled.id) continue;
+      if (this.modeled.has(room(f.x, f.y))) continue;
       if (f.kind === "light") {
         if (f.label === "chandelier" || f.label === "pendant") parts.push(rod(f.x, f.y, 0.6, 62, 84, 0x565d61), rod(f.x, f.y, f.label === "chandelier" ? 11 : 6, 56, 63, 0xc9c5ba, 3));
         continue;
@@ -279,13 +285,15 @@ export class Floor {
     }
     if (this.id === "basement") this.rails(parts, [[349, 28, 757, 28], [349, 28, 349, 180], [757, 28, 757, 180]]);
     for (const f of fixtures) if (f.entity.startsWith("light.")) this.lamp(f, parts);
-    this.mesh(mergeGeometries(parts));
-    if (this.modeled) this.group.add(this.surface = this.modeled.build(this.uniforms, this.inFocus));
+    let from = 0;
+    this.bounds = [];
+    for (const g of parts) { const n = g.attributes.position.count; if (g.userData.rect) this.bounds.push({ ...g.userData, from, to: from + n }); from += n; }
+    this.shell = this.mesh(raisable(mergeGeometries(parts))).geometry;
+    for (const m of this.modeled.values()) this.group.add(Object.assign(m.build(this.uniforms, { value: 0 }), { name: m.id }));
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
-    const glass = new THREE.MeshBasicMaterial({ color: 0x9cc4dd, transparent: true, opacity: 0.2, depthWrite: false });
-    this.glass = new THREE.Mesh(mergeGeometries(windows.map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff))), glass);
-    this.group.add(this.glass);
+    const panes = windows.map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff));
+    this.group.add(new THREE.Mesh(raisable(mergeGeometries(panes)), new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader: "uniform float opacity; void main() { gl_FragColor = vec4(0.61, 0.77, 0.87, 0.2 * opacity); }", transparent: true, depthWrite: false })));
 
     this.targets = new THREE.Group();
     this.targets.visible = false;
@@ -351,7 +359,7 @@ export class Floor {
         return { live: on };
       });
       this.television(at(TV));
-      this.speaker(at("media_player.main_bedroom_homepod"), [rod(0, 0, 4, 24, 32, 0x2c3033, 3.6)], rod(0, 0, 2.2, 32, 32.5, 0xffffff));
+      this.speaker(at("media_player.main_bedroom_homepod"), [rod(0, 0, 2.8, 29, 35.4, 0x2c3033, 2.6)], rod(0, 0, 1.6, 35.4, 35.8, 0xffffff));
       this.speaker(at("media_player.kitchen_homeview"), [box(0, 0, 11, 1.4, 38, 46, 0x1b1e20), box(0, -2, 5, 4, 37, 39, 0xc9ccca)], box(0, 0.9, 10, 0.3, 38.6, 45.4, 0xffffff));
       const brew = at("switch.espresso_machine_power");
       const machine = this.mesh(mergeGeometries([box(0, 0, 13, 15, 36, 50, 0xb9bec0), box(0, 0, 15, 17, 34, 37, 0x3a3f42), box(-8, 0, 5, 5, 42, 45, 0x24282a), box(0, 0, 11, 12, 50, 51.5, 0x3a3f42)]));
@@ -368,7 +376,7 @@ export class Floor {
       this.updates.push((states) => { ring.material.color.set({ heating: 0xe8684a, cooling: 0x6db4e6 }[states[f.entity].action] ?? 0x5d666b); });
     }
     for (const f of fixtures.filter((f) => f.entity.startsWith("vacuum."))) {
-      if (f.room === this.modeled?.id) { this.matic(f); continue; }
+      if (this.modeled.get(f.room)?.shown.robot) { this.matic(f); continue; }
       const robot = this.mesh(mergeGeometries([rod(0, 0, 8, 1, 8, 0xe7e6e1), rod(0, 0, 4, 8, 9, 0x3a3f42)]));
       this.mesh(box(f.x, f.y, 15, 5, 0, 13, 0xd2d2cd));
       const eye = this.emissive(rod(0, 0, 1.6, 9, 11, 0xffffff), 0xffffff);
@@ -393,7 +401,7 @@ export class Floor {
       const gap = to - trip.from;
       this.mount = trip.from + Math.sign(gap) * (dt >= 1 ? Math.abs(gap) : Math.min(Math.abs(gap), time - trip.start));
       const ease = (v) => { const t = Math.min(1, Math.max(0, v)); return t * t * (3 - 2 * t); }, out = ease(this.mount / MOUNT.out), down = ease((this.mount - MOUNT.out) / MOUNT.down);
-      const x = MOUNT.wall + 10 + 10 * out, y = 88 - 26 * down, open = this.uniforms.focus.value * this.inFocus.value > 0.6;
+      const x = MOUNT.wall + 10 + 10 * out, y = 88 - 26 * down, open = this.uniforms.focus.value * this.modeled.get(tv.room).uniforms.inFocus.value > 0.6;
       this.lowered = (out + 3 * down) / 4;
       for (const m of [body, screen]) { m.position.set(x * FT, y * FT, 0); m.visible = open; }
       const from = [MOUNT.wall + 1, 74], dx = x - 2 - from[0], dy = y - from[1];
@@ -405,7 +413,7 @@ export class Floor {
 
   /** The main floor robot, modeled in Blender. It idles in its dock, or works the open floor behind the couch. */
   matic(f) {
-    const robot = this.robot = this.mesh(this.modeled.shown.robot), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
+    const robot = this.robot = this.mesh(this.modeled.get(f.room).shown.robot), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(20 * FT, 24 * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity: this.uniforms.opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
     shade.position.y = 0.6 * FT;
     robot.add(light, shade);
@@ -428,12 +436,12 @@ export class Floor {
   }
 
   /** Seen from above a fan thins to a ghost that hides nothing; from a low angle it is solid. It shows only while its room is open. */
-  ceilingFan({ entity, room, x, z, y, blades, span, ceiling }) {
+  ceilingFan({ entity, room, x, z, y, blades, span, ceiling, style }) {
     const open = { value: 0 }, uniforms = { ...this.uniforms, inFocus: open, cut: { value: 99 }, hub: { value: y * FT } };
     const ghost = "gl_FragColor.a *= focus * inFocus * mix(1.0, 0.2, smoothstep(0.38, 0.62, normalize(cameraPosition - vWorld).y)) * (1.0 - smoothstep(1.05, 2.85, vPos.y - hub)); // the rod fades where the ceiling is cut away\n}";
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: `uniform float inFocus, hub;\n${fragmentShader.replace(/}\s*$/, ghost)}`, transparent: true, depthFunc: THREE.LessEqualDepth });
     // depth first, so its own far blades never show through the near ones
-    const depth = material.clone(), fan = new THREE.Group(), geometry = this.buildFan({ blades, span, rod: ceiling - y });
+    const depth = material.clone(), fan = new THREE.Group(), geometry = this.buildFan({ style, blades, span, rod: ceiling - y });
     Object.assign(depth, { colorWrite: false, uniforms });
     [depth, material].forEach((m, i) => { const mesh = new THREE.Mesh(geometry, m); mesh.renderOrder = 6 + i; fan.add(mesh); });
     fan.position.set(x * FT, y * FT, z * FT);
@@ -515,7 +523,7 @@ export class Floor {
   lamp(f, parts) {
     const metal = 0x4a5155, h = BULB[f.icon] ?? 58;
     f.height = h;
-    const shade = this.modeled?.shown.shade(f.entity);
+    const shade = this.modeled.get(f.room)?.shown.shade(f.entity);
     if (shade) return this.lightUp(f, shade);
     const glow = [];
     const add = (g) => glow.push(g);
@@ -544,18 +552,19 @@ export class Floor {
 
   lightUp(f, geometry) {
     const { paper } = geometry.userData, glow = { value: new THREE.Color() }, around = { value: new THREE.Color() }, { opacity } = this.uniforms;
-    const zones = this.modeled?.layers.get(f.entity)?.zones, bands = zones && Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1));
+    const zones = this.modeled.get(f.room)?.layers.get(f.entity)?.zones, bands = zones && Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1));
     geometry.computeBoundingBox();
-    const { min: { y: low }, max: { y: high } } = geometry.boundingBox;
+    const { min, max } = geometry.boundingBox, { y: low } = min, { y: high } = max;
     const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : zones ? new THREE.ShaderMaterial({ ...BANDS, transparent: true, side: THREE.DoubleSide, uniforms: { bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
     this.group.add(mesh);
     if (paper) {
-      const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { glow, opacity } }));
-      halo.position.set(f.x * FT, 34 * FT, f.y * FT);
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2((max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65) } } }));
+      halo.position.set(f.x * FT, (low + high) / 2, f.y * FT);
       halo.renderOrder = 5;
       this.group.add(halo);
     }
-    this.glows.push({ fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
+    // a picture goes when its wall is lowered
+    this.glows.push({ hung: f.icon === "mdi:image-frame" && this.modeled.get(f.room), fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
   /** Point on the floor plan, in world feet wherever the floor currently sits. */
@@ -563,26 +572,28 @@ export class Floor {
     return new THREE.Vector3(x * FT, height * FT, z * FT).add(this.group.position);
   }
 
-  roomBox(room) {
-    const bounds = new THREE.Box3();
-    for (const s of this.data.slabs) if (s.room === room) {
+  /** A room's floor; `main` leaves out the halls and alcoves that hang off it. */
+  roomBox(room, main) {
+    const bounds = new THREE.Box3(), area = ({ rect: [, , w, d] }) => w * d, own = this.data.slabs.filter((s) => s.room === room), largest = Math.max(...own.map(area));
+    for (const s of own) if (!main || area(s) > largest / 4) {
       const [x, z, w, d] = s.rect;
       bounds.expandByPoint(new THREE.Vector3(x * FT, 0, z * FT)).expandByPoint(new THREE.Vector3((x + w) * FT, 0, (z + d) * FT));
     }
     return bounds;
   }
 
-  /** Swaps the modeled room between its full version and the light one. */
-  show(detail) {
-    this.modeled.shown = detail;
-    this.surface.geometry = detail.surface;
-    Object.assign(this.surface.material.uniforms, { light: { value: detail.light }, shares: { value: detail.shares }, bounce: { value: detail.bounce.target.texture } });
-    this.robot.geometry = detail.robot;
+  /** Swaps a modeled room between its full version and the light one. */
+  show(room, detail) {
+    room.shown = detail;
+    this.group.getObjectByName(room.id).geometry = detail.surface;
+    for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture]]) room.uniforms[name].value = value;
+    if (detail.robot) this.robot.geometry = detail.robot;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
   }
 
   setFocus(room) {
-    this.inFocus.value = room === this.modeled?.id ? 1 : 0;
+    for (const m of this.modeled.values()) m.uniforms.inFocus.value = room === m.id ? 1 : 0;
+    this.raise(room);
     for (const fan of this.fans) fan.open.value = room === fan.room ? 1 : 0;
     const rects = this.data.slabs.filter((s) => s.room === room).slice(0, 6);
     for (let i = 0; i < 6; i++) {
@@ -593,32 +604,59 @@ export class Floor {
     }
   }
 
+  /** Marks the walls round an open room with the side they stand on and how high its ceiling is there. */
+  raise(id) {
+    const room = this.modeled.get(id), { roof, walls, position } = this.shell.attributes, rects = this.data.slabs.filter((s) => s.room === id).map((s) => s.rect);
+    if (this.raised === id) return;
+    this.raised = id;
+    roof.array.fill(0);
+    if (room) for (const { rect: [x, z, w, d], reach, from, to } of this.bounds) {
+      const { edges, roof: [top, foot, slope, start] } = room, sides = [0, 0, 0, 0], close = (a, b) => Math.abs(a - b) < reach;
+      for (const [a, b, c, e] of rects) {
+        const along = Math.min(x + w, a + c) - Math.max(x, a) > -7, across = Math.min(z + d, b + e) - Math.max(z, b) > -7;
+        if (across && close(x + w, a)) sides[0] = 1;
+        if (across && close(x, a + c)) sides[1] = 1;
+        if (along && close(z + d, b)) sides[2] = 1;
+        if (along && close(z, b + e)) sides[3] = 1;
+      }
+      if (!sides.some(Boolean)) continue;
+      const cx = x + w / 2, cz = z + d / 2;
+      [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]].forEach((past, i) => { if (past) sides[i] = 1; });
+      for (let i = from; i < to; i++) { roof.setX(i, Math.min(top, Math.max(foot - 1, foot + slope * (position.getZ(i) / FT - start))) * FT); walls.setXYZW(i, ...sides); }
+    }
+    roof.needsUpdate = walls.needsUpdate = true;
+  }
+
   /** What the rest of the room throws on a paper shade, from the same traced layers as the walls beside it. */
   surround({ fixture, paper: { around } }, count) {
-    const u = this.uniforms, { layers } = this.modeled, near = (id) => layers.get(id).near[fixture.entity], sky = u.skyColor.value, sun = u.sunColor.value, [r, g, b] = this.modeled.shown.bounce.near[fixture.entity] ?? [0, 0, 0], ao = near("ao"), fill = u.fill.value, eye = u.indoors.value, open = eye * (0.16 * ao + 2.1 * near("sky"));
+    const room = this.modeled.get(fixture.room), u = room.uniforms, { layers } = room, near = (id) => layers.get(id).near[fixture.entity], sky = u.skyColor.value, sun = u.sunColor.value, [r, g, b] = room.shown.bounce.near[fixture.entity] ?? [0, 0, 0], ao = near("ao"), fill = u.fill.value, eye = u.indoors.value, open = eye * (0.16 * ao + 2.1 * near("sky"));
     const c = around.value.setRGB(fill * (0.034 * ao + sky.x * open) + sun.x * r * eye, fill * (0.038 * ao + sky.y * open) + sun.y * g * eye, fill * (0.045 * ao + sky.z * open) + sun.z * b * eye);
     for (const [id, { index, near }] of layers) if (id !== fixture.entity) for (let i = 0; i < count; i++) if (u.baked.value[i] === index) {
       const l = u.lightColor.value[i], k = near[fixture.entity] * BRIGHTNESS;
       c.r += l.x * k; c.g += l.y * k; c.b += l.z * k;
     }
-    const focus = u.focus.value, k = (1 - focus + focus * (0.3 + 0.7 * this.inFocus.value)) * u.dim.value;
+    const focus = u.focus.value, k = (1 - focus + focus * (0.3 + 0.7 * u.inFocus.value)) * u.dim.value;
     c.multiplyScalar(0.8 * 1.35 * k);
   }
 
-  /** Points a light slot at its path-traced layer. An entity with several bulbs was traced as one. */
-  pour(slot, entity, used) {
-    const l = used.has(entity) ? undefined : this.modeled?.layers.get(entity);
+  /** Points a light slot at its path-traced layer in each modeled room its light reaches. An entity with several bulbs was traced as one. `bands` are a gradient light's colors, from the lowest zone up. */
+  pour(slot, entity, used, bands, power) {
+    const first = !used.has(entity);
     used.add(entity);
-    this.uniforms.baked.value[slot] = l ? l.index : -1;
-    this.uniforms.bakedScale.value[slot] = l ? l.scale * BRIGHTNESS : 0;
-    this.uniforms.zoned.value[slot] = l?.zones ? l.zones.layer : -1;
-    return l?.zones;
+    for (const { layers, uniforms: u } of this.modeled.values()) {
+      const l = first ? layers.get(entity) : undefined;
+      u.baked.value[slot] = l ? l.index : -1;
+      u.bakedScale.value[slot] = l ? l.scale * BRIGHTNESS : 0;
+      u.zoned.value[slot] = l?.zones ? l.zones.layer : -1;
+      for (let i = 0; i < l?.zones?.count; i++) { const c = bands[Math.round((i / (l.zones.count - 1)) * 4)]; u.zoneColor.value[l.zones.layer * 5 + i].set(c.r, c.g, c.b).multiplyScalar(power); }
+    }
   }
 
   /** Eases every lamp toward its reported state; returns whether anything is still moving. */
   step(states, dt, unlit, time) {
     let moving = false, live = false, count = 0;
-    const used = new Set();
+    const used = new Set(), homes = [];
+    for (const m of this.modeled.values()) for (const c of m.uniforms.zoneColor.value) c.set(0, 0, 0);
     this.time = time;
     for (const update of this.updates) {
       const r = update(states, time, dt);
@@ -653,6 +691,7 @@ export class Floor {
         lamplit(g.mesh.material.color, g.color);
         g.mesh.material.opacity = u.opacity.value;
       }
+      if (g.hung) g.mesh.visible = u.focus.value * g.hung.uniforms.inFocus.value * u.sides.value.w > 0.5;
       if (g.level === 0) continue;
       u.lightPos.value[count].set(g.fixture.x * FT, g.fixture.height * FT, g.fixture.y * FT);
       const power = g.level * (g.fixture.icon === "mdi:light-recessed" ? 0.7 : g.paper ? 2.2 : 1);
@@ -660,15 +699,9 @@ export class Floor {
       const b = g.fixture.beam, a = b ? (b.angle * Math.PI) / 180 : 0;
       u.beam.value[count].set(Math.cos(a), Math.sin(a), b ? Math.max(0.02, Math.cos((b.spread * Math.PI) / 360)) : 0, 0);
       u.layer.value[count] = g.fixture.layer;
-      const zones = this.pour(count, g.fixture.entity, used);
-      if (zones) {
-        const mean = u.lightColor.value[count].set(0, 0, 0), at = u.zoneColor.value;
-        for (let i = 0; i < zones.count; i++) {
-          const c = g.bands[Math.round((i / (zones.count - 1)) * 4)], v = at[zones.layer * 5 + i].set(c.r, c.g, c.b).multiplyScalar(power);
-          mean.addScaledVector(v, 1 / zones.count);
-        }
-      }
-      count++;
+      this.pour(count, g.fixture.entity, used, g.bands, power);
+      if (g.bands) { const mean = u.lightColor.value[count].set(0, 0, 0); for (const c of g.bands) mean.addScaledVector(new THREE.Vector3(c.r, c.g, c.b), power / g.bands.length); }
+      homes[count++] = g.fixture.room;
     }
     for (const f of this.data.fixtures) {
       if (!f.entity.startsWith("media_player.") || states[f.entity].state !== "playing") continue;
@@ -677,6 +710,7 @@ export class Floor {
       u.lightColor.value[count].set(c.r, c.g, c.b).multiplyScalar(tv ? 0.42 : 0.5);
       u.beam.value[count].set(Math.cos(a), Math.sin(a), f.beam ? Math.cos((f.beam.spread * Math.PI) / 360) : 0, 0);
       u.layer.value[count] = f.layer;
+      homes[count] = homes[count + 1] = f.room;
       if (f.entity === TV) {
         const slot = count++, low = this.lowered;
         u.lightPos.value[slot].set((MOUNT.wall + 11 + 10 * low) * FT, (88 - 26 * low) * FT, f.y * FT);
@@ -691,9 +725,11 @@ export class Floor {
     }
     u.count.value = count;
     // once a room is lit at night the eye settles on its lamps, and what little comes from outside no longer shows
-    let lamplight = 0;
-    for (let i = 0; i < count; i++) if (u.baked.value[i] >= 0) lamplight += Math.max(...u.lightColor.value[i].toArray());
-    u.fill.value = THREE.MathUtils.lerp(1 / (1 + 5 * lamplight), 1, Math.min(1, (u.indoors.value - 1) / 2.2));
+    for (const { id, uniforms: r } of this.modeled.values()) {
+      let lamplight = 0;
+      for (let i = 0; i < count; i++) if (homes[i] === id && r.baked.value[i] >= 0) lamplight += Math.max(...u.lightColor.value[i].toArray());
+      r.fill.value = THREE.MathUtils.lerp(1 / (1 + 5 * lamplight), 1, Math.min(1, (u.indoors.value - 1) / 2.2));
+    }
     for (const g of this.glows) if (g.paper) this.surround(g, count);
     return { moving, live };
   }

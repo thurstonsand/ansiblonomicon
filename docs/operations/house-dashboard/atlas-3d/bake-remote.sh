@@ -1,10 +1,10 @@
-# bakes on pod153's GPU: sh bake-remote.sh SIZE SAMPLES
+# bakes a room on pod153's GPU: sh bake-remote.sh ROOM SIZE SAMPLES
 set -e
 W=scratch/atlas-bake
-rsync -a --delete model/room.py model/kit.py model/furniture.py pod153:$W/model/
+rsync -a --delete model/*.py pod153:$W/model/
+ssh pod153 "mkdir -p $W/dist $W/site"
 rsync -a dist/house.json pod153:$W/dist/
-ssh pod153 "mkdir -p $W/site"; rsync -a site/home.json pod153:$W/site/
-rm -rf dist/sun
-ssh pod153 "cd $W && venv/bin/python -u model/room.py $*" > model/bake.log 2>&1 || { tail -15 model/bake.log; exit 1; }
-rsync -a pod153:$W/dist/room.glb pod153:$W/dist/room.json pod153:$W/dist/room.light pod153:$W/dist/room.far.glb pod153:$W/dist/room.far.light pod153:$W/dist/room.zones pod153:$W/dist/room.far.zones pod153:$W/dist/sun dist/
-rg '^sun|paper|line |culled|texel|buried|mean' model/bake.log
+rsync -a site/home.json pod153:$W/site/
+ssh pod153 "cd $W && venv/bin/python -u model/room.py $*" > "model/$1.log" 2>&1 || { tail -15 "model/$1.log"; exit 1; }
+rsync -a --delete "pod153:$W/dist/$1/" "dist/$1/"
+rg '^sun|paper|line |culled|texel|buried|mean|triangles' "model/$1.log"

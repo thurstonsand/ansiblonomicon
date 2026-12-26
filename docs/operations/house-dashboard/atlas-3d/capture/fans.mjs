@@ -1,7 +1,7 @@
 export default async ({ open, run, settle, sleep, shot, expect }) => {
   for (const [room, name] of [["main_bedroom", "fan-bedroom"], ["living_room", "fan-living"]]) {
     await open(`view=main&room=${room}&hour=16`, 1280, 800); await sleep(800);
-    const row = `[...document.querySelectorAll("#panel .row")].find((r) => r.textContent.includes("Ceiling fan"))`, id = room === "living_room" ? "fan.living_room_ceiling_fan" : "fan.test_bedroom";
+    const row = `[...document.querySelectorAll("#panel .row")].find((r) => r.textContent.includes("Ceiling fan"))`, id = room === "living_room" ? "fan.living_room_ceiling_fan" : "fan.main_bedroom_ceiling_fan";
     if (!(await run(`!!${row}`))) { console.log("no fan in", room); continue; }
     const turning = `atlas.floors.main.group.children.filter((c) => c.isGroup && c.visible && c.children.length === 2 && c.children[0].material.colorWrite === false).map((c) => c.rotation.y).join()`;
     const still = await run(turning); await sleep(400);

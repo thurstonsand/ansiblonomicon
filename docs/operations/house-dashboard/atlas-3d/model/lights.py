@@ -1,0 +1,247 @@
+"""What shines in a bake. Each lamp here builds its model, the emitters that stand in for its bulbs, and, for gradient lights, one emitter per color zone from the lowest up.
+
+A builder takes a fixture from house.json and returns (parts, glows): pieces baked into the room, and pieces the page lights itself."""
+
+import math
+
+import bpy
+import furniture as F
+from kit import *
+
+WATTS = 14  # one color bulb
+lamps = {}  # entity: its emitters
+zones = {}  # entity: its emitters by color zone, from the lowest up
+papers = {}  # shades that light the room themselves: (switch, strength when on, how far to look for what lights them, from what height)
+
+
+def emitter(kind, f, y, **kw):
+    d = bpy.data.lights.new(f["entity"], kind)
+    d.energy = 40
+    for k, v in kw.items():
+        setattr(d, k, v)
+    o = bpy.data.objects.new("lamp:" + f["entity"], d)
+    bpy.context.scene.collection.objects.link(o)
+    o.location = at(f["x"], f["y"], y)
+    o.hide_render = True
+    return o
+
+
+def aim(o, angle, up=0, forward=0):
+    a, e = math.radians(angle), math.radians(up)
+    v = Vector((math.cos(a) * math.cos(e), -math.sin(a) * math.cos(e), math.sin(e)))
+    o.rotation_euler = v.to_track_quat("-Z", "Y").to_euler()
+    o.location += v * forward * IN
+    return o
+
+
+def paper(o, watts):
+    """Makes a lamp's shade light the room by itself. A bulb of w watts sends w / 4 pi per steradian, and matte paper spreads what it passes over pi."""
+    m = o.data.materials[0] = material("shade").copy()
+    t = m.node_tree
+    glow = t.nodes.new("ShaderNodeVertexColor")
+    glow.layer_name = "glow"
+    power = t.nodes.new("ShaderNodeMath")
+    power.operation = "MULTIPLY"
+    power.inputs[1].default_value = 0
+    t.links.new(glow.outputs[0], power.inputs[0])
+    t.links.new(
+        power.outputs[0], t.nodes["Principled BSDF"].inputs["Emission Strength"]
+    )
+    t.nodes["Principled BSDF"].inputs["Emission Color"].default_value = (1, 1, 1, 1)
+    o.visible_diffuse = o.visible_shadow = True
+    return power.inputs[1], watts / (4 * math.pi) / math.pi * F.PEAK
+
+
+def cone_lamp(f):
+    e = f["entity"]
+    parts, glows = F.cone_lamp(e, f["x"], f["y"])
+    lamps[e] = [
+        emitter(
+            "POINT",
+            {**f, "x": f["x"] + bx, "y": f["y"] + bz},
+            y,
+            shadow_soft_size=1.25 * IN,
+            energy=WATTS,
+        )
+        for bx, bz, y in F.BULBS
+    ]
+    papers[e] = (*paper(glows[0], WATTS), 40, 12)
+    return parts, glows
+
+
+def fluff(f, y, r, stem):
+    """A ball of paper feathers round one bulb, `y` inches up."""
+    e = f["entity"]
+    parts, glows = F.fluff_lamp(e, f["x"], f["y"], y, r, stem)
+    lamps[e] = [emitter("POINT", f, y, shadow_soft_size=1.25 * IN, energy=WATTS)]
+    # half as much again because the feathers overlap, and each layer emits
+    papers[e] = (*paper(glows[0], WATTS / F.THIN / 1.5), 34, y - 30)
+    return parts, glows
+
+
+def signe(f):
+    """Home Assistant reports a color for each fifth of the tube, the first at its foot."""
+    e, a = f["entity"], f["beam"]["angle"]
+    lamps[e] = [
+        aim(
+            emitter(
+                "AREA",
+                f,
+                2 + 11 * (n + 0.5),
+                energy=40 / 5,
+                shape="RECTANGLE",
+                size=1 * IN,
+                size_y=11 * IN,
+            ),
+            a,
+            0,
+            1.5,
+        )
+        for n in range(5)
+    ]
+    zones[e] = [[o] for o in lamps[e]]
+    return F.signe(e, f["x"], f["y"], a)
+
+
+def wall_wash(f):
+    e, a = f["entity"], f["beam"]["angle"]
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+    lamps[e] = [
+        aim(
+            emitter(
+                "AREA",
+                {**f, "x": f["x"] + u * c, "y": f["y"] + u * s},
+                y,
+                energy=40 / 3,
+                shape="RECTANGLE",
+                size=1.7 * IN,
+                size_y=0.5 * IN,
+            ),
+            a,
+            up,
+            0.15,
+        )
+        for u, y, up in F.washer_lights()
+    ]
+    zones[e] = [[o] for o in lamps[e]]
+    return F.wall_wash(e, f["x"], f["y"], a)
+
+
+def backlit(f, x0, x1, y0, y1, wall):
+    """A canvas hung on a wall that faces -z, with a gradient strip round its back. The five zones run up the viewer's left side, over the top, down the right and back along the foot."""
+    e = f["entity"]
+    w, h = x1 - x0, y1 - y0
+    corners = [(x1, y0), (x1, y1), (x0, y1), (x0, y0), (x1, y0)]
+    outward = [(1, 0), (0, 1), (-1, 0), (0, -1)]
+    zones[e] = [[] for _ in range(5)]
+    step = 2 * (w + h) / 5
+    run = 0
+    for (ax, ay), (bx, by), (ox, oy) in zip(corners, corners[1:], outward):
+        long = abs(bx - ax) + abs(by - ay)
+        for n in range(5):
+            p, q = max(run, n * step), min(run + long, (n + 1) * step)
+            if q - p < 0.1:
+                continue
+            t = ((p + q) / 2 - run) / long
+            cx, cy = ax + (bx - ax) * t - ox * 1.5, ay + (by - ay) * t - oy * 1.5
+            o = emitter(
+                "AREA",
+                {**f, "x": cx, "y": wall - 1.5},
+                cy,
+                energy=22 * (q - p) / (5 * step),
+                shape="RECTANGLE",
+                size=(q - p) * IN if ox == 0 else 0.6 * IN,
+                size_y=(q - p) * IN if oy == 0 else 0.6 * IN,
+            )
+            o.rotation_euler = (
+                Vector((ox, -0.55, oy))
+                .to_track_quat("-Z", "Y" if ox else "X")
+                .to_euler()
+            )
+            if oy:
+                o.data.size, o.data.size_y = o.data.size_y, o.data.size
+            zones[e][n].append(o)
+            # what comes through the paint
+            front = emitter(
+                "AREA",
+                {**f, "x": (cx * 0.5 + (x0 + x1) / 4), "y": wall - 3.4},
+                cy * 0.5 + (y0 + y1) / 4,
+                energy=5 * (q - p) / (5 * step),
+                size=12 * IN,
+            )
+            front.rotation_euler = Vector((0, 1, 0)).to_track_quat("-Z", "Y").to_euler()
+            zones[e][n].append(front)
+        run += long
+    lamps[e] = [o for z in zones[e] for o in z]
+    rim = [
+        box("glow:" + e, x, wall - 1.2, a, 0.5, p, q, "shade")
+        for x, a, p, q in (
+            (x0 - 0.1, 0.5, y0, y1),
+            (x1 + 0.1, 0.5, y0, y1),
+            ((x0 + x1) / 2, w, y0 - 0.3, y0 + 0.2),
+            ((x0 + x1) / 2, w, y1 - 0.2, y1 + 0.3),
+        )
+    ]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in rim:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = rim[0]
+    bpy.ops.object.join()
+    parts = [
+        box("frame", x, wall - 2.7, a, 1.9, p, q, m)
+        for x, a, p, q, m in (
+            (x0 + 0.3, 0.6, y0, y1, "frame"),
+            (x1 - 0.3, 0.6, y0, y1, "frame"),
+            ((x0 + x1) / 2, w, y0, y0 + 0.6, "frame"),
+            ((x0 + x1) / 2, w, y1 - 0.6, y1, "frame"),
+        )
+    ]
+    face = wall - 3.2
+    parts.append(
+        quad(
+            "canvas",
+            [
+                (x0 + 0.6, face, y0 + 0.6),
+                (x1 - 0.6, face, y0 + 0.6),
+                (x1 - 0.6, face, y1 - 0.6),
+                (x0 + 0.6, face, y1 - 0.6),
+            ],
+            (0, -1, 0),
+            "canvas",
+        )
+    )
+    return parts, [rim[0]]
+
+
+def elsewhere(main):
+    """Every lamp the room did not build itself, as a plain emitter. The bake drops those whose light never arrives."""
+    for f in main["fixtures"]:
+        e, icon = f["entity"], f.get("icon", "")
+        if e in lamps or not e.startswith("light."):
+            continue
+        if icon == "mdi:string-lights":
+            o = emitter(
+                "AREA",
+                {**f, "x": 556, "y": 106},
+                70,
+                shape="RECTANGLE",
+                size=388 * IN,
+                size_y=2 * IN,
+            )
+        elif icon == "mdi:pine-tree":
+            o = emitter("POINT", f, 40, shadow_soft_size=16 * IN)
+        else:
+            o = emitter(
+                "POINT",
+                f,
+                66 if "torchiere" in icon else 50 if "floor-lamp" in icon else 40,
+                shadow_soft_size=3 * IN,
+            )
+        lamps[e] = [o]
+
+
+def switch(e, on):
+    for o in lamps[e]:
+        o.hide_render = not on
+    if e in papers:
+        papers[e][0].default_value = papers[e][1] if on else 0

@@ -1,0 +1,135 @@
+"""The whole house as plain slabs, in plan inches: only there to block, bounce and admit light around the room being baked."""
+
+import json
+
+import bpy
+from kit import *
+
+FULL, SILL, HEAD, UP = 108, 30, 84, 117
+vault = lambda z: min(
+    204, 96 + 0.83 * (z - 190)
+)  # the living room scan: 8 ft at the windows, 17 ft past the ridge
+SKYLIGHTS = [(710, 732, 222, 250), (801, 824, 222, 250)]
+# the main bedroom scan: two eight-sided trays, each (x0, x1, z0, z1, cut corner, height of the ledge it opens in)
+TRAYS = [(382, 574, 211, 324, 27, 96), (414, 543, 236, 300, 20, 105)]
+TRAY_TOP = 114
+
+
+def slope(x0, x1, z0, z1, low, thick, mat):
+    """A slab whose underside follows low(z)."""
+    o = box("shell", (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0, 1, mat)
+    for v in o.data.vertices:
+        z = -v.co.y / IN
+        v.co.z = (low(z) + (thick if v.co.z > 0.5 * IN else 0)) * IN
+    return o
+
+
+span = lambda o, t=6: [
+    min(o[0], o[2]) - (t / 2 if o[0] == o[2] else 0),
+    min(o[1], o[3]) - (t / 2 if o[1] == o[3] else 0),
+    abs(o[2] - o[0]) or t,
+    abs(o[3] - o[1]) or t,
+]
+
+
+def tray(outer, holes):
+    """The bedroom ceiling: a ledge with an eight-sided hole, the hole's sides, and the next ledge above."""
+    bm = bmesh.new()
+    ring = lambda points, y: [bm.verts.new(at(x, z, y)) for x, z in points]
+
+    def eight(x0, x1, z0, z1, c):
+        return [
+            (x0 + c, z0),
+            (x1 - c, z0),
+            (x1, z0 + c),
+            (x1, z1 - c),
+            (x1 - c, z1),
+            (x0 + c, z1),
+            (x0, z1 - c),
+            (x0, z0 + c),
+        ]
+
+    band = lambda a, b: [
+        bm.faces.new((a[i], a[(i + 1) % 8], b[(i + 1) % 8], b[i])) for i in range(8)
+    ]
+    edge = eight(*outer, 0.01)
+    for i, (*hole, cut, y) in enumerate(holes):
+        lid = holes[i + 1][-1] if i + 1 < len(holes) else TRAY_TOP
+        low = ring(eight(*hole, cut), y)
+        band(ring(edge, y), low)
+        band(low, ring(eight(*hole, cut), lid))
+        edge = eight(*hole, cut)
+    bm.faces.new(ring(edge, TRAY_TOP))
+    return finish(bm, "shell", "ceiling")
+
+
+def build():
+    """Returns the house's data and its slabs."""
+    house = json.load(open("dist/house.json"))
+    main, second = [
+        next(f for f in house["floors"] if f["id"] == i) for i in ("main", "second")
+    ]
+    shell = []
+
+    def rect(r, y0, y1, mat):
+        shell.append(
+            box("shell", r[0] + r[2] / 2, r[1] + r[3] / 2, r[2], r[3], y0, y1, mat)
+        )
+
+    for floor, y in ((main, 0), (second, UP)):
+        for w in floor["walls"]:
+            if (y and w[1] == 179.8 and w[0] > 640 and w[0] < 900) or (
+                y and w[:2] == [642.4, 179.8]
+            ):
+                continue
+            if y and w[0] == 920.3:
+                rect([w[0], 179.8, w[2], 65.2], y, y + UP, "wall")
+                rect([w[0], 307, w[2], 263.9], y, y + UP, "wall")
+                rect([w[0], 245, w[2], 62], y, y + 3, "wall")
+                shell.append(
+                    slope(
+                        w[0],
+                        w[0] + w[2],
+                        245,
+                        307,
+                        lambda z: 138 + (z - 245) * 0.645,
+                        60,
+                        "wall",
+                    )
+                )
+                continue
+            rect(w, y, y + UP, "wall")
+        if y:
+            rect([626.2, 186.3, 5.2, 150], y, y + UP, "wall")
+        for w in floor["windows"]:
+            if y and w[1] == 182.8 and w[0] > 700:
+                continue
+            rect(span(w), y, y + (w[4] if len(w) > 4 else SILL), "wall")
+            rect(span(w), y + HEAD, y + UP, "wall")
+        for d in floor["doors"]:
+            rect(span(d), y if d[1] > 700 or d[0] == d[2] else y + HEAD, y + UP, "wall")
+    for s in main["slabs"]:
+        r = [s["rect"][0] - 3.5, s["rect"][1] - 3.5, s["rect"][2] + 7, s["rect"][3] + 7]
+        rect(r, -6, -0.05, "floor")
+        if s["room"] not in (
+            "wood_deck",
+            "covered_deck",
+            "living_room",
+            "foyer",
+            "main_bedroom",
+        ):
+            rect(r, FULL, UP, "ceiling")
+    for r in [[340, 175, 286, 620], [626, 376, 314, 419]]:
+        rect(r, 2 * UP, 2 * UP + 6, "ceiling")
+    edges = [626, *(v for s in SKYLIGHTS for v in s[:2]), 928]
+    for i, (a, b) in enumerate(zip(edges, edges[1:])):
+        for z0, z1 in [(178, 222), (250, 320)] if i % 2 else [(178, 320)]:
+            shell.append(slope(a, b, z0, z1, vault, 7, "ceiling"))
+    rect([626, 320, 302, 58], 204, 211, "ceiling")
+    box("shell", 640, 450, 9000, 9000, -45, -40, "ground")
+    shell.append(tray((353, 602, 183, 351), TRAYS))
+    rect([574, 351, 107, 67], 96, UP, "ceiling")
+    rect([602, 313, 12, 38], 96, UP, "ceiling")
+    rect([350, 178, 256, 176], TRAY_TOP + 0.5, UP, "ceiling")
+    shell.append(bpy.data.objects["shell"])
+    return main, shell
