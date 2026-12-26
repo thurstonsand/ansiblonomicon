@@ -6,8 +6,6 @@ A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch u
 
 This repository is public. `site/` (coordinates, survey, map data), `photos/` and `scan/` are ignored here and symlinked from `.amp/in/atlas3d/` in the main checkout, as is Blender's Python in `tools/bpy`. Photos and scans are for measuring and interpretation; models are always drawn clean.
 
-`model/room.py`, `model/furniture.py` and `model/house-before.json` describe the inside of the house. Decide whether they may be public before this branch is pushed.
-
 ## Making it
 
 | Step                                     | Command                             | Writes                                                        |
