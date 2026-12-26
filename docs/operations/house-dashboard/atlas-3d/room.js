@@ -6,8 +6,8 @@ import { PLANKS, SUNLIGHT, paint } from "./house.js";
 const MAX = 24, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
 // 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels.
-// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through; 0.27 marks a pier that goes down with the wall on the low-x side.
-const FINISH = { wall: [0.25, 1, 0], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it; 0.27 marks a pier that goes down with the wall on the low-x side.
+const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 
 // How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture.
 const GLASS = { pane: 0.1, globe: 0.18, crystal: 0.42, stain: 2 };
@@ -22,11 +22,11 @@ void main() {
 }`;
 /** Everything above this height at a spot is cut away, in feet. A wall the viewer looks over takes what hangs on it along. */
 const CUTAWAY = `
-uniform vec4 edges, roof, sides; uniform float cut, focus, inFocus;
+uniform vec4 edges, roof, sides; uniform float ridge, cut, focus, inFocus; // a ridge above 0 is where along x the ceiling peaks; without one it climbs with z
 float topAt(vec3 at, bool hung) {
   float lip = at.y > 87.5 ? 5.6 : 0.0; // crown molding goes with its wall
   vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
-  float top = mix(min(roof.x, roof.y + roof.z * (at.z - roof.w)) / 12.0, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)));
+  float top = mix(min(roof.x, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w)) / 12.0, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)));
   return mix(cut, top, focus * inFocus);
 }`;
 const fragmentShader = `
@@ -193,7 +193,8 @@ void main() {
   if (finish.x > 1.5) {
     vec2 q = vec2((stainPlane.x < 0.5 ? at.z : at.x) - stainBox.x, at.y - stainBox.z) / vec2(stainBox.y - stainBox.x, stainBox.w - stainBox.z);
     vec4 t = texture2D(stain, vec2(q.x, 1.0 - q.y)); t.rgb = pow(t.rgb, vec3(2.2));
-    float near = clamp(1.5 - 1.2 * fwidth(at.y), 0.0, 1.0), wave = mix(0.5, 0.6 * ripple(at.zy * vec2(3.2, 4.4) + at.x) + 0.4 * ripple(at.zy * 8.1), near), trees = ripple(q * vec2(7.0, 5.0) + 3.0) * 0.7 + ripple(q * 17.0) * 0.3;
+    vec2 run = stainPlane.x < 0.5 ? at.zy : at.xy; float across = stainPlane.x < 0.5 ? at.x : at.z;
+    float near = clamp(1.5 - 1.2 * fwidth(at.y), 0.0, 1.0), wave = mix(0.5, 0.6 * ripple(run * vec2(3.2, 4.4) + across) + 0.4 * ripple(run * 8.1), near), trees = ripple(q * vec2(7.0, 5.0) + 3.0) * 0.7 + ripple(q * 17.0) * 0.3;
     vec3 behind = skyColor * indoors * mix(vec3(0.19, 0.215, 0.205) * (0.6 + trees), vec3(1.25, 1.36, 1.5), smoothstep(0.52, 0.9, q.y + 0.22 * (trees - 0.5)));
     behind += sunColor * 0.10 * smoothstep(-0.2, 0.8, abs(stainPlane.x < 0.5 ? sunDir.x : sunDir.z)); // sun caught in the ripples
     c = t.rgb * (behind * mix(0.55 + 0.9 * wave, 0.9, t.a) + (air * 0.35 + lamp * 0.9) * mix(0.12, 0.7, t.a)) + spark * 0.25 + 0.02 * air;
@@ -322,7 +323,7 @@ export async function loadRoom(json, id) {
     build(floorUniforms, inFocus) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
       const uniforms = this.uniforms = {
-        ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus,
+        ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, ridge: { value: meta.roof[4] ?? 0 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus,
         roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
         stain: { value: stain ?? null }, stainBox: { value: new THREE.Vector4(...(meta.stain?.box ?? [0, 0, 0, 0])) }, stainPlane: { value: new THREE.Vector2(...(meta.stain?.plane ?? [0, 0])) },
         aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale },
