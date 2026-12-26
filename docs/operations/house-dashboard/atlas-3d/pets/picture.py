@@ -82,9 +82,6 @@ def dressed(animal, body, layer, planes, hairs):
         return
     if layer == "skin":
         A.mesh("skin", *body["skin"], [plain("clay", (0.60, 0.55, 0.50), 0.6)])
-        if animal.who == "chance":
-            studio.painted("band", *body["collar"].band(), 0.7)
-            studio.painted("buckle", *body["collar"].brass(), 0.3)
     else:
         studio.painted(
             "skin",
@@ -96,9 +93,8 @@ def dressed(animal, body, layer, planes, hairs):
         )
         grown = groom.grow(animal, body, hairs, planes=planes)
         studio.fur(grown, 0.00006 if animal.who == "mochi" else 0.00008)
-        if animal.who == "chance":
-            studio.painted("band", *body["collar"].band(), 0.7)
-            studio.painted("buckle", *body["collar"].brass(), 0.3)
+    for part in body["collar"].parts():
+        studio.painted("collar", *part)
     claw = plain("claw", CLAW[animal.who], 0.3)
     for s in "LR":
         studio.painted("eye", *body["eyes"][s], eyes.iris(animal, s), 0.15, 1.0)

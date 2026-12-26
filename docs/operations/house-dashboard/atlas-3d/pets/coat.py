@@ -261,7 +261,7 @@ class Mochi:
         )
         low = np.where(x < 0, left, right)
         saddle = back * ramp(low - 0.004, low + 0.004, z + r)
-        nape = ramp(0.026, 0.016, side + r) * ramp(0.128, 0.142, y + r) * (z > 0.2)
+        nape = ramp(0.036, 0.026, side + r) * ramp(0.128, 0.142, y + r) * (z > 0.2)
         cuff = (
             ramp(0.35, 0.75, at["arm"])
             * ramp(0.046, 0.051, z + 0.3 * r)
@@ -293,7 +293,7 @@ class Mochi:
         )
         cap = ramp(-0.03, 0.05, side - wide + r * ramp(-0.4, 0.4, h))
         cap *= ramp(
-            -0.62, -0.46, h + 0.10 * (side - 0.6) + r
+            -0.62, -0.46, h + 0.32 * (side - 0.6) + r
         )  # white below the cheekbone
         cap *= np.where(
             front < -0.75, ramp(-0.05, 0.15, h + r), 1
@@ -395,7 +395,7 @@ class Chance:
         )
         chance = np.clip(0.31 + 0.85 * patch, 0.04, 0.68)
         head = at["head"] > 0.5
-        chance = np.where(head, np.clip(0.33 + 0.7 * patch, 0.06, 0.65), chance)
+        chance = np.where(head, np.clip(0.48 + 0.7 * patch, 0.12, 0.78), chance)
         # black round the eyes and down the middle of his forehead and nose
         mask = np.maximum(
             ramp(0.022, 0.009, at["eye"] + 0.008 * rag),
@@ -406,7 +406,7 @@ class Chance:
         lips = ramp(0.548, 0.530, z + 0.006 * rag) * ramp(0.405, 0.445, y) * head
         chance = np.maximum(chance, 0.6 * lips)
         patch_ear = ramp(-0.05, 0.25, cloud(p, 0.022, 14) + 0.5 * cloud(p, 0.009, 15))
-        chance = np.where(at["ear"] > 0.28, 0.05 + 0.6 * patch_ear, chance)
+        chance = np.where(at["ear"] > 0.28, 0.05 + 0.34 * patch_ear, chance)
         silver = rng.random(n) < chance
         tone = rng.uniform(0.55, 1.15, n)[:, None]
         coat = np.where(
