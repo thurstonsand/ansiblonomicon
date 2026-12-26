@@ -5,7 +5,6 @@ import random
 import furniture as F
 from kit import *
 import lights as L
-import pets
 
 TALL, PANE = 96, 80
 ROOM = [
@@ -840,4 +839,4 @@ def furnish(main):
     ):
         keep += parts
         glows += lit
-    return keep, glows, [pets.mochi_in_armchair(460, 206)], {}
+    return keep, glows, [], {}

@@ -4,7 +4,6 @@ import furniture as F
 from house import HEAD
 from kit import *
 import lights as L
-import pets
 
 TALL, PANE = 117, 79
 ROOM = [[631.2, 186.8, 290.8, 182.8], [615, 337, 16.2, 32.6]]
@@ -129,6 +128,6 @@ def furnish(main):
     return (
         keep,
         glows,
-        [robot, pets.chance_on_couch(789, 259.5)],
+        [robot],
         {TV: box("tv", FACE + 20, SCREEN, 2, 66, 43, 81, "dark")},
     )

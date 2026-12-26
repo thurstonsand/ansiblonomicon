@@ -1,3 +1,6 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
 const AWAY = "away", MINUTE = 60000;
 
 /** Random numbers that come out the same on every device for the same words. */
@@ -25,4 +28,16 @@ export function whereabouts(pet, spots, ms) {
     from += (at === AWAY ? 20 + 30 * random() : 60 + 120 * random()) * MINUTE;
     if (from > ms) return at;
   }
+}
+
+const coats = {};
+/** The one picture an animal wears in every pose. */
+export const petCoat = (who) => (coats[who] ??= new THREE.TextureLoader().loadAsync(`pets/${who}.webp`).then((t) => Object.assign(t, { flipY: false, anisotropy: 4 })));
+
+/** A posed pet and the shadow under it, already in their place in the house. */
+export async function loadPet(name) {
+  const { scene } = await new GLTFLoader().loadAsync(`pets/${name}.glb`), part = (kind) => scene.getObjectByName(`${kind}-${name}`).geometry.scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048);
+  const body = part("pet");
+  body.setAttribute("kind", new THREE.BufferAttribute(new Float32Array(body.attributes.position.count), 1));
+  return { body, shade: part("shade") };
 }

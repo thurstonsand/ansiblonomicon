@@ -18,7 +18,7 @@ export default async ({ open, run }) => {
     for (const r of rooms) bytes += JSON.parse(fs.readFileSync(`dist/${r}/room.json`)).sun.at.map((s) => fs.statSync(`dist/${r}/${folder}/${s.file}`).size).sort((a, b) => b - a).slice(0, 4).reduce((a, b) => a + b, 0);
     check(view, what, +(bytes / 1e6).toFixed(1));
   };
-  download("page", "first load MB", ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "house.json", "yard.json", "light.bin", "fan.glb", ...ROOMS.flatMap((r) => ["room.json", "far.glb", "far.light", "far.zones"].map((f) => `${r}/${f}`))], ROOMS, "sun/far");
+  download("page", "first load MB", ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "house.json", "yard.json", "light.bin", "fan.glb", ...fs.readdirSync("dist/pets").map((f) => `pets/${f}`), ...ROOMS.flatMap((r) => ["room.json", "far.glb", "far.light", "far.zones"].map((f) => `${r}/${f}`))], ROOMS, "sun/far");
   for (const r of ROOMS) download(r, "open room MB", ["full.glb", "full.light", "full.zones"].map((f) => `${r}/${f}`), [r], "sun");
   if (over) process.exitCode = 1;
 };

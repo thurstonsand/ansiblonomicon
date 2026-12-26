@@ -173,8 +173,8 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
   const surfaces = [], shades = {}, loose = {};
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
-    const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^(matic|pet-)/.test(p.name))?.name.replace(/\d{3}$/, "");
-    if (own) (loose[own] ??= []).push(paint(geometry, geometry.attributes.color ? null : o.material.color));
+    const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^matic/.test(p.name))?.name.replace(/\d{3}$/, "");
+    if (own) (loose[own] ??= []).push(paint(geometry, o.material.color));
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color;

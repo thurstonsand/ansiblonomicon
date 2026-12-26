@@ -115,9 +115,9 @@ if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get(
 const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
 const midnight = new Date(today.getFullYear(), month - 1, day).getTime();
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
-// every place a modeled room keeps for a pet, by pet; ?pets shows them all at once
-const haunts = Object.groupBy(modeled.flatMap((m) => Object.keys(m.shown.loose)).filter((n) => n.startsWith("pet-")).map((n) => n.split("-").slice(1)), ([who]) => who);
-for (const f of Object.values(floors)) f.pets((who, where) => params.has("pets") || whereabouts(who, haunts[who].map(([, spot]) => spot), clock()) === where);
+// the spots each pet has, as { "mochi-armchair": room }; ?pets shows them all at once
+const haunts = await json("pets/pets.json"), spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
+for (const f of Object.values(floors)) f.pets(haunts, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock()) === where, () => (dirty = true));
 const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
 scene.add(yard.group);
 const sheltered = floors.main.data.slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { loadPet, petCoat } from "./pets.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const FT = 1 / 12;
@@ -142,12 +143,24 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
 
-/** Readies a geometry for the house's own material, in one color or, given none, in the colors its vertices came with. */
+/** The house's own material, wearing a pet's baked coat. The colors its vertices carry are the shade the animal casts on itself. */
+const FURRY = {
+  vertexShader: vertexShader.replace("void main() {", "varying vec2 vCoat;\nvoid main() {\n  vCoat = uv;"),
+  fragmentShader: fragmentShader.replace("void main() {", "uniform sampler2D coat; varying vec2 vCoat;\nvoid main() {").replace("vec3 albedo = vColor;", "vec3 albedo = vColor * pow(texture(coat, vCoat).rgb, vec3(2.2));"),
+};
+
+/** The shadow a pet leaves on what it lies on, baked into the alpha of its corners. */
+const PET_SHADE = {
+  vertexShader: "attribute vec4 color; varying float dark;\nvoid main() { dark = color.a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: "varying float dark; uniform float opacity;\nvoid main() { gl_FragColor = vec4(0.0, 0.0, 0.0, dark * opacity); }",
+};
+
+/** Readies a geometry for the house's own material, in one color. */
 export const paint = (geometry, color, kind = "plain") => {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
-  const n = g.attributes.position.count, own = g.attributes.color;
-  const c = new THREE.Color(color ?? 0), colors = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) colors.set(color === null ? [own.getX(i), own.getY(i), own.getZ(i)] : [c.r, c.g, c.b], i * 3);
+  const n = g.attributes.position.count;
+  const c = new THREE.Color(color), colors = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
   g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   g.setAttribute("kind", new THREE.BufferAttribute(new Float32Array(n).fill(KIND[kind]), 1));
   g.deleteAttribute("uv");
@@ -440,21 +453,28 @@ export class Floor {
     });
   }
 
-  /** Mochi and Chance fade in and out of the places they like as their day goes on. `showing` says whether one is in a spot now. */
-  pets(showing) {
-    for (const { shown } of this.modeled.values()) for (const [name, geometry] of Object.entries(shown.loose)) {
-      const [kind, who, where] = name.split("-");
-      if (kind !== "pet") continue;
-      const opacity = { value: 0 }, material = this.material.clone(), pet = this.mesh(geometry), { min, max } = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position);
-      const shade = shadow(((max.x - min.x) / FT) * 1.15, ((max.z - min.z) / FT) * 1.15, opacity);
-      shade.position.set((min.x + max.x) / 2, min.y + 0.8 * FT, (min.z + max.z) / 2);
-      Object.assign(pet, { name, material: Object.assign(material, { uniforms: { ...this.uniforms, opacity } }) }).add(shade);
-      let there;
+  /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now; its model is fetched the first time it is, and `loaded` told. */
+  pets(haunts, showing, loaded) {
+    for (const [name, room] of Object.entries(haunts)) {
+      if (!this.modeled.has(room)) continue;
+      const opacity = { value: 0 }, [who, where] = name.split("-");
+      let pet, fetching, there;
       this.updates.push((states, time, dt) => {
         const goal = showing(who, where) ? 1 : 0;
+        if (goal && !pet) {
+          fetching ??= Promise.all([loadPet(name), petCoat(who)]).then(([{ body, shade }, coat]) => {
+            pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, opacity, coat: { value: coat } }, ...FURRY, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }));
+            pet.add(new THREE.Mesh(shade, new THREE.ShaderMaterial({ uniforms: { opacity }, ...PET_SHADE, transparent: true, depthWrite: false })));
+            pet.name = `pet-${name}`;
+            pet.renderOrder = pet.children[0].renderOrder = 1; // over the room, which is see-through too while it fades
+            this.group.add(pet);
+            loaded();
+          });
+          return { live: true };
+        }
         there = there === undefined || dt >= 1 ? goal : there + Math.sign(goal - there) * Math.min(Math.abs(goal - there), dt * 0.8);
         opacity.value = there * this.uniforms.opacity.value;
-        pet.visible = there > 0;
+        if (pet) pet.visible = there > 0;
         return { live: there !== goal };
       });
     }
