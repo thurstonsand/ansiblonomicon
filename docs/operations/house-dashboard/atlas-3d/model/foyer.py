@@ -59,7 +59,7 @@ CANVAS = None
 CROWN = 0
 BENDS = ((), (STEP, NICHE))
 RISE = UP  # from here up, the landing's view of the house draws this room too
-FAR_TRIANGLES = 7000
+FAR_TRIANGLES = 5000
 CLOSE = True  # the landing's view shows this room's light version from near by
 
 # the mirror leans back against the wall beside the stairs, its foot out in the hall
@@ -390,11 +390,11 @@ def shell():
             quad(
                 "alcove",
                 [
-                    (back, NICHE, LEDGE),
-                    (back, FRONT, LEDGE),
-                    (back, FRONT, FOOT),
-                    (back, BEND, EAVE),
-                    (back, NICHE, EAVE),
+                    (back + s * 0.12, NICHE, LEDGE),
+                    (back + s * 0.12, FRONT, LEDGE),
+                    (back + s * 0.12, FRONT, FOOT),
+                    (back + s * 0.12, BEND, EAVE),
+                    (back + s * 0.12, NICHE, EAVE),
                 ],
                 (s, 0, 0),
                 "wall",
@@ -402,10 +402,10 @@ def shell():
             quad(
                 "alcove",
                 [
-                    (wall, NICHE, LEDGE),
-                    (back, NICHE, LEDGE),
-                    (back, NICHE, EAVE),
-                    (wall, NICHE, EAVE),
+                    (wall, NICHE + 0.12, LEDGE),
+                    (back, NICHE + 0.12, LEDGE),
+                    (back, NICHE + 0.12, EAVE),
+                    (wall, NICHE + 0.12, EAVE),
                 ],
                 (0, 1, 0),
                 "wall",
@@ -534,16 +534,19 @@ def stairs():
         (535, CLIMB * 11 - 2),
         (641, 0.3),
     ]
-    for x, s in ((a, 1), (b, -1)):
-        o += slab("stringer", "x", *sorted((x + s * 0.1, x + s * 0.8)), [band], "trim")
-    o += slab(
-        "stringer",
-        "x",
-        a + 0.1,
-        a + 0.8,
-        [[(524.6, CLIMB * 13), (524.6, CLIMB * 13 + 5.4), (484.6, CLIMB * 13 + 5.4), (484.6, CLIMB * 13)]],
-        "trim",
-    )  # fmt: skip
+    # the one on the outer wall runs on round the top
+    y = CLIMB * 13
+    outer = [
+        *band[:4],
+        (524.6, y + 5.4),
+        (484.6, y + 5.4),
+        (484.6, y),
+        (498.5, y),
+        (498.5, CLIMB * 12 - 1),
+        *band[6:],
+    ]
+    for x, s, line in ((a, 1, outer), (b, -1, band)):
+        o += slab("stringer", "x", *sorted((x + s * 0.1, x + s * 0.8)), [line], "trim")
     return o
 
 
@@ -690,6 +693,16 @@ def doors():
             box("stop", 749.5, 588.4, 0.4, 23.7, 0.3, 80, "trim"),
             box("stop", 611.6, 676, 0.4, 33, 0.3, 80, "trim"),
             box("threshold", 613.6, 676, 3, 33, 0.3, 1.2, "iron"),
+            # the bedroom draws this jamb too, so it is lined
+            *(
+                quad(
+                    "lining",
+                    [(636, z, 0.3), (641, z, 0.3), (641, z, 80), (636, z, 80)],
+                    (0, n, 0),
+                    "trim",
+                )
+                for z, n in ((386.8, 1), (418.2, -1))
+            ),
             box("lock", 614.5, 662.4, 1.2, 2.9, 34, 41, "iron", 0.5),
         ]
     )
