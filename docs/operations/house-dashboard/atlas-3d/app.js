@@ -15,7 +15,7 @@ import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 const $ = (s) => document.querySelector(s);
 const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); });
 const [house, yardData, lightmap, report] = await Promise.all([json("house.json"), json("yard.json"), fetch("light.bin").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)), json("weather.json")]);
-const [buildFan, ...modeled] = await Promise.all([loadFans(), ...["living_room", "main_bedroom"].map((id) => loadRoom(json, id))]);
+const [buildFan, ...modeled] = await Promise.all([loadFans(), ...Object.keys(house.modeled).map((id) => loadRoom(json, id))]);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 const STILL = params.has("still");
@@ -272,8 +272,6 @@ function insets() {
   if (!sheet) return { left: short ? 14 : 60, right: side + (short ? 10 : 34), top: short ? 34 : 56, bottom: short ? 14 : 36 };
   return { left: 12, right: rail && !room ? side + 6 : 12, top: top.offsetTop + weather.offsetTop + weather.offsetHeight + (short ? 8 : 40), bottom: innerHeight - (room ? panel : rail ? { offsetTop: innerHeight } : nav).offsetTop + 16 };
 }
-// modeled rooms open to the side that shows most of what is in them
-const OPENED = { living_room: [0.8, 0.44], main_bedroom: [0.78, -0.42] };
 const ANGLE = { yard: [0.86, 0.36], all: [0.5, 0], second: [0.62, 0.16], main: [0.62, 0.16], basement: [0.6, 0.16] };
 function go() {
   const layout = arrange(view);
@@ -285,7 +283,7 @@ function go() {
     floors[view].setFocus(room);
     b = floors[view].roomBox(room, true).translate(new THREE.Vector3(0, layout[view].y, 0));
     b.max.y += CUT / 12;
-    [polar, azimuth] = OPENED[room] ?? [0.58, 0.12];
+    [polar, azimuth] = house.modeled[room] ?? [0.58, 0.12]; // modeled rooms open to the side that shows most of what is in them
   }
   const to = frame(b, polar, azimuth);
   tween = {

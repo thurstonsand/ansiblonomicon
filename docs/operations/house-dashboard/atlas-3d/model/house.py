@@ -4,6 +4,7 @@ import json
 
 import bpy
 from kit import *
+from mathutils import Matrix
 
 FULL, SILL, HEAD, UP = 108, 30, 84, 117
 vault = lambda z: min(
@@ -63,12 +64,15 @@ def tray(outer, holes):
     return finish(bm, "shell", "ceiling")
 
 
-def build():
-    """Returns the house's data and its slabs."""
+def build(room):
+    """Returns the data of the floor `room` is on and the whole house as slabs, set so that floor is at zero."""
     house = json.load(open("dist/house.json"))
     main, second = [
         next(f for f in house["floors"] if f["id"] == i) for i in ("main", "second")
     ]
+    height = lambda r: house["rooms"][r].get("ceiling", FULL)
+    own = next(f for f in house["floors"] if f["id"] == house["rooms"][room]["floor"])
+    base = {"main": 0, "second": UP}[own["id"]]  # the basement is not built yet
     shell = []
 
     def rect(r, y0, y1, mat):
@@ -118,7 +122,16 @@ def build():
             "foyer",
             "main_bedroom",
         ):
-            rect(r, FULL, UP, "ceiling")
+            rect(r, height(s["room"]), UP, "ceiling")
+    for s in second["slabs"]:
+        if height(s["room"]) != FULL:
+            x, z, w, d = s["rect"]
+            rect(
+                (x - 3.5, z - 3.5, w + 7, d + 7),
+                UP + height(s["room"]),
+                2 * UP,
+                "ceiling",
+            )
     for r in [[340, 175, 286, 620], [626, 376, 314, 419]]:
         rect(r, 2 * UP, 2 * UP + 6, "ceiling")
     edges = [626, *(v for s in SKYLIGHTS for v in s[:2]), 928]
@@ -132,4 +145,6 @@ def build():
     rect([602, 313, 12, 38], 96, UP, "ceiling")
     rect([350, 178, 256, 176], TRAY_TOP + 0.5, UP, "ceiling")
     shell.append(bpy.data.objects["shell"])
-    return main, shell
+    for o in shell:
+        o.data.transform(Matrix.Translation((0, 0, -base * IN)))
+    return own, shell

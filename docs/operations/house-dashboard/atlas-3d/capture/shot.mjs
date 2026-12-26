@@ -5,12 +5,14 @@ import fs from "node:fs";
 const out = process.argv[2];
 fs.mkdirSync(out, { recursive: true });
 const profile = fs.mkdtempSync("/tmp/atlas3d-");
-const chrome = spawn("/usr/bin/chromium", ["--headless=new", "--remote-debugging-port=9377", `--user-data-dir=${profile}`, "--use-angle=vulkan", "--ignore-gpu-blocklist", "--enable-gpu", "--no-first-run", "about:blank"], { stdio: "ignore" });
+const chrome = spawn("/usr/bin/chromium", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--use-angle=vulkan", "--ignore-gpu-blocklist", "--enable-gpu", "--no-first-run", "about:blank"], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let page;
-for (let i = 0; i < 50 && !page; i++) {
+let page, port; // Chromium picks a free one and writes it down, so several checkouts can run this at once
+for (let i = 0; i < 100 && !page; i++) {
   await sleep(200);
-  page = await fetch("http://127.0.0.1:9377/json").then((r) => r.json()).then((l) => l.find((t) => t.type === "page")).catch(() => null);
+  port ??= fs.existsSync(`${profile}/DevToolsActivePort`) ? fs.readFileSync(`${profile}/DevToolsActivePort`, "utf8").split("\n")[0] : undefined;
+  if (!port) continue;
+  page = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json()).then((l) => l.find((t) => t.type === "page")).catch(() => null);
 }
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
@@ -28,8 +30,8 @@ await send("Runtime.enable");
 await send("Page.enable");
 // managed extensions open welcome tabs in front of a new profile, and a covered tab gets at most one frame a second
 const tidy = setInterval(async () => {
-  const others = (await fetch("http://127.0.0.1:9377/json").then((r) => r.json())).filter((t) => t.type === "page" && t.id !== page.id);
-  for (const t of others) await fetch(`http://127.0.0.1:9377/json/close/${t.id}`);
+  const others = (await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json())).filter((t) => t.type === "page" && t.id !== page.id);
+  for (const t of others) await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`);
   if (others.length) await send("Page.bringToFront");
 }, 300);
 const settle = async () => {

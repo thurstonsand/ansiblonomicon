@@ -1,0 +1,49 @@
+# Modeling a room
+
+One thread models one room in its own checkout, made with `sh new-room.sh ROOM`, on branch `atlas/ROOM`. The coordinating thread merges finished rooms into `house-atlas-3d`, which is not pushed until the whole house is released. The living room and main bedroom are finished; match their quality and style. README.md explains how the page works.
+
+## Your files
+
+| File             | What goes in it                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model/ROOM.py`  | The room's surfaces, openings, furniture and lamps. Pieces and colors only this room has go here too; add colors with `PALETTE.update(...)` |
+| `rooms/ROOM.mjs` | Its floor, the angle it opens at, its flat ceiling's height, corrections to the plan, where its fixtures and fans really are, named views   |
+| `photos/ROOM/`   | Photos, private                                                                                                                             |
+| `scan/ROOM/`     | One GLB and its `fit.json`, private                                                                                                         |
+| `dist/ROOM/`     | The bake, git-ignored                                                                                                                       |
+
+Other rooms are being modeled at the same time, so change shared files (`kit.py`, `furniture.py`, `lights.py`, `house.py`, `room.py`, `room.js`, `house.js`, `app.js`) only by adding to them, and only when the room needs it: a new shader pattern in `FINISH`, a ceiling that is not flat in `house.py`. Tell the coordinating thread about anything that changes how existing rooms behave.
+
+Reuse what exists before making it again. `furniture.py` already has the IKEA Poäng, the HAY tray table, windows, shuttered doors, floor vents, outlets, ceiling fans, speakers, bookcase, fireplace and cat tree. When two rooms share a real object, import it.
+
+## Steps
+
+1. **Read the scan.** `tools/bpy/bin/python tools/scan.py ROOM survey` finds its heading; match a wall or two to the plan and save the result with `fit`. Then `plan`, `ceiling`, `wall` and `heights` measure everything in plan inches. Where scan and plan disagree by more than an inch or two, correct the plan in `rooms/ROOM.mjs`, keeping the neighbors' walls consistent.
+2. **Look up real products.** Use the maker's dimensions for anything recognizable, and check them against the scan.
+3. **Model it clean.** Photos and scans are for measuring and interpretation only. Leave out clutter, cables, laundry, packages, people and anything Thurston says to skip; keep what gives the room its character. Never publish or commit photos, scans or renders of scans.
+4. **Draft.** `node patch-house.mjs`, `sh bake-remote.sh ROOM 1024 32 --few` (about 35 s), `sh build.sh`, then look at it with `ROOM=ROOM ONLY=open,… node capture/shot.mjs shots ./rooms.mjs`. Put each picture beside the photo taken from the same spot and fix what differs.
+5. **Full bake.** `sh bake-remote.sh ROOM 1536 1024`, or 1024 for the size in a room under about 150 square feet. Full bakes from all checkouts wait their turn on the MacBook, so one can take much longer than its own 10 minutes. Bake in full only when the drafts are right.
+6. **Check** with `checks`, `detail`, `fans`, `scenes`, `controls` and `budget`, one at a time, commit on your branch, and report.
+
+Serve your checkout with `amp orb service start atlas-ROOM --command './serve.sh' --portal` from the app folder. Never run two captures from one checkout at once, or a capture beside the bake that is replacing its files.
+
+## Lights
+
+Most lights in the house are not connected yet. Model their fixtures as they look unlit, and give them no light of their own: no entity, no bake layer. Lights Home Assistant already has are in the plan's fixtures; those get real lamps through `lights.py` and are matched to night photos in a second pass. Fans are modeled and listed in `rooms/ROOM.mjs`; their lights stay off too.
+
+## Where rooms meet
+
+- The middle of a shared wall is the border. Each room models its own side: wall face, baseboard, casing, and its half of the opening's jambs and floor. The living room and main bedroom already cover the full depth of their openings, so stop at the wall face there until the coordinating thread joins them.
+- Where two rooms are open to each other with no wall, the border is the line between their slabs in `dist/house.json`.
+- Floor boards are drawn from house coordinates, so the same `floor` material runs on through every room without a seam.
+- A door between two rooms belongs to the room it swings into.
+
+Report every border you were unsure about, with its coordinates.
+
+## Budget
+
+An open room, everything around it included, stays under 140,000 triangles and 13 MB. Aim for about 40,000 triangles of your own in a large room, 20,000 in a small one, and spend them where the eye goes. The light version for floor views is sized automatically.
+
+## Finishing
+
+Send the coordinating thread the commit, a short list of what was modeled and what was left out, guesses that need Thurston's eye, unsure borders, and pictures. When a photo exists from the same angle, compare against it yourself and say what still differs.

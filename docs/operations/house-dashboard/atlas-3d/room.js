@@ -168,7 +168,7 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
     const t = new THREE.DataArrayTexture(new Uint8Array(await r.arrayBuffer()), size, size, depth);
     return Object.assign(t, { format, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
   };
-  const [gltf, light, shares] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, meta.layers.filter((l) => l.zones).length, THREE.RGBAFormat)]);
+  const [gltf, light, shares] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, Math.max(1, meta.layers.filter((l) => l.zones).length), THREE.RGBAFormat)]);
   gltf.scene.updateMatrixWorld(true);
   const surfaces = [], shades = {}, loose = {};
   gltf.scene.traverse((o) => {

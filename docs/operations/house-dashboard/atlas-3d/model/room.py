@@ -2,6 +2,7 @@
 room.py ROOM [size] [samples]. Writes dist/ROOM/: full.glb, full.light, full.zones, room.json, sun/, and far.* and sun/far/, the lighter version floor views draw."""
 
 import ctypes
+import fcntl
 import glob
 import importlib
 import json
@@ -25,13 +26,22 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 NAME, SIZE, SAMPLES = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-FAR = 512  # the light map of the simplified room that floor views draw
 OUT = f"dist/{NAME}"
+# full bakes from every checkout take turns on the GPU; drafts slip in beside them
+if "--few" not in sys.argv:
+    turn = open("../full.lock", "w")
+    fcntl.flock(turn, fcntl.LOCK_EX)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 addon_utils.enable("cycles")
 S = bpy.context.scene
-main, shell = house.build()
+floor, shell = house.build(NAME)
 R = importlib.import_module(NAME)
+# floor views draw every room at once, so a room's light version is sized by its share of the floor
+SQUARE_FEET = (
+    sum(s["rect"][2] * s["rect"][3] for s in floor["slabs"] if s["room"] == NAME) / 144
+)
+FAR = 512 if SQUARE_FEET > 200 else 384 if SQUARE_FEET > 90 else 256
+FAR_TRIANGLES = int(min(8000, max(1200, 18 * SQUARE_FEET)))
 TALL = R.TALL
 
 # ---- the room's own surfaces
@@ -39,7 +49,7 @@ openings = [r for r, _, _ in R.OPENINGS]
 inside = lambda x, z, rs: any(
     r[0] < x < r[0] + r[2] and r[1] < z < r[1] + r[3] for r in rs
 )
-solids = main["walls"]
+solids = floor["walls"]
 region = R.ROOM + openings
 cuts = [
     sorted({v for r in solids + region for v in (r[i], r[i] + r[i + 2])})
@@ -123,11 +133,11 @@ for x, z, w, d in R.FLOORS:
             "floor",
         )
     )
-pieces, glows, loose, only = R.furnish(main)
+pieces, glows, loose, only = R.furnish(floor)
 keep += pieces
 for g in glows:
     g.visible_diffuse = g.visible_shadow = g.name in {"glow:" + e for e in papers}
-lights.elsewhere(main)
+lights.elsewhere(floor)
 for o in only.values():
     o.hide_render = True
 
@@ -375,7 +385,7 @@ beside = {
     & (np.hypot(places[..., 0] - f["x"], -places[..., 1] - f["y"]) < reach)
     & (places[..., 2] > low)
     for e, (_, _, reach, low) in papers.items()
-    for f in main["fixtures"]
+    for f in floor["fixtures"]
     if f["entity"] == e
 }
 
@@ -417,7 +427,7 @@ def slim(o, goal, smallest=5):
     return o
 
 
-far = slim(room, 8000)
+far = slim(room, FAR_TRIANGLES)
 far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
 far_loose = [slim(o, 900, 1) for o in loose]
 bpy.ops.object.select_all(action="DESELECT")
@@ -577,6 +587,11 @@ for r, dec in enumerate(DECS):
             }
         )
         print("sun", dec, hour, round(s, 1), "mean", a[seen].mean(0).round(4))
+if (
+    not shares
+):  # no gradient light reaches this room; the page still wants a layer to read
+    shares.append(np.zeros((SIZE // 2, SIZE // 2, 4), np.uint8))
+    far_shares.append(np.zeros((FAR, FAR, 4), np.uint8))
 open(OUT + "/full.light", "wb").write(np.stack(blob).tobytes())
 open(OUT + "/far.light", "wb").write(np.stack(far_blob).tobytes())
 open(OUT + "/full.zones", "wb").write(np.stack(shares).tobytes())
