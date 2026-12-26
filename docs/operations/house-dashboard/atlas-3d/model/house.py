@@ -6,7 +6,7 @@ from kit import *
 from mathutils import Matrix
 import numpy as np
 
-FULL, SILL, HEAD, UP = 108, 30, 84, 117
+FULL, SILL, HEAD, UP = 96, 30, 84, 107
 DOWN = -115.2  # the basement floor
 vault = lambda z: min(
     204, 96 + 0.83 * (z - 190)
@@ -137,7 +137,7 @@ def build(room):
             if y and w[0] == 920.3:
                 rect([w[0], 179.8, w[2], 65.2], y, y + UP, "wall")
                 rect([w[0], 307, w[2], 263.9], y, y + UP, "wall")
-                rect([w[0], 245, w[2], 62], y, y + 3, "wall")
+                rect([w[0], 245, w[2], 62], y, 120, "wall")
                 shell.append(
                     slope(
                         w[0],
@@ -192,7 +192,7 @@ def build(room):
     shell.append(tray((353, 602, 183, 351), TRAYS))
     rect([574, 351, 107, 67], 96, UP, "ceiling")
     rect([602, 313, 12, 38], 96, UP, "ceiling")
-    rect([350, 178, 256, 176], TRAY_TOP + 0.5, UP, "ceiling")
+    rect([350, 178, 256, 176], TRAY_TOP + 0.5, TRAY_TOP + 6, "ceiling")
     for o in shell:
         o.data.transform(Matrix.Translation((0, 0, -base * IN)))
     return own, shell

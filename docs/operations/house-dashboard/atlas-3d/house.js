@@ -4,7 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const FT = 1 / 12;
 export const CUT = 50;
-export const FULL = 108;
+export const FULL = 98;
 const SILL = 30;
 const HEAD = 84;
 const MAX_LIGHTS = 24;
@@ -66,9 +66,9 @@ void main() {
     vec4 lowered = walls * (1.0 - sides);
     top = mix(cut, mix(roof, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
   }
-  if (kind > 6.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(1)} : -0.4;
+  if (kind > 6.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
   else if (kind > 5.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? min(q.y, top) : -0.4;
-  else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(1)};
+  else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(4)};
   else if (kind > 3.5) q.y = clamp(q.y, base, top);
   vec4 p = modelMatrix * vec4(q, 1.0);
   vColor = color; vKind = kind; vNormal = mat3(modelMatrix) * normal;
@@ -528,7 +528,7 @@ export class Floor {
       if (living(w)) continue;
       if (this.id !== "second" || w[0] !== 920.3) { parts.push(slab(w, -6, FULL + 9, 0)); continue; }
       const [x, z, t, d] = w;
-      parts.push(slab([x, z, t, 245 - z], -6, FULL + 9, 0), slab([x, 307, t, z + d - 307], -6, FULL + 9, 0), slab([x, 245, t, 62], -6, 3, 0), follow(slab([x, 245, t, 62], 0, 1, 0), (at) => 21 + (at - 245) * 0.645, 60));
+      parts.push(slab([x, z, t, 245 - z], -6, FULL + 9, 0), slab([x, 307, t, z + d - 307], -6, FULL + 9, 0), slab([x, 245, t, 62], -6, 13, 0), follow(slab([x, 245, t, 62], 0, 1, 0), (at) => 31 + (at - 245) * 0.645, 60));
     }
     if (this.id === "main") {
       const edges = [626, 710, 732, 801, 824, 928];

@@ -55,6 +55,8 @@ A light added to Home Assistant after the plan was measured goes in the room fil
 
 Report every border you were unsure about, with its coordinates.
 
+- The second floor stands 107 inches above the main floor, measured on the stairs. Main floor ceilings are at about 95, and the landing's ceiling is 97 above its own floor. A bake assumes 96 unless the room gives its own `ceiling`.
+
 ## Budget
 
 An open room, everything around it included, stays under 140,000 triangles and 13 MB. Aim for about 40,000 triangles of your own in a large room, 20,000 in a small one, and spend them where the eye goes. The light version for floor views is sized automatically.
