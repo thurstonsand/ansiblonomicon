@@ -19,9 +19,10 @@ const states = {};
 for (const [id, e] of Object.entries(house.entities)) states[id] = { ...e, state: id.startsWith("light.") ? "off" : e.state };
 const set = (id, patch) => Object.assign(states[id], patch);
 const light = (id, rgb, brightness = 200) => set(id, { state: "on", rgb, brightness });
-light("light.living_room_floor_light_left", [255, 96, 150]);
-light("light.living_room_floor_light_right", [120, 110, 255]);
-light("light.living_room_wall_wash_right", [255, 128, 84]);
+// the Tokyo scene as Home Assistant reported it: five colors along each light, the first at the foot
+const TOKYO = [[61, 144, 255], [92, 8, 255], [169, 24, 255], [255, 43, 120], [255, 161, 44]];
+for (const side of ["left", "right"]) set(`light.living_room_floor_light_${side}`, { state: "on", brightness: 120, rgb: TOKYO[0], segments: TOKYO });
+set("light.living_room_wall_wash_right", { state: "on", brightness: 120, rgb: TOKYO[1], segments: [1, 0, 2, 3, 4].map((i) => TOKYO[i]) });
 light("light.breakfast_nook_christmas_tree_lights", [255, 176, 92], 170);
 light("light.breakfast_nook_yellow_lamp", [255, 196, 120], 190);
 light("light.breakfast_nook_blue_lamp", [255, 196, 120], 190);
@@ -379,7 +380,7 @@ function renderPanel() {
       range.oninput = () => { for (const m of members) set(m, { state: "on", brightness: +range.value }); el.classList.add("on"); el.querySelector("b").textContent = percent(range.value); dirty = true; };
       range.onchange = () => call("light.turn_on", row.id);
     }
-    for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => call("light.turn_on", row.id, { state: "on", rgb: b.dataset.c.split(",").map(Number) });
+    for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => call("light.turn_on", row.id, { state: "on", rgb: b.dataset.c.split(",").map(Number), segments: undefined });
     panel.append(el);
   }
 }
@@ -610,6 +611,8 @@ else requestAnimationFrame(tick);
 const screen = (v) => { const r = canvas.getBoundingClientRect(); v.project(camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
 window.atlas = {
   look(x, y, z, polar, azimuth, distance) { tween = null; controls.enabled = false; controls.target.set(x / 12, y / 12, z / 12); camera.position.setFromSphericalCoords(distance, polar, azimuth).add(controls.target); camera.lookAt(controls.target); dirty = true; },
+  /** Looks from one spot in the room to another, in plan inches, the way a photo was taken. */
+  stand(eye, target, fov) { tween = null; controls.enabled = false; camera.fov = fov; camera.near = 0.3; camera.updateProjectionMatrix(); const [a, b] = [eye, target].map(([x, y, z]) => new THREE.Vector3(x / 12, y / 12, z / 12)); controls.target.copy(b); camera.position.copy(a); camera.lookAt(b); dirty = true; },
   states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
   spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
   shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, aimed: () => Promise.all([aiming, dressing]), full: () => living.shown !== living.far, info: renderer.info,

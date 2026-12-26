@@ -26,6 +26,6 @@ for (const [id, e] of Object.entries(house.entities)) {
   const of = (e.members ?? [id]).map((m) => modes[m]?.join());
   if (!id.startsWith("light.")) continue;
   e.dims = of.some((m) => m !== "onoff"); e.colors = of.some((m) => m?.includes("xy"));
-  if (!e.dims && id.includes("floor_lamp")) e.rgb = [255, 190, 120];
+  if (!e.dims && id.includes("floor_lamp")) e.rgb = [255, 221, 176];
 }
 fs.writeFileSync(file, JSON.stringify(house));

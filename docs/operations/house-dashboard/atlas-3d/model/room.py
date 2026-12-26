@@ -313,6 +313,7 @@ def switch(e, on):
 
 
 lamps = {}
+zones = {}  # the lamps that show several colors at once, from the lowest part up
 TV = "media_player.living_room_living_room"
 for f in main["fixtures"]:
     e = f["entity"]
@@ -338,15 +339,28 @@ for f in main["fixtures"]:
     if not e.startswith("light."):
         continue
     elif icon == "hue:signe-gradient-floor":
-        o = aim(
-            emitter("AREA", f, 29.5, shape="RECTANGLE", size=1 * IN, size_y=55 * IN),
-            a,
-            0,
-            1.5,
-        )
+        # Home Assistant reports a color for each fifth of the tube, the first at its foot
+        zones[e] = lamps[e] = [
+            aim(
+                emitter(
+                    "AREA",
+                    f,
+                    2 + 11 * (n + 0.5),
+                    energy=40 / 5,
+                    shape="RECTANGLE",
+                    size=1 * IN,
+                    size_y=11 * IN,
+                ),
+                a,
+                0,
+                1.5,
+            )
+            for n in range(5)
+        ]
+        continue
     elif icon == "hue:floor-spot":
         c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        lamps[e] = [
+        zones[e] = lamps[e] = [
             aim(
                 emitter(
                     "AREA",
@@ -632,6 +646,7 @@ covered = np.abs(position).sum(-1) > 1e-6
 texel = math.sqrt(sum(p.area for p in room.data.polygons) / covered.sum())
 print("texel inches", round(texel / IN, 2), "used", round(covered.mean(), 2))
 layers, blob, far_blob = [], [], []
+shares, far_shares = [], []
 
 
 def store(name, a):
@@ -757,6 +772,27 @@ def thin(a):
     return spread(out, 6, far_covered)
 
 
+def divide(parts):
+    """Keeps what share of a lamp's light each of its zones gives each texel. Shares change slowly across a surface, so half the resolution holds them; the last is what the others leave."""
+    layers[-1]["zones"] = {"count": len(parts), "layer": len(shares)}
+
+    def pack(parts):
+        whole = sum(parts)
+        dim = 1e-3 * whole.max()
+        a = [(p + dim * p.sum() / whole.sum()) / (whole + dim) for p in parts[:4]]
+        a = np.stack(a + [np.zeros_like(whole)] * (4 - len(a)), -1)
+        return np.round(255 * np.clip(a, 0, 1)).astype(np.uint8)
+
+    lit = covered.reshape(SIZE // 2, 2, SIZE // 2, 2).sum((1, 3))
+
+    def halve(a):
+        a = (a * covered).reshape(SIZE // 2, 2, SIZE // 2, 2).sum((1, 3))
+        return spread(a / np.maximum(lit, 1), 6, lit > 0)
+
+    shares.append(pack([halve(p) for p in parts]))
+    far_shares.append(pack([thin(p) for p in parts]))
+
+
 store("ao", smooth(a))
 print("ao", round(s, 1))
 sky.inputs[1].default_value = 1
@@ -776,11 +812,20 @@ for e in lamps:
     if probe < 0.0008:
         switch(e, False)
         continue
-    a, s = bake()
+    parts, s = [], 0
+    for part in [[o] for o in zones[e]] if e in zones else [lamps[e]]:
+        for o in lamps[e]:
+            o.hide_render = o not in part
+        a, t = bake()
+        parts.append(smooth(a))
+        s += t
+    a = sum(parts)
     level = float(a.mean())
     print(e, round(s, 1), "mean", round(level, 5))
     if level > 0.0008:
-        store(e, smooth(a))
+        store(e, a)
+        if e in zones:
+            divide(parts)
     switch(e, False)
 
 
@@ -843,6 +888,8 @@ for r, dec in enumerate(DECS):
         print("sun", dec, hour, round(s, 1), "mean", a[seen].mean(0).round(4))
 open("dist/room.light", "wb").write(np.stack(blob).tobytes())
 open("dist/room.far.light", "wb").write(np.stack(far_blob).tobytes())
+open("dist/room.zones", "wb").write(np.stack(shares).tobytes())
+open("dist/room.far.zones", "wb").write(np.stack(far_shares).tobytes())
 json.dump(
     {
         "room": "living_room",

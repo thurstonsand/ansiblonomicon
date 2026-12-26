@@ -24,6 +24,10 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 Each bake writes a room twice. Floor views draw `room.far.*` and `sun/far/`, about 8,000 triangles with a 512-pixel light map. The page fetches the full `room.*` and `sun/` the first time the room opens, swaps it in when it is ready, and goes back to the light one after the room closes. The light version copies its lighting from the nearest surface of the full bake, so both always match and nothing is traced twice.
 
+## Lights that show several colors
+
+The two floor lights and the wall washer are baked one zone at a time. `room.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light. While a dynamic Hue scene runs, Home Assistant keeps reporting the colors it started with, so the page cannot follow the drift.
+
 ## Checking it
 
 With the page served on `$PORT`, run one at a time, because they share a debugging port:
@@ -35,6 +39,8 @@ node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the pane
 node capture/shot.mjs shots ./detail.mjs   # full detail only while the room is open
 ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at most four
 ```
+
+`capture/night.mjs` stands where the photos in `photos/night/` were taken and renders the same lamps, for judging color and brightness.
 
 `?bench` on the page measures frame rate on the device that opens it.
 

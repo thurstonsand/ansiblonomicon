@@ -20,6 +20,11 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`.replace("PAPER_EXPOSURE", "150.0"),
 };
+/** A gradient light's own tube or glass: the zone colors it reports, blended along its height. */
+const BANDS = {
+  vertexShader: "uniform vec2 span; varying float along; void main() { along = clamp((position.y - span.x) / (span.y - span.x), 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  fragmentShader: "uniform vec3 bands[5]; uniform float opacity; varying float along; void main() { float t = along * 4.0; int i = int(min(floor(t), 3.0)); gl_FragColor = vec4(mix(bands[i], bands[i + 1], smoothstep(0.0, 1.0, t - float(i))), opacity); }",
+};
 /** The bloom an eye sees round a bright lamp: a soft card that faces the viewer, pulled forward so the wall and floor behind do not slice it. */
 const HALO = {
   vertexShader: `varying vec2 q;
@@ -199,7 +204,7 @@ export class Floor {
       grid: { value: new THREE.Vector4(grid.x * FT, grid.y * FT, grid.w * 3 * FT, grid.h * 3 * FT) },
       count: { value: 0 }, opacity: { value: 1 },
       lightPos: { value: array(() => new THREE.Vector3()) }, lightColor: { value: array(() => new THREE.Vector3()) },
-      beam: { value: array(() => new THREE.Vector4()) }, layer: { value: new Int32Array(MAX_LIGHTS) }, baked: { value: new Int32Array(MAX_LIGHTS) }, bakedScale: { value: new Float32Array(MAX_LIGHTS) },
+      beam: { value: array(() => new THREE.Vector4()) }, layer: { value: new Int32Array(MAX_LIGHTS) }, baked: { value: new Int32Array(MAX_LIGHTS) }, bakedScale: { value: new Float32Array(MAX_LIGHTS) }, fill: { value: 1 }, zoned: { value: new Int32Array(MAX_LIGHTS).fill(-1) }, zoneColor: { value: Array.from({ length: 15 }, () => new THREE.Vector3()) },
       focus: { value: 0 },
       focusBox: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) },
       focusSize: { value: Array.from({ length: 6 }, () => new THREE.Vector3(-99, -99, 0)) },
@@ -539,7 +544,10 @@ export class Floor {
 
   lightUp(f, geometry) {
     const { paper } = geometry.userData, glow = { value: new THREE.Color() }, around = { value: new THREE.Color() }, { opacity } = this.uniforms;
-    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
+    const zones = this.modeled?.layers.get(f.entity)?.zones, bands = zones && Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1));
+    geometry.computeBoundingBox();
+    const { min: { y: low }, max: { y: high } } = geometry.boundingBox;
+    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : zones ? new THREE.ShaderMaterial({ ...BANDS, transparent: true, side: THREE.DoubleSide, uniforms: { bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
     this.group.add(mesh);
     if (paper) {
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { glow, opacity } }));
@@ -547,7 +555,7 @@ export class Floor {
       halo.renderOrder = 5;
       this.group.add(halo);
     }
-    this.glows.push({ fixture: f, mesh, paper: paper && { glow, around }, level: 0, color: new THREE.Color(1, 1, 1) });
+    this.glows.push({ fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
   /** Point on the floor plan, in world feet wherever the floor currently sits. */
@@ -568,7 +576,7 @@ export class Floor {
   show(detail) {
     this.modeled.shown = detail;
     this.surface.geometry = detail.surface;
-    Object.assign(this.surface.material.uniforms, { light: { value: detail.light }, bounce: { value: detail.bounce.target.texture } });
+    Object.assign(this.surface.material.uniforms, { light: { value: detail.light }, shares: { value: detail.shares }, bounce: { value: detail.bounce.target.texture } });
     this.robot.geometry = detail.robot;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
   }
@@ -587,8 +595,8 @@ export class Floor {
 
   /** What the rest of the room throws on a paper shade, from the same traced layers as the walls beside it. */
   surround({ fixture, paper: { around } }, count) {
-    const u = this.uniforms, { layers } = this.modeled, near = (id) => layers.get(id).near[fixture.entity], sky = u.skyColor.value, sun = u.sunColor.value, [r, g, b] = this.modeled.shown.bounce.near[fixture.entity] ?? [0, 0, 0], ao = near("ao"), eye = u.indoors.value, open = eye * (0.16 * ao + 2.1 * near("sky"));
-    const c = around.value.setRGB(0.034 * ao + sky.x * open + sun.x * r * eye, 0.038 * ao + sky.y * open + sun.y * g * eye, 0.045 * ao + sky.z * open + sun.z * b * eye);
+    const u = this.uniforms, { layers } = this.modeled, near = (id) => layers.get(id).near[fixture.entity], sky = u.skyColor.value, sun = u.sunColor.value, [r, g, b] = this.modeled.shown.bounce.near[fixture.entity] ?? [0, 0, 0], ao = near("ao"), fill = u.fill.value, eye = u.indoors.value, open = eye * (0.16 * ao + 2.1 * near("sky"));
+    const c = around.value.setRGB(fill * (0.034 * ao + sky.x * open) + sun.x * r * eye, fill * (0.038 * ao + sky.y * open) + sun.y * g * eye, fill * (0.045 * ao + sky.z * open) + sun.z * b * eye);
     for (const [id, { index, near }] of layers) if (id !== fixture.entity) for (let i = 0; i < count; i++) if (u.baked.value[i] === index) {
       const l = u.lightColor.value[i], k = near[fixture.entity] * BRIGHTNESS;
       c.r += l.x * k; c.g += l.y * k; c.b += l.z * k;
@@ -603,6 +611,8 @@ export class Floor {
     used.add(entity);
     this.uniforms.baked.value[slot] = l ? l.index : -1;
     this.uniforms.bakedScale.value[slot] = l ? l.scale * BRIGHTNESS : 0;
+    this.uniforms.zoned.value[slot] = l?.zones ? l.zones.layer : -1;
+    return l?.zones;
   }
 
   /** Eases every lamp toward its reported state; returns whether anything is still moving. */
@@ -624,26 +634,41 @@ export class Floor {
     for (const g of this.glows) {
       const s = states[g.fixture.entity];
       const target = s.state === "on" ? 0.15 + 0.85 * ((s.brightness ?? 255) / 255) : 0;
-      const color = new THREE.Color().setRGB(...(s.rgb || [255, 221, 176]).map((v) => v / 255), THREE.SRGBColorSpace);
+      const tint = (rgb) => new THREE.Color().setRGB(...rgb.map((v) => v / 255), THREE.SRGBColorSpace), color = tint(s.rgb || [255, 221, 176]);
       const k = 1 - Math.exp(-dt * 9);
       if (Math.abs(target - g.level) > 0.004 || (target && g.color.distanceTo?.(color) > 0.01)) moving = true;
       g.level += (target - g.level) * k;
       if (Math.abs(target - g.level) < 0.004) g.level = target;
       g.color.lerp(color, k);
+      g.bands?.forEach((c, i) => {
+        const goal = s.segments ? tint(s.segments[i]) : color;
+        if (target && Math.hypot(c.r - goal.r, c.g - goal.g, c.b - goal.b) > 0.01) moving = true;
+        c.lerp(goal, k);
+      });
+      const lamplit = (out, c) => out.copy(unlit).lerp(new THREE.Color(1, 1, 1).lerp(c, 0.55).convertLinearToSRGB(), Math.min(1, 1.4 * g.level ** 0.3));
       if (g.paper) {
         g.paper.glow.value.copy(g.color).multiplyScalar(g.level);
-      } else {
-        g.mesh.material.color.copy(unlit).lerp(new THREE.Color(1, 1, 1).lerp(g.color, 0.55).convertLinearToSRGB(), Math.min(1, 1.4 * g.level ** 0.3));
+      } else if (g.bands) g.mesh.material.uniforms.bands.value.forEach((c, i) => lamplit(c, g.bands[i]));
+      else {
+        lamplit(g.mesh.material.color, g.color);
         g.mesh.material.opacity = u.opacity.value;
       }
       if (g.level === 0) continue;
       u.lightPos.value[count].set(g.fixture.x * FT, g.fixture.height * FT, g.fixture.y * FT);
-      const power = g.level * (g.fixture.icon === "mdi:light-recessed" ? 0.7 : 1);
+      const power = g.level * (g.fixture.icon === "mdi:light-recessed" ? 0.7 : g.paper ? 2.2 : 1);
       u.lightColor.value[count].set(g.color.r, g.color.g, g.color.b).multiplyScalar(power);
       const b = g.fixture.beam, a = b ? (b.angle * Math.PI) / 180 : 0;
       u.beam.value[count].set(Math.cos(a), Math.sin(a), b ? Math.max(0.02, Math.cos((b.spread * Math.PI) / 360)) : 0, 0);
       u.layer.value[count] = g.fixture.layer;
-      this.pour(count++, g.fixture.entity, used);
+      const zones = this.pour(count, g.fixture.entity, used);
+      if (zones) {
+        const mean = u.lightColor.value[count].set(0, 0, 0), at = u.zoneColor.value;
+        for (let i = 0; i < zones.count; i++) {
+          const c = g.bands[Math.round((i / (zones.count - 1)) * 4)], v = at[zones.layer * 5 + i].set(c.r, c.g, c.b).multiplyScalar(power);
+          mean.addScaledVector(v, 1 / zones.count);
+        }
+      }
+      count++;
     }
     for (const f of this.data.fixtures) {
       if (!f.entity.startsWith("media_player.") || states[f.entity].state !== "playing") continue;
@@ -665,6 +690,10 @@ export class Floor {
       live ||= tv;
     }
     u.count.value = count;
+    // once a room is lit at night the eye settles on its lamps, and what little comes from outside no longer shows
+    let lamplight = 0;
+    for (let i = 0; i < count; i++) if (u.baked.value[i] >= 0) lamplight += Math.max(...u.lightColor.value[i].toArray());
+    u.fill.value = THREE.MathUtils.lerp(1 / (1 + 5 * lamplight), 1, Math.min(1, (u.indoors.value - 1) / 2.2));
     for (const g of this.glows) if (g.paper) this.surround(g, count);
     return { moving, live };
   }

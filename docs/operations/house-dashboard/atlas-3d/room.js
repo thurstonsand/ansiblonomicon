@@ -3,7 +3,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PLANKS, SUNLIGHT, paint } from "./house.js";
 
-const MAX = 24;
+const MAX = 24, ZONED = 3;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
 // 2 is the rug, whose arches were measured off the scan.
 const FINISH = { rug: [2, 1, 0], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
@@ -20,8 +20,9 @@ const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
 uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix;
-uniform sampler2DArray light; uniform sampler2D bounce; uniform float indoors; uniform float cut, opacity, dim, focus, inFocus, aoScale, skyScale;
+uniform sampler2DArray light; uniform sampler2D bounce; uniform float indoors, fill; uniform float cut, opacity, dim, focus, inFocus, aoScale, skyScale;
 uniform float tall; uniform vec2 open; uniform int count; uniform vec3 lightPos[${MAX}], lightColor[${MAX}]; uniform int baked[${MAX}]; uniform float bakedScale[${MAX}];
+uniform sampler2DArray shares; uniform int zoned[${MAX}]; uniform vec3 zoneColor[${ZONED * 5}];
 varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
 ${PLANKS}
 vec3 rug(vec2 p) {
@@ -38,19 +39,24 @@ vec3 slab(vec3 c, vec2 p) {
   float line = w * 0.42 + 0.9 * sin(p.y * 0.09), vein = abs(sin(line)), soft = fwidth(line);
   return mix(c * vec3(0.5, 0.42, 0.36), c, mix(smoothstep(0.0, 0.05 + soft, vein), 1.0, min(0.92, soft * 7.0)));
 }
+/** A gradient light throws a different color from each zone along it; the bake kept each zone's share of what lands here. */
+vec3 blend(int z) {
+  vec4 s = texture(shares, vec3(vUv, float(z)));
+  return zoneColor[z * 5] * s.x + zoneColor[z * 5 + 1] * s.y + zoneColor[z * 5 + 2] * s.z + zoneColor[z * 5 + 3] * s.w + zoneColor[z * 5 + 4] * max(0.0, 1.0 - s.x - s.y - s.z - s.w);
+}
 float layer(int i) { float v = texture(light, vec3(vUv, float(i))).r; return v * v; }
 void main() {
   bool near = vPos.x * 12.0 > open.x || vPos.z * 12.0 > open.y;
   if (vPos.y > (near ? mix(cut, 1.6, focus * inFocus) : mix(cut, min(tall, 96.0 + 0.83 * (vPos.z * 12.0 - 190.0)) / 12.0, focus * inFocus))) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = finish.x > 2.5 ? (n.y > 0.7 ? slab(albedo, vPos.xz * 12.0) : albedo) : finish.x > 1.5 ? rug(vPos.xz * 12.0) : finish.x > 0.5 ? planks(albedo, vPos.xz) : albedo;
   float ao = layer(0) * aoScale;
-  vec3 lit = vec3(0.034, 0.038, 0.045) * ao + skyColor * indoors * (0.16 * ao + layer(1) * skyScale * 2.1), sheen = vec3(0.0);
+  vec3 lit = vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * (0.16 * ao + layer(1) * skyScale * 2.1), sheen = vec3(0.0);
   float sun = max(dot(n, sunDir), 0.0) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * 0.05, 1.0)).xyz - vec3(0.0, 0.0, 0.0001));
   lit += sunColor * (sun + indoors * texture(bounce, vUv).rgb);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= count) break;
     if (baked[i] < 0) continue;
-    vec3 e = lightColor[i] * layer(baked[i]) * bakedScale[i];
+    vec3 e = (zoned[i] < 0 ? lightColor[i] : blend(zoned[i])) * layer(baked[i]) * bakedScale[i];
     lit += e;
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
@@ -116,10 +122,14 @@ export async function loadFans() {
 }
 
 /** One version of a modeled room: its mesh, its traced light and the sun's bounce. */
-async function loadDetail(meta, name, size, suns) {
-  const [gltf, bytes] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), fetch(`${name}.light`).then((r) => { if (!r.ok) throw new Error(`${name}.light: ${r.status}`); return r.arrayBuffer(); })]);
-  const light = new THREE.DataArrayTexture(new Uint8Array(bytes), size, size, meta.layers.length);
-  Object.assign(light, { format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
+async function loadDetail(meta, name, size, zonesSize, suns) {
+  const stack = async (file, size, depth, format) => {
+    const r = await fetch(file);
+    if (!r.ok) throw new Error(`${file}: ${r.status}`);
+    const t = new THREE.DataArrayTexture(new Uint8Array(await r.arrayBuffer()), size, size, depth);
+    return Object.assign(t, { format, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
+  };
+  const [gltf, light, shares] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, meta.layers.filter((l) => l.zones).length, THREE.RGBAFormat)]);
   gltf.scene.updateMatrixWorld(true);
   const surfaces = [], shades = {}, robot = [];
   gltf.scene.traverse((o) => {
@@ -138,19 +148,19 @@ async function loadDetail(meta, name, size, suns) {
     for (const g of parts) for (const name of Object.keys(g.attributes)) if (!["position", "normal", ...(paper ? ["color"] : [])].includes(name)) g.deleteAttribute(name);
     shades[key] = Object.assign(mergeGeometries(parts), { userData: { paper } });
   }
-  return { light, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), robot: mergeGeometries(robot), shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
+  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), robot: mergeGeometries(robot), shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
 }
 
 /** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when the room is first opened. */
 export async function loadRoom(json) {
-  const meta = await json("room.json"), far = await loadDetail(meta, "room.far", meta.far, "sun/far/");
-  const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near }]));
+  const meta = await json("room.json"), far = await loadDetail(meta, "room.far", meta.far, meta.far, "sun/far/");
+  const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   let full;
   return {
     id: meta.room, layers, far, shown: far,
-    full: () => (full ??= loadDetail(meta, "room", meta.size, "sun/").catch((error) => { full = undefined; throw error; })),
+    full: () => (full ??= loadDetail(meta, "room", meta.size, meta.size / 2, "sun/").catch((error) => { full = undefined; throw error; })),
     build(floorUniforms, inFocus) {
-      const uniforms = { ...floorUniforms, light: { value: far.light }, bounce: { value: far.bounce.target.texture }, open: { value: new THREE.Vector2(...meta.open) }, tall: { value: meta.tall }, inFocus, aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale } };
+      const uniforms = { ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, open: { value: new THREE.Vector2(...meta.open) }, tall: { value: meta.tall }, inFocus, aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale } };
       return new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
     },
   };
