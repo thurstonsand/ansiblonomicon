@@ -162,6 +162,29 @@ resource "unifi_firewall_policy" "pod153_to_home_assistant" {
   }
 }
 
+# Phones on Tailscale reach 10.10.40.0/24 through the KVMs' subnet routes even at home, so Home Assistant sees the KVM's address.
+resource "unifi_firewall_policy" "kvms_to_home_assistant" {
+  name                 = "KVMs to Home Assistant"
+  action               = "ALLOW"
+  protocol             = "tcp"
+  ip_version           = "IPV4"
+  create_allow_respond = true
+
+  source = {
+    zone_id         = unifi_firewall_zone.bunker.id
+    matching_target = "IP"
+    ips             = [unifi_client.pod042_kvm.fixed_ip, unifi_client.pod153_kvm.fixed_ip]
+  }
+
+  destination = {
+    zone_id            = unifi_firewall_zone.scanners.id
+    matching_target    = "IP"
+    ips                = [unifi_client.home_assistant.fixed_ip]
+    port               = "80"
+    port_matching_type = "SPECIFIC"
+  }
+}
+
 resource "unifi_firewall_policy" "pod042_to_scrypted" {
   name                 = "pod042 to Scrypted"
   action               = "ALLOW"
