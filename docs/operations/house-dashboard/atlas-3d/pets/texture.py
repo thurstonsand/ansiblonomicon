@@ -1,0 +1,337 @@
+"""Bakes the full groom, half a million hairs of it, into one small picture that every pose of an animal shares.
+
+texture.py WHO [size] writes live/WHO.webp and live/WHO.npz, the light skin it wraps.
+"""
+
+import os
+import sys
+
+import anatomy as A
+import body as B
+import bpy
+import numpy as np
+import sculpt
+from coat import COATS, Place, normals
+from groom import grow, skin_colors
+from scipy.ndimage import distance_transform_edt
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+from scipy.spatial import cKDTree
+from shape import ramp
+from studio import nodes
+
+LIVE = f"{A.HERE}/live"
+ROOM = (
+    0.97  # the strip above is white, for eyes and whiskers that carry their own color
+)
+BLANK = (0.5, 0.99)
+BRIGHT = {
+    "mochi": 0.76,
+    "chance": 1.0,
+}  # light bounces from hair to hair, which plain color lacks; matched by eye to the full render
+
+
+def coarse(animal, count):
+    """light(), with a dog's ears taken row by row from the full ones: loose sheets this thin do not survive being decimated."""
+    near, w, f, grown = light(animal, count)
+    if animal.species == "cat":
+        return near, w, f, grown
+    rows, columns = [0, 2, 4, 6, 8, 10, 12, 13, 14, 15], [0, 2, 4, 6, 8, 10, 12]
+    grid = (np.array(rows)[:, None] * sculpt.WIDE + columns).ravel()
+    sheet = sculpt.LONG * sculpt.WIDE
+    flat = normals(animal.v, animal.f)
+    for first in (len(animal.v) - 4 * sheet, len(animal.v) - 2 * sheet):
+        own = first + np.concatenate([grid, grid + sheet])
+        t = sculpt.woven(len(rows), len(columns))
+        if np.sum(normals(animal.v[own], t) * flat[own]) < 0:
+            t = t[:, ::-1]
+        f = np.vstack([f, t + len(near)])
+        near = np.vstack([near, np.repeat(own[:, None], near.shape[1], 1)])
+        w = np.vstack([w, np.tile(np.eye(w.shape[1])[0], (len(own), 1))])
+        grown = np.vstack([grown, animal.v[own]])
+    return near, w, f, grown
+
+
+def light(animal, count):
+    """A light skin: for each of its vertices, which full vertices it follows and how much. Decimated with the head blown up, so the face keeps more than its share."""
+    face = ramp(0.16, 0.05, Place(animal).fields["muzzle"] / animal.scale**0.7)
+    grown = animal.v + (animal.v - Place(animal).tip) * (0.9 * face)[:, None]
+    # a flat back would be cut to a few long triangles; a little roughness makes every part cost the same
+    rough = np.random.default_rng(1).normal(0, 0.0011 * animal.scale, len(grown))
+    skin, flat = animal.f, normals(animal.v, animal.f)
+    if animal.species == "dog":  # the ears are the last vertices
+        body = np.count_nonzero(animal.pinna == 0)
+        grown, rough, flat = grown[:body], rough[:body], flat[:body]
+        skin = skin[(skin < body).all(1)]
+    v, f = B.thinned(grown + flat * rough[:, None], skin, count / 2)
+    piece = grouped(neighbors(f), len(f))
+    f = f[np.bincount(piece)[piece] > 40]  # the cut can pinch off a stray triangle
+    _, near = cKDTree(grown).query(v, 24)
+    same = np.einsum(
+        "ijk,ik->ij", normals(grown, skin)[near], normals(v, f)
+    )  # an ear or a lip is thin; follow only the side it is on
+    w = (
+        ramp(0.1, 0.5, same)
+        / (np.linalg.norm(grown[near] - v[:, None], axis=2) + 1e-6) ** 2
+        + 1e-9
+    )
+    keep = np.argsort(-w, axis=1)[:, :6]
+    near, w = np.take_along_axis(near, keep, 1), np.take_along_axis(w, keep, 1)
+    w /= w.sum(1, keepdims=True)
+    return near, w, f, np.einsum("ij,ijk->ik", w, grown[near])
+
+
+def lifts(animal, near, w):
+    """How far the coat stands off the skin at each light vertex, in metres on the standing animal."""
+    coat = COATS[animal.who]
+    v = np.einsum("ij,ijk->ik", w, animal.v[near])
+    at = {k: np.einsum("ij,ij->i", w, x[near]) for k, x in Place(animal).fields.items()}
+    sparse = coat.thickness(v, at) < 0.6
+    flap = at["ear"] > 0.12  # so thin that its two sides would pass through each other
+    return coat.length(v, at) * np.sin(np.radians(coat.lift)) * 0.62 * ~(sparse | flap)
+
+
+def neighbors(f):
+    """Pairs of triangles that share an edge with nobody else."""
+    ends = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
+    tri = np.tile(np.arange(len(f)), 3)
+    _, edge, uses = np.unique(ends, axis=0, return_inverse=True, return_counts=True)
+    shared = np.flatnonzero(uses[edge] == 2)
+    return tri[shared[np.argsort(edge[shared], kind="stable")]].reshape(-1, 2)
+
+
+def grouped(pairs, count):
+    return connected_components(
+        coo_matrix((np.ones(len(pairs)), pairs.T), shape=(count, count)), False
+    )[1]
+
+
+def charts(v, f, least=24):
+    """Splits the skin into a few dozen patches that each face mostly one way, so each lies flat with little stretch."""
+    n = normals(v, f)
+    pairs = neighbors(f)
+    link = coo_matrix((np.ones(len(pairs)), pairs.T), shape=(len(f),) * 2).tocsr()
+    link = link + link.T
+    ways = np.vstack([np.eye(3), -np.eye(3)])
+    likes = n[f].mean(1) @ ways.T
+    label = likes.argmax(1)
+    for _ in range(40):
+        votes = link @ np.eye(6)[label]
+        label = (likes + 0.6 * votes).argmax(1)
+    while True:
+        a, b = pairs.T
+        inside = label[a] == label[b]
+        chart = grouped(pairs[inside], len(f))
+        size = np.bincount(chart)
+        small = np.flatnonzero(size < least)
+        if not len(small):
+            return chart
+        k = small[size[small].argmin()]
+        mine = chart == k
+        around = np.concatenate(
+            [label[b[mine[a] & ~mine[b]]], label[a[mine[b] & ~mine[a]]]]
+        )
+        label[mine] = np.bincount(around).argmax()
+
+
+def unwrap(v, f):
+    """Texture coordinates for each corner of each triangle. A patch that will not lie flat is cut in two and tried again."""
+    chart = charts(v, f)
+    a, b = v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]
+    area, middle = np.linalg.norm(np.cross(a, b), axis=1), v[f].mean(1)
+    for _ in range(8):
+        uv = flattened(v, f, chart)
+        a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+        flat = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+        scale = np.sqrt(np.abs(flat) / np.maximum(area, 1e-12))
+        squeezed = scale < 0.4 * np.median(scale)
+        crushed = [
+            k
+            for k in range(chart.max() + 1)
+            if squeezed[chart == k].mean() > 0.03 and (chart == k).sum() > 8
+        ]
+        if not crushed:
+            break
+        for k in crushed:
+            q = middle[chart == k] - middle[chart == k].mean(0)
+            chart[
+                np.flatnonzero(chart == k)[
+                    q @ np.linalg.svd(q, full_matrices=False)[2][0] > 0
+                ]
+            ] = chart.max() + 1
+    print(
+        "charts",
+        chart.max() + 1,
+        "used",
+        round(float(np.abs(flat).sum() / 2), 2),
+        "squeezed",
+        squeezed.sum(),
+    )
+    return uv * ROOM
+
+
+def flattened(v, f, chart):
+    o = A.mesh(
+        "unwrap", v * 100, f
+    )  # Blender takes triangles this small for empty ones
+    o.data.uv_layers.new(name="uv")
+    seen = {}
+    for t, p in enumerate(o.data.polygons):
+        for e in p.edge_keys:
+            seen.setdefault(e, set()).add(chart[t])
+    for e in o.data.edges:
+        e.use_seam = len(seen[tuple(sorted(e.vertices))]) > 1
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.unwrap(method="MINIMUM_STRETCH", margin=0)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(
+        rotate=True, margin_method="FRACTION", margin=0.006, shape_method="CONCAVE"
+    )
+    bpy.ops.object.mode_set(mode="OBJECT")
+    uv = np.empty(len(f) * 6)
+    o.data.uv_layers["uv"].uv.foreach_get("vector", uv)
+    bpy.data.objects.remove(o)
+    return uv.reshape(-1, 3, 2)
+
+
+def ribbons(g, width):
+    """Every hair as a flat strip facing out, with its color at each corner."""
+    hair = g["hair"]
+    n, k = hair.shape[:2]
+    way = np.gradient(hair, axis=1)
+    across = np.cross(way, g["normal"][:, None])
+    across /= np.maximum(np.linalg.norm(across, axis=2), 1e-12)[..., None]
+    t = np.linspace(0, 1, k)
+    half = across * (width * (1 - 0.7 * t**2))[None, :, None]
+    v = np.stack([hair + half, hair - half], 2).reshape(-1, 3)
+    i = (np.arange(n)[:, None] * k * 2 + np.arange(k - 1)[None] * 2).ravel()
+    f = np.concatenate([np.stack([i, i + 1, i + 3], 1), np.stack([i, i + 3, i + 2], 1)])
+    s = np.minimum(t * 2, 1.999)
+    j = s.astype(int)
+    c = np.stack([g["root"], g["middle"], g["tip"]], 1)
+    c = c[:, j] * (1 - (s - j))[None, :, None] + c[:, j + 1] * (s - j)[None, :, None]
+    c = c * (0.8 + 0.3 * t)[None, :, None]  # light thins out toward the root
+    return v, f, np.repeat(c, 2, 1).reshape(-1, 3)
+
+
+def glowing(name, v, f, c, hidden=0.0):
+    """A mesh that shows exactly its own color, darkened where other hairs crowd it."""
+    o = A.mesh(name, v, f)
+    a = o.data.color_attributes.new("tint", "FLOAT_COLOR", "POINT")
+    a.data.foreach_set(
+        "color", np.concatenate([c, np.ones((len(c), 1))], 1).astype(np.float32).ravel()
+    )
+    m, nd, ln = nodes(name)
+    nd.clear()
+    out, glow, tint, near, dim = (
+        nd.new(f"ShaderNode{k}")
+        for k in ("OutputMaterial", "Emission", "Attribute", "AmbientOcclusion", "Mix")
+    )
+    tint.attribute_name = "tint"
+    near.inputs["Distance"].default_value = hidden
+    near.samples = 8
+    dim.data_type, dim.blend_type = "RGBA", "MULTIPLY"
+    dim.inputs[0].default_value = 0.4 if hidden else 0
+    ln.new(tint.outputs["Color"], dim.inputs[6])
+    ln.new(near.outputs["AO"], dim.inputs[7])
+    ln.new(dim.outputs[2], glow.inputs["Color"])
+    ln.new(glow.outputs[0], out.inputs[0])
+    o.data.materials.append(m)
+    return o
+
+
+def bake(who, size=1024, fine=3, skin=3600, hairs=520000):
+    animal = B.animal(who)
+    near, w, f, grown = coarse(animal, skin)
+    uv = unwrap(grown, f)
+    # Chance's ears stand out sideways here, or their linings would come out the color of the cheek they hang against
+    apart = {"flip_L": 0.5, "flip_R": 0.5} if animal.species == "dog" else {}
+    full, _ = animal.shaped(apart)
+    v = np.einsum("ij,ijk->ik", w, full[near])
+    lift = lifts(animal, near, w)
+    n = normals(v, f)
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    still = {"skin": (full, animal.f), "frames": (None, None, 1.0)}
+    g = grow(animal, still, hairs, points=5, bend=1.6)
+    glowing(
+        "fur", *ribbons(g, 0.00011 * animal.scale**0.5), hidden=0.003 * animal.scale
+    )
+    glowing("skin", full, animal.f, skin_colors(animal) * 0.8, hidden=0.004)
+    target, cage = (
+        A.mesh("target", v + n * lift[:, None], f),
+        A.mesh("cage", v + n * (lift * 2.2 + 0.003 * animal.scale)[:, None], f),
+    )
+    target.data.uv_layers.new(name="uv").uv.foreach_set(
+        "vector", uv.astype(np.float32).ravel()
+    )
+    im = bpy.data.images.new(
+        "coat", size * fine, size * fine, float_buffer=True, alpha=False
+    )
+    m, nd, _ = nodes("target")
+    t = nd.new("ShaderNodeTexImage")
+    t.image = im
+    nd.active = t
+    target.data.materials.append(m)
+    s = bpy.context.scene
+    s.render.engine = "CYCLES"
+    p = bpy.context.preferences.addons["cycles"].preferences
+    p.compute_device_type = "METAL"
+    p.get_devices()
+    for d in p.devices:
+        d.use = d.type == "METAL"
+    s.cycles.device, s.cycles.samples = "GPU", 12
+    bpy.ops.object.select_all(action="DESELECT")
+    for name in ("fur", "skin", "target"):
+        bpy.data.objects[name].select_set(True)
+    bpy.context.view_layer.objects.active = target
+    cage.hide_render = True
+    bpy.ops.object.bake(
+        type="EMIT",
+        use_selected_to_active=True,
+        use_cage=True,
+        cage_object="cage",
+        margin=6 * fine,
+        margin_type="EXTEND",
+    )
+    a = np.empty((size * fine) ** 2 * 4, np.float32)
+    im.pixels.foreach_get(a)
+    a = a.reshape(size * fine, size * fine, 4)
+    a = a[
+        tuple(
+            distance_transform_edt(
+                a[..., :3].sum(2) == 0, return_distances=False, return_indices=True
+            )
+        )
+    ]  # a few rays find nothing
+    a = a.reshape(size, fine, size, fine, 4).mean((1, 3))[::-1, :, :3]
+    a[: int(size * (1 - ROOM)) - 1] = 1
+    from PIL import Image
+
+    os.makedirs(LIVE, exist_ok=True)
+    Image.fromarray(
+        (np.clip(a, 0, 1) ** (BRIGHT[who] / 2.2) * 255 + 0.5).astype(np.uint8)
+    ).save(f"{LIVE}/{who}.webp", quality=82, method=6)
+    np.savez_compressed(
+        f"{LIVE}/{who}.npz",
+        near=near.astype(np.int32),
+        weight=w.astype(np.float32),
+        triangles=f.astype(np.int32),
+        uv=uv.astype(np.float32),
+        lift=lift.astype(np.float32),
+    )
+    print(
+        "texture",
+        who,
+        os.path.getsize(f"{LIVE}/{who}.webp") // 1024,
+        "KB,",
+        len(f),
+        "triangles",
+    )
+
+
+if __name__ == "__main__":
+    bake(sys.argv[1], *map(int, sys.argv[2:3]))
