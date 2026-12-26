@@ -11,8 +11,11 @@ const redraw = (list, at = (r) => r) => (changes) => changes.flatMap(([[x, z], .
 const slab = (room, ...rect) => ({ room, rect });
 house.modeled = {};
 for (const f of house.floors) f.fans = [];
-for (const name of fs.readdirSync("rooms").sort()) {
-  const id = name.replace(".mjs", ""), { default: room } = await import(`./rooms/${name}`), floor = house.floors.find((f) => f.id === room.floor);
+const rooms = await Promise.all(fs.readdirSync("rooms").sort().map(async (name) => ({ id: name.replace(".mjs", ""), room: (await import(`./rooms/${name}`)).default })));
+// a room that corrects walls another room has already corrected names that room as `after`
+for (const r of rooms.filter(({ room }) => room.after)) { rooms.splice(rooms.indexOf(r), 1); rooms.splice(rooms.findIndex(({ id }) => id === r.room.after) + 1, 0, r); }
+for (const { id, room } of rooms) {
+  const floor = house.floors.find((f) => f.id === room.floor);
   house.modeled[id] = room.angle;
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
   room.plan?.({ floor, slab, walls: redraw(floor.walls), windows: redraw(floor.windows), doors: redraw(floor.doors), slabs: redraw(floor.slabs, (s) => s.rect) });
