@@ -1355,6 +1355,135 @@ def toy_box(x, z):
     ]
 
 
+def chandelier(x, z, hub, ceiling, tiers):
+    """A black candle chandelier: arms sweep up from a hub at height `hub`, on a stem and a chain from a canopy at `ceiling`.
+
+    Each tier is (arms, reach to the candle, rise from the hub to its drip pan, plan degrees of the first arm). A tier that rises further than it reaches leaves the hub's top and bends out in an S; any other leaves its side. Returns the baked pieces and the bulbs, which are glass in the room's `globe` color and belong in its panes()."""
+    o = [
+        lathe(
+            "hub",
+            x,
+            z,
+            [
+                (0.3, hub + 0.8),
+                (2, hub + 0.8),
+                (2.1, hub + 0.6),
+                (2.1, hub - 0.5),
+                (0.6, hub - 1),
+                (0.6, hub - 1.4),
+                (0.35, hub - 1.7),
+                (0.6, hub - 2.1),
+                (0.05, hub - 3),
+            ],
+            "metal",
+            16,
+        )
+    ]
+    bulbs = []
+    highest = 0
+    for arms, reach, rise, start in tiers:
+        highest = max(highest, rise)
+        if rise > reach:
+            line = [
+                (0.18, 0.06),
+                (0.21, 0.3),
+                (0.42, 0.49),
+                (0.8, 0.64),
+                (0.98, 0.8),
+                (1, 0.95),
+            ]
+        else:
+            line = [
+                (0.14, 0),
+                (0.4, -0.08),
+                (0.66, 0.04),
+                (0.88, 0.34),
+                (0.98, 0.68),
+                (1, 0.92),
+            ]
+        line = curve([(u * reach, v * rise) for u, v in line], 3)
+        top = hub + rise
+        for i in range(arms):
+            a = math.radians(start + 360 * i / arms)
+            c, s = math.cos(a), math.sin(a)
+            px, pz = x + reach * c, z + reach * s
+            o += tube(
+                "arm",
+                [(x + u * c, z + u * s, hub + v) for u, v in line],
+                0.24,
+                "metal",
+                6,
+            )
+            o.append(
+                lathe(
+                    "candle",
+                    px,
+                    pz,
+                    [
+                        (0.32, top - 0.9),
+                        (0.32, top - 0.2),
+                        (1.2, top),
+                        (0.46, top + 0.12),
+                        (0.46, top + 2.2),
+                        (0.05, top + 2.25),
+                    ],
+                    "metal",
+                    10,
+                )
+            )
+            bulbs.append(
+                lathe(
+                    "glass:globe",
+                    px,
+                    pz,
+                    [
+                        (0.36, top + 2.2),
+                        (0.72, top + 3),
+                        (0.7, top + 3.8),
+                        (0.34, top + 4.9),
+                        (0.02, top + 5.9),
+                    ],
+                    "globe",
+                    10,
+                )
+            )
+    stem = hub + highest + 9.3
+    o += [
+        strut("stem", (x, z, hub + 0.6), (x, z, stem), 0.34, 0.34, "metal", 8),
+        lathe(
+            "canopy",
+            x,
+            z,
+            [
+                (2.45, ceiling),
+                (2.45, ceiling - 1),
+                (2.2, ceiling - 1.25),
+                (0.3, ceiling - 1.3),
+            ],
+            "metal",
+            20,
+        ),
+    ]
+    drop = ceiling - 1.1 - stem
+    links = max(1, round(drop / 1.25))
+    step = drop / links
+    for i in range(links):
+        y = stem + step * (i + 0.5)
+        flat = [
+            (0.42 * math.cos(t), 0.5 * step * 1.22 * math.sin(t))
+            for t in (math.tau * k / 6 for k in range(7))
+        ]
+        flat[-1] = flat[0]
+        o += tube(
+            "link",
+            [(x + u, z, y + v) if i % 2 else (x, z + u, y + v) for u, v in flat],
+            0.13,
+            "metal",
+            4,
+        )
+    return o, bulbs
+
+
 def windows(x, z, w, y0, y1, units):
     """Tall double-hung sashes side by side in one casing."""
     o = [
