@@ -30,6 +30,8 @@ Its walls rise to its own ceiling when it opens. Whichever of them stand between
 
 Each bake writes a room twice. Floor views draw `far.*` and `sun/far/`, about 8,000 triangles with a 512-pixel light map. The page fetches `full.*` and `sun/` the first time the room opens, swaps it in when it is ready, and goes back to the light one after the room closes. The light version copies its lighting from the nearest surface of the full bake, so both always match and nothing is traced twice.
 
+The page opens as soon as the main floor's rooms are in, then fetches the other floors and adds each one when all of its rooms are ready. Choosing a floor before that waits for it. Until then `floors.second` and `floors.basement` do not exist, so code that reaches from one floor to another has to allow for that.
+
 ## Lights that show several colors
 
 The two floor lights, the wall washer and the strip behind the cloud painting are baked one zone at a time. `full.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light.

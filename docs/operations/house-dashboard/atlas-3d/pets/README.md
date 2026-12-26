@@ -44,18 +44,18 @@ A `fits` file holds what was measured in a photo: known corners of the furniture
 
 ## What does what
 
-| File                      | Part                                                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `anatomy.py`              | Bones and joints, muscles that thicken as they shorten, how skin is shared among joints                            |
-| `shape.py`, `sculpt.py`   | What makes each of them himself: Mochi's build over the scanned cat; Chance's own head, ears, feet and stocky body |
-| `pose.py`                 | Joint limits, posing, and solving a pose from a photo                                                              |
-| `tissue.py`, `body.py`    | Skin settling over muscle, against itself and onto furniture; `body.py` puts an animal together                    |
-| `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                                   |
-| `eyes.py`, `collar.py`    | Eyes; Chance's collar, fitted to his neck in each pose, with the coat pressed flat under it                        |
-| `master.py`               | The full-resolution master                                                                                         |
-| `texture.py`              | Derives the page's animal from the master: a light skin and one 2048-pixel picture of the groom                    |
-| `live.py`, `ship.py`      | The light version of a pose with loose tufts along its outline, and the files the page loads                       |
-| `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                                  |
+| File                      | Part                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `anatomy.py`              | Bones and joints, muscles that thicken as they shorten, how skin is shared among joints                                                                      |
+| `shape.py`, `sculpt.py`   | What makes each of them himself: Mochi's build over the scanned cat; Chance's own head, ears, feet and stocky body                                           |
+| `pose.py`                 | Joint limits, posing, and solving a pose from a photo                                                                                                        |
+| `tissue.py`, `body.py`    | Skin settling over muscle, against itself and onto furniture; `body.py` puts an animal together                                                              |
+| `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                                                                             |
+| `eyes.py`, `collar.py`    | Eyes; their collars, fitted to the neck in each pose, with the coat pressed flat under them. Mochi's tag hangs as low as his chest and what he lies on allow |
+| `master.py`               | The full-resolution master                                                                                                                                   |
+| `texture.py`              | Derives the page's animal from the master: a light skin and one 2048-pixel picture of the groom                                                              |
+| `live.py`, `ship.py`      | The light version of a pose with loose tufts along its outline, and the files the page loads                                                                 |
+| `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                                                                            |
 
 ## What the page loads
 
@@ -63,8 +63,8 @@ A `fits` file holds what was measured in a photo: known corners of the furniture
 
 | Pose             | Animal, triangles | Shadow, triangles | `.glb` | Coat   |
 | ---------------- | ----------------- | ----------------- | ------ | ------ |
-| `chance-couch`   | 17,016            | 1,780             | 728 KB | 827 KB |
-| `mochi-armchair` | 15,269            | 1,900             | 693 KB | 458 KB |
+| `chance-couch`   | 17,016            | 1,780             | 728 KB | 838 KB |
+| `mochi-armchair` | 16,427            | 1,888             | 713 KB | 466 KB |
 
 A coat is downloaded once per animal and takes about 21 MB of graphics memory with its smaller copies.
 

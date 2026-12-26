@@ -358,10 +358,10 @@ EARS = {
         [
             (0.0400, 0.284, 0.6100),
             (0.0540, 0.287, 0.6120),
-            (0.0640, 0.292, 0.5960),
-            (0.0680, 0.297, 0.5680),
-            (0.0680, 0.301, 0.5360),
-            (0.0660, 0.304, 0.5020),
+            (0.0650, 0.292, 0.5910),
+            (0.0690, 0.297, 0.5550),
+            (0.0690, 0.301, 0.5140),
+            (0.0670, 0.304, 0.4710),
         ],
         [
             (-0.05, 1, 0.12),
@@ -374,7 +374,7 @@ EARS = {
     ),
     # held straight out, for painting both of its faces
     "spread": (
-        [(0.0400 + 0.0236 * i, 0.284 + 0.002 * i, 0.6100) for i in range(6)],
+        [(0.0400 + 0.0296 * i, 0.284 + 0.002 * i, 0.6100) for i in range(6)],
         [(-0.05, 1, 0)] * 6,
     ),
 }
@@ -419,8 +419,8 @@ def ear(side, spread=0.0):
     way /= np.linalg.norm(way, axis=1)[:, None]
     half = np.interp(
         u,
-        [0, 0.12, 0.3, 0.55, 0.75, 0.88, 0.95, 1],
-        [0.0210, 0.0290, 0.0360, 0.0420, 0.0415, 0.0340, 0.0245, 0.0120],
+        [0, 0.12, 0.3, 0.55, 0.75, 0.85, 0.905, 0.952, 1],
+        [0.0210, 0.0290, 0.0370, 0.0450, 0.0455, 0.0415, 0.0365, 0.0285, 0.0130],
     )
     t = np.linspace(-1, 1, WIDE)
     sheet = mid[:, None] + way[:, None] * (t[None] * half[:, None])[..., None]
@@ -439,20 +439,24 @@ def thick(sheet, side=1):
     out /= np.maximum(np.linalg.norm(out, axis=2), 1e-9)[..., None]
     t = np.linspace(-1, 1, wide)
     half = (
-        0.0019
+        0.0030
         * np.sqrt(np.clip(1.02 - t**2, 0, 1))[None]
-        * np.interp(np.linspace(0, 1, long), [0, 0.85, 1], [1.6, 1, 0.4])[:, None]
+        * np.interp(np.linspace(0, 1, long), [0, 0.85, 1], [1.3, 1, 0.6])[:, None]
     )[..., None]
     return np.concatenate(
         [(sheet + out * half).reshape(-1, 3), (sheet - out * half).reshape(-1, 3)]
     )
 
 
-def draped(v, side, solid, planes, size, rounds=500, near=0.0045):
+def draped(v, side, solid, planes, size, rounds=500, near=0.0060):
     """An ear let go: it hangs from its root like heavy felt, over whatever it touches. `v` is the ear as his head carries it, `solid` a tree of what it may fall on."""
     n = LONG * WIDE
     sheet = (v[:n] + v[n:]) / 2
     at = np.arange(n).reshape(LONG, WIDE)
+    # its edges are longer than its middle, so they wave and curl instead of lying flat
+    far = np.repeat(np.linspace(0, 1, LONG), WIDE)
+    across = np.tile(np.linspace(-1, 1, WIDE), LONG)
+    full = 1 + 0.09 * np.sin(np.pi * np.minimum(far / 0.9, 1)) * np.abs(across) ** 3
     links = []
     for a, b, stiff in (
         (at[1:], at[:-1], 1.0),
@@ -468,13 +472,19 @@ def draped(v, side, solid, planes, size, rounds=500, near=0.0045):
             (
                 a.ravel(),
                 b.ravel(),
-                np.linalg.norm(sheet[a.ravel()] - sheet[b.ravel()], axis=1),
+                np.linalg.norm(sheet[a.ravel()] - sheet[b.ravel()], axis=1)
+                * (full[a.ravel()] + full[b.ravel()])
+                / 2,
                 stiff,
             )
         )
     held = 2 * WIDE  # the root is gristle
     p, before, home = sheet.copy(), sheet.copy(), sheet[:held].copy()
-    gap = near * size
+    # a soft fold runs down the middle from the root, and what lies under it holds it up
+    fold = np.exp(-(((across - 0.15) / 0.38) ** 2)) * np.sin(
+        np.pi * np.minimum(far / 0.95, 1)
+    )
+    gap, low = near * size * (1 + 1.6 * fold), near * size * 0.6
     for _ in range(rounds):
         speed = (p - before) * 0.94
         before = p.copy()
@@ -498,12 +508,11 @@ def draped(v, side, solid, planes, size, rounds=500, near=0.0045):
                 continue
             c, normal = np.array(c), np.array(normal)
             out = (p[i] - c) @ normal
-            if out < gap and (out > 0 or d < 0.022):
-                p[i] += normal * (gap - out)
+            if out < gap[i] and (out > 0 or d < 0.022):
+                p[i] += normal * (gap[i] - out)
                 before[i] = p[i] - (p[i] - before[i]) * 0.3
         for point, normal in planes:
-            low = np.minimum((p - point) @ normal - gap * 0.6, 0)
-            p -= np.outer(low, normal)
+            p -= np.outer(np.minimum((p - point) @ normal - low, 0), normal)
     p = p.reshape(LONG, WIDE, 3)
     for _ in range(6):
         q = np.pad(p, ((1, 1), (1, 1), (0, 0)), "reflect", reflect_type="odd")
