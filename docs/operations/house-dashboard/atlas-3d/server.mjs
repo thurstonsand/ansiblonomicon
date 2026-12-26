@@ -7,7 +7,7 @@ import zlib from "node:zlib";
 const { HA_TOKEN, PORT } = process.env, root = path.resolve("dist");
 if (!HA_TOKEN || !PORT) throw new Error("HA_TOKEN and PORT are required");
 const { lat, lon } = JSON.parse(fs.readFileSync("site/home.json"));
-const TYPES = { ".webp": "image/webp", ".woff2": "font/woff2", ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".bin": "application/octet-stream" };
+const TYPES = { ".webp": "image/webp", ".woff2": "font/woff2", ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".bin": "application/octet-stream" };
 let cached = { at: 0 };
 async function weather() {
   if (Date.now() - cached.at < 120000) return cached.body;

@@ -1,0 +1,23 @@
+[data-controls=cards] {
+  .row { padding-bottom:8px; } .card { position:relative; height:84px; border-radius:20px; overflow:hidden; background:color-mix(in srgb,var(--surface) 62%,transparent); box-shadow:inset 0 1px 0 rgb(255 255 255/.1),inset 0 0 0 1px rgb(150 170 180/.16); }
+  .row.on .card { box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--glow) 45%,transparent),0 0 26px -4px color-mix(in srgb,var(--glow) 55%,transparent); }
+  .dims .card::after { content:""; position:absolute; left:14px; right:14px; bottom:0; height:7px; background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px calc((100% - 1px)/20)); opacity:.35; pointer-events:none; }
+  .face { position:absolute; inset:0; padding:9px 60px 0 16px; pointer-events:none; } .face b { display:block; font-size:36px; line-height:1.08; font-weight:300; letter-spacing:-.03em; font-variant-numeric:tabular-nums; } .face span { font-size:14px; } .card > .face { color:var(--muted); } .row.on .card > .face { color:var(--fg); }
+  .fill { position:absolute; inset:0; background:var(--fill); color:#15191b; clip-path:inset(0 calc(100% - var(--level)) 0 0); pointer-events:none; }
+  .card input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize; touch-action:pan-y; } .card:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+  .power { position:absolute; right:12px; top:20px; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; background:color-mix(in srgb,var(--bg) 70%,transparent); color:var(--muted); } .row.on .power { color:var(--fg); }
+  .scenes { display:flex; gap:8px; } .scenes button { flex:1; display:flex; align-items:center; gap:9px; min-height:44px; padding:0 12px; border-radius:22px; background:color-mix(in srgb,var(--surface) 62%,transparent); box-shadow:inset 0 0 0 1px rgb(150 170 180/.16); } .scenes i { width:26px; height:14px; border-radius:7px; } .scenes [aria-pressed=true] { box-shadow:inset 0 0 0 1.5px var(--fg); font-weight:600; }
+  .swatches { display:flex; justify-content:space-between; padding:10px 2px 2px; } .swatches button { width:28px; height:28px; border-radius:50%; }
+  .dial { position:relative; }
+  .dial svg { width:100%; height:auto; touch-action:none; cursor:grab; stroke-linecap:round; } .dial svg * { pointer-events:none; }
+  .dial svg:active { cursor:grabbing; }
+  .dial line { stroke:var(--muted); stroke-width:1.5; opacity:.5; } .dial .between { stroke:var(--fg); opacity:.85; } .dial .now { stroke:var(--fg); stroke-width:3; opacity:1; }
+  .dial .heat { --tone:var(--heat); } .dial .cool { --tone:var(--cool); }
+  .dial path { stroke:var(--tone); stroke-width:12; opacity:.8; filter:drop-shadow(0 0 7px var(--tone)); }
+  .dial circle { fill:var(--tone); stroke:var(--bg); stroke-width:3; } .dial circle:focus-visible { outline:none; stroke:var(--fg); }
+  .reading { position:absolute; inset:58px 0 auto; display:flex; flex-direction:column; align-items:center; font-size:13px; color:var(--muted); pointer-events:none; } .reading strong { color:var(--fg); font-weight:600; } .doing { min-height:17px; }
+  .aims { display:flex; align-items:center; height:62px; color:var(--muted); font-size:62px; font-weight:200; letter-spacing:-.04em; font-variant-numeric:tabular-nums; } .aims b { font-weight:200; } .aims .chosen { color:var(--fg); } .aims button { pointer-events:auto; } .aims:has(i) { font-size:46px; } .aims i { width:14px; height:1.5px; margin:0 10px; background:var(--border); }
+  .steps { position:absolute; inset:166px 0 auto; display:flex; justify-content:center; gap:8px; } .steps button { width:44px; height:44px; border-radius:50%; background:color-mix(in srgb,var(--surface) 70%,transparent); box-shadow:inset 0 0 0 1px rgb(150 170 180/.16); font-size:22px; font-weight:300; } .steps :disabled { visibility:hidden; }
+  .modes { display:flex; margin-top:10px; padding:3px; border-radius:22px; background:color-mix(in srgb,var(--surface) 62%,transparent); } .modes button { flex:1; min-height:38px; border-radius:19px; } .modes [aria-pressed=true] { background:var(--selected); font-weight:600; }
+  @media (max-width:719px) { .card { height:70px; } .face { padding-top:5px; } .face b { font-size:30px; } .power { top:13px; } .dial { width:280px; margin:auto; } }
+}

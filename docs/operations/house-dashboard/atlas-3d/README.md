@@ -1,6 +1,6 @@
 # House Atlas 3D
 
-A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. The living room is modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Only the weather is live.
+A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. The living room is modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Only the weather is live. Adding `?test` to the address brings back a drawer that pretends another hour, another sky, or an event such as an open garage.
 
 ## Private inputs
 
@@ -32,12 +32,19 @@ The two floor lights and the wall washer are baked one zone at a time. `room.zon
 
 While a dynamic scene plays, the Hue bridge reports its palette and speed but not the colors the lamps have reached, so neither the bridge nor Home Assistant can say what a lamp shows right now. `scenes.js` holds the palettes as the bridge stores them and walks each light through its scene's colors. The palette is right; the moment is a guess, and so is the pace, which was judged from two photos. A light's `scene` state turns this on, and choosing a color turns it off.
 
+## Styles of controls
+
+The panel for an open room can be drawn in several styles, picked from the menu in its header and remembered on that device. Each style is one module in `controls/` with its own stylesheet; `controls/index.js` lists them and says what a module must export. `app.js` hands every style the same room, made of lights, fans, thermostats and scenes, and the same set of actions, so a new style only decides how things look and feel. Dropping one is deleting its files and its line in the list.
+
+`climate.js` holds the thermostat rules every style shares: which targets each mode has and the 3 °F the Nests keep between them. It also stands in for the thermostat's answer (heating, cooling or idle) while the page is simulated.
+
 ## Checking it
 
 With the page served on `$PORT`, run one at a time, because they share a debugging port:
 
 ```sh
 node capture/shot.mjs shots ./checks.mjs   # gestures
+node capture/shot.mjs shots ./controls.mjs # styles switch, thermostats answer
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
 node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer

@@ -14,7 +14,7 @@ export default async ({ open, run }) => {
     const bytes = files.reduce((sum, f) => sum + zlib.gzipSync(fs.readFileSync(`dist/${f}`), { level: 4 }).length, 0), suns = sun.at.map((s) => fs.statSync(`dist/${folder}/${s.file}`).size).sort((a, b) => b - a);
     check("download", what, +((bytes + suns.slice(0, 4).reduce((a, b) => a + b, 0)) / 1e6).toFixed(1));
   };
-  download("first load MB", ["index.html", "hanken.woff2", "app.bundle.js", "house.json", "yard.json", "light.bin", "room.json", "room.far.glb", "fan.glb", "room.far.light", "room.far.zones"], "sun/far");
+  download("first load MB", ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "house.json", "yard.json", "light.bin", "room.json", "room.far.glb", "fan.glb", "room.far.light", "room.far.zones"], "sun/far");
   download("open room MB", ["room.glb", "room.light", "room.zones"], "sun");
   if (over) process.exitCode = 1;
 };

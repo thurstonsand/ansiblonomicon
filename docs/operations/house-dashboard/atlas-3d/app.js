@@ -3,6 +3,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Floor, CUT, FULL } from "./house.js";
 import { loadFans, loadRoom } from "./room.js";
+import { MODES, aim, respond, targets } from "./climate.js";
+import { SETS } from "./controls/index.js";
+import { svg } from "./icons.js";
 import { SCENES, drift, swatch } from "./scenes.js";
 import { Yard } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
@@ -37,8 +40,9 @@ const POD = "media_player.main_bedroom_homepod", MATIC = "vacuum.main_floor_mati
 for (const id of Object.keys(states)) {
   if (id.startsWith("media_player.")) states[id].state = "idle";
   if (id.startsWith("vacuum.")) states[id].state = "docked";
-  if (id.startsWith("climate.")) states[id].action = "idle";
 }
+const THERMOSTATS = Object.keys(states).filter((id) => id.startsWith("climate."));
+for (const id of THERMOSTATS) set(id, { state: "heat", hvac_modes: Object.keys(MODES), min_temp: 50, max_temp: 90, current_temperature: 71, humidity: 30, temperature: 71, target_temp_low: 68, target_temp_high: 75, action: "idle" });
 set(OPEN, { state: "off" });
 set(TV, { state: "off" });
 set("binary_sensor.basement_door_contact", { state: "off" });
@@ -87,7 +91,7 @@ function castShadow(direction) {
   cast(roomShadow, roomCasting, shared.roomShadowMatrix.value, new THREE.Vector3(64.7, 4, 23.2), 17, direction);
 }
 
-// ---- time and weather: the real ones unless the preview panel overrides them
+// ---- time and weather: the real ones unless the testing drawer overrides them
 const real = { condition: report.condition, cloud: report.cloud, temperature: report.temperature, wind: report.wind, from: report.from };
 const preview = { live: true, hour: 0, ...real };
 if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get("hour"), condition: params.get("sky") ?? "sunny", cloud: +(params.get("cloud") ?? 0) });
@@ -270,13 +274,6 @@ function setView(next, nextRoom = null) {
 }
 
 // ---- what deserves attention, most urgent first; everything else stays quiet until someone touches the map
-const ICON = {
-  unlocked: '<path d="M7 11V8a5 5 0 0 1 9.6-2M5 11h14v9H5z"/>', locked: '<path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v9H5z"/>', door: '<path d="M6 21V3h12v18M4 21h16M14.5 12v1"/>',
-  cover: '<path d="M4 20V9l8-5 8 5v11M7 12h10M7 15h10M7 18h10"/>', media: '<path d="M9 18V6l10-2v12M9 18a3 2 0 1 1-6 0 3 2 0 0 1 6 0zM19 16a3 2 0 1 1-6 0 3 2 0 0 1 6 0z"/>',
-  tv: '<path d="M3 5h18v12H3zM8 21h8"/>', switch: '<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 5h-2M8 3v3M12 3v3"/>', robot: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>',
-  charge: '<path d="M13 3L6 13h5l-1 8 7-10h-5z"/>', heat: '<path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 1 1 2 1 2 0 0-2 0-4 1-6z"/>', power: '<path d="M12 3v8M7 6.5a7.5 7.5 0 1 0 10 0"/>',
-};
-const svg = (name) => `<svg viewBox="0 0 24 24">${ICON[name]}</svg>`;
 function news() {
   const list = [], say = (entity, rank, icon, text, alert) => list.push({ entity, rank, icon, text, alert });
   const door = (lock, contact, name) => { if (states[contact].state === "on") say(lock, 100, "door", `${name} open`, true); else if (states[lock].state !== "locked") say(lock, 90, "unlocked", `${name} unlocked`, true); };
@@ -288,7 +285,7 @@ function news() {
     if (f.entity.startsWith("vacuum.") && s.state === "cleaning") say(f.entity, 60, "robot", "Matic cleaning");
     if (f.entity.startsWith("media_player.") && s.state === "playing") say(f.entity, 50, f.entity === TV ? "tv" : "media", f.entity === TV ? "TV on" : `${s.name} playing`);
     if (f.entity.startsWith("switch.") && s.state === "on") say(f.entity, 40, "switch", "Espresso machine on");
-    if (f.entity.startsWith("climate.") && s.action === "heating") say(f.entity, 20, "heat", `Heating · ${s.temperature}°`);
+    if (f.entity.startsWith("climate.") && s.action !== "idle") say(f.entity, 20, "heat", `${s.action === "heating" ? "Heating" : "Cooling"} to ${targets(s).find((t) => s.action.startsWith(t.kind)).value}°`);
   }
   if (states[CHARGE].state === "charging") say(CHARGE, 55, "charge", `Nausea ${Math.round(states["sensor.nausea_battery_level"].state)}%`);
   return list.sort((a, b) => b.rank - a.rank);
@@ -325,7 +322,7 @@ function tapDevice(id) {
   else if (domain === "switch") call("switch.toggle", id, { state: s.state === "on" ? "off" : "on" });
   else if (domain === "media_player") call("media_player.media_play_pause", id, { state: s.state === "playing" ? (id === TV ? "off" : "idle") : "playing" });
   else if (domain === "vacuum") call(s.state === "cleaning" ? "vacuum.return_to_base" : "vacuum.start", id, { state: s.state === "cleaning" ? "docked" : "cleaning" });
-  else toast(`${s.name} opens its details in the real card`);
+  else openRoom(anchors.find((a) => a.key === id).room);
 }
 const rank = (a) => (active.has(a.key) ? 1e10 + active.get(a.key).rank : a.device ? 1e8 : (a.area || 0) + (a.room && lit(a.room) ? 1e9 : a.room && house.rooms[a.room].lights.length ? 5e8 : 0));
 function placeTags() {
@@ -369,63 +366,54 @@ function openRoom(id, light = null) {
   setView(house.rooms[id].floor, id);
 }
 const SWATCHES = [[255, 214, 160], [255, 176, 92], [255, 96, 90], [255, 96, 170], [150, 120, 255], [90, 150, 255], [90, 220, 190], [140, 220, 110]];
+const climate = (id) => { const s = states[id]; return { kind: "climate", id, name: s.name, mode: s.state, modes: s.hvac_modes, now: s.current_temperature, humidity: s.humidity, action: s.action, min: s.min_temp, max: s.max_temp, targets: targets(s) }; };
+function lamp(id, name) {
+  const members = entityIds(id).map((m) => states[m]), { dims, colors } = states[id];
+  return {
+    kind: "light", id, name, dims, on: isOn(id), level: (members.find((m) => m.state === "on") ?? members[0]).brightness ?? 255, palette: colors && SWATCHES, picked: id === picked,
+    /** The colors its lamps show at this moment, one each, or one per zone for a single gradient light. */
+    shows() {
+      const lit = members.filter((s) => s.state === "on");
+      return lit.length === 1 && lit[0].segments ? lit[0].segments : lit.map((s) => s.rgb || [255, 214, 160]);
+    },
+  };
+}
+/** What the open room offers, for whichever style of controls draws it. */
+function offers(id) {
+  const r = house.rooms[id], names = new Map(r.controls.map((c) => [c.entity, c.name])), covered = new Set(r.controls.flatMap((c) => entityIds(c.entity)));
+  for (const l of r.lights) if (!covered.has(l)) names.set(l, states[l].name);
+  const items = [...names].map(([entity, name]) => lamp(entity, name)), tuned = r.lights.filter((l) => house.entities[l].colors);
+  if (picked && !names.has(picked)) items.unshift(lamp(picked, states[picked].name));
+  return {
+    items: [...THERMOSTATS.filter((t) => anchors.find((a) => a.key === t).room === id).map(climate), ...items],
+    scenes: tuned.length ? Object.entries(SCENES).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), on: tuned.every((l) => states[l].state === "on" && states[l].scene === key) })) : [],
+  };
+}
+/** Everything a control can do. `dim` and `aim` follow a finger; `commit` sends what they settled on. */
+const act = {
+  toggle,
+  dim(id, brightness) { for (const m of entityIds(id)) set(m, { state: "on", brightness }); dirty = true; },
+  color: (id, rgb) => call("light.turn_on", id, { state: "on", rgb, segments: undefined, scene: undefined }),
+  aim(id, key, value) { aim(states[id], key, value); dirty = true; return climate(id); },
+  mode(id, mode) { states[id].state = mode; respond(states[id]); call("climate.set_hvac_mode", id); },
+  commit: (id) => call(id.startsWith("climate.") ? "climate.set_temperature" : "light.turn_on", id),
+  scene(key) { play(room, key); toast(`Simulated scene · ${SCENES[key].name}`); refresh(); },
+};
+let style = localStorage.controls in SETS ? localStorage.controls : Object.keys(SETS)[0], tint = () => {};
 function renderPanel() {
-  const panel = $("#panel");
+  const panel = $("#panel"), held = panel.contains(document.activeElement) && document.activeElement.getAttribute("aria-label");
   panel.classList.toggle("open", !!room);
   if (!room) return;
-  const r = house.rooms[room];
-  const rows = r.controls.length ? r.controls.map((c) => ({ id: c.entity, name: c.name })) : r.lights.map((l) => ({ id: l, name: states[l].name }));
-  const covered = new Set(rows.flatMap((c) => entityIds(c.id)));
-  for (const l of r.lights) if (!covered.has(l)) rows.push({ id: l, name: states[l].name });
-  if (picked && !rows.some((c) => c.id === picked)) rows.unshift({ id: picked, name: states[picked].name });
-  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${r.name}</h2></header>${rows.length ? "" : '<p class="empty">No lights here yet.</p>'}`;
+  tint = () => {};
+  const offered = offers(room), body = document.createElement("div");
+  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "" : '<p class="empty">Nothing to control here yet.</p>'}`;
   $("#back").onclick = () => setView(view);
-  cards.length = 0;
-  for (const row of rows) {
-    const members = entityIds(row.id), on = isOn(row.id), first = states[members.find((m) => states[m].state === "on") || members[0]];
-    const el = document.createElement("section"), { dims, colors } = states[row.id], level = first.brightness ?? 255, percent = (v) => Math.round((v / 255) * 100);
-    const face = (v) => `<b>${!on && !v ? "Off" : dims ? percent(v || level) : "On"}</b><span>${row.name}</span>`;
-    const show = (v) => { el.style.setProperty("--level", `${v ? (dims ? percent(v) : 100) : 0}%`); for (const f of el.querySelectorAll(".face")) f.innerHTML = face(v); };
-    el.className = `row${on ? " on" : ""}${dims ? " dims" : ""}`;
-    // the words are drawn twice, light on the card and dark on the part the lamp's color has filled
-    el.innerHTML = `<div class="card"><div class="face"></div><div class="fill"><div class="face"></div></div>${dims ? `<input type="range" min="3" max="255" value="${level}" aria-label="${row.name} brightness">` : ""}<button class="power" aria-pressed="${on}" aria-label="${row.name}">${svg("power")}</button></div>${colors && row.id === picked ? `<div class="swatches">${SWATCHES.map((c) => `<button style="background:rgb(${c})" data-c="${c}" aria-label="Color ${c}"></button>`).join("")}</div>` : ""}`;
-    show(on ? level : 0);
-    el.querySelector(".power").onclick = () => toggle(row.id);
-    if (dims) {
-      const range = el.querySelector("input");
-      range.oninput = () => { for (const m of members) set(m, { state: "on", brightness: +range.value }); el.classList.add("on"); show(+range.value); dirty = true; };
-      range.onchange = () => call("light.turn_on", row.id);
-    }
-    for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => call("light.turn_on", row.id, { state: "on", rgb: b.dataset.c.split(",").map(Number), segments: undefined, scene: undefined });
-    panel.append(el);
-    cards.push({ el, members });
-  }
-  const tuned = r.lights.filter((l) => house.entities[l].colors);
-  if (tuned.length) {
-    const list = document.createElement("div");
-    list.className = "scenes";
-    for (const [key, scene] of Object.entries(SCENES)) {
-      const b = document.createElement("button");
-      b.innerHTML = `<i style="background:${swatch(scene)}"></i>${scene.name}`;
-      b.setAttribute("aria-pressed", tuned.every((l) => states[l].state === "on" && states[l].scene === key));
-      b.onclick = () => { play(room, key); toast(`Simulated scene · ${scene.name}`); refresh(); };
-      list.append(b);
-    }
-    panel.append(list);
-  }
-  tint();
-}
-const cards = [];
-/** Colors each card with what its lamps show at this moment. */
-function tint() {
-  const glass = (c) => `rgb(${c.map((v) => Math.round(v * 0.66 + 255 * 0.34))})`;
-  for (const { el, members } of cards) {
-    const lit = members.map((m) => states[m]).filter((s) => s.state === "on"), colors = lit.map((s) => s.rgb || [255, 214, 160]);
-    if (!colors.length) continue;
-    if (lit.length === 1 && lit[0].segments) colors.push(...lit[0].segments.slice(1));
-    el.style.setProperty("--fill", colors.length > 1 ? `linear-gradient(90deg, ${colors.map(glass).join(", ")})` : glass(colors[0]));
-    el.style.setProperty("--glow", `rgb(${colors[0].map(Math.round)})`);
-  }
+  if (!offered.items.length) return;
+  $("#style").onchange = (e) => { style = localStorage.controls = e.target.value; renderPanel(); if (narrow()) go(); };
+  body.dataset.controls = style;
+  panel.append(body);
+  tint = SETS[style].render(body, offered, act);
+  if (held) panel.querySelector(`[aria-label="${held}"]`)?.focus();
 }
 function refresh() {
   document.body.classList.toggle("focused", !!room);
@@ -436,7 +424,7 @@ function refresh() {
   for (const a of anchors.filter((a) => a.device)) {
     const s = states[a.key], n = active.get(a.key), domain = a.key.split(".")[0];
     const icon = { lock: "locked", cover: "cover", switch: "switch", media_player: a.key === TV ? "tv" : "media", vacuum: "robot", sensor: "charge" }[domain];
-    a.el.innerHTML = n ? `${svg(n.icon)}<span>${n.text}</span>` : icon ? svg(icon) : `${s.temperature}°`;
+    a.el.innerHTML = n ? `${svg(n.icon)}<span>${n.text}</span>` : icon ? svg(icon) : `${s.current_temperature}°`;
     a.el.setAttribute("aria-label", n?.text ?? `${s.name}: ${s.state}`);
     a.el.classList.toggle("alert", !!n?.alert);
     a.el.classList.toggle("loud", !!n);
@@ -459,7 +447,7 @@ function refresh() {
   dirty = true;
 }
 
-// ---- preview controls: pretend it is another hour, another sky, or that something happened
+// ---- testing drawer, opened from ?test: pretend it is another hour, another sky, or that something happened
 const is = (id, state) => states[id].state === state;
 const flip = (id, on, off) => set(id, { state: is(id, on) ? off : on });
 const SIMS = {
@@ -469,7 +457,7 @@ const SIMS = {
   Music: { on: () => is(POD, "playing"), go: () => { flip(POD, "playing", "idle"); states[POD].rgb = [255, 120, 70]; } },
   Matic: { on: () => is(MATIC, "cleaning"), go: () => flip(MATIC, "cleaning", "docked") },
   Charging: { on: () => is(CHARGE, "charging"), go: () => flip(CHARGE, "charging", "complete") },
-  Heating: { on: () => states["climate.foyer_main_floor_thermostat"].action === "heating", go: () => { for (const c of ["climate.foyer_main_floor_thermostat", "climate.landing_second_floor_thermostat"]) states[c].action = states[c].action === "heating" ? "idle" : "heating"; } },
+  Heating: { on: () => states[THERMOSTATS[0]].action === "heating", go: () => { const to = SIMS.Heating.on() ? 71 : 74; for (const t of THERMOSTATS) { states[t].state = "heat"; aim(states[t], "temperature", to); } } },
   "Tesla away": { on: () => is("binary_sensor.garage_tesla_parked", "off"), go: () => flip("binary_sensor.garage_tesla_parked", "off", "on") },
 };
 const SKIES = { Clear: ["sunny", 0], Broken: ["partlycloudy", 45], Overcast: ["cloudy", 100], Rain: ["pouring", 100], Snow: ["snowy", 100], Storm: ["lightning-rainy", 100] };
@@ -486,6 +474,7 @@ const override = (patch) => { if (preview.live) Object.assign(preview, real, { h
 $("#hour").oninput = () => override({ hour: +$("#hour").value });
 for (const b of document.querySelectorAll("[data-sky]")) b.onclick = () => { const [condition, cloud] = SKIES[b.dataset.sky]; override({ condition, cloud }); };
 $("#live").onclick = () => { preview.live = true; showPreview(); };
+$("#tune").hidden = !params.has("test"); // the real page only ever shows the real time and weather
 $("#tune").onclick = () => $("#preview").classList.toggle("open");
 setInterval(() => { if (preview.live) applySky(); }, 60000);
 setInterval(async () => { const r = await json("weather.json"); for (const k of Object.keys(real)) real[k] = r[k]; if (preview.live) applySky(); }, 300000);
