@@ -3,10 +3,13 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { PLANKS, SUNLIGHT, paint } from "./house.js";
 
-const MAX = 24, ZONED = 3;
+const MAX = 24, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls.
-const FINISH = { rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands.
+const FINISH = { rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+
+// How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture.
+const GLASS = { pane: 0.1, globe: 0.18, crystal: 0.42, stain: 2 };
 
 const vertexShader = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
@@ -16,14 +19,24 @@ void main() {
   vUv = uv; vNormal = mat3(modelMatrix) * normal; vPos = p.xyz - place; vWorld = vPos + vec3(0.0, storey, 0.0); vEye = cameraPosition - p.xyz;
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
+/** Everything above this height at a spot is cut away, in feet. A wall the viewer looks over takes what hangs on it along. */
+const CUTAWAY = `
+uniform vec4 edges, roof, sides; uniform float cut, focus, inFocus;
+float topAt(vec3 at, bool hung) {
+  float lip = at.y > 87.5 ? 5.6 : 0.0; // crown molding goes with its wall
+  vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
+  float top = mix(min(roof.x, roof.y + roof.z * (at.z - roof.w)) / 12.0, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)));
+  return mix(cut, top, focus * inFocus);
+}`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
 uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix;
-uniform sampler2DArray light; uniform sampler2D bounce; uniform float indoors, fill; uniform vec2 shadowEase; uniform float cut, opacity, dim, focus, inFocus, aoScale, skyScale;
-uniform vec4 edges, roof, sides, canvas; uniform int canvasZone, count; uniform vec3 lightPos[${MAX}], lightColor[${MAX}]; uniform int baked[${MAX}]; uniform float bakedScale[${MAX}];
+uniform sampler2DArray light; uniform sampler2D bounce; uniform float indoors, fill; uniform vec2 shadowEase; uniform float opacity, dim, aoScale, skyScale;
+uniform vec4 canvas; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane; uniform int canvasZone, count; uniform vec3 lightPos[${MAX}], lightColor[${MAX}]; uniform int baked[${MAX}]; uniform float bakedScale[${MAX}];
 uniform sampler2DArray shares; uniform int zoned[${MAX}]; uniform vec3 zoneColor[${ZONED * 5}];
 varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
+${CUTAWAY}
 ${PLANKS}
 vec3 rug(vec2 p) {
   float field = length(vec2(max(p.x - 693.0, 0.0), p.y - 282.0)), other = length(vec2(max(786.0 - p.x, 0.0), p.y - 282.0)), r = min(field, other), s = max(fwidth(r), 0.3);
@@ -53,6 +66,42 @@ vec3 slab(vec3 c, vec2 p) {
   float line = w * 0.42 + 0.9 * sin(p.y * 0.09), vein = abs(sin(line)), soft = fwidth(line);
   return mix(c * vec3(0.5, 0.42, 0.36), c, mix(smoothstep(0.0, 0.05 + soft, vein), 1.0, min(0.92, soft * 7.0)));
 }
+/** 12 by 24 inch tiles in a running bond, each cut from its own slab: warm white with grey and tan veins. */
+vec3 marble(vec3 c, vec2 p) {
+  vec2 q = vec2(p.x - 423.0, p.y - 421.5) / vec2(24.0, 12.0); float row = floor(q.y); q.x += 0.5 * mod(row, 2.0);
+  vec2 id = vec2(floor(q.x), row), f = (fract(q) - 0.5) * vec2(24.0, 12.0), e = vec2(12.0, 6.0) - abs(f); float s = max(fwidth(p.x) + fwidth(p.y), 0.02), h = hash(id);
+  vec2 w = (f * (h > 0.5 ? 1.0 : -1.0) + 60.0 * vec2(h, hash(id + 9.0))) * 0.05; float bend = 1.5 * smoothNoise(w * 1.1) + 0.35 * smoothNoise(w * 4.0) + 0.12 * smoothNoise(w * 11.0);
+  float run = w.x * 0.75 + w.y * 1.5 + bend, v = abs(fract(run * 0.55) - 0.5) / 0.55, fine = abs(fract(run * 0.9 + 1.7 * w.x + 0.3) - 0.5), here = smoothstep(0.35, 0.65, smoothNoise(w * 1.7 + 5.0));
+  c *= 0.97 + 0.05 * h; c = mix(c, c * vec3(0.86, 0.84, 0.815), here * smoothstep(0.30, 0.0, v)); c = mix(c, c * vec3(0.76, 0.735, 0.70), here * smoothstep(0.035, 0.0, v)); c = mix(c, c * vec3(0.88, 0.865, 0.84), 0.7 * (1.0 - here) * smoothstep(0.03, 0.0, fine));
+  float line = 1.0 - smoothstep(0.09, 0.09 + s, min(e.x, e.y)); return c * (1.0 - 0.4 * line * min(1.0, 0.18 / s + 0.25));
+}
+/** Fluted porcelain made to look like oak: ribs an inch wide with grain down their length, in tiles high inches tall with a seam at from. */
+vec3 fluted(vec3 c, vec2 q, float wide, float high, float from) {
+  float r = q.x / wide, s = fwidth(r), id = floor(r), groove = smoothstep(0.7, 0.98, abs(fract(r) - 0.5) * 2.0), clear = clamp(1.3 - 1.6 * s, 0.0, 1.0), level = (q.y - from) / high;
+  float grain = cloudy(vec2(q.x * 2.4, q.y * 0.13 + 31.0 * hash(vec2(id, floor(level)))));
+  c *= mix(vec3(0.86, 0.83, 0.79), vec3(1.10, 1.09, 1.08), smoothstep(0.3, 0.7, mix(0.5, grain, clamp(1.4 - s, 0.0, 1.0)))) * mix(1.0, 0.93 + 0.14 * hash(vec2(id, 5.0)), clear);
+  c *= 1.0 - mix(0.09, 0.42 * groove, clear);
+  float seam = (0.5 - abs(fract(level) - 0.5)) * high, t = fwidth(q.y); return c * (1.0 - 0.3 * (1.0 - smoothstep(0.07, 0.07 + t, seam)) * min(1.0, 0.2 / t + 0.2));
+}
+/** One-inch round mosaic in staggered rows. */
+vec3 penny(vec3 c, vec2 p) {
+  const vec2 step2 = vec2(1.0, 1.732); vec2 a = mod(p, step2) - step2 * 0.5, b = mod(p + step2 * 0.5, step2) - step2 * 0.5, g = dot(a, a) < dot(b, b) ? a : b;
+  float s = fwidth(p.x) + fwidth(p.y), dot2 = 1.0 - smoothstep(0.42 - s * 0.5, 0.42 + s * 0.5, length(g)); vec3 tile = c * (0.88 + 0.24 * hash(floor((p - g) * 2.0 + 0.5)));
+  return mix(mix(c * 0.62, tile, dot2), c * 0.88, smoothstep(0.35, 0.9, s));
+}
+/** Cane woven over and under, an inch to the pair. Between strands there is nothing. */
+vec4 cane(vec3 c, vec2 p) {
+  vec2 q = p / 0.85, f = abs(fract(q) - 0.5) * 2.0; float s = fwidth(q.x) + fwidth(q.y), over = mod(floor(q.x) + floor(q.y), 2.0), open = step(0.56, min(f.x, f.y)) * step(s, 0.9);
+  float shade = over > 0.5 ? 1.0 - 0.5 * f.x * f.x : 1.0 - 0.5 * f.y * f.y; return vec4(c * mix(shade, 0.8, clamp(s, 0.0, 1.0)), open);
+}
+/** What colors sunlight that came through the room's stained glass. The glass is rippled, so its picture lands blurred. */
+vec3 stained(vec3 at) {
+  if (stainBox.x == stainBox.y) return vec3(1.0);
+  bool x = stainPlane.x < 0.5; float t = x ? (stainPlane.y - at.x) / sunDir.x : (stainPlane.y - at.z) / sunDir.z;
+  vec3 hit = at + sunDir * t; vec2 q = vec2((x ? hit.z : hit.x) - stainBox.x, hit.y - stainBox.z) / vec2(stainBox.y - stainBox.x, stainBox.w - stainBox.z);
+  if (t <= 0.0 || any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) return vec3(1.0);
+  return pow(textureLod(stain, vec2(q.x, 1.0 - q.y), 4.0).rgb, vec3(2.2)) * 0.9;
+}
 /** A gradient light throws a different color from each zone along it; the bake kept each zone's share of what lands here. */
 vec3 blend(int z) {
   vec4 s = texture(shares, vec3(vUv, float(z)));
@@ -70,12 +119,15 @@ float layer(int i) { float v = texture(light, vec3(vUv, float(i))).r; return v *
 void main() {
   vec3 at = vPos * 12.0;
   bool hung = finish.x > 3.5 && finish.x < 4.75;
-  float lip = at.y > 87.5 ? 5.6 : 0.0; // crown molding goes with its wall
-  vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
-  float top = mix(min(roof.x, roof.y + roof.z * (at.z - roof.w)) / 12.0, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)));
-  if (vPos.y > mix(cut, top, focus * inFocus)) discard;
+  if (vPos.y > topAt(at, hung)) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
-  if (finish.x > 7.5) base = albedo;
+  vec2 face = abs(n.x) > 0.5 ? at.zy : at.xy;
+  if (finish.x > 12.5) { vec4 c = cane(albedo, abs(n.y) > 0.6 ? at.xz : face); if (c.a > 0.5) discard; base = c.rgb; }
+  else if (finish.x > 11.5) base = penny(albedo, abs(n.y) > 0.6 ? at.xz : face);
+  else if (finish.x > 10.5) base = fluted(albedo, face, 0.88, 5.85, 0.3);
+  else if (finish.x > 9.5) base = fluted(albedo, face, 1.0, 48.0, 47.5);
+  else if (finish.x > 8.5) base = marble(albedo, at.xz);
+  else if (finish.x > 7.5) base = albedo;
   else if (finish.x > 6.5) base = quilt(albedo, vPos);
   else if (finish.x > 5.5) base = hide(albedo, vPos);
   else if (finish.x > 4.75) base = haze(albedo, vPos.xz);
@@ -90,7 +142,7 @@ void main() {
   float ao = layer(0) * aoScale;
   vec3 lit = vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * (0.16 * ao + layer(1) * skyScale * 2.1), sheen = vec3(0.0);
   float sun = max(dot(n, sunDir), 0.0) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
-  lit += sunColor * (sun + indoors * texture(bounce, vUv).rgb);
+  lit += sunColor * (sun * (sun > 0.0 ? stained(at) : vec3(1.0)) + indoors * texture(bounce, vUv).rgb);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= count) break;
     if (baked[i] < 0) continue;
@@ -98,11 +150,67 @@ void main() {
     lit += e;
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
-  if (finish.x > 7.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
+  if (finish.x > 7.5 && finish.x < 8.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
   float k = mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim;
   vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
+
+/** Glass is left out of the light map and drawn over the room: clear panes and globes that show mostly at their rims, and stained glass lit by the sky behind it. */
+const glassFragment = `
+precision highp float;
+uniform float fill, indoors, opacity, dim; uniform vec3 skyColor, sunColor, sunDir; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane;
+uniform int count, baked[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}];
+varying vec3 vPos, vNormal, vEye, albedo, finish;
+${CUTAWAY}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float ripple(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+void main() {
+  vec3 at = vPos * 12.0;
+  if (vPos.y > topAt(at, false)) discard;
+  vec3 n = normalize(vNormal), eye = normalize(vEye), lamp = vec3(0.0), spark = vec3(0.0);
+  if (dot(n, eye) < 0.0) n = -n;
+  float rim = pow(1.0 - dot(n, eye), 3.0);
+  for (int i = 0; i < ${MAX}; i++) {
+    if (i >= count) break;
+    if (baked[i] < 0) continue;
+    vec3 d = lightPos[i] - vPos; lamp += lightColor[i] * 5.0 / (dot(d, d) + 5.0);
+    spark += lightColor[i] * pow(max(dot(n, normalize(normalize(d) + eye)), 0.0), 60.0) * 4.0 / (dot(d, d) + 5.0);
+  }
+  vec3 air = vec3(0.034, 0.038, 0.045) * fill + skyColor * indoors * fill * 0.4, c; float a;
+  if (finish.x > 1.5) {
+    vec2 q = vec2((stainPlane.x < 0.5 ? at.z : at.x) - stainBox.x, at.y - stainBox.z) / vec2(stainBox.y - stainBox.x, stainBox.w - stainBox.z);
+    vec4 t = texture2D(stain, vec2(q.x, 1.0 - q.y)); t.rgb = pow(t.rgb, vec3(2.2));
+    float near = clamp(1.5 - 1.2 * fwidth(at.y), 0.0, 1.0), wave = mix(0.5, 0.6 * ripple(at.zy * vec2(3.2, 4.4) + at.x) + 0.4 * ripple(at.zy * 8.1), near), trees = ripple(q * vec2(7.0, 5.0) + 3.0) * 0.7 + ripple(q * 17.0) * 0.3;
+    vec3 behind = skyColor * indoors * mix(vec3(0.19, 0.215, 0.205) * (0.6 + trees), vec3(1.25, 1.36, 1.5), smoothstep(0.52, 0.9, q.y + 0.22 * (trees - 0.5)));
+    behind += sunColor * 0.10 * smoothstep(-0.2, 0.8, abs(stainPlane.x < 0.5 ? sunDir.x : sunDir.z)); // sun caught in the ripples
+    c = t.rgb * (behind * mix(0.55 + 0.9 * wave, 0.9, t.a) + (air * 0.35 + lamp * 0.9) * mix(0.12, 0.7, t.a)) + spark * 0.25 + 0.02 * air;
+    a = 1.0;
+  } else {
+    a = mix(finish.x, 0.85, rim);
+    c = albedo * (air * mix(0.75, 1.5, rim) + lamp * (0.35 + 2.0 * finish.x)) + spark * 1.5;
+    a = clamp(a + 0.5 * max(spark.r, spark.g) , 0.0, 0.95);
+  }
+  c = 1.0 - exp(-c * mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim * 1.35);
+  gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
+}`;
+
+/** The room again, as its mirrors show it: the light version drawn where its reflection stands, kept only where the line from the eye crosses a mirror, and pressed flat against the glass in depth so faucets and towels in front still cover it. */
+const REFLECTED = {
+  vertexShader: vertexShader.replace("void main() {", "uniform vec3 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
+  q.xz -= 2.0 * (dot(mirror.xy, q.xz) - mirror.z) * mirror.xy;
+  vSeen = q; vEye = cameraPosition - place - q; vEye.xz -= 2.0 * dot(mirror.xy, vEye.xz) * mirror.xy;
+  gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
+  fragmentShader: fragmentShader.replace("void main() {", `uniform vec3 mirror, place; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
+void main() {
+  vec3 from = cameraPosition - place, way = vSeen - from; float along = dot(mirror.xy, way.xz), t = (mirror.z - dot(mirror.xy, from.xz)) / along;
+  if (along >= 0.0 || t <= 0.0 || t >= 1.0) discard;
+  vec3 hit = (from + way * t) * 12.0; bool shows = false;
+  for (int i = 0; i < ${MIRRORS}; i++) { float side = abs((abs(mirror.x) > 0.5 ? hit.z : hit.x) - panes[i].x), r = panes[i].y; if (side < r && hit.y > panes[i].z && hit.y < panes[i].w - r + sqrt(r * r - side * side)) shows = true; }
+  if (!shows) discard;
+  float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`)
+    .replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
+};
 
 /** Sunlight after its first hit, traced for a grid of sun positions through the year. The live position blends the four around it into one texture, redone only when the sun moves; cloud then just scales it with the direct sun. */
 class Bounce {
@@ -170,16 +278,16 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
   };
   const [gltf, light, shares] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, Math.max(1, meta.layers.filter((l) => l.zones).length), THREE.RGBAFormat)]);
   gltf.scene.updateMatrixWorld(true);
-  const surfaces = [], shades = {}, loose = {};
+  const surfaces = [], panes = [], shades = {}, loose = {};
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^matic/.test(p.name))?.name.replace(/\d{3}$/, "");
     if (own) (loose[own] ??= []).push(paint(geometry, o.material.color));
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
-      const n = geometry.attributes.position.count, { r, g, b } = o.material.color;
-      for (const [name, v] of [["tint", [r, g, b]], ["gloss", FINISH[o.material.name] ?? [0, 1, 0]]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
-      surfaces.push(geometry);
+      const n = geometry.attributes.position.count, { r, g, b } = o.material.color, glass = GLASS[o.material.name];
+      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, 0, 0] : FINISH[o.material.name] ?? [0, 1, 0]]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
+      (glass ? panes : surfaces).push(geometry);
     }
   });
   for (const [key, parts] of Object.entries(shades)) {
@@ -187,25 +295,39 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
     for (const g of parts) for (const name of Object.keys(g.attributes)) if (!["position", "normal", ...(paper ? ["color"] : [])].includes(name)) g.deleteAttribute(name);
     shades[key] = Object.assign(mergeGeometries(parts), { userData: { paper } });
   }
-  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), loose: Object.fromEntries(Object.entries(loose).map(([name, parts]) => [name, mergeGeometries(parts)])), shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
+  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), panes: panes.length ? mergeGeometries(panes.map((g) => { for (const name of Object.keys(g.attributes)) if (!["position", "normal", "tint", "gloss"].includes(name)) g.deleteAttribute(name); return g; })) : new THREE.BufferGeometry(), loose: Object.fromEntries(Object.entries(loose).map(([name, parts]) => [name, mergeGeometries(parts)])), shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
 }
 
 /** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when the room is first opened. */
 export async function loadRoom(json, id) {
   const meta = await json(`${id}/room.json`), far = await loadDetail(meta, `${id}/far`, meta.far, meta.far, `${id}/sun/far/`);
+  const stain = meta.stain && Object.assign(await new THREE.TextureLoader().loadAsync(`${id}/${meta.stain.image}`), { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true });
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   let full;
   return {
-    id, layers, far, edges: meta.edges, roof: meta.roof, shown: far,
+    id, layers, far, edges: meta.edges, roof: meta.roof, mirrored: !!meta.mirrors, shown: far,
     full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`).catch((error) => { full = undefined; throw error; })),
     build(floorUniforms, inFocus) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
       const uniforms = this.uniforms = {
         ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus,
         roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
+        stain: { value: stain ?? null }, stainBox: { value: new THREE.Vector4(...(meta.stain?.box ?? [0, 0, 0, 0])) }, stainPlane: { value: new THREE.Vector2(...(meta.stain?.plane ?? [0, 0])) },
         aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale },
       };
-      return new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
+      const mesh = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
+      this.panes = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
+      this.panes.renderOrder = 4;
+      mesh.add(this.panes);
+      if (meta.mirrors) {
+        const { normal: [x, z], at, panes } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, opacity = { value: 0 };
+        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector3(x, z, (at * (x + z)) / 12) }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
+        reflection.renderOrder = 2;
+        reflection.frustumCulled = false; // it is drawn far from where its corners are
+        mesh.add(reflection);
+        this.tend = () => { opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
+      }
+      return mesh;
     },
   };
 }

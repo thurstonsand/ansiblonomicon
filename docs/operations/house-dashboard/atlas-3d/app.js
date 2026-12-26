@@ -137,7 +137,7 @@ function applySky() {
   shared.snow.value = now.snow ? 0.92 : 0;
   if (now.sun[0] > 0.002 || !applySky.cast) castShadow(now.direction);
   applySky.cast = true;
-  aiming = Promise.all(modeled.map((m) => m.shown.bounce.aim(renderer, now))).then((shown) => { if (shown.some(Boolean)) dirty = true; });
+  aiming = Promise.all(modeled.flatMap((m) => (m.mirrored && m.shown !== m.far ? [m.shown, m.far] : [m.shown])).map((detail) => detail.bounce.aim(renderer, now))).then((shown) => { if (shown.some(Boolean)) dirty = true; });
   const [bx, bz] = bearing(w.from + 180), speed = w.wind * 1.467 * 0.6;
   weather.uniforms.wind.value.set(bx * speed, bz * speed);
   weather.uniforms.amount.value = now.rain;

@@ -54,7 +54,7 @@ const vault = (z) => Math.min(204, 96 + 0.83 * (z - 190));
 const TALL = { "dining table": 30, "couch chaise": 17, couch: 30, tv: 48, bed: 24, "LC4 Chaise": 20, table: 30, "cooktop counter": 36, "sink counter": 36, "fridge counter": 36, fridge: CUT + 14, cooktop: 37, sink: 36.5, "full height cabinet": CUT + 14, oven: CUT + 14 };
 const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1b1e20, "dining table": 0x7a5a40, table: 0x7a5a40, "LC4 Chaise": 0x3a3d3f, cooktop: 0x202325, sink: 0x8f979b, oven: 0x3b4043, fridge: 0xa9b0b3 };
 // Inches off the floor for the bulb, by fixture symbol.
-const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 34, "mdi:light-recessed": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
+const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 34, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
 
 const vertexShader = `
 attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec4 sides; uniform vec3 place;
@@ -127,6 +127,7 @@ void main() {
   lit += sunColor * max(dot(n, sunDir), 0.0) * sunlight(vWorld, n) * (1.0 - capped);
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= count) break;
+    if (layer[i] < 0) continue; // only the traced rooms know where this one shines
     vec3 d = lightPos[i] - vPos; float r2 = dot(d, d); vec3 l = d / sqrt(r2 + 0.01);
     float seen = texture(maps, vec3(uv, float(layer[i]))).r;
     float shape = 1.0;
@@ -264,7 +265,7 @@ export class Floor {
       bounding([Math.min(x1, x2), Math.min(z1, z2), Math.abs(x2 - x1), Math.abs(z2 - z1)], 5, box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"), box(...long, HEAD, RAISED, wallColor, "header"), box(...long, FULL, FULL + 0.6, 0x4b5358, "lintel"));
     }
     for (const [x1, z1, x2, z2] of this.data.doors) {
-      const at = [(x1 + x2) / 2, (z1 + z2) / 2, Math.max(x2 - x1, 6), Math.max(z2 - z1, 6)];
+      const at = [(x1 + x2) / 2, (z1 + z2) / 2, x2 - x1 || 6, z2 - z1 || 6];
       bounding([x1, z1, x2 - x1, z2 - z1], 5, box(...at, HEAD, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel"));
     }
     const room = (x, z) => slabs.find(({ rect: [a, b, w, d] }) => x > a && z > b && x < a + w && z < b + d)?.room;
@@ -631,6 +632,7 @@ export class Floor {
   show(room, detail) {
     room.shown = detail;
     this.group.getObjectByName(room.id).geometry = detail.surface;
+    room.panes.geometry = detail.panes;
     for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture]]) room.uniforms[name].value = value;
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
@@ -702,6 +704,7 @@ export class Floor {
     let moving = false, live = false, count = 0;
     const used = new Set(), homes = [];
     for (const m of this.modeled.values()) for (const c of m.uniforms.zoneColor.value) c.set(0, 0, 0);
+    for (const m of this.modeled.values()) m.tend?.();
     this.time = time;
     for (const update of this.updates) {
       const r = update(states, time, dt);

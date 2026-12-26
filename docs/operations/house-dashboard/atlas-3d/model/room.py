@@ -124,17 +124,21 @@ def weld(objects):
 
 
 keep = [weld(keep), weld(skirts)]
-for x, z, w, d in R.FLOORS:
+for x, z, w, d, *tile in R.FLOORS:
     keep.append(
         quad(
             "floor",
             [(x, z, 0.3), (x + w, z, 0.3), (x + w, z + d, 0.3), (x, z + d, 0.3)],
             (0, 0, 1),
-            "floor",
+            tile[0] if tile else "floor",
         )
     )
 pieces, glows, loose, only = R.furnish(floor)
 keep += pieces
+# glass is drawn by the page over the baked room; only stained glass changes the light that comes through it
+panes = R.panes() if hasattr(R, "panes") else []
+for o in panes:
+    o.hide_render = o.data.materials[0].name != "stain"
 for g in glows:
     g.visible_diffuse = g.visible_shadow = g.name in {"glow:" + e for e in papers}
 lights.elsewhere(floor)
@@ -191,6 +195,20 @@ def cull(o):
     rays = rng.normal(size=(20, 3))
     rays /= np.linalg.norm(rays, axis=1)[:, None]
     rays = [Vector(r) for r in rays]
+
+    def shows(f):
+        """A wall mostly behind a cabinet or tile can still show along an edge, between the few spots sampled above."""
+        if f.calc_area() < 100 * IN**2:
+            return False
+        a, b, c = [v.co for v in f.verts]
+        for i in range(1, 24):
+            for j in range(1, 24 - i):
+                p = a + (b - a) * i / 24 + (c - a) * j / 24
+                d = f.normal
+                if tree.ray_cast(p + d * 0.02 * IN, d, 6 * IN)[0] is None:
+                    return True
+        return False
+
     for f in bm.faces:
         c, n = f.calc_center_median(), f.normal
         free = tried = 0
@@ -200,7 +218,7 @@ def cull(o):
                 if d.dot(n) > 0.15:
                     tried += 1
                     free += tree.ray_cast(p + n * 0.02 * IN, d, 6 * IN)[0] is None
-        if free < 0.05 * tried:
+        if free < 0.05 * tried and not shows(f):
             gone.append(f)
     print("culled", len(gone), "of", len(bm.faces))
     bmesh.ops.delete(bm, geom=gone, context="FACES")
@@ -553,6 +571,8 @@ sun = bpy.data.objects.new("sun", d)
 S.collection.objects.link(sun)
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT + "/sun/far")
+if hasattr(R, "STAIN"):
+    R.picture().save(f"{OUT}/{R.STAIN['image']}", quality=92, method=6)
 suns = []
 S.cycles.samples = max(64, SAMPLES // 2)
 for r, dec in enumerate(DECS):
@@ -601,6 +621,8 @@ json.dump(
         "edges": R.EDGES,
         "roof": R.ROOF,
         "canvas": R.CANVAS,
+        "mirrors": getattr(R, "MIRRORS", None),
+        "stain": getattr(R, "STAIN", None),
         "size": SIZE,
         "far": FAR,
         "layers": layers,
@@ -611,8 +633,8 @@ json.dump(
 for m in room.data.materials:
     m.node_tree.nodes.remove(m.node_tree.nodes.active)
 for name, objects in (
-    ("full", (room, *glows, *loose)),
-    ("far", (far, *far_glows, *far_loose)),
+    ("full", (room, *glows, *loose, *panes)),
+    ("far", (far, *far_glows, *far_loose, *(o for o in panes if not o.hide_render))),
 ):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:
