@@ -97,6 +97,36 @@ def slope_outside(slabs):
     return finish(bm, "shell", "ground")
 
 
+def prism(points, z0, z1, mat):
+    """An upright outline of (x, y) points given depth from z0 to z1: a gable, or a vaulted ceiling seen end on."""
+    bm = bmesh.new()
+    near, far = ([bm.verts.new(at(x, z, y)) for x, y in points] for z in (z0, z1))
+    n = len(points)
+    for i in range(n):
+        k = (i + 1) % n
+        bm.faces.new((near[i], near[k], far[k], far[i]))
+    for ring in (near, far):
+        bm.faces.new(ring)
+    return finish(bm, "shell", mat)
+
+
+def gable(g):
+    """A room's ridged ceiling, its ridge along z, and the walls that close its ends above the rest."""
+    x, z, w, d = g["rect"]
+    ridge = g["ridge"]
+    reach = max(ridge - x, x + w - ridge) + 4
+    line = [
+        (a, g["foot"] + g["slope"] * (w / 2 - abs(a - ridge)))
+        for a in (ridge - reach, ridge, ridge + reach)
+    ]
+    roof = [*line, *((a, y + 7) for a, y in reversed(line))]
+    return [prism(roof, z - 3.5, z + d + 6.5, "ceiling")] + [
+        prism(shape, *front["z"], "wall")
+        for front in g["fronts"]
+        for shape in front["solid"]
+    ]
+
+
 def build(room):
     """Returns the data of the floor `room` is on and the whole house as slabs, set so that floor is at zero."""
     house = json.load(open("dist/house.json"))
@@ -153,7 +183,9 @@ def build(room):
             if y and w[1] == 182.8 and w[0] > 700:
                 continue
             rect(span(w), y, y + (w[4] if len(w) > 4 else SILL), "wall")
-            rect(span(w), y + HEAD, y + UP, "wall")
+            head = w[5] if len(w) > 5 else HEAD
+            if head < FULL:
+                rect(span(w), y + head, y + UP, "wall")
         for d in floor["doors"]:
             rect(
                 span(d),
@@ -161,6 +193,9 @@ def build(room):
                 y + UP,
                 "wall",
             )
+    gables = main.get("gables", [])
+    for g in gables:
+        shell += gable(g)
     for s in main["slabs"]:
         r = [s["rect"][0] - 3.5, s["rect"][1] - 3.5, s["rect"][2] + 7, s["rect"][3] + 7]
         rect(r, -6, -0.05, "floor")
@@ -170,6 +205,7 @@ def build(room):
             "living_room",
             "foyer",
             "main_bedroom",
+            *(g["room"] for g in gables),
         ):
             rect(r, height(s["room"]), UP, "ceiling")
     for s in second["slabs"]:
