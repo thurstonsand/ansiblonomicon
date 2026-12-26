@@ -97,8 +97,7 @@ mode = "0755"
 [bootstrap.linux.systemd.units.amp-remote]
 description = "Amp outbound remote development for pod042"
 after = ["dev.mise.desktop-session.service"]
-requires = ["dev.mise.desktop-session.service"]
-part_of = ["dev.mise.desktop-session.service"]
+wants = ["dev.mise.desktop-session.service"]
 exec_start_pre = ["/usr/bin/test -f %h/.local/share/amp/secrets.json"]
 exec_start = "~/.amp/bin/amp --no-tui --remote-control-terminal --remote-control-portals --discover-dirs --desktop --runner-id pod042"
 working_directory = "~/code"
