@@ -523,7 +523,7 @@ export class Floor {
   /** Full-height geometry that blocks the sun, whatever is cut away on screen. */
   casters() {
     const { walls, windows, doors, slabs, voids } = this.data, wide = (a, b, t) => Math.max(Math.abs(b - a), t), parts = [];
-    const living = ([x, z]) => this.id === "second" && x > 640 && x < 900 && z < 186;
+    const living = ([x, z]) => this.id === "second" && x > 630 && x < 900 && z < 186;
     for (const w of walls) {
       if (living(w)) continue;
       if (this.id !== "second" || w[0] !== 920.3) { parts.push(slab(w, -6, FULL + 9, 0)); continue; }
@@ -541,12 +541,12 @@ export class Floor {
       parts.push(box(...at, -6, low, 0), box(...at, HEAD, FULL + 9, 0));
     }
     for (const [x1, z1, x2, z2] of doors) {
-      const solid = this.id === "basement" || z1 > 700 || x1 === x2;
+      const solid = this.id === "basement" || z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
       parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5), solid ? 0 : HEAD, FULL + 9, 0));
     }
     const grow = ([x, z, w, d]) => slab([x - 9, z - 9, w + 18, d + 18], FULL, FULL + 9, 0);
     for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow));
-    for (const v of voids) if (v[0] !== 648.3) parts.push(grow(v));
+    for (const v of voids) if (v[0] !== 630.9) parts.push(grow(v));
     return mergeGeometries(parts);
   }
 
