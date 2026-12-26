@@ -110,21 +110,32 @@ def prism(points, z0, z1, mat):
     return finish(bm, "shell", mat)
 
 
-def gable(g):
+def gable(g, y0=0):
     """A room's ridged ceiling, its ridge along z, and the walls that close its ends above the rest."""
     x, z, w, d = g["rect"]
     ridge = g["ridge"]
     reach = max(ridge - x, x + w - ridge) + 4
     line = [
-        (a, g["foot"] + g["slope"] * (w / 2 - abs(a - ridge)))
+        (a, y0 + g["foot"] + g["slope"] * (w / 2 - abs(a - ridge)))
         for a in (ridge - reach, ridge, ridge + reach)
     ]
     roof = [*line, *((a, y + 7) for a, y in reversed(line))]
     return [prism(roof, z - 3.5, z + d + 6.5, "ceiling")] + [
-        prism(shape, *front["z"], "wall")
+        prism([(a, y0 + y) for a, y in shape], *front["z"], "wall")
         for front in g["fronts"]
         for shape in front["solid"]
     ]
+
+
+def gabled(floor, s):
+    """Whether a slab lies under one of its floor's gables. A gable may cover only part of a room."""
+    x, z, w, d = s["rect"]
+    return any(
+        g["room"] == s["room"]
+        and abs(x + w / 2 - g["rect"][0] - g["rect"][2] / 2) < g["rect"][2] / 2
+        and abs(z + d / 2 - g["rect"][1] - g["rect"][3] / 2) < g["rect"][3] / 2
+        for g in floor.get("gables", [])
+    )
 
 
 def build(room):
@@ -193,23 +204,21 @@ def build(room):
                 y + UP,
                 "wall",
             )
-    gables = main.get("gables", [])
-    for g in gables:
-        shell += gable(g)
+        for g in floor.get("gables", []):
+            shell += gable(g, y)
     for s in main["slabs"]:
         r = [s["rect"][0] - 3.5, s["rect"][1] - 3.5, s["rect"][2] + 7, s["rect"][3] + 7]
         rect(r, -6, -0.05, "floor")
-        if s["room"] not in (
+        if not gabled(main, s) and s["room"] not in (
             "wood_deck",
             "covered_deck",
             "living_room",
             "foyer",
             "main_bedroom",
-            *(g["room"] for g in gables),
         ):
             rect(r, height(s["room"]), UP, "ceiling")
     for s in second["slabs"]:
-        if height(s["room"]) != FULL:
+        if height(s["room"]) != FULL and not gabled(second, s):
             x, z, w, d = s["rect"]
             rect(
                 (x - 3.5, z - 3.5, w + 7, d + 7),
