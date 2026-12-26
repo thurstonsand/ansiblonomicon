@@ -46,6 +46,18 @@ A light added to Home Assistant after the plan was measured goes in the room fil
 - **Stained glass**: `STAIN` and `picture()` give the window's place and its picture; alpha is how milky the glass is. It colors the daylight in the bake and the live sunlight.
 - **Tile**: give a rectangle in `FLOORS` a fifth value to name its material. `marble`, `penny`, `ribs` and `courses` are drawn by the page from house coordinates; their colors come from `PALETTE`.
 
+## Two storeys, front doors and robots
+
+`model/foyer.py`, `rooms/foyer.mjs` and `rooms/landing.mjs` use all of these.
+
+- **A room open to the floor above**: set `RISE` to the upper floor's height and `CLOSE` to keep the corners of its light version. The lower room draws everything in the open well; the upper one draws only what stands on its own floor. The second floor's view then shows the lower room as high as its own walls.
+- **A step in the ceiling**: a `ROOF` whose slope is 1000 is a step at its start. List each step in `BENDS`. Where a wall ends below the ceiling, as at an alcove, add `[x, z, width, depth, height]` to the plan's `stops`.
+- **Front doors**: a fifth value on a plan door is its head height and lets daylight in through its glass. Return its leaves as `leaf`, which swings, and `leaf_fixed`, each hung at the origin and running toward -x.
+- **A leaning mirror**: `MIRRORS` takes `lean` in degrees and `corner`, the radius of a rounded rectangle.
+- **Wall thermostats**: give the fixture two more values in `at`, its height and 1 or -1 for the way along z it faces, and the page lights its display.
+- **Robots**: `robots` gives a vacuum the `lane` it drives and the heading it is `parked` at. `F.matic(face="dog")` is the second floor's.
+- **Tall rooms**: a third value in `angle` is how many inches of the room's height to fit on screen.
+
 ## Where rooms meet
 
 - The middle of a shared wall is the border. Each room models its own side: wall face, baseboard, casing, and its half of the opening's jambs and floor. The living room and main bedroom already cover the full depth of their openings, so stop at the wall face there until the coordinating thread joins them.
