@@ -814,6 +814,55 @@ def register(x, z, along, mat):
     return spun(o, x, z, 0 if along == "x" else 90)
 
 
+def bath_fan(x, z, ceiling, along="x", light=False):
+    """Panasonic's WhisperFit DC grille, 13 in square and 1 3/8 in deep, slats running `along`. The FV-0511VF1 has slats all the way across; the FV-0511VFL1 (`light`) has a 4 1/2 in light panel in the middle of the same grille. Returns the grille's parts and the panel, None without one, so the panel can be lit by itself."""
+    square = lambda r: [
+        (x + a * r, z + b * r) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    ]
+    profile = ((6.5, 0), (6.5, 0.35), (4.9, 1.375), (4.4, 1.375), (4.4, 0.5))
+    bm = bmesh.new()
+    rings = [
+        [bm.verts.new(at(a, b, ceiling - drop)) for a, b in square(r)]
+        for r, drop in profile
+    ]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(4):
+            bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
+    parts = [
+        finish(bm, "grille", "white"),
+        quad(
+            "fan", [(a, b, ceiling - 0.5) for a, b in square(4.4)], (0, 0, -1), "dark"
+        ),
+        quad("back", [(a, b, ceiling) for a, b in square(6.5)], (0, 0, 1), "cut"),
+    ]
+    half = 2.25
+    slats = []
+    for i in range(17):
+        v = (i - 8) * 0.5
+        runs = (
+            [(-4.4, -half), (half, 4.4)] if light and abs(v) < half else [(-4.4, 4.4)]
+        )
+        slats += [
+            box(
+                "slat",
+                x + (a + b) / 2,
+                z + v,
+                b - a,
+                0.24,
+                ceiling - 1.33,
+                ceiling - 0.8,
+                "white",
+            )
+            for a, b in runs
+        ]
+    parts += spun(slats, x, z, 0 if along == "x" else 90)
+    if not light:
+        return parts, None
+    return parts, box(
+        "light panel", x, z, 2 * half, 2 * half, ceiling - 1.55, ceiling - 0.8, "white"
+    )
+
+
 def outlet(x, z, along):
     return [
         box(
