@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-gateway="$HOME/.local/libexec/waymote/waymote-gateway"
+gateway="$HOME/.local/share/mise/shims/waymote-gateway"
 case "${1:-}" in
   -version|--version|-h|-help|--help) exec "$gateway" "$@" ;;
 esac

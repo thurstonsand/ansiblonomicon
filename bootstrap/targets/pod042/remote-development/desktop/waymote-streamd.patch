@@ -1,0 +1,41 @@
+diff --git a/main.zig b/main.zig
+index f79aa77..2529051 100644
+--- a/main.zig
++++ b/main.zig
+@@ -453,7 +453,8 @@ fn rearmCapture(self: *Stream) !void {
+ 
+ fn setOutputMode(self: *Stream, mode: OutputMode) !void {
+     if (self.output_mode) |current| {
+-        if (std.meta.eql(current, mode)) return;
++        // Another client may have resized the output since this mode was applied.
++        if (std.meta.eql(current, mode) and self.width == mode.width and self.height == mode.height) return;
+     }
+     if (!self.output_management.available()) return error.OutputManagementUnavailable;
+     const new_video_generation = modeRequiresVideoGeneration(
+@@ -693,6 +694,12 @@ fn damagedRows(with_damage: bool, first_row: u32, end_row: u32, height: u32) Vid
+ 
+ fn submitFrame(self: *Stream) void {
+     const mapping = self.mapping orelse return self.fail(error.MissingCaptureBuffer);
++    // The encoders read BGRX; wlroots' GLES2 renderer captures RGBX on some GPUs.
++    if (self.capture_format == .abgr8888 or self.capture_format == .xbgr8888) {
++        for (std.mem.bytesAsSlice(u32, mapping)) |*pixel| {
++            pixel.* = (pixel.* & 0xff00ff00) | ((pixel.* & 0xff) << 16) | ((pixel.* >> 16) & 0xff);
++        }
++    }
+     var timestamp: std.os.linux.timespec = undefined;
+     _ = std.os.linux.clock_gettime(.MONOTONIC, &timestamp);
+     const capture_nanos: u64 = @as(u64, @intCast(timestamp.sec)) * std.time.ns_per_s +
+@@ -894,10 +901,9 @@ fn frameListener(
+ ) void {
+     switch (event) {
+         .buffer => |buffer| {
+-            // Both formats are byte-ordered BGRX/BGRA on little-endian Linux;
+-            // FFmpeg's bgra input ignores the unused alpha byte for H.264.
+-            if (buffer.format != .argb8888 and buffer.format != .xrgb8888) {
+-                return self.fail(error.UnsupportedPixelFormat);
++            switch (buffer.format) {
++                .argb8888, .xrgb8888, .abgr8888, .xbgr8888 => {},
++                else => return self.fail(error.UnsupportedPixelFormat),
+             }
+             self.ensureBuffer(buffer.width, buffer.height, buffer.stride, buffer.format) catch |err| {
+                 self.fail(err);

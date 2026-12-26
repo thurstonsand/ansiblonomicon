@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Rebuilds the capture half of the installed Waymote release with waymote-streamd.patch.
+set -euo pipefail
+patch_file="$(realpath "$(dirname "$0")/waymote-streamd.patch")"
+version=$(waymote-gateway -version | awk '{print $2}')
+source=$(mktemp -d)
+trap 'rm -rf "$source"' EXIT
+git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v$version" https://github.com/rockorager/waymote.git "$source"
+cd "$source"
+git apply "$patch_file"
+zig build install -Doptimize=ReleaseSafe -Dversion="$version"
+destination="$HOME/.local/libexec/waymote"
+mkdir -p "$destination"
+install -m 0755 zig-out/bin/waymote-streamd "$destination/waymote-streamd.next"
+mv "$destination/waymote-streamd.next" "$destination/waymote-streamd"
