@@ -432,13 +432,13 @@ def six_panel(x, z, w, y1, rot):
         L_("stile", a, b, 0.6, y1, 1.4)
         for a, b in ((0, s), (m - s / 2, m + s / 2), (w - s, w))
     ]
+    o.append(L_("slab", 0.2, w - 0.2, 0.8, y1 - 0.2, 0.7))
     rows = ((8.6, 32), (39.5, 64), (68, y1 - 5))
     for a, b in ((s, m - s / 2), (m + s / 2, w - s)):
         edges = [0.6, *(v for r in rows for v in r), y1]
         o += [L_("rail", a, b, p, q, 1.4) for p, q in zip(edges[::2], edges[1::2])]
         for p, q in rows:
             o += [
-                L_("panel", a, b, p, q, 0.7),
                 L_("field", a + 1.5, b - 1.5, p + 1.5, q - 1.5, 1.2),
             ]
     for d in (-1, 1):
@@ -553,7 +553,7 @@ def vanity(x0, x1):
     z, back, top = 473.4, WALL - 0.6, 36
     mid, w, d = (x0 + x1) / 2, x1 - x0, back - z
     o = [
-        box("case", mid, z + 1.2 + (d - 1.2) / 2, w - 1.6, d - 1.2, 6, 29, "cabinet"),
+        box("case", mid, z + 1.2 + (d - 1.2) / 2, w - 0.2, d - 1.2, 6, 29, "cabinet"),
         box("rail", mid, z + 0.5, w - 1.6, 1, 32.9, top - 1.3, "cabinet"),
         box("rail", mid, z + 0.5, w - 1.6, 1, 6, 7.4, "cabinet"),
     ]
@@ -562,11 +562,11 @@ def vanity(x0, x1):
         for x in (x0 + 0.9, x1 - 0.9)
         for dz in (0.9, d - 0.9)
     ]
+    # solid ends either side of the basins, since the inside of a hollow one would darken the light map
     o += [
-        box("side", x, z + d / 2, 0.8, d - 2, 6, top - 1.3, "cabinet")
-        for x in (x0 + 0.5, x1 - 0.5)
+        box("end", x, z + 1.2 + (d - 1.2) / 2, 4, d - 1.2, 29, top - 1.3, "cabinet")
+        for x in (x0 + 2.1, x1 - 2.1)
     ]
-    o += [box("back", mid, back - 0.5, w - 2, 0.8, 6, 30, "cabinet")]
     door = (w / 2 - 1.8 - 11.2) / 2
     for s in (-1, 1):
         near, far = mid + s * 11.2, mid + s * (11.2 + 2 * door)
