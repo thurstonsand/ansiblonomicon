@@ -275,7 +275,7 @@ export class Floor {
     if (this.id === "basement") this.rails(parts, [[349, 28, 757, 28], [349, 28, 349, 180], [757, 28, 757, 180]]);
     for (const f of fixtures) if (f.entity.startsWith("light.")) this.lamp(f, parts);
     this.mesh(mergeGeometries(parts));
-    if (this.modeled) this.group.add(...this.modeled.build(this.uniforms, this.inFocus));
+    if (this.modeled) this.group.add(this.surface = this.modeled.build(this.uniforms, this.inFocus));
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
     const glass = new THREE.MeshBasicMaterial({ color: 0x9cc4dd, transparent: true, opacity: 0.2, depthWrite: false });
@@ -400,7 +400,7 @@ export class Floor {
 
   /** The main floor robot, modeled in Blender. It idles in its dock, or works the open floor behind the couch. */
   matic(f) {
-    const robot = this.mesh(this.modeled.robot), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
+    const robot = this.robot = this.mesh(this.modeled.shown.robot), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(20 * FT, 24 * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity: this.uniforms.opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
     shade.position.y = 0.6 * FT;
     robot.add(light, shade);
@@ -510,7 +510,7 @@ export class Floor {
   lamp(f, parts) {
     const metal = 0x4a5155, h = BULB[f.icon] ?? 58;
     f.height = h;
-    const shade = this.modeled?.shade(f.entity);
+    const shade = this.modeled?.shown.shade(f.entity);
     if (shade) return this.lightUp(f, shade);
     const glow = [];
     const add = (g) => glow.push(g);
@@ -564,6 +564,15 @@ export class Floor {
     return bounds;
   }
 
+  /** Swaps the modeled room between its full version and the light one. */
+  show(detail) {
+    this.modeled.shown = detail;
+    this.surface.geometry = detail.surface;
+    Object.assign(this.surface.material.uniforms, { light: { value: detail.light }, bounce: { value: detail.bounce.target.texture } });
+    this.robot.geometry = detail.robot;
+    for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
+  }
+
   setFocus(room) {
     this.inFocus.value = room === this.modeled?.id ? 1 : 0;
     for (const fan of this.fans) fan.open.value = room === fan.room ? 1 : 0;
@@ -578,7 +587,7 @@ export class Floor {
 
   /** What the rest of the room throws on a paper shade, from the same traced layers as the walls beside it. */
   surround({ fixture, paper: { around } }, count) {
-    const u = this.uniforms, { layers } = this.modeled, near = (id) => layers.get(id).near[fixture.entity], sky = u.skyColor.value, sun = u.sunColor.value, [r, g, b] = this.modeled.bounce.near[fixture.entity] ?? [0, 0, 0], ao = near("ao"), eye = u.indoors.value, open = eye * (0.16 * ao + 2.1 * near("sky"));
+    const u = this.uniforms, { layers } = this.modeled, near = (id) => layers.get(id).near[fixture.entity], sky = u.skyColor.value, sun = u.sunColor.value, [r, g, b] = this.modeled.shown.bounce.near[fixture.entity] ?? [0, 0, 0], ao = near("ao"), eye = u.indoors.value, open = eye * (0.16 * ao + 2.1 * near("sky"));
     const c = around.value.setRGB(0.034 * ao + sky.x * open + sun.x * r * eye, 0.038 * ao + sky.y * open + sun.y * g * eye, 0.045 * ao + sky.z * open + sun.z * b * eye);
     for (const [id, { index, near }] of layers) if (id !== fixture.entity) for (let i = 0; i < count; i++) if (u.baked.value[i] === index) {
       const l = u.lightColor.value[i], k = near[fixture.entity] * BRIGHTNESS;

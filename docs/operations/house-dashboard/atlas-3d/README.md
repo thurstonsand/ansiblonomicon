@@ -22,6 +22,10 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 `bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bake`. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
 
+## Two versions of a modeled room
+
+Each bake writes a room twice. Floor views draw `room.far.*` and `sun/far/`, about 8,000 triangles with a 512-pixel light map. The page fetches the full `room.*` and `sun/` the first time the room opens, swaps it in when it is ready, and goes back to the light one after the room closes. The light version copies its lighting from the nearest surface of the full bake, so both always match and nothing is traced twice.
+
 ## Checking it
 
 With the page served on `$PORT`, run one at a time, because they share a debugging port:
@@ -30,6 +34,7 @@ With the page served on `$PORT`, run one at a time, because they share a debuggi
 node capture/shot.mjs shots ./checks.mjs   # gestures
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
+node capture/shot.mjs shots ./detail.mjs   # full detail only while the room is open
 ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at most four
 ```
 

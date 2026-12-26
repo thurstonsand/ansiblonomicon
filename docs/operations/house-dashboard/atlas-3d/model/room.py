@@ -1,5 +1,5 @@
 """Models the living room inside the whole house shell and bakes one light map per lamp.
-room.py [size] [samples] [--still]. Writes dist/room.glb, dist/room.light, dist/room.json."""
+room.py [size] [samples] [--still]. Writes dist/room.glb, dist/room.light, dist/room.json, and room.far.* and sun/far, the lighter version floor views draw."""
 
 import ctypes
 import glob
@@ -22,6 +22,7 @@ from PIL import Image
 from scipy.spatial import cKDTree
 
 SIZE, SAMPLES = int(sys.argv[1]), int(sys.argv[2])
+FAR = 512  # the light map of the simplified room that floor views draw
 FULL, SILL, HEAD, UP, TALL, PANE = 108, 30, 84, 117, 117, 79
 vault = lambda z: min(
     204, 96 + 0.83 * (z - 190)
@@ -514,10 +515,12 @@ for m in room.data.materials:
     m.node_tree.nodes.active = n
 
 
-def bake(kind="DIFFUSE"):
+def bake(kind="DIFFUSE", o=room, im=im):
     t = time.time()
-    bpy.context.view_layer.objects.active = room
-    room.select_set(True)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    side = im.size[0]
     if kind == "DIFFUSE":
         bpy.ops.object.bake(
             type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=0
@@ -528,9 +531,9 @@ def bake(kind="DIFFUSE"):
         bpy.ops.object.bake(type="NORMAL", normal_space="OBJECT", margin=0)
     else:
         bpy.ops.object.bake(type=kind, margin=0)
-    a = np.empty(SIZE * SIZE * 4, np.float32)
+    a = np.empty(side * side * 4, np.float32)
     im.pixels.foreach_get(a)
-    return a.reshape(SIZE, SIZE, 4)[::-1, :, :3].copy(), time.time() - t
+    return a.reshape(side, side, 4)[::-1, :, :3].copy(), time.time() - t
 
 
 def shifted(a, dy, dx):
@@ -605,9 +608,9 @@ def soften(a):
     return out
 
 
-def spread(a, rings=6):
+def spread(a, rings=6, covered=None):
     """Bleeds each island outward so bilinear sampling never meets the empty atlas."""
-    a, have = a.copy(), covered.copy()
+    a, have = a.copy(), (globals()["covered"] if covered is None else covered).copy()
     for _ in range(rings):
         s = sum(shifted(a * have, *d) for d in ((1, 0), (-1, 0), (0, 1), (0, -1)))
         n = sum(
@@ -628,7 +631,7 @@ S.cycles.samples = SAMPLES
 covered = np.abs(position).sum(-1) > 1e-6
 texel = math.sqrt(sum(p.area for p in room.data.polygons) / covered.sum())
 print("texel inches", round(texel / IN, 2), "used", round(covered.mean(), 2))
-layers, blob = [], []
+layers, blob, far_blob = [], [], []
 
 
 def store(name, a):
@@ -637,7 +640,9 @@ def store(name, a):
     # square root keeps the dark steps fine enough for 8 bits
     top = float(np.percentile(a[a > 0], 99.8))
     layers.append({"id": name, "scale": round(top, 5), "near": near})
-    blob.append(np.round(255 * np.sqrt(np.clip(a / top, 0, 1))).astype(np.uint8))
+    pack = lambda a: np.round(255 * np.sqrt(np.clip(a / top, 0, 1))).astype(np.uint8)
+    blob.append(pack(a))
+    far_blob.append(pack(thin(a)))
 
 
 world.light_settings.distance = 36 * IN
@@ -649,10 +654,10 @@ tree = cKDTree(position[seen])
 gap, neighbours = tree.query(
     position[seen], k=56, distance_upper_bound=3 * IN, workers=8
 )
-far = ~np.isfinite(gap)
-neighbours = np.where(far, np.arange(len(gap))[:, None], neighbours)
+alone = ~np.isfinite(gap)
+neighbours = np.where(alone, np.arange(len(gap))[:, None], neighbours)
 facing = np.clip((normal[seen][neighbours] * normal[seen][:, None]).sum(-1), 0, 1)
-weights = np.where(far, 0, np.exp(-((gap / (1.3 * IN)) ** 2)) * facing**12).astype(
+weights = np.where(alone, 0, np.exp(-((gap / (1.3 * IN)) ** 2)) * facing**12).astype(
     np.float32
 )
 weights[:, 0] = np.maximum(weights[:, 0], 1e-4)
@@ -666,6 +671,92 @@ beside = {
     for f in main["fixtures"]
     if f["entity"] == e
 }
+
+
+# ---- the same room for floor views: a tenth of the triangles, its light copied from the full room's surfaces
+def slim(o, goal, smallest=5):
+    """A copy of `o` cut to `goal` triangles, without the loose pieces under `smallest` inches."""
+    o = o.copy()
+    o.data = o.data.copy()
+    S.collection.objects.link(o)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.01 * IN)
+    left = set(bm.verts)
+    tiny = []
+    while left:
+        piece, edge = set(), [left.pop()]
+        while edge:
+            v = edge.pop()
+            piece.add(v)
+            edge += [w for e in v.link_edges if (w := e.other_vert(v)) in left]
+            left.difference_update(edge)
+        box = np.array([v.co[:] for v in piece])
+        if np.linalg.norm(np.ptp(box, 0)) < smallest * IN:
+            tiny += piece
+    bmesh.ops.delete(bm, geom=tiny, context="VERTS")
+    bm.to_mesh(o.data)
+    bm.free()
+    o.data.calc_loop_triangles()
+    m = o.modifiers.new("slim", "DECIMATE")
+    m.ratio = min(1, goal / len(o.data.loop_triangles))
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    bpy.ops.object.modifier_apply(modifier=m.name)
+    o.data.calc_loop_triangles()
+    print("line far", o.name, len(o.data.loop_triangles), "triangles")
+    o.hide_render = True
+    return o
+
+
+far = slim(room, 8000)
+far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
+far_robot = slim(robot, 900, 1)
+bpy.ops.object.select_all(action="DESELECT")
+bpy.context.view_layer.objects.active = far
+far.select_set(True)
+bpy.ops.object.mode_set(mode="EDIT")
+bpy.ops.mesh.select_all(action="SELECT")
+bpy.ops.uv.smart_project(
+    angle_limit=math.radians(60), island_margin=1.5 / FAR, area_weight=0
+)
+bpy.ops.uv.average_islands_scale()
+bpy.ops.uv.pack_islands(margin=1.5 / FAR, rotate=True)
+bpy.ops.object.mode_set(mode="OBJECT")
+far_im = bpy.data.images.new("far", FAR, FAR, float_buffer=True, alpha=False)
+slots = [
+    n
+    for m in room.data.materials
+    for n in m.node_tree.nodes
+    if n.type == "TEX_IMAGE" and n.image == im
+]
+far.hide_render = False
+S.cycles.samples = 1
+for n in slots:
+    n.image = far_im
+far_position, _ = bake("POSITION", far, far_im)
+far_normal, _ = bake("NORMAL", far, far_im)
+for n in slots:
+    n.image = im
+S.cycles.samples = SAMPLES
+far.hide_render = True
+far_covered = np.abs(far_position).sum(-1) > 1e-6
+gap, far_from = tree.query(far_position[far_covered], k=48, workers=8)
+facing = np.clip(
+    (normal[seen][far_from] * (far_normal[far_covered] * 2 - 1)[:, None]).sum(-1), 0, 1
+)
+far_weights = np.exp(-((gap / (1.5 * IN)) ** 2)) * facing**6 + 1e-6 / (gap + 1e-3)
+far_weights /= far_weights.sum(1, keepdims=True)
+
+
+def thin(a):
+    """Reads a full light map at the simplified room's texels."""
+    out = np.zeros((FAR, FAR), np.float32)
+    out[far_covered] = (a[seen][far_from] * far_weights).sum(1)
+    return spread(out, 6, far_covered)
+
+
 store("ao", smooth(a))
 print("ao", round(s, 1))
 sky.inputs[1].default_value = 1
@@ -715,7 +806,7 @@ d.angle = math.radians(0.53)
 sun = bpy.data.objects.new("sun", d)
 S.collection.objects.link(sun)
 shutil.rmtree("dist/sun", ignore_errors=True)
-os.makedirs("dist/sun")
+os.makedirs("dist/sun/far")
 suns = []
 S.cycles.samples = max(64, SAMPLES // 2)
 for r, dec in enumerate(DECS):
@@ -730,14 +821,18 @@ for r, dec in enumerate(DECS):
         a = smooth(a * math.pi, True)
         top = max(1e-4, float(np.percentile(a[seen], 99.8)))
         name = f"{r}-{c}.webp"
-        Image.fromarray(
-            np.round(255 * np.sqrt(np.clip(a / top, 0, 1))).astype(np.uint8)
-        ).save("dist/sun/" + name, quality=88, method=4)
+        for folder, light in (
+            ("dist/sun/", a),
+            ("dist/sun/far/", np.stack([thin(a[..., i]) for i in range(3)], -1)),
+        ):
+            Image.fromarray(
+                np.round(255 * np.sqrt(np.clip(light / top, 0, 1))).astype(np.uint8)
+            ).save(folder + name, quality=88, method=4)
         suns.append(
             {
                 "row": r,
                 "column": c,
-                "file": "sun/" + name,
+                "file": name,
                 "scale": round(top, 5),
                 "near": {
                     e: [round(float(x), 5) for x in a[beside[e]].mean(0)]
@@ -747,12 +842,14 @@ for r, dec in enumerate(DECS):
         )
         print("sun", dec, hour, round(s, 1), "mean", a[seen].mean(0).round(4))
 open("dist/room.light", "wb").write(np.stack(blob).tobytes())
+open("dist/room.far.light", "wb").write(np.stack(far_blob).tobytes())
 json.dump(
     {
         "room": "living_room",
         "open": [920.6, 370.9],
         "tall": TALL,
         "size": SIZE,
+        "far": FAR,
         "layers": layers,
         "sun": {"decs": DECS, "hours": HOURS, "at": suns},
     },
@@ -760,14 +857,17 @@ json.dump(
 )
 for m in room.data.materials:
     m.node_tree.nodes.remove(m.node_tree.nodes.active)
-bpy.ops.object.select_all(action="DESELECT")
-room.select_set(True)
-for g in (*glows, robot):
-    g.select_set(True)
-bpy.ops.export_scene.gltf(
-    filepath="dist/room.glb",
-    use_selection=True,
-    export_apply=True,
-    export_materials="EXPORT",
-    export_vertex_color="ACTIVE",
-)
+for name, objects in (
+    ("room", (room, *glows, robot)),
+    ("room.far", (far, *far_glows, far_robot)),
+):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objects:
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=f"dist/{name}.glb",
+        use_selection=True,
+        export_apply=True,
+        export_materials="EXPORT",
+        export_vertex_color="ACTIVE",
+    )
