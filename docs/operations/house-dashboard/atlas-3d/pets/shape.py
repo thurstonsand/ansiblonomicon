@@ -214,6 +214,23 @@ def shut(v, eye, radius, amount, gaze, crown):
     )
 
 
+def jawline(v, f):
+    """The scan has loose lobes of skin hanging under both cheeks: these are lifted to one clean line from throat to lip."""
+    x, y, z = np.abs(v[:, 0]), v[:, 1], v[:, 2]
+    line = (
+        np.interp(y, [0.181, 0.190, 0.198, 0.203], [0.2000, 0.1945, 0.1885, 0.1850])
+        + 0.005 * (x / 0.02) ** 2
+    )
+    near = (
+        ramp(0.172, 0.180, y)
+        * ramp(0.204, 0.199, y)
+        * ramp(0.034, 0.028, x)
+        * ramp(0.212, 0.207, z)
+    )
+    lift = near * 0.001 * np.log1p(np.exp((line - z) / 0.001))
+    return settle(v + np.outer(lift, (0, 0, 1)), f, np.clip(lift / 0.002, 0, 1), 40)
+
+
 # what each animal's ears do unless a pose says otherwise, and how far its eyes are shut
 MOCHI = {"ear_L": {}, "ear_R": {}, "eyes": 0.0}
 CHANCE = {"spread": 0.0, "eyes": 0.2}
@@ -262,6 +279,7 @@ def mochi(v, f, eyes, pose):
         * ramp(0.05, 0.03, np.abs(v[:, 0]))
         * ramp(0.12, 0.14, v[:, 2])
     )  # his belly pouch
+    v = jawline(v, f)
     for s in "LR":
         v = almond(v, f, eyes[s], 0.0086, -1 if s == "L" else 1)
         if look["eyes"]:

@@ -206,6 +206,15 @@ def cull(o):
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bm.normal_update()
     tree = BVHTree.FromBMesh(bm)
+    # a room that shows what stands against a wall once the wall is lowered does not let its walls hide anything
+    names = [m.name for m in o.data.materials]
+    if getattr(R, "OPEN_BACKS", False):
+        verts, solid = [v.co for v in bm.verts], []
+        bm.verts.index_update()
+        for f in bm.faces:
+            if names[f.material_index] not in ("wall", "trim"):
+                solid.append([v.index for v in f.verts])
+        tree = BVHTree.FromPolygons(verts, solid)
     gone = []
     rng = np.random.default_rng(1)
     rays = rng.normal(size=(20, 3))
@@ -221,11 +230,20 @@ def cull(o):
             for j in range(1, 24 - i):
                 p = a + (b - a) * i / 24 + (c - a) * j / 24
                 d = f.normal
-                if tree.ray_cast(p + d * 0.02 * IN, d, 6 * IN)[0] is None:
+                if open_to(p + d * 0.02 * IN, d):
                     return True
         return False
 
+    def open_to(p, d):
+        """Whether a spot has room before it that way. Meeting the back of a face means it is inside a hollow piece."""
+        if tree.ray_cast(p, d, 6 * IN)[0]:
+            return False
+        _, normal, _, _ = tree.ray_cast(p, d)
+        return normal is None or normal.dot(d) < 0
+
     for f in bm.faces:
+        if names[f.material_index].startswith("cut"):
+            continue  # drawn where something is cut away, so it may lie inside
         c, n = f.calc_center_median(), f.normal
         free = tried = 0
         for p in [c] + [c.lerp(v.co, k) for v in f.verts for k in (0.4, 0.85)]:
@@ -233,7 +251,7 @@ def cull(o):
                 d = r if r.dot(n) > 0 else -r
                 if d.dot(n) > 0.15:
                     tried += 1
-                    free += tree.ray_cast(p + n * 0.02 * IN, d, 6 * IN)[0] is None
+                    free += open_to(p + n * 0.02 * IN, d)
         if free < 0.05 * tried and not shows(f):
             gone.append(f)
     print("culled", len(gone), "of", len(bm.faces))
@@ -355,6 +373,8 @@ def soften(a):
     out[seen] = (near * weights).sum(1) / weights.sum(1)
     lost = covered & ~seen
     out[lost] = out[seen][nearest]
+    if against.any():
+        out[against] = out[exposed].mean()
     return out
 
 
@@ -397,10 +417,36 @@ def store(name, a):
 
 
 # a room as tight as a closet says how near something must stand to count as covering a surface
+world.light_settings.distance = 2 * IN
+near = bake("AO")[0].mean(-1)
 world.light_settings.distance = getattr(R, "NEAR", 36) * IN
 a, s = bake("AO")
-# texels buried where two pieces meet carry no light and would bleed out as dark dashes
-seen = covered & (a.mean(-1) > 0.04)
+# texels buried where two pieces meet carry no light and would bleed out as dark dashes; a narrow gap is only dim, and its light is real
+seen = covered & (near > 0.04)
+# what faces a wall an inch away shows once that wall is lowered, so it gets the light an upright surface out in the room has
+against = np.zeros_like(covered)
+if getattr(R, "OPEN_BACKS", False):
+    px, pz = position[..., 0] / IN, -position[..., 1] / IN
+    for x, z, w, d in R.ROOM:
+        for side, gap in (
+            (-normal[..., 0], px - x),
+            (normal[..., 0], x + w - px),
+            (normal[..., 1], pz - z),
+            (-normal[..., 1], z + d - pz),
+        ):
+            against |= covered & (side > 0.9) & (gap > 0) & (gap < 1.5)
+    # so do the side walls behind a cabinet that goes down with its wall: (x, z, width, depth, foot)
+    for x, z, w, d, foot in getattr(R, "BEHIND", ()):
+        against |= (
+            covered
+            & (px > x)
+            & (px < x + w)
+            & (pz > z)
+            & (pz < z + d)
+            & (position[..., 2] / IN > foot)
+        )
+seen &= ~against
+exposed = seen & (a.mean(-1) > 0.5) & (np.abs(normal[..., 2]) < 0.3)
 print("buried", round(float((covered & ~seen).sum() / covered.sum()), 3))
 tree = cKDTree(position[seen])
 gap, neighbours = tree.query(
@@ -413,7 +459,9 @@ weights = np.where(alone, 0, np.exp(-((gap / (1.3 * IN)) ** 2)) * facing**12).as
     np.float32
 )
 weights[:, 0] = np.maximum(weights[:, 0], 1e-4)
-_, nearest = tree.query(position[covered & ~seen], workers=8)
+# a dark cranny borrows from a surface that faces its way, even two feet off, before one hidden just behind it that faces another
+place = np.concatenate((position, normal * 24 * IN), -1)
+_, nearest = cKDTree(place[seen]).query(place[covered & ~seen], workers=8)
 places = position[..., [0, 1, 2]] / IN
 beside = {
     e: seen
@@ -637,6 +685,8 @@ json.dump(
     {
         "edges": R.EDGES,
         "roof": R.ROOF,
+        # how far crown molding stands into the room, so it goes down with its wall
+        "crown": getattr(R, "CROWN", 5.6),
         "canvas": R.CANVAS,
         "mirrors": getattr(R, "MIRRORS", None),
         "stain": getattr(R, "STAIN", None),

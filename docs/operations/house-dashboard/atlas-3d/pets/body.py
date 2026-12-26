@@ -44,6 +44,8 @@ class Animal:
             if who == "mochi"
             else self.modeled(cover["skin"])
         )
+        if who == "mochi":  # his ears are part of his skin
+            self.pinna = np.zeros(len(self.generic))
         self.v, _ = self.shaped({})
         self.weights, self.depth = A.bind(self.v, self.f, self.bones, self.rig)
         if who == "chance":
@@ -225,9 +227,8 @@ class Animal:
                 for point, normal in planes:
                     low = np.minimum((skin - point) @ normal - 0.003 * self.scale, 0)
                     skin -= np.outer(low, normal)
-        worn = None
+        worn = Collar(self, skin, frames, planes)
         if self.who == "chance":
-            worn = Collar(self, skin, frames)
             skin = self.ears_down(skin, worn, planes, size)
         claws = {}
         for s, (v, f) in self.claws.items():

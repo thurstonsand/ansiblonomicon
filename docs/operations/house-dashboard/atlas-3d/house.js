@@ -193,7 +193,7 @@ const profile = (points, width, color) => {
   shape.splineThru(points.slice(1).map(([x, y]) => new THREE.Vector2(x * FT, y * FT)));
   shape.closePath();
   const bevel = 4 * FT;
-  return paint(new THREE.ExtrudeGeometry(shape, { depth: width * FT - 2 * bevel, bevelThickness: bevel, bevelSize: 2 * FT, bevelSegments: 3, curveSegments: 20 }).translate(0, 0, (-width * FT) / 2 + bevel), color);
+  return paint(new THREE.ExtrudeGeometry(shape, { depth: width * FT - 2 * bevel, bevelThickness: bevel, bevelSize: 2 * FT, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, (-width * FT) / 2 + bevel), color);
 };
 const wheels = (at, side) => [[-at, -side], [-at, side], [at, -side], [at, side]].map(([x, z]) => paint(new THREE.CylinderGeometry(12.5 * FT, 12.5 * FT, 8 * FT, 22).rotateX(Math.PI / 2).translate(x * FT, 12.5 * FT, z * FT), 0x15181a));
 const CARS = {
