@@ -48,7 +48,7 @@ const SURFACE = {
 };
 const WOOD = ["wood", 0xc09a6b];
 /** Walls are built this tall; an open room raises its own to its ceiling. */
-const RAISED = 117;
+const RAISED = 170;
 /** The living room ceiling from the scan, in inches: 8 ft at its windows, climbing toward the ridge. */
 const vault = (z) => Math.min(204, 96 + 0.83 * (z - 190));
 const TALL = { "dining table": 30, "couch chaise": 17, couch: 30, tv: 48, bed: 24, "LC4 Chaise": 20, table: 30, "cooktop counter": 36, "sink counter": 36, "fridge counter": 36, fridge: CUT + 14, cooktop: 37, sink: 36.5, "full height cabinet": CUT + 14, oven: CUT + 14 };
@@ -176,6 +176,11 @@ const follow = (g, height, thick) => {
   for (let i = 0; i < p.count; i++) if (thick || p.getY(i) > mid) p.setY(i, (height(p.getZ(i) / FT) + (thick && p.getY(i) > mid ? thick : 0)) * FT);
   return g;
 };
+/** An upright outline of (x, y) points in inches, given depth from z0 to z1: a gable, or a vaulted ceiling seen end on. */
+const prism = (points, z0, z1, color, kind) =>
+  paint(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x * FT, y * FT))), { depth: (z1 - z0) * FT, bevelEnabled: false }).translate(0, 0, z0 * FT), color, kind);
+/** How high an open room's ceiling is at a spot, in inches. Its roof is [top, foot, slope, start], climbing with z from `start`; or, with a ridge as the fifth number, climbing with x to that ridge from `start` inches either side. */
+const ceilingAt = ([top, foot, slope, start, ridge], x, z) => Math.min(top, Math.max(foot - 1, foot + slope * (ridge ? start - Math.abs(x - ridge) : z - start)));
 const rod = (x, z, r, y0, y1, color, top = r) =>
   paint(new THREE.CylinderGeometry(top * FT, r * FT, (y1 - y0) * FT, 20).translate(x * FT, ((y0 + y1) / 2) * FT, z * FT), color);
 
@@ -245,12 +250,12 @@ export class Floor {
   }
 
   build(rooms) {
-    const { walls, windows, slabs, furniture, fixtures } = this.data;
+    const { walls, windows, slabs, furniture, fixtures, gables = [] } = this.data;
     const parts = [];
     const wallColor = 0xd9d0c0;
     // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
     const bounding = (rect, reach, ...pieces) => { for (const g of pieces) g.userData = { rect, reach }; parts.push(...pieces); };
-    const bends = [...this.modeled.values()].filter((m) => m.roof[2]).map(({ roof: [top, foot, slope, start] }) => start + (top - foot) / slope);
+    const bends = [...this.modeled.values()].filter((m) => m.roof[2] && !m.roof[4]).map(({ roof: [top, foot, slope, start] }) => start + (top - foot) / slope);
     for (const [x, z, w, d] of walls) {
       const cuts = [z, ...bends.filter((b) => z < b && b < z + d), z + d];
       cuts.slice(1).forEach((to, i) => { const r = [x, cuts[i], w, to - cuts[i]]; bounding([x, z, w, d], 1.2, slab(r, this.id === "main" ? -40 : -6, RAISED, wallColor, "wall"), slab(r, FULL, FULL + 0.6, 0x4b5358, "cap")); });
@@ -260,13 +265,16 @@ export class Floor {
       const grow = rooms[room].outdoor ? 0 : 3.5;
       parts.push(slab([x - grow, z - grow, w + grow * 2, d + grow * 2], -6, 0, color, kind));
     }
-    for (const [x1, z1, x2, z2, low = SILL] of windows) {
+    // what spans an opening needs a corner under a ridge, to follow it
+    const ridges = [...this.modeled.values()].flatMap((m) => m.roof[4] ?? []), split = ([x, z, w, d]) => { const r = ridges.find((r) => x - w / 2 < r && r < x + w / 2); return r ? [[x - w / 2, r], [r, x + w / 2]].map(([a, b]) => [(a + b) / 2, z, b - a, d]) : [[x, z, w, d]]; };
+    for (const [x1, z1, x2, z2, low = SILL, high = HEAD] of windows) {
       const long = [(x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 5), Math.max(Math.abs(z2 - z1), 5)];
-      bounding([Math.min(x1, x2), Math.min(z1, z2), Math.abs(x2 - x1), Math.abs(z2 - z1)], 5, box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"), box(...long, HEAD, RAISED, wallColor, "header"), box(...long, FULL, FULL + 0.6, 0x4b5358, "lintel"));
+      bounding([Math.min(x1, x2), Math.min(z1, z2), Math.abs(x2 - x1), Math.abs(z2 - z1)], 5, box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"), ...split(long).flatMap((at) => [...(high < FULL ? [box(...at, high, RAISED, wallColor, "header")] : []), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
     }
+    for (const { fronts } of gables) for (const { z: [z0, z1], over = [] } of fronts) for (const shape of over) { const xs = shape.map(([x]) => x), x = Math.min(...xs); bounding([x, (z0 + z1) / 2, Math.max(...xs) - x, 0], 5, prism(shape, z0, z1, wallColor, "header")); }
     for (const [x1, z1, x2, z2] of this.data.doors) {
       const at = [(x1 + x2) / 2, (z1 + z2) / 2, x2 - x1 || 6, z2 - z1 || 6];
-      bounding([x1, z1, x2 - x1, z2 - z1], 5, box(...at, HEAD, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel"));
+      bounding([x1, z1, x2 - x1, z2 - z1], 5, ...split(at).flatMap((at) => [box(...at, HEAD, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
     }
     const room = (x, z) => slabs.find(({ rect: [a, b, w, d] }) => x > a && z > b && x < a + w && z < b + d)?.room;
     for (const f of furniture) {
@@ -522,7 +530,7 @@ export class Floor {
 
   /** Full-height geometry that blocks the sun, whatever is cut away on screen. */
   casters() {
-    const { walls, windows, doors, slabs, voids } = this.data, wide = (a, b, t) => Math.max(Math.abs(b - a), t), parts = [];
+    const { walls, windows, doors, slabs, voids, gables = [] } = this.data, wide = (a, b, t) => Math.max(Math.abs(b - a), t), parts = [];
     const living = ([x, z]) => this.id === "second" && x > 630 && x < 900 && z < 186;
     for (const w of walls) {
       if (living(w)) continue;
@@ -535,10 +543,15 @@ export class Floor {
       edges.slice(1).forEach((to, i) => { for (const [a, b] of i % 2 ? [[178, 222], [250, 320]] : [[178, 320]]) parts.push(follow(slab([edges[i], a, to - edges[i], b - a], 0, 1, 0), vault, 8)); });
       parts.push(slab([626, 320, 302, 58], 204, 211, 0));
     }
-    for (const [x1, z1, x2, z2, low = SILL] of windows) {
+    for (const { rect: [x, z, w, d], ridge, foot, slope, fronts } of gables) {
+      const reach = Math.max(ridge - x, x + w - ridge) + 9, at = (a, lift) => [a, foot + slope * (w / 2 - Math.abs(a - ridge)) + lift], roof = [ridge - reach, ridge, ridge + reach];
+      parts.push(prism([...roof.map((a) => at(a, 0)), ...roof.reverse().map((a) => at(a, 9))], z - 9, z + d + 9, 0));
+      for (const { z: [z0, z1], solid } of fronts) for (const shape of solid) parts.push(prism(shape, z0, z1, 0));
+    }
+    for (const [x1, z1, x2, z2, low = SILL, high = HEAD] of windows) {
       if (living([x1, z1])) continue;
       const at = [(x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5)];
-      parts.push(box(...at, -6, low, 0), box(...at, HEAD, FULL + 9, 0));
+      parts.push(box(...at, -6, low, 0), ...(high < FULL ? [box(...at, high, FULL + 9, 0)] : []));
     }
     for (const [x1, z1, x2, z2] of doors) {
       const solid = this.id === "basement" || z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
@@ -550,9 +563,9 @@ export class Floor {
     return mergeGeometries(parts);
   }
 
-  // The two double-height rooms open into the storey above instead of having a ceiling.
+  // The two double-height rooms open into the storey above instead of having a ceiling, and a gabled room has its own.
   ceiling({ room, rect }, grow) {
-    return this.id === "main" && (room === "living_room" || room === "foyer") ? [] : [grow(rect)];
+    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some((g) => g.room === room) ? [] : [grow(rect)];
   }
 
   rails(parts, lines, screened) {
@@ -658,7 +671,7 @@ export class Floor {
     this.raised = id;
     roof.array.fill(0);
     if (room) for (const { rect: [x, z, w, d], reach, from, to } of this.bounds) {
-      const { edges, roof: [top, foot, slope, start] } = room, sides = [0, 0, 0, 0], close = (a, b) => Math.abs(a - b) < reach;
+      const { edges, roof: height } = room, sides = [0, 0, 0, 0], close = (a, b) => Math.abs(a - b) < reach;
       for (const [a, b, c, e] of rects) {
         const along = Math.min(x + w, a + c) - Math.max(x, a) > -7, across = Math.min(z + d, b + e) - Math.max(z, b) > -7;
         if (across && close(x + w, a)) sides[0] = 1;
@@ -669,7 +682,7 @@ export class Floor {
       if (!sides.some(Boolean)) continue;
       const cx = x + w / 2, cz = z + d / 2;
       [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]].forEach((past, i) => { if (past) sides[i] = 1; });
-      for (let i = from; i < to; i++) { roof.setX(i, Math.min(top, Math.max(foot - 1, foot + slope * (position.getZ(i) / FT - start))) * FT); walls.setXYZW(i, ...sides); }
+      for (let i = from; i < to; i++) { roof.setX(i, ceilingAt(height, position.getX(i) / FT, position.getZ(i) / FT) * FT); walls.setXYZW(i, ...sides); }
     }
     roof.needsUpdate = walls.needsUpdate = true;
   }
