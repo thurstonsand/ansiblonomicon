@@ -36,6 +36,8 @@ While a dynamic scene plays, the Hue bridge reports its palette and speed but no
 
 The panel for an open room can be drawn in several styles, picked from the menu in its header and remembered on that device. Each style is one module in `controls/` with its own stylesheet; `controls/index.js` lists them and says what a module must export. `app.js` hands every style the same room, made of lights, fans, thermostats and scenes, and the same set of actions, so a new style only decides how things look and feel. Dropping one is deleting its files and its line in the list.
 
+A style draws a room once and then moves what is there, so nothing blinks or loses its place. `motion.js` holds the springs all styles share: a value can be sent somewhere new halfway through a move without a jolt, follows a finger closely while dragged, and jumps straight there for people who ask their device for less motion.
+
 `climate.js` holds the thermostat rules every style shares: which targets each mode has and the 3 °F the Nests keep between them. It also stands in for the thermostat's answer (heating, cooling or idle) while the page is simulated.
 
 ## Checking it
@@ -45,6 +47,7 @@ With the page served on `$PORT`, run one at a time, because they share a debuggi
 ```sh
 node capture/shot.mjs shots ./checks.mjs   # gestures
 node capture/shot.mjs shots ./controls.mjs # styles switch, thermostats answer
+node capture/shot.mjs shots ./smooth.mjs   # frame gaps during each interaction; SLOW=4 slows the processor
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
 node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer
@@ -55,6 +58,8 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 `capture/night.mjs` stands where the photos in `photos/night/` were taken and renders the same lamps, for judging color and brightness.
 
 `FILM=tokyo ROOM=living_room node capture/shot.mjs shots ./drift.mjs` writes 30 seconds of a scene as frames, 15 a second, for ffmpeg.
+
+`STYLE=cards node capture/shot.mjs shots ./film.mjs` films a finger using that style, 60 frames a second. It steps the page's clock frame by frame, so it shows the motion as designed and never drops a frame; only `smooth.mjs` and `?bench` say how a device keeps up.
 
 `?bench` on the page measures frame rate on the device that opens it.
 

@@ -3,9 +3,9 @@ export default async ({ open, run, tap, settle, sleep, expect }) => {
   const L = "light.living_room_floor_light_left", rgb = () => run(`atlas.states["${L}"].rgb.map(Math.round).join()`), draws = () => run("atlas.draws");
   const press = (text) => run(`[...document.querySelectorAll(".scenes button")].find((b) => b.textContent === "${text}").click()`);
   await open("view=main&room=living_room&hour=20", 1280, 800); await sleep(1500);
-  const a = await rgb(), fill = await run(`document.querySelector(".row.on").style.getPropertyValue("--fill")`), n = await draws(); await sleep(5000);
+  const a = await rgb(), fill = await run(`document.querySelector(".row.on").style.getPropertyValue("--c0")`), n = await draws(); await sleep(5000);
   expect("Tokyo drifts", (await rgb()) !== a, true);
-  expect("the card follows the lamps", (await run(`document.querySelector(".row.on").style.getPropertyValue("--fill")`)) !== fill, true);
+  expect("the card follows the lamps", (await run(`document.querySelector(".row.on").style.getPropertyValue("--c0")`)) !== fill, true);
   const rate = ((await draws()) - n) / 5; expect(`drifting draws sparingly, ${rate} frames a second`, rate > 5 && rate < 15, true);
   await press("Pensive"); expect("a scene button switches the room", await run(`atlas.states["${L}"].scene`), "pensive");
   expect("a scene leaves the plain lamps alone", await run(`atlas.states["light.living_room_front_right_floor_lamp"].state`), "off");

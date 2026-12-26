@@ -1,51 +1,63 @@
 import "./cards.css";
 import { svg } from "../icons.js";
+import { FINGER, springs } from "../motion.js";
 import { dial } from "./dial.js";
 
 export const name = "Cards";
 
-const percent = (v) => Math.round((v / 255) * 100), glass = (c) => `rgb(${c.map((v) => Math.round(v * 0.66 + 255 * 0.34))})`;
+const glass = (c) => `rgb(${c.map((v) => Math.round(v * 0.66 + 255 * 0.34))})`;
 export function render(host, room, act) {
-  const lights = [];
-  for (const item of room.items) {
-    if (item.kind === "climate") { host.append(dial(item, act)); continue; }
-    const { id, on, dims, level, palette } = item, el = document.createElement("section");
-    const face = (v) => `<b>${!v ? "Off" : dims ? percent(v) : "On"}</b><span>${item.name}</span>`;
-    const show = (v) => { el.style.setProperty("--level", `${v ? (dims ? percent(v) : 100) : 0}%`); for (const f of el.querySelectorAll(".face")) f.innerHTML = face(v); };
-    el.className = `row${on ? " on" : ""}${dims ? " dims" : ""}`;
-    // the words are drawn twice, light on the card and dark on the part the lamp's color has filled
-    el.innerHTML = `<div class="card"><div class="face"></div><div class="fill"><div class="face"></div></div>${dims ? `<input type="range" min="3" max="255" value="${level}" aria-label="${item.name} brightness">` : ""}<button class="power" aria-pressed="${on}" aria-label="${item.name}">${svg("power")}</button></div>${palette && item.picked ? `<div class="swatches">${palette.map((c) => `<button style="background:rgb(${c})" data-c="${c}" aria-label="Color ${c}"></button>`).join("")}</div>` : ""}`;
-    show(on ? level : 0);
-    el.querySelector(".power").onclick = () => act.toggle(id);
-    if (dims) {
-      const range = el.querySelector("input");
-      range.oninput = () => { act.dim(id, +range.value); el.classList.add("on"); show(+range.value); tint(); };
-      range.onchange = () => act.commit(id);
-    }
-    for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => act.color(id, b.dataset.c.split(",").map(Number));
-    host.append(el);
-    lights.push({ el, item });
+  const parts = room.items.map((item) => (item.kind === "climate" ? dial : card)(item, act));
+  if (room.scenes.length) parts.push(scenes(room.scenes, act));
+  host.append(...parts.map((p) => p.el));
+  return {
+    update(next) { [...next.items, ...(next.scenes.length ? [next.scenes] : [])].forEach((value, i) => parts[i].update(value)); },
+    tint() { for (const p of parts) p.tint?.(); },
+  };
+}
+
+function card(item, act) {
+  const { id, name, dims, palette } = item, el = document.createElement("section");
+  el.className = `row${dims ? " dims" : ""}`;
+  // the words are drawn twice, light on the card and dark on the part the lamp's color has filled
+  const face = `<div class="face"><b></b><span>${name}</span></div>`;
+  el.innerHTML = `<div class="card">${face}<div class="fill">${face}</div>${dims ? `<input type="range" min="3" max="255" aria-label="${name} brightness">` : ""}<button class="power" aria-label="${name}">${svg("power")}</button></div>${palette && item.picked ? `<div class="swatches">${palette.map((c) => `<button style="background:rgb(${c})" data-c="${c}" aria-label="Color ${c}"></button>`).join("")}</div>` : ""}`;
+  const range = el.querySelector("input"), power = el.querySelector(".power"), words = el.querySelectorAll("b"), level = ({ on, level }) => (on ? (dims ? (level / 255) * 100 : 100) : 0);
+  const fill = springs({ level: level(item) }, (at) => {
+    el.style.setProperty("--level", `${at.level.toFixed(2)}%`);
+    const text = at.level < 0.5 ? "Off" : dims ? Math.round(at.level) : "On";
+    for (const b of words) if (b.textContent !== `${text}`) b.textContent = text;
+  });
+  power.onclick = () => act.toggle(id);
+  if (dims) {
+    range.oninput = () => { act.dim(id, +range.value); el.classList.add("on"); fill.to({ level: (range.value / 255) * 100 }, FINGER); tint(); };
+    range.onchange = () => act.commit(id);
   }
-  if (room.scenes.length) {
-    const list = document.createElement("div");
-    list.className = "scenes";
-    for (const s of room.scenes) {
-      const b = document.createElement("button");
-      b.innerHTML = `<i style="background:${s.swatch}"></i>${s.name}`;
-      b.setAttribute("aria-pressed", s.on);
-      b.onclick = () => act.scene(s.key);
-      list.append(b);
-    }
-    host.append(list);
-  }
+  for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => act.color(id, b.dataset.c.split(",").map(Number));
   function tint() {
-    for (const { el, item } of lights) {
-      const colors = item.shows();
-      if (!colors.length) continue;
-      el.style.setProperty("--fill", colors.length > 1 ? `linear-gradient(90deg, ${colors.map(glass).join(", ")})` : glass(colors[0]));
-      el.style.setProperty("--glow", `rgb(${colors[0].map(Math.round)})`);
-    }
+    const colors = item.shows();
+    if (!colors.length) return;
+    for (let i = 0; i < 5; i++) el.style.setProperty(`--c${i}`, glass(colors[Math.round((i / 4) * (colors.length - 1))]));
+    el.style.setProperty("--glow", `rgb(${colors[0].map(Math.round)})`);
   }
-  tint();
-  return tint;
+  function update(next) {
+    item = next;
+    el.classList.toggle("on", item.on);
+    power.setAttribute("aria-pressed", item.on);
+    if (dims) range.value = item.level;
+    fill.to({ level: level(item) });
+    tint();
+  }
+  update(item);
+  return { el, update, tint };
+}
+
+function scenes(list, act) {
+  const el = document.createElement("div");
+  el.className = "scenes";
+  el.innerHTML = list.map((s) => `<button><i style="background:${s.swatch}"></i>${s.name}</button>`).join("");
+  list.forEach((s, i) => (el.children[i].onclick = () => act.scene(s.key)));
+  const update = (next) => next.forEach((s, i) => el.children[i].setAttribute("aria-pressed", s.on));
+  update(list);
+  return { el, update };
 }

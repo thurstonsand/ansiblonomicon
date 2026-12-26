@@ -20,7 +20,7 @@ export default async ({ open, run, tap, settle, expect, send }) => {
   await click("[data-mode=heat_cool]"); await click("[data-aim=target_temp_low]"); for (let i = 0; i < 6; i++) await click("[aria-label=Warmer]");
   expect("warming the low target pushes the high one", `${await state("target_temp_low")} ${await state("target_temp_high")}`, "74 77");
   await click("[data-mode=cool]"); expect("cooling to 81 from 71 rests", await state("action"), "idle");
-  await click("[data-mode=off]"); expect("off shows no targets", await run(`document.querySelectorAll(".dial circle").length`), 0);
+  await click("[data-mode=off]"); expect("off shows no targets", await run(`document.querySelectorAll(".dial circle[data-key]").length`), 0);
   await choose("sliders"); expect("the other style draws the thermostat", await run(`!!document.querySelector(".climate") && !document.querySelector(".dial")`), true);
   await click("[data-mode=heat]"); await run(`(() => { const r = document.querySelector(".climate input"); r.value = 66; r.dispatchEvent(new Event("input")); r.dispatchEvent(new Event("change")); })()`); expect("its slider sets the same target", await state("temperature"), 66);
   await open("still=1&view=main&room=living_room&hour=19", 402, 874, true); expect("the choice survives a reload", await run(`document.querySelector("#panel [data-controls]").dataset.controls`), "sliders");

@@ -6,6 +6,7 @@ import { loadFans, loadRoom } from "./room.js";
 import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
 import { svg } from "./icons.js";
+import { EASE, appear } from "./motion.js";
 import { SCENES, drift, swatch } from "./scenes.js";
 import { Yard } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
@@ -139,7 +140,10 @@ function applySky() {
 }
 /** Gives the modeled room its full version, or the light one, once that version has the current sun on it. */
 async function dress(full) {
-  const turn = (dress.turn = (dress.turn ?? 0) + 1), detail = full ? await living.full() : living.far;
+  const turn = (dress.turn = (dress.turn ?? 0) + 1);
+  if (full) do await new Promise(requestAnimationFrame); while (tween); // unpacking the full room would stall the camera on its way in
+  if (turn !== dress.turn) return;
+  const detail = full ? await living.full() : living.far;
   for (let aimed; turn === dress.turn && living.shown !== detail && aimed !== now;) { aimed = now; await detail.bounce.aim(renderer, aimed); }
   if (turn !== dress.turn || living.shown === detail) return;
   floors.main.show(detail);
@@ -397,23 +401,36 @@ const act = {
   aim(id, key, value) { aim(states[id], key, value); dirty = true; return climate(id); },
   mode(id, mode) { states[id].state = mode; respond(states[id]); call("climate.set_hvac_mode", id); },
   commit: (id) => call(id.startsWith("climate.") ? "climate.set_temperature" : "light.turn_on", id),
-  scene(key) { play(room, key); toast(`Simulated scene · ${SCENES[key].name}`); refresh(); },
+  scene(key) { play(room, key); easing = performance.now() + 900; toast(`Simulated scene · ${SCENES[key].name}`); refresh(); },
 };
-let style = localStorage.controls in SETS ? localStorage.controls : Object.keys(SETS)[0], tint = () => {};
+let easing = 0; // a drifting scene draws sparingly, except while the room is changing over to it
+let style = localStorage.controls in SETS ? localStorage.controls : Object.keys(SETS)[0], drawn = null;
+const tint = () => drawn?.controls?.tint();
 function renderPanel() {
-  const panel = $("#panel"), held = panel.contains(document.activeElement) && document.activeElement.getAttribute("aria-label");
+  const panel = $("#panel"), key = `${room} ${picked}`;
   panel.classList.toggle("open", !!room);
-  if (!room) return;
-  tint = () => {};
-  const offered = offers(room), body = document.createElement("div");
-  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "" : '<p class="empty">Nothing to control here yet.</p>'}`;
+  if (!room) return void (drawn = null);
+  const offered = offers(room);
+  if (drawn?.key === key) return drawn.controls?.update(offered);
+  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "<div></div>" : '<p class="empty">Nothing to control here yet.</p>'}`;
   $("#back").onclick = () => setView(view);
-  if (!offered.items.length) return;
-  $("#style").onchange = (e) => { style = localStorage.controls = e.target.value; renderPanel(); if (narrow()) go(); };
+  drawn = { key, controls: offered.items.length ? equip(offered) : null };
+  if (offered.items.length) $("#style").onchange = (e) => {
+    const before = panel.offsetHeight;
+    style = localStorage.controls = e.target.value;
+    drawn.controls = equip(offers(room));
+    if (narrow()) go();
+    if (!reduced.matches) panel.animate([{ height: `${before}px` }, { height: `${panel.offsetHeight}px` }], { duration: 300, easing: EASE });
+  };
+}
+/** Fills the open panel with the chosen style's controls, which rise into place one after another. */
+function equip(offered) {
+  const body = document.createElement("div");
   body.dataset.controls = style;
-  panel.append(body);
-  tint = SETS[style].render(body, offered, act);
-  if (held) panel.querySelector(`[aria-label="${held}"]`)?.focus();
+  $("#panel").lastElementChild.replaceWith(body);
+  const made = SETS[style].render(body, offered, act);
+  [...body.children].forEach((el, i) => appear(el, { opacity: 0, translate: "0 14px" }, { duration: 380, delay: 60 + 45 * i }));
+  return made;
 }
 function refresh() {
   document.body.classList.toggle("focused", !!room);
@@ -539,7 +556,7 @@ controls.addEventListener("change", () => (dirty = true));
 
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
 // A slow GPU gets fewer pixels in motion, then one sharp frame at rest.
-let last = performance.now(), drawn = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, live = false, calm = false, posed = 0;
+let last = performance.now(), painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, live = false, calm = false, posed = 0;
 const roomOf = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => r.lights.map((l) => [l, id]))), scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -559,8 +576,9 @@ function tick(t0) {
     if (t >= 1) { tween = null; controls.enabled = true; if (room !== living.id) dressing = dress(false); }
   }
   if (controls.enabled) controls.update();
+  if (t0 < easing) dirty = true;
   const alive = live && !STILL && !reduced.matches;
-  if (!dirty && !(alive && t0 - drawn > (calm ? 90 : 40))) {
+  if (!dirty && !(alive && t0 - painted > (calm ? 90 : 40))) {
     if (streak && !alive && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
     if (!alive) streak = 0;
     return;
@@ -571,8 +589,8 @@ function tick(t0) {
     ratio(moving);
   }
   dirty = false;
-  draw(time, Math.min(0.25, (t0 - drawn) / 1000) || dt);
-  drawn = t0;
+  draw(time, Math.min(0.25, (t0 - painted) / 1000) || dt);
+  painted = t0;
 }
 function draw(time, dt) {
   live = view !== "basement" && view !== "all" && (now.rain > 0 || now.snow > 0 || now.flash > 0);
