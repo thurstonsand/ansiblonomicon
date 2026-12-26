@@ -3,11 +3,20 @@ export const EASE = "cubic-bezier(.2,.8,.2,1)";
 /** How hard a spring pulls: to answer a tap, or to stay under a finger. */
 export const TAP = 15, FINGER = 48;
 
-const running = new Set();
-function frame(t) {
-  for (const s of running) s.step(t);
-  if (running.size) requestAnimationFrame(frame);
+const running = new Set(), painters = new Set();
+let booked = false;
+function book() {
+  if (!booked) requestAnimationFrame(frame);
+  booked = true;
 }
+function frame(t) {
+  booked = false;
+  for (const s of running) s.step(t);
+  for (const p of painters) { painters.delete(p); p(); }
+  if (running.size) book();
+}
+/** Runs `draw` once, after everything has moved for this frame, however often it is asked for. */
+export const paint = (draw) => { painters.add(draw); book(); };
 /** Numbers that travel to where they are sent and can be redirected on the way without a jolt. `draw` gets them all on each frame. */
 export function springs(values, draw) {
   const at = { ...values }, goal = { ...values }, speed = Object.fromEntries(Object.keys(values).map((k) => [k, 0]));
@@ -32,8 +41,8 @@ export function springs(values, draw) {
       pull = how;
       if (reduced.matches) return self.put(next);
       if (Object.keys(at).every((k) => at[k] === goal[k])) return;
-      if (!running.size) requestAnimationFrame(frame);
       running.add(self);
+      book();
     },
     /** Moves there with no travel. */
     put(next) {
@@ -67,8 +76,8 @@ export function embers(count, draw) {
     flash(i) { if (!reduced.matches) { at[i] = 1; wake(); } },
   };
   function wake() {
-    if (!running.size) requestAnimationFrame(frame);
     running.add(self);
+    book();
   }
   return self;
 }
@@ -76,6 +85,6 @@ export function embers(count, draw) {
 export function passed(a, b, spacing, visit) {
   for (let i = Math.floor(Math.min(a, b) / spacing); i * spacing <= Math.max(a, b); i++) { const mark = i * spacing; if (b > a ? a <= mark && mark < b : b < mark && mark <= a) visit(mark); }
 }
-/** How brightly a held handle lights a mark, by their distance in marks; `reach` has to clear the handle and the finger on it. */
-export const near = (away, reach) => Math.exp(-((away / reach) ** 2));
+/** How much light reaches a mark from a source, by inverse square; both distances are in marks. */
+export const near = (away, lift) => 1 / (1 + (away / lift) ** 2);
 export const appear = (el, from, options = {}) => reduced.matches || el.animate([from, {}], { duration: 260, easing: EASE, fill: "backwards", ...options });

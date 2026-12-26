@@ -28,5 +28,13 @@ export default async ({ open, run, tap, settle, expect, send }) => {
   await open("still=1&view=main&room=living_room&hour=19", 402, 874, true); expect("the choice survives a reload", await run(`document.querySelector("#panel [data-controls]").dataset.controls`), "sliders");
   await run(`document.querySelector("#panel .power").click()`); expect("its lamps answer", await run(`atlas.states["light.living_room_floor_light_left"].state`), "off");
   await choose("cards"); expect("and it switches back", await run(`!!document.querySelector(".card")`), true);
+  const L = "light.living_room_floor_light_left", level = () => run(`Math.round(atlas.states["${L}"].brightness / 2.55)`), on = (f) => J(`(({ left, top, width, height }) => [left + width * ${f}, top + height / 2])(document.querySelector(".card").getBoundingClientRect())`);
+  const touch = (type, p) => send("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] }), near = (got, want) => Math.abs(got - want) <= 1;
+  for (const f of [0.9, 0.12, 0.55, 0.98]) { await touch("touchStart", await on(f)); await touch("touchEnd"); await settle(); const got = await level(); expect(`a finger tapping at ${Math.round(f * 100)}% sets that, got ${got}`, near(got, f * 100), true); }
+  for (const [from, to] of [[0.95, 0.3], [0.05, 0.7], [0.4, 0.9]]) {
+    const [a, b] = [await on(from), await on(to)]; await touch("touchStart", a);
+    for (let i = 1; i <= 10; i++) await touch("touchMove", [a[0] + ((b[0] - a[0]) * i) / 10, a[1]]);
+    await touch("touchEnd"); await settle(); const got = await level(); expect(`a finger dragging ${from * 100} to ${to * 100}, got ${got}`, near(got, to * 100), true);
+  }
   await open("still=1&test", 1280, 800); await click("#tune"); expect("the test link opens the drawer", await run(`document.querySelector("#preview").classList.contains("open")`), true);
 };

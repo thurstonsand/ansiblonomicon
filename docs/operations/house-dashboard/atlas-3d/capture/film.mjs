@@ -1,4 +1,4 @@
-// Films a finger using the controls, 60 frames a second. STYLE=cards|sliders, or CLOSE=1 for only the grabs and ticks
+// Films a finger using the controls, 60 frames a second. STYLE=cards|sliders, or CLOSE=1 for only the grabs and ticks; HOUR=13 for daylight
 // The page's clock is stepped one frame at a time, so the film shows the motion as designed; smooth.mjs measures how well it is kept up live.
 import fs from "node:fs";
 const clock = () => {
@@ -26,10 +26,10 @@ const clock = () => {
   };
 };
 export default async ({ open, run, send, settle, sleep }) => {
-  const { CLOSE } = process.env, style = CLOSE ? "cards" : process.env.STYLE, dir = `shots/film-${CLOSE ? "close" : style}`;
+  const { CLOSE } = process.env, style = CLOSE ? "cards" : process.env.STYLE, dir = `shots/film-${CLOSE ? "close" : style}${process.env.HOUR ?? ""}`;
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${clock})()` });
-  const page = "view=main&hour=20&date=12-26";
+  const page = `view=main&hour=${process.env.HOUR ?? 20}&date=12-26`;
   await open(page, 402, 874, true); await run(`localStorage.controls = "${style}"`); await open(page, 402, 874, true);
   // the room's full detail is fetched the first time it opens; do that off camera
   await run(`atlas.setView("main", "living_room")`); await settle(); await run("atlas.aimed().then(() => 0)"); await run(`atlas.setView("main")`); await settle(); await sleep(1500);
@@ -56,6 +56,7 @@ export default async ({ open, run, send, settle, sleep }) => {
   const rows = `#panel [data-controls] > :nth-child`;
   if (CLOSE) {
     await go(await mid(`${rows}(1) .card`, 0.47)); const y = at[1], x = async (f) => [(await mid(`${rows}(1) .card`, f))[0], y];
+    await tap(await x(0.86), 900); await tap(await x(0.25), 900); await go(await x(0.55));
     await drag(line(at, at), 500); await travel(line(at, await x(0.76)), 1100); await travel(line(at, await x(0.2)), 900); await lift(900);
     await tap(await mid(`${rows}(1) .power`), 900); await tap(at, 900);
   } else if (style === "cards") {

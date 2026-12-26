@@ -36,9 +36,20 @@ While a dynamic scene plays, the Hue bridge reports its palette and speed but no
 
 The panel for an open room can be drawn in several styles, picked from the menu in its header and remembered on that device. Each style is one module in `controls/` with its own stylesheet; `controls/index.js` lists them and says what a module must export. `app.js` hands every style the same room, made of lights, fans, thermostats and scenes, and the same set of actions, so a new style only decides how things look and feel. Dropping one is deleting its files and its line in the list.
 
-A style draws a room once and then moves what is there, so nothing blinks or loses its place. `motion.js` holds the springs all styles share: a value can be sent somewhere new halfway through a move without a jolt, follows a finger closely while dragged, and jumps straight there for people who ask their device for less motion. In Cards, touch shows as light and never as a change of size: the light comes up at once around the finger and the ticks a handle passes cool slowly behind it. A lamp that dims is a slider with a power button; one that is only on or off is a single button.
+A style draws a room once and then moves what is there, so nothing blinks or loses its place. `motion.js` holds the springs all styles share: a value can be sent somewhere new halfway through a move without a jolt, follows a finger closely while dragged, and jumps straight there for people who ask their device for less motion. In Cards, touch shows as light and never as a change of size: holding a control makes its own lit part shine harder, and the ticks a handle passes cool slowly behind it. A lamp that dims is a slider with a power button; one that is only on or off is a single button.
 
 `climate.js` holds the thermostat rules every style shares: which targets each mode has and the 3 °F the Nests keep between them. It also stands in for the thermostat's answer (heating, cooling or idle) while the page is simulated.
+
+## Light in the controls
+
+`controls/light.js` lights an open Cards panel from the controls themselves. A source is something visibly lit: the filled length of a bar, the bright line at its end, the lamp set in a switch, the tube and bead of the thermostat. Nothing follows the finger. Each control registers its sources and its panes of glass, and one shader works out the rest for every pixel:
+
+- light falls off by inverse square from the nearest part of a source, so a bar throws a bar-shaped glow and a round bead a round one;
+- inside its own pane light is trapped and carried sideways, so it reaches further than it does through air;
+- a pane's near edge mirrors the source, and its far edges let the carried light out;
+- the frosted panel scatters what lands on it more than clear glass does.
+
+Shadows and light bouncing between panes are left out.
 
 ## Fitting the screen
 

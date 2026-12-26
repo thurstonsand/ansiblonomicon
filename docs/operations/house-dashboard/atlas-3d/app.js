@@ -401,6 +401,7 @@ function offers(id) {
 const act = {
   toggle,
   dim(id, brightness) { for (const m of entityIds(id)) set(m, { state: "on", brightness }); dirty = true; },
+  restore(id, { on, level }) { for (const m of entityIds(id)) set(m, { state: on ? "on" : "off", brightness: level }); refresh(); },
   color: (id, rgb) => call("light.turn_on", id, { state: "on", rgb, segments: undefined, scene: undefined }),
   aim(id, key, value) { aim(states[id], key, value); dirty = true; return climate(id); },
   mode(id, mode) { states[id].state = mode; respond(states[id]); call("climate.set_hvac_mode", id); },
