@@ -16,6 +16,9 @@ const slab = (room, ...rect) => ({ room, rect });
   for (const w of windows) { w[0] = fix(w[0]); w[2] = fix(w[2]); }
   for (const f of fixtures) f.x = fix(f.x);
   grid.x = fix(grid.x);
+  // the guest bedroom's outer wall stands on the nook's, whose ceiling climbs past it; the sheet has it 3.9 inches out into the nook
+  const outer = walls.find((w) => w[1] === 634.4), side = walls.find((w) => w[1] === 640.4 && w[3] === 70.5), guest = slabs.find((s) => s.room === "guest_bedroom" && s.rect[1] === 446.6);
+  outer[1] = 630.5; side[1] = 636.5; side[3] = 74.4; guest.rect[3] = 186.7;
 }
 house.modeled = {};
 for (const f of house.floors) f.fans = [];

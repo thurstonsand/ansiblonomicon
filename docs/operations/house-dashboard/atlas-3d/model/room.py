@@ -47,13 +47,18 @@ TALL = R.TALL
 
 # ---- the room's own surfaces
 openings = [r for r, _, _ in R.OPENINGS]
+# under a gable a wall's top follows the ceiling, with a corner at the ridge
+top_at = getattr(R, "top", lambda x, z: TALL)
 inside = lambda x, z, rs: any(
     r[0] < x < r[0] + r[2] and r[1] < z < r[1] + r[3] for r in rs
 )
 solids = floor["walls"]
 region = R.ROOM + openings
 cuts = [
-    sorted({v for r in solids + region for v in (r[i], r[i] + r[i + 2])})
+    sorted(
+        {v for r in solids + region for v in (r[i], r[i] + r[i + 2])}
+        | set(getattr(R, "BENDS", ((), ()))[i])
+    )
     for i in (0, 1)
 ]
 keep, runs, skirts = [], [], []
@@ -79,9 +84,16 @@ def wall_faces(r, y0, y1, others):
             n = (0, sign, 0) if i == 0 else (sign, 0, 0)
             f = side + sign * 0.12
             P = lambda t, y: (t, f, y) if i == 0 else (f, t, y)
-            keep.append(
-                quad("wall", [P(p, y0), P(q, y0), P(q, y1), P(p, y1)], n, "wall")
-            )
+            high = [min(y1, top_at(*((t, f) if i == 0 else (f, t)))) for t in (p, q)]
+            if max(high) > y0:
+                keep.append(
+                    quad(
+                        "wall",
+                        [P(p, y0), P(q, y0), P(q, high[1]), P(p, high[0])],
+                        n,
+                        "wall",
+                    )
+                )
             if y0 == 0:
                 runs.append((i, p, q, side + sign * 0.4, sign))
 
@@ -124,6 +136,8 @@ def weld(objects):
     return objects[0]
 
 
+if hasattr(R, "walls"):
+    keep += R.walls()
 keep = [weld(keep), weld(skirts)]
 for x, z, w, d, *tile in R.FLOORS:
     keep.append(

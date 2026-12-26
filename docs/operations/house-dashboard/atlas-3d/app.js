@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Floor, CUT, FULL } from "./house.js";
 import { loadFans, loadRoom } from "./room.js";
 import { MODES, aim, respond, targets } from "./climate.js";
@@ -15,7 +14,9 @@ import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 const $ = (s) => document.querySelector(s);
 const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); });
 const [house, yardData, lightmap, report] = await Promise.all([json("house.json"), json("yard.json"), fetch("light.bin").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)), json("weather.json")]);
-const [buildFan, ...modeled] = await Promise.all([loadFans(), ...Object.keys(house.modeled).map((id) => loadRoom(json, id))]);
+const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[id].floor === floor).map((id) => loadRoom(json, id)));
+// the page opens on the main floor; `finish` adds each other floor once its rooms arrive
+const [buildFan, modeled] = await Promise.all([loadFans(), roomsOn("main")]);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 const STILL = params.has("still");
@@ -73,13 +74,23 @@ const shared = {
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
   sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
-const floors = Object.fromEntries(house.floors.map((d) => [d.id, new Floor(d, house.rooms, lightmap, shared, buildFan, modeled.filter((m) => house.rooms[m.id].floor === d.id))]));
-for (const [id, f] of Object.entries(floors)) { scene.add(f.group); f.uniforms.storey.value = STOREY[id]; f.group.position.y = STOREY[id]; }
+const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
+function stand(id, rooms) {
+  const f = (floors[id] = new Floor(planOf(id), house.rooms, lightmap, shared, buildFan, rooms));
+  scene.add(f.group);
+  f.uniforms.storey.value = f.group.position.y = STOREY[id];
+  return f;
+}
+stand("main", modeled);
 const caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), casting = new THREE.Scene(), roomCasting = new THREE.Scene();
-casting.add(new THREE.Mesh(mergeGeometries(Object.entries(floors).map(([id, f]) => f.casters().translate(0, STOREY[id], 0))), caster));
 const roomCaster = new THREE.Mesh(undefined, caster), roomShadowMatrix = new THREE.Matrix4();
-roomCasting.add(casting.children[0].clone(), roomCaster);
-for (const m of modeled) { const mesh = new THREE.Mesh(m.far.surface, caster); mesh.position.y = STOREY[house.rooms[m.id].floor]; casting.add(mesh); }
+roomCasting.add(roomCaster);
+function shade(f) {
+  const add = (to, geometry) => { const mesh = new THREE.Mesh(geometry, caster); mesh.position.y = STOREY[f.id]; to.add(mesh); }, walls = f.casters();
+  for (const to of [casting, roomCasting]) add(to, walls);
+  for (const m of f.modeled.values()) add(casting, m.far.surface);
+}
+shade(floors.main);
 let dressed = null; // the modeled room drawn in full
 function cast(target, scene, matrix, center, half, direction) {
   const eye = new THREE.OrthographicCamera(-half, half, half, -half, 10, 290);
@@ -117,10 +128,11 @@ const midnight = new Date(today.getFullYear(), month - 1, day).getTime();
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
 // the spots each pet has, as { "mochi-armchair": room }; ?pets shows them all at once
 const haunts = await json("pets/pets.json"), spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
-for (const f of Object.values(floors)) f.pets(haunts, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock()) === where, () => (dirty = true));
+const letIn = (f) => f.pets(haunts, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock()) === where, () => (dirty = true));
+letIn(floors.main);
 const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
 scene.add(yard.group);
-const sheltered = floors.main.data.slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));
+const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));
 const weather = new Weather((x, z) => yard.heightAt(x, z), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
 scene.add(weather.group);
 let now = null, aiming, dressing;
@@ -174,6 +186,18 @@ async function dress(id) {
   if (next) await wear(next, await next.full());
 }
 
+/** Adds a floor to the house once its rooms, their light and this sun's bounce are ready. */
+async function finish(id) {
+  const rooms = await roomsOn(id);
+  for (let aimed; aimed !== now;) { aimed = now; await Promise.all(rooms.map((m) => m.far.bounce.aim(renderer, aimed))); }
+  const f = stand(id, rooms);
+  modeled.push(...rooms);
+  shade(f);
+  letIn(f);
+  castShadow(now.direction);
+  dirty = true;
+}
+
 /** The day as a strip of half hours under the clock, taller while the sun is up, and as the sun's arc in the preview panel. */
 function drawDay(hour, ms) {
   const start = new Date(ms).setHours(0, 0, 0, 0), up = (h) => sunAt(start + h * 3600000, report.lat, report.lon).elevation;
@@ -203,14 +227,14 @@ function arrange(view) {
   return out;
 }
 function floorBounds(id, y) {
-  const b = new THREE.Box3(), { slabs, walls } = floors[id].data;
+  const b = new THREE.Box3(), { slabs, walls } = planOf(id);
   for (const [x, z, w, d] of [...slabs.map((s) => s.rect), ...walls]) b.expandByPoint(new THREE.Vector3(x / 12, y, z / 12)).expandByPoint(new THREE.Vector3((x + w) / 12, y + CUT / 12, (z + d) / 12));
   return b;
 }
 let anim = arrange(view);
 
 function groupOf(id) {
-  const fixture = Object.values(floors).flatMap((f) => f.data.fixtures).find((f) => f.entity === id);
+  const fixture = house.floors.flatMap((d) => d.fixtures).find((f) => f.entity === id);
   return house.rooms[fixture.room].controls.find((c) => entityIds(c.entity).includes(id))?.entity ?? id;
 }
 const entityIds = (id) => states[id].members || [id];
@@ -288,13 +312,20 @@ function go() {
   const to = frame(b, polar, azimuth);
   tween = {
     start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : 760, to, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
-    from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id].uniforms.focus.value) },
+    from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id]?.uniforms.focus.value ?? 0) },
   };
   go.ran = true;
   controls.enabled = false;
   dirty = true;
 }
+let asked = 0;
 function setView(next, nextRoom = null) {
+  const turn = ++asked, missing = next === "yard" ? [] : (next === "all" ? ORDER : [next]).filter((id) => !floors[id]);
+  if (missing.length) {
+    toast(next === "all" ? "Loading the other floors" : `Loading the ${NAMES[next].toLowerCase()} floor`);
+    Promise.all(missing.map((id) => coming[id])).then(() => { if (turn === asked) setView(next, nextRoom); });
+    return;
+  }
   view = next;
   room = nextRoom;
   if (!room) picked = null;
@@ -310,7 +341,7 @@ function news() {
   door(DOOR, OPEN, "Front door");
   door("lock.basement_door", "binary_sensor.basement_door_contact", "Basement door");
   if (states[GARAGE].state !== "closed") say(GARAGE, 95, "cover", "Garage open", true);
-  for (const f of Object.values(floors).flatMap((f) => f.data.fixtures)) {
+  for (const f of house.floors.flatMap((d) => d.fixtures)) {
     const s = states[f.entity];
     if (f.entity.startsWith("vacuum.") && s.state === "cleaning") say(f.entity, 60, "robot", "Matic cleaning");
     if (f.entity.startsWith("media_player.") && s.state === "playing") say(f.entity, 50, f.entity === TV ? "tv" : "media", f.entity === TV ? "TV on" : `${s.name} playing`);
@@ -332,13 +363,13 @@ function tag(key, className, onTap, anchor) {
   return el;
 }
 for (const [id, r] of Object.entries(house.rooms)) {
-  const [x, z, w, d] = floors[r.floor].data.slabs.filter((s) => s.room === id).sort((a, b) => b.rect[2] * b.rect[3] - a.rect[2] * a.rect[3])[0].rect;
+  const [x, z, w, d] = planOf(r.floor).slabs.filter((s) => s.room === id).sort((a, b) => b.rect[2] * b.rect[3] - a.rect[2] * a.rect[3])[0].rect;
   const el = tag(id, "room", (event) => (event.target.closest("i") ? toggleRoom(id) : openRoom(id)), { floor: r.floor, room: id, x: x + w / 2, z: z + d / 2, h: 4, area: w * d });
   el.innerHTML = `<span>${r.name.replace(/^(Main|Second) Floor /, "")}</span>${r.lights.length ? `<i>${svg("power")}</i>` : ""}`;
   el.classList.toggle("bare", !r.lights.length);
 }
-for (const f of Object.values(floors))
-  for (const { entity, room, x, y } of f.data.fixtures)
+for (const f of house.floors)
+  for (const { entity, room, x, y } of f.fixtures)
     if (!entity.startsWith("light.")) tag(entity, "device", () => tapDevice(entity), { floor: f.id, room, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
 tag(CHARGE, "device", () => setView("main", "garage"), { floor: "main", room: "garage", device: true, x: 474, z: 566, h: 60 });
 for (const id of ORDER) {
@@ -598,7 +629,7 @@ function tick(t0) {
     controls.target.lerpVectors(tween.from.target, tween.to.target, k);
     camera.lookAt(controls.target);
     for (const [key, to] of Object.entries(tween.layout)) for (const p of Object.keys(to)) anim[key][p] = lerp(tween.from.layout[key][p], to[p], k);
-    ORDER.forEach((id, i) => (floors[id].uniforms.focus.value = lerp(tween.from.focus[i], tween.focus[i], k)));
+    ORDER.forEach((id, i) => { if (floors[id]) floors[id].uniforms.focus.value = lerp(tween.from.focus[i], tween.focus[i], k); });
     dirty = true;
     if (t >= 1) { tween = null; controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
   }
@@ -639,11 +670,11 @@ function draw(time, dt) {
     const s = states[id];
     if (!s.scene || s.state !== "on") return;
     drift(s, place, STILL ? posed : reduced.matches ? 0 : time);
-    drifting ||= floors[house.rooms[roomOf[id]].floor].group.visible;
+    drifting ||= !!floors[house.rooms[roomOf[id]].floor]?.group.visible;
   });
   if (drifting && room) tint();
-  for (const id of ORDER) {
-    const f = floors[id], a = anim[id];
+  for (const [id, f] of Object.entries(floors)) {
+    const a = anim[id];
     f.group.position.set(a.x, a.y, a.z);
     f.group.visible = a.opacity > 0.01;
     f.uniforms.opacity.value = a.opacity;
@@ -681,6 +712,7 @@ new ResizeObserver(resize).observe($("#stage"));
 for (const n of params.getAll("sim")) SIMS[n].go();
 showPreview();
 refresh();
+const coming = Object.fromEntries(ORDER.filter((id) => id !== "main").map((id) => [id, finish(id)])), finished = Promise.all(Object.values(coming));
 if (params.has("view")) setView(params.get("view"), params.get("room"));
 if (params.has("awake")) awake = Infinity;
 /** ?bench: orbits at full sharpness with no frame cap, shows how this device coped, and leaves the numbers in the server's log. */
@@ -704,7 +736,7 @@ async function bench() {
   box.textContent = lines.join("\n");
   await fetch(`bench?${new URLSearchParams({ result: lines.join(" | ") })}`);
 }
-if (params.has("bench")) aiming.then(bench);
+if (params.has("bench")) finished.then(() => aiming).then(bench);
 else requestAnimationFrame(tick);
 const screen = (v) => { const r = canvas.getBoundingClientRect(); v.project(camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
 window.atlas = {
@@ -715,5 +747,5 @@ window.atlas = {
   pose(seconds) { posed = seconds; dirty = true; return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); },
   states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
   spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
-  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, get drifting() { return calm; }, aimed: () => Promise.all([aiming, dressing]), full: () => dressed?.id ?? null, sides: () => shared.sides.value.toArray(), info: renderer.info,
+  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, sides: () => shared.sides.value.toArray(), info: renderer.info,
 };
