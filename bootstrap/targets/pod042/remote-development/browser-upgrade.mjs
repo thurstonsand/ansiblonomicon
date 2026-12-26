@@ -28,7 +28,7 @@ if (relay.version && relay.version !== cli) {
 // The package watcher may have just restarted Chromium, so DevTools can take a few seconds.
 const open = async (waited = 0) => {
   try {
-    return await (await fetch(`${DEVTOOLS}/json/new?chrome://extensions`, { method: "PUT" })).json();
+    return await (await fetch(`${DEVTOOLS}/json/new`, { method: "PUT" })).json();
   } catch (error) {
     if (waited === 30) throw error;
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -48,16 +48,20 @@ try {
     const reply = JSON.parse(message.data);
     pending.get(reply.id)?.(reply);
   };
-  const evaluate = async (expression) => {
+  const send = (method, params) => {
     id += 1;
     const reply = new Promise((resolve) => pending.set(id, resolve));
-    socket.send(
-      JSON.stringify({ id, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }),
-    );
-    const { result } = await reply;
+    socket.send(JSON.stringify({ id, method, params }));
+    return reply;
+  };
+  const evaluate = async (expression) => {
+    const { result } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception.description);
     return result.result.value;
   };
+  // /json/new?<url> can return while the tab still shows a blank page that counts as loaded.
+  // Page.navigate replies once the new document is in place, so the load wait below sees that one.
+  await send("Page.navigate", { url: "chrome://extensions" });
   await evaluate("new Promise((resolve) => document.readyState === 'complete' ? resolve() : addEventListener('load', resolve))");
   const running = async () =>
     Object.fromEntries(
