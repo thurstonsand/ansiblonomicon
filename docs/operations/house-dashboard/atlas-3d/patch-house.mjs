@@ -19,7 +19,12 @@ for (const { id, room } of rooms) {
   house.modeled[id] = room.angle;
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
   room.plan?.({ floor, slab, walls: redraw(floor.walls), windows: redraw(floor.windows), doors: redraw(floor.doors), slabs: redraw(floor.slabs, (s) => s.rect) });
-  for (const [entity, [x, y]] of Object.entries(room.at ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), { x, y });
+  // an entity with several fixtures lists a spot for each, in the plan's order
+  for (const [entity, at] of Object.entries(room.at ?? {})) {
+    const spots = Array.isArray(at[0]) ? at : [at], fixtures = floor.fixtures.filter((f) => f.entity === entity);
+    if (spots.length !== fixtures.length) throw new Error(`${entity} has ${fixtures.length} fixtures, not ${spots.length}`);
+    fixtures.forEach((f, i) => Object.assign(f, { x: spots[i][0], y: spots[i][1] }));
+  }
   // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
   for (const { entity, name, icon, x, y } of room.lights ?? []) {
     floor.fixtures.push({ entity, room: id, icon, x, y, extra: false, layer: -1 });

@@ -213,11 +213,37 @@ def backlit(f, x0, x1, y0, y1, wall):
     return parts, [rim[0]]
 
 
+def dome(f, ceiling):
+    """A bronze flush mount with a frosted bowl, 12 inches across. Fixtures on one switch share an entity, and so a bake layer."""
+    e, x, z = f["entity"], f["x"], f["y"]
+    lamps.setdefault(e, []).append(
+        emitter("POINT", f, ceiling - 4, shadow_soft_size=2.5 * IN, energy=2 * WATTS)
+    )
+    c = ceiling
+    pan = [(4.6, c), (6, c - 0.3), (6, c - 0.9), (5.4, c - 1.5), (4.9, c - 1.9)]
+    tip = [
+        (0.9, c - 5.4),
+        (0.9, c - 5.8),
+        (0.35, c - 6.1),
+        (0.5, c - 6.5),
+        (0.05, c - 6.8),
+    ]
+    bowl = [
+        (5 * math.cos(a), c - 1.7 - 3.9 * math.sin(a))
+        for a in (math.pi / 2 * i / 6 * 0.98 for i in range(7))
+    ]
+    return [
+        lathe("pan", x, z, pan, "bronze", 28),
+        lathe("finial", x, z, tip, "bronze", 10),
+    ], [lathe("glow:" + e, x, z, bowl, "shade", 28)]
+
+
 def elsewhere(main):
     """Every lamp the room did not build itself, as a plain emitter. The bake drops those whose light never arrives."""
+    built = set(lamps)
     for f in main["fixtures"]:
         e, icon = f["entity"], f.get("icon", "")
-        if e in lamps or not e.startswith("light."):
+        if e in built or not e.startswith("light."):
             continue
         if icon == "mdi:string-lights":
             o = emitter(
@@ -237,7 +263,7 @@ def elsewhere(main):
                 66 if "torchiere" in icon else 50 if "floor-lamp" in icon else 40,
                 shadow_soft_size=3 * IN,
             )
-        lamps[e] = [o]
+        lamps.setdefault(e, []).append(o)
 
 
 def switch(e, on):
