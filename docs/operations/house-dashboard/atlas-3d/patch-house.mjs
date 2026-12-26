@@ -24,7 +24,7 @@ redraw(main.slabs, [
 ], (s) => s.rect);
 // where the scans put the lamps, screens, speakers and robot
 const at = { "light.living_room_rear_center_floor_lamp": [761, 198], "light.living_room_floor_light_left": [640, 366], "light.living_room_floor_light_right": [671, 190.5], "light.living_room_front_right_floor_lamp": [915, 344], "media_player.living_room_living_room": [645.6, 281], "vacuum.main_floor_matic": [656, 361],
-  "light.main_bedroom_fluff_floor_lamp": [589, 285], "light.main_bedroom_yanie_fluff_lamp": [398.5, 193], "light.main_bedroom_thurston_fluff_lamp": [399, 341.5], "light.main_bedroom_cloud_painting": [443, 345.5], "media_player.main_bedroom_homepod": [398, 342] };
+  "light.main_bedroom_fluff_floor_lamp": [589, 285], "light.main_bedroom_yanie_fluff_lamp": [394.5, 194.4], "light.main_bedroom_thurston_fluff_lamp": [395.6, 341.5], "light.main_bedroom_cloud_painting": [443, 345.5], "media_player.main_bedroom_homepod": [398, 342] };
 for (const [id, [x, y]] of Object.entries(at)) Object.assign(main.fixtures.find((f) => f.entity === id), { x, y });
 // Home Assistant has no fans yet, so these entities stand in until the Bond bridge brings them. Lengths in inches; y is blade height
 for (const f of house.floors) f.fans = [];

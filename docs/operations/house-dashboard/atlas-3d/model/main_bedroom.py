@@ -5,6 +5,7 @@ import random
 import furniture as F
 from kit import *
 import lights as L
+import pets
 
 TALL, PANE = 96, 80
 ROOM = [
@@ -139,7 +140,7 @@ def bed(x, z0, z1, m0, m1):
         o.append(
             cushion(
                 "pillow",
-                x + 6.5,
+                x + 10.3,
                 z,
                 6,
                 28,
@@ -148,14 +149,14 @@ def bed(x, z0, z1, m0, m1):
                 "linen",
                 2.2,
                 "x",
-                tilt=24,
+                tilt=-20,
                 seed=n + 1,
             )
         )
         o.append(
             cushion(
                 "pillow",
-                x + 13.5,
+                x + 21.8,
                 z + (1 if n else -1),
                 5,
                 25,
@@ -164,7 +165,7 @@ def bed(x, z0, z1, m0, m1):
                 "blush" if n == 0 else "linen",
                 2,
                 "x",
-                tilt=34,
+                tilt=-32,
                 seed=n + 5,
             )
         )
@@ -272,7 +273,7 @@ def yanies_shelf(x, wall):
             lathe(
                 "vase", x - 9, z, [(1.4, y3), (1.8, y3 + 2), (1, y3 + 4)], "smoke", 14
             ),
-            box("box", x + 0.5, z + 1, 8, 5, y3, y3 + 2.8, "cream"),
+            box("box", x - 3, z + 1, 8, 5, y3, y3 + 2.8, "cream"),
             lathe(
                 "globe",
                 x - 11,
@@ -362,72 +363,113 @@ def thurstons_shelf(x, wall):
 
 
 def chaise(x, z, rot):
-    """The LC4 in brown and white hide, foot toward -x before turning: seat and tube cradle on a black steel stand."""
+    """Cassina's LC4 in brown and white hide, foot toward -x before turning: 63 long, 22 wide, 27 high. A chrome cradle rests in a black steel stand."""
     seat = [
-        (-32, 16),
-        (-23, 20),
-        (-10.5, 24.4),
-        (-6, 23),
-        (1, 15.4),
-        (5, 14.4),
-        (11, 17.4),
-        (20, 25),
-        (27.5, 31),
-        (31.5, 31.4),
+        (-29.7, 14.4),
+        (-20.7, 17.4),
+        (-13.6, 19.1),
+        (-10, 18.2),
+        (-3.5, 14),
+        (3.6, 10.4),
+        (7.6, 10.3),
+        (15.2, 14.3),
+        (22.8, 20),
+        (26.4, 22.6),
+        (30, 23.2),
     ]
-    o = [ribbon("hide", [(x + u, y) for u, y in seat], z, 20.6, 1.7, "hide")]
-    under = [(x + u, z, y - 1.6) for u, y in seat]
+    hide = [
+        (-30.4, 11.6),
+        (-31.2, 13.6),
+        *((u, y + 1.1) for u, y in seat),
+        (31.4, 22.9),
+        (31.2, 20.6),
+    ]
     arc = [
-        (-27, 17),
-        (-22, 11.6),
-        (-13, 7.8),
-        (-2, 6.6),
-        (9, 8.6),
-        (19, 13.6),
-        (26, 20.4),
-        (31.5, 29),
+        (-21, 16.9),
+        (-13.8, 11.6),
+        (-6.2, 8.5),
+        (0.7, 7.3),
+        (8.3, 7.5),
+        (15.9, 10),
+        (22, 14),
+        (27.4, 20),
+        (29.6, 23),
     ]
+    o = [pad("hide", [(x + u, y) for u, y in hide], z, 19.6, 1.5, "hide", steps=4)]
+    line = lambda name, path, d, r: tube(
+        name, [(x + u, z + d, y) for u, y in path], r, "chrome"
+    )
     for s in (-1, 1):
-        side = lambda path, d: [(a, z + s * d, y) for a, y in path]
-        o += tube("tube", side([(a, y) for a, _, y in under], 9.6), 0.5, "chrome")
-        o += tube("tube", side([(x + u, y) for u, y in arc], 9.6), 0.55, "chrome")
-        o += [
-            strut(
-                "strut",
-                (x + u, z + s * 9.6, a),
-                (x + u + 1, z + s * 9.6, b),
-                0.4,
-                0.4,
-                "chrome",
-            )
-            for u, a, b in ((-10, 7.4, 22), (4, 7.4, 13))
-        ]
-        for u in (-14, 17):
-            o.append(
-                strut(
-                    "leg",
-                    (x + u + (1.5 if u > 0 else -1.5), z + s * 10.4, 0.3),
-                    (x + u, z + s * 9.4, 11.6),
-                    1.5,
-                    1,
+        o += line("rail", curve(seat, 3), s * 9.9, 0.5)
+        o += line("arc", curve(arc, 3), s * 9.9, 0.5)
+        for path in (
+            [(-29.7, 14.4), (-30.9, 13.4), (-31, 12), (-30.2, 11)],
+            [(30, 23.2), (31, 22.4), (31.2, 21), (30.6, 19.6)],
+        ):
+            o += line("curl", path, s * 9.9, 0.5)
+        for u, a, b in ((-8, 9.4, 17), (4.8, 7.5, 10.3), (15, 9.8, 14.2)):
+            o += line("strut", [(u, a), (u, b)], s * 9.9, 0.35)
+        for foot, top in ((-15, -14.2), (20.6, 18.8)):
+            bm = bmesh.new()
+            rings = [
+                [
+                    bm.verts.new(at(x + u, z + s * d, y))
+                    for u, y in (
+                        (foot - 0.7, 0.8),
+                        (foot + 0.7, 0.8),
+                        (top + 1.5, 12.2),
+                        (top - 1.5, 12.2),
+                    )
+                ]
+                for d in (10.6, 11.1)
+            ]
+            for a in range(4):
+                b = (a + 1) % 4
+                bm.faces.new((rings[0][a], rings[0][b], rings[1][b], rings[1][a]))
+            for ring in rings:
+                bm.faces.new(ring)
+            o += [
+                finish(bm, "leg", "metal"),
+                lathe(
+                    "foot",
+                    x + foot,
+                    z + s * 10.7,
+                    [(1, 0.3), (1, 0.7), (0.5, 1.4)],
                     "metal",
-                    4,
-                )
-            )
+                    12,
+                ),
+            ]
+    for u, y in ((-30.2, 11), (30.6, 19.6)):
+        o.append(
+            strut("end", (x + u, z - 9.9, y), (x + u, z + 9.9, y), 0.5, 0.5, "chrome")
+        )
+        o += [
+            box("strap", x + u, z + s * 7.4, 1.4, 1.1, y - 0.8, y + 2, "leather")
+            for s in (-1, 1)
+        ]
+    for u in (-14.4, 19.3):
+        o += [
+            box("bar", x + u, z, 0.8, 21.4, 9, 10.9, "metal"),
+            box("bar", x + u + (0.7 if u > 0 else -0.4), z, 0.8, 21.4, 3, 5.6, "metal"),
+        ]
+    roll = [(3.4, -11), (3.6, -10.6), (3.7, -9), (3.7, 9), (3.6, 10.6), (3.4, 11)]
     o += [
-        box("beam", x + 1.5, z, 31, 1.6, 3.6, 6.2, "metal"),
-        box("cross", x - 14.6, z, 1.8, 19, 3.6, 6.2, "metal"),
-        box("cross", x + 17.6, z, 1.8, 19, 3.6, 6.2, "metal"),
-        box("cross", x - 14, z, 2, 20, 9.6, 11.6, "metal"),
-        box("cross", x + 17, z, 2, 20, 9.6, 11.6, "metal"),
-        strut(
-            "pillow",
-            (x + 22, z - 10, 31),
-            (x + 22, z + 10, 31),
-            3.3,
-            3.3,
-            "leather",
-            24,
+        box("beam", x + 2.5, z, 33, 1.8, 3.8, 5.8, "metal"),
+        *(
+            strut(
+                "headrest",
+                (x + 21, z + p, 23.6),
+                (x + 21, z + q, 23.6),
+                r,
+                t,
+                "leather",
+                28,
+            )
+            for (r, p), (t, q) in zip(roll, roll[1:])
+        ),
+        *(
+            box("strap", x + 25, z + s * 10.4, 7, 0.3, 21.4, 22.6, "leather", rot=0)
+            for s in (-1, 1)
         ),
     ]
     return spun(o, x, z, rot)
@@ -490,69 +532,160 @@ def cat_tree(x, z):
 
 
 def ramp(x, z):
-    """Chance's step up to the bed: maple sides, black grip on the slope, low end away from the bed."""
-    w, d, hi, lo = 16, 17, 13, 5
-    bm = bmesh.new()
-    P = lambda a, b, y: bm.verts.new(at(x + a, z + b, y))
-    a = [
-        [
-            P(-w / 2, s * d / 2, 0.9),
-            P(w / 2, s * d / 2, 0.9),
-            P(w / 2, s * d / 2, lo),
-            P(-w / 2, s * d / 2, hi),
-        ]
-        for s in (-1, 1)
+    """Chance's ramp up to the bed, low end away from it: two birch sides, each cut out in the middle, with a black grip let in between them."""
+    w, d, hi, lo, thick = 16, 17, 13, 5, 0.9
+    outer = [(-w / 2, 0.3), (w / 2, 0.3), (w / 2, lo), (-w / 2, hi)]
+    inner = [
+        (-w / 2 + 1.9, 2.4),
+        (w / 2 - 1.9, 2.4),
+        (w / 2 - 2.6, 3.7),
+        (-w / 2 + 1.9, hi - 3.2),
     ]
-    bm.faces.new(a[0])
-    bm.faces.new(a[1])
-    for i in range(4):
-        bm.faces.new((a[0][i], a[0][(i + 1) % 4], a[1][(i + 1) % 4], a[1][i]))
-    grip = plate("grip", oblong(0, 0, 16.6, d - 2.2, 0.4, 2), 0, 0.5, "leather")
-    tip = math.atan2(hi - lo, w)
-    grip.data.transform(
-        Matrix.Translation(at(x, z, (hi + lo) / 2 + 0.1)) @ Matrix.Rotation(tip, 4, "Y")
+    o = []
+    for s in (-1, 1):
+        bm = bmesh.new()
+        near, far = [
+            [
+                [bm.verts.new(at(x + u, z + s * v, y)) for u, y in ring]
+                for ring in (outer, inner)
+            ]
+            for v in (d / 2, d / 2 - thick)
+        ]
+        for i in range(4):
+            k = (i + 1) % 4
+            for a, b in (near, far, (near[0], far[0]), (near[1], far[1])):
+                bm.faces.new((a[i], a[k], b[k], b[i]))
+        o.append(finish(bm, "side", "birch"))
+    slope = (hi - lo) / w
+    between = d - 2 * thick
+    deck = lambda n, u0, u1, y0, y1, m: box(
+        n, x + (u0 + u1) / 2, z, u1 - u0, between, y0, y1, m
     )
-    return [finish(bm, "ramp", "birch"), grip]
+    o += [
+        deck("front", w / 2 - 1.1, w / 2 - 0.2, 1.2, lo - 0.6, "birch"),
+        deck("back", -w / 2 + 0.2, -w / 2 + 1.1, 1.2, hi - 1.4, "birch"),
+    ]
+    for n, lift, m in (("board", -1, "birch"), ("grip", -0.3, "grip")):
+        sheet = box(n, x, z, w - 0.4, between, 0, 0.6, m)
+        for v in sheet.data.vertices:
+            v.co.z += (lo + slope * (x + w / 2 - v.co.x / IN) + lift - 0.6) * IN
+        o.append(sheet)
+    return o + [
+        strut(
+            "lip",
+            (x + w / 2 - 0.2, z - between / 2, lo - 0.5),
+            (x + w / 2 - 0.2, z + between / 2, lo - 0.5),
+            0.45,
+            0.45,
+            "grip",
+            12,
+        )
+    ]
 
 
 def basket(x, z):
-    """Round wicker basket of throws."""
-    o = [
-        lathe(
-            "wicker",
-            x,
-            z,
-            [(0.2, 0.4), (7.4, 0.4), (8.6, 6), (9.3, 12), (8.7, 12), (8, 6), (7, 1.2)],
-            "sisal",
-            26,
-        ),
-        lathe(
-            "rim",
-            x,
-            z,
-            [(9, 11.6), (9.9, 12.2), (9, 12.9), (8.3, 12.2), (9, 11.6)],
-            "walnut",
-            26,
-        ),
-    ]
-    o += [
-        cushion(
-            "throw", x + a, z + b, 10, 9, 8, 15 + c, "cream", 1.6, cuts=6, seed=c + 3
-        )
-        for a, b, c in ((-2.6, -2, 0), (2.8, 1.4, 1), (-1.4, 3, 0.4))
-    ]
+    """Open rattan basket heaped with cream blankets, which show through the loops of its weave."""
+    top = 12.6
+    at_y = lambda y: 7.9 + 1.7 * y / top
+    ring = lambda y, r, sides: tube(
+        "rattan",
+        [
+            (x + at_y(y) * math.cos(t), z + at_y(y) * math.sin(t), y)
+            for t in (math.tau * i / 28 for i in range(29))
+        ],
+        r,
+        "wicker",
+        sides,
+    )
+    o = ring(0.8, 0.45, 6) + ring(6.4, 0.28, 5) + ring(top, 0.55, 7)
+    n = 11
+    for i in range(n):
+        for side in (-1, 1):
+            loop = []
+            for k in range(11):
+                y = 0.8 + (top - 0.8) * k / 10
+                t = (
+                    math.tau
+                    / n
+                    * (i + side * 0.5 * abs(math.sin(math.tau * k / 10)) ** 0.6)
+                )
+                loop.append((x + at_y(y) * math.cos(t), z + at_y(y) * math.sin(t), y))
+            o += tube("rattan", loop, 0.2, "wicker", 5)
     for s in (-1, 1):
         o += tube(
             "handle",
             [
-                (x + s * 9.4, z - 2.6, 12.4),
-                (x + s * 10.4, z - 1.4, 15),
-                (x + s * 10.4, z + 1.4, 15),
-                (x + s * 9.4, z + 2.6, 12.4),
+                (x + s * r, z + b, y)
+                for r, b, y in (
+                    (9.5, -3, 12.6),
+                    (10.1, -2.6, 15),
+                    (10.3, -1.4, 16),
+                    (10.3, 1.4, 16),
+                    (10.1, 2.6, 15),
+                    (9.5, 3, 12.6),
+                )
             ],
             0.5,
-            "walnut",
-            6,
+            "wicker",
+            7,
+        )
+    bm = bmesh.new()
+    rings = []
+    # up the inside of the weave, then over a rounded heap
+    for r, y in [(at_y(y) - 0.7, y) for y in (1, 3, 5, 7, 9, 11, 12.4)] + [
+        (8.8 * math.cos(a), 12.6 + 3.4 * math.sin(a))
+        for a in (0.3, 0.55, 0.8, 1.05, 1.3, 1.5)
+    ]:
+        ring_ = []
+        for i in range(56):
+            t = math.tau * i / 56
+            p = Vector((math.cos(t) * r * 0.16, math.sin(t) * r * 0.16, y * 0.13))
+            crease = abs(noise.noise(p * 1.5 + Vector((3, 1, 0))))
+            deep = min(1, crease * 5)
+            high = max(0, y - 12)
+            ring_.append(
+                bm.verts.new(
+                    at(
+                        x + (r - 0.9 * (1 - deep)) * math.cos(t),
+                        z + (r - 0.9 * (1 - deep)) * math.sin(t),
+                        y
+                        - (1 - deep) * min(1.4, high)
+                        + 1.6 * noise.noise(p * 2) * min(1, high),
+                    )
+                )
+            )
+        rings.append(ring_)
+    for a, b in zip(rings, rings[1:]):
+        for i in range(56):
+            bm.faces.new((a[i], a[(i + 1) % 56], b[(i + 1) % 56], b[i]))
+    bm.faces.new(rings[-1])
+    o.append(finish(bm, "blankets", "cream", True))
+    folds = (
+        (-3.4, -1.6, 14.2, 9, 7.6, 25),
+        (3.2, 1.8, 14.6, 8.4, 7, -40),
+        (0.4, -4.6, 14, 7.6, 5.6, 80),
+    )
+    for i, (a, b, y, w, d, rot) in enumerate(folds):
+        o += spun(
+            [
+                cushion(
+                    "blanket",
+                    x + a,
+                    z + b,
+                    w,
+                    d,
+                    y - 2.6,
+                    y + 1.8,
+                    "linen",
+                    0.9,
+                    cuts=7,
+                    tilt=(12, -10, 14)[i],
+                    seed=i + 3,
+                )
+            ],
+            x + a,
+            z + b,
+            rot,
         )
     return o
 
@@ -676,9 +809,11 @@ def furnish(main):
         + bed(356.2, 219, 320, 239, 302)
         + yanies_shelf(389, 186.5)
         + thurstons_shelf(389, 347.8)
-        + spun(F.lounge(460, 206, "walnut", "metal"), 460, 206, 90)
+        + spun(
+            F.lounge(460, 206, "walnut", "ink", (-7.5, -2.5, 2.5, 7.5)), 460, 206, 90
+        )
         + cat_tree(487, 201)
-        + chaise(518.5, 261, 53)
+        + chaise(518.3, 260.5, 62)
         + ramp(454.5, 283)
         + basket(589, 305)
     )
@@ -686,37 +821,10 @@ def furnish(main):
         box("rug", 469.5, 278, 53, 36, 0.3, 0.8, "haze"),
         box("purifier", 571.5, 195.5, 13.4, 12.6, 0.3, 12.4, "rose", 1, 3),
         box("purifier", 571.5, 195.5, 13.4, 12.6, 12.4, 21.4, "white", 1, 3),
-        lathe(
-            "scratcher",
-            508,
-            199,
-            [(7, 0.3), (7.2, 5), (6.6, 5), (6.4, 3.4), (0.2, 3)],
-            "birch",
-            32,
-        ),
-        lathe("cardboard", 508, 199, [(6.3, 3.6), (0.2, 3.2)], "sisal", 32),
-        lathe(
-            "tray",
-            431,
-            198,
-            [(0.2, 17), (8.4, 17), (8.8, 18.2), (8.3, 18.2), (8.1, 17.5), (0.2, 17.5)],
-            "white",
-            28,
-        ),
+        *F.tray_table(431, 198, "clay", 80),
         box("bin", 362.4, 197, 9, 14, 0.3, 17, "dark", 1),
-        *(
-            strut(
-                "leg",
-                (431 + 2 * math.cos(t), 198 + 2 * math.sin(t), 17),
-                (431 + 7 * math.cos(t), 198 + 7 * math.sin(t), 0.3),
-                0.4,
-                0.4,
-                "mustard",
-            )
-            for t in (0.5, 2.6, 4.7)
-        ),
-        *F.register(365, 331),
-        *F.register(471, 192),
+        *F.register(361.3, 323.6, "z", "brass"),
+        *F.register(471, 192, "x", "bark"),
         *F.outlet(511.5, 186.8, "x"),
         *F.outlet(545, 347.6, "x"),
         box("switch", 513, 186.8, 4.6, 0.4, 43, 48, "white"),
@@ -732,4 +840,4 @@ def furnish(main):
     ):
         keep += parts
         glows += lit
-    return keep, glows, None, {}
+    return keep, glows, [pets.mochi_in_armchair(460, 206)], {}

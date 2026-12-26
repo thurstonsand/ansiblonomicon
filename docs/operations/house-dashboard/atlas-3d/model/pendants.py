@@ -437,10 +437,11 @@ VIEWS = {  # where from, where to (x, z, y), lens
 }
 
 
-def show(S, shell, keep, glows, lamps, switch, sky, ceiling, robot):
+def show(S, shell, keep, glows, lamps, switch, sky, ceiling, loose):
     names, views, times = (a.split(",") for a in S["pendants"])
     for o in glows:
         o.hide_render = False
+    (robot,) = loose
     robot.hide_render = False
     robot.location = at(656, 361, 0.3)
     picture("floor", 610, 178, 320, 200, planks)

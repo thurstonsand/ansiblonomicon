@@ -54,6 +54,11 @@ PALETTE = {
     "rose": ((0.50, 0.265, 0.225), 0.6),
     "sisal": ((0.50, 0.37, 0.23), 1),
     "ash": ((0.37, 0.29, 0.21), 0.6),
+    "wicker": ((0.34, 0.19, 0.09), 0.7),
+    "ink": ((0.022, 0.023, 0.028), 1),
+    "grip": ((0.04, 0.042, 0.045), 1),
+    "clay": ((0.50, 0.29, 0.18), 0.5),
+    "brass": ((0.27, 0.19, 0.09), 0.4),
     "smoked": ((0.012, 0.012, 0.014), 0.1),
     "shade": ((0.85, 0.82, 0.76), 0.9),
 }
@@ -259,57 +264,131 @@ def strut(name, p, q, r0, r1, mat, sides=10):
     return finish(bm, name, mat, True)
 
 
-def ribbon(name, points, z, width, thick, mat, smooth=True):
-    """A bent strip: (x, y) points joined by a smooth curve, `width` across z."""
+def curve(points, steps=6):
+    """A smooth line through (x, y) points."""
     P = [points[0], *points, points[-1]]
     line = []
-    for i in range(1, len(P) - 2):
-        for k in range(6):
-            t = k / 6
+    for a, b, c, d in zip(P, P[1:], P[2:], P[3:]):
+        for t in (k / steps for k in range(steps)):
             line.append(
                 [
                     0.5
                     * (
-                        2 * P[i][j]
-                        + (P[i + 1][j] - P[i - 1][j]) * t
-                        + (
-                            2 * P[i - 1][j]
-                            - 5 * P[i][j]
-                            + 4 * P[i + 1][j]
-                            - P[i + 2][j]
-                        )
-                        * t
-                        * t
-                        + (3 * P[i][j] - P[i - 1][j] - 3 * P[i + 1][j] + P[i + 2][j])
-                        * t**3
+                        2 * b[j]
+                        + (c[j] - a[j]) * t
+                        + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t
+                        + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t**3
                     )
                     for j in (0, 1)
                 ]
             )
-    line.append(list(points[-1]))
-    bm = bmesh.new()
-    rings = []
-    for i, (x, y) in enumerate(line):
-        a, b = line[max(0, i - 1)], line[min(len(line) - 1, i + 1)]
+    return [*line, list(points[-1])]
+
+
+def across(line):
+    """The unit normal at each point of a line, to the left of its run."""
+    o = []
+    for a, b in zip([line[0], *line], [*line[1:], line[-1]]):
         l = math.hypot(b[0] - a[0], b[1] - a[1]) or 1
-        n = (-(b[1] - a[1]) / l * thick / 2, (b[0] - a[0]) / l * thick / 2)
-        rings.append(
-            [
-                bm.verts.new(at(x + n[0] * s, z + w * width / 2, y + n[1] * s))
-                for s, w in ((1, -1), (1, 1), (-1, 1), (-1, -1))
-            ]
-        )
+        o.append((-(b[1] - a[1]) / l, (b[0] - a[0]) / l))
+    return o
+
+
+def ribbon(name, points, z, width, thick, mat):
+    """A bent strip: (x, y) points joined by a smooth curve, `width` across z."""
+    line = curve(points)
+    bm = bmesh.new()
+    rings = [
+        [
+            bm.verts.new(
+                at(x + nx * s * thick / 2, z + w * width / 2, y + ny * s * thick / 2)
+            )
+            for s, w in ((1, -1), (1, 1), (-1, 1), (-1, -1))
+        ]
+        for (x, y), (nx, ny) in zip(line, across(line))
+    ]
     for a, b in zip(rings, rings[1:]):
         for i in range(4):
             bm.faces.new((a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i]))
     bm.faces.new(rings[0])
     bm.faces.new(rings[-1])
-    return finish(bm, name, mat, False)
+    return finish(bm, name, mat)
+
+
+def pad(name, points, z, width, thick, mat, seams=(), steps=5):
+    """A stuffed strip bent along (x, y) points, its edges and ends rounded; `seams` are stitched lines, in inches off its middle."""
+    line = curve(points, steps)
+    run = [0]
+    for a, b in zip(line, line[1:]):
+        run.append(run[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    half = width / 2
+    cols = [-1, -0.985, -0.95, -0.88, *(k / 5 for k in range(-4, 5)), 0.88, 0.95, 0.985]
+    cols = sorted(
+        {c * half for c in [*cols, 1]} | {s + d for s in seams for d in (-0.6, 0, 0.6)}
+    )
+    puff = lambda v: math.sqrt(max(0.02, 1 - abs(v / half) ** 7))
+    bm = bmesh.new()
+    rings = []
+    for (x, y), (nx, ny), s in zip(line, across(line), run):
+        end = min(1, (min(s, run[-1] - s) + 0.05) / (0.8 * thick))
+        fat = thick / 2 * math.sqrt(1 - (1 - end) ** 2)
+        ring = []
+        for v in cols:
+            dip = 0.4 if any(abs(v - k) < 0.01 for k in seams) else 0
+            ring.append((v, fat * puff(v) * (1 - dip)))
+        ring += [(v, -fat * puff(v)) for v in (0.95 * half, 0, -0.95 * half)]
+        rings.append([bm.verts.new(at(x + nx * h, z + v, y + ny * h)) for v, h in ring])
+    n = len(rings[0])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    return finish(bm, name, mat, True)
 
 
 def tube(name, path, r, mat, sides=8):
-    """A bent bar through (x, z, y) points."""
-    return [strut(name, p, q, r, r, mat, sides) for p, q in zip(path, path[1:])]
+    """A bent bar through (x, z, y) points, joined to itself where the path closes."""
+    P = [at(*p) for p in path]
+    closed = (P[0] - P[-1]).length < 1e-6
+    if closed:
+        P.pop()
+    n = len(P)
+    step = lambda i: P[i % n] - P[(i - 1) % n]
+    ways = [
+        (step(i) if closed or i else step(1)).normalized()
+        + (step(i + 1) if closed or i < n - 1 else step(i)).normalized()
+        for i in range(n)
+    ]
+    side = ways[0].orthogonal()
+    bm = bmesh.new()
+    rings = []
+    for p, d in zip(P, ways):
+        d = d.normalized()
+        side = (side - d * side.dot(d)).normalized()
+        up = d.cross(side)
+        rings.append(
+            [
+                bm.verts.new(p + (side * math.cos(t) + up * math.sin(t)) * r * IN)
+                for t in (math.tau * k / sides for k in range(sides))
+            ]
+        )
+    pairs = list(zip(rings, rings[1:]))
+    if closed:
+        # the last ring may have turned a little by the time it meets the first
+        turned = min(
+            range(sides), key=lambda k: (rings[-1][0].co - rings[0][k].co).length
+        )
+        pairs.append((rings[-1], rings[0][turned:] + rings[0][:turned]))
+    else:
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1])
+    for a, b in pairs:
+        for k in range(sides):
+            bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
+    o = finish(bm, name, mat, True)
+    o.data.set_sharp_from_angle(angle=math.radians(60))
+    return [o]
 
 
 def spun(objects, x, z, rot):

@@ -123,7 +123,7 @@ for x, z, w, d in R.FLOORS:
             "floor",
         )
     )
-pieces, glows, robot, only = R.furnish(main)
+pieces, glows, loose, only = R.furnish(main)
 keep += pieces
 for g in glows:
     g.visible_diffuse = g.visible_shadow = g.name in {"glow:" + e for e in papers}
@@ -156,7 +156,7 @@ if "--pendants" in sys.argv:
     import pendants
 
     S["pendants"] = sys.argv[sys.argv.index("--pendants") + 1 :]
-    pendants.show(S, shell, keep, glows, lamps, switch, sky, house.vault, robot)
+    pendants.show(S, shell, keep, glows, lamps, switch, sky, house.vault, loose)
     sys.exit()
 # ---- one mesh, one atlas
 bpy.ops.object.select_all(action="DESELECT")
@@ -416,8 +416,7 @@ def slim(o, goal, smallest=5):
 
 far = slim(room, 8000)
 far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
-robots = [robot] if robot else []
-far_robots = [slim(r, 900, 1) for r in robots]
+far_loose = [slim(o, 900, 1) for o in loose]
 bpy.ops.object.select_all(action="DESELECT")
 bpy.context.view_layer.objects.active = far
 far.select_set(True)
@@ -594,8 +593,8 @@ json.dump(
 for m in room.data.materials:
     m.node_tree.nodes.remove(m.node_tree.nodes.active)
 for name, objects in (
-    ("full", (room, *glows, *robots)),
-    ("far", (far, *far_glows, *far_robots)),
+    ("full", (room, *glows, *loose)),
+    ("far", (far, *far_glows, *far_loose)),
 ):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:

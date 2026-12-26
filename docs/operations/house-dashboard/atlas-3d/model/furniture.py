@@ -48,8 +48,8 @@ def sectional(x, z):
     o += [
         cushion("throw", x - a, z + b, 5, 17, 18.6, 35, m, 1.9, "x", tilt=24, seed=b)
         for a, b, m in (
-            (18, -52, "blush"),
-            (19, -31, "pine"),
+            (15, -53, "blush"),
+            (22, -53, "pine"),
             (18, 25, "coral"),
             (19, 7, "bark"),
         )
@@ -544,53 +544,70 @@ def subwoofer(x, z):
     ]
 
 
-def lounge(x, z, wood, cloth):
-    """Bentwood armchair looking +x."""
-    o = [
-        ribbon(
-            "frame",
-            [
-                (x + 13, 0.8),
-                (x - 8, 0.8),
-                (x - 13, 2),
-                (x - 10, 10),
-                (x + 8, 21),
-                (x + 14, 20),
-                (x + 15, 12),
-                (x + 11, 1.4),
-            ],
-            z + s * 12.5,
-            2.4,
-            0.9,
-            wood,
-        )
-        for s in (-1, 1)
-    ] + [box("cross", x + a, z, 2, 24, 1, 2, wood) for a in (-9, 9)]
-    o += [
-        cushion("seat", x + 2, z, 23, 21, 11, 15.5, cloth, 0.7, tilt=-7),
-        cushion("back", x - 15, z, 4.5, 21, 14, 41, cloth, 0.7, "x", tilt=-17),
+def lounge(x, z, wood, cloth, seams=()):
+    """IKEA's Poäng looking +x: 26.75 wide, 32.25 deep, 39.5 high. Each arm bends down into a leg and back along the floor."""
+    arm = [
+        (-12, 23.6),
+        (-7, 22),
+        (2, 20.9),
+        (10, 20.4),
+        (14.4, 18.2),
+        (15.6, 13),
+        (15.2, 5),
+        (13.9, 1.7),
+        (10, 0.8),
+        (0, 0.8),
+        (-14, 0.8),
     ]
-    return o
+    shell = [
+        (14.6, 13.6),
+        (8, 12.4),
+        (0, 10.9),
+        (-6, 10.8),
+        (-9.6, 14.6),
+        (-11.6, 22.5),
+        (-13.6, 30),
+        (-15.8, 38),
+    ]
+    move = lambda path: [(x + u, y) for u, y in path]
+    o = [
+        ribbon(n, move(path), z + s * d, w, t, wood)
+        for s in (-1, 1)
+        for n, path, d, w, t in (
+            ("arm", arm, 12.1, 2.4, 0.95),
+            ("rail", shell, 9.4, 1.7, 0.9),
+        )
+    ]
+    o += [
+        box("front", x + 14.3, z, 0.9, 21.8, 9.6, 12.6, wood),
+        box("cross", x - 12.4, z, 2.4, 21.8, 0.3, 1.2, wood),
+        box("cross", x - 10.6, z, 0.8, 21.8, 17, 19.4, wood),
+        box("cross", x - 15.2, z, 0.8, 18, 35, 37, wood),
+    ]
+    seat = [(15.6, 15.6), (8, 14.4), (0, 12.9), (-4.6, 13), (-7, 16.4)]
+    back = [(-9.4, 24), (-11.4, 31), (-13.5, 38.6)]
+    roll = [(-13.1, 39), (-11.6, 38.2), (-9.4, 32.6), (-9, 30.4)]
+    return o + [
+        pad("cushion", move(seat + back), z, 22, 2.9, cloth, seams),
+        pad("head roll", move(roll), z, 21.4, 2.6, cloth),
+    ]
 
 
 def throws(x, z):
     """Two throws over the back of the armchair at x, z."""
-    drape = lambda dz, w, m: ribbon(
-        "throw",
-        [
-            (x - 9.5, 20),
-            (x - 13.2, 31),
-            (x - 16.4, 40),
-            (x - 18.8, 43),
-            (x - 21.5, 40.4),
-            (x - 18.7, 28),
-        ],
-        z + dz,
-        w,
-        0.7,
-        m,
-    )
-    return [drape(2.8, 9, "mustard"), drape(-4, 4.6, "cream")]
+    fold = [
+        (-5.6, 22),
+        (-7.2, 29),
+        (-7.8, 33),
+        (-10.6, 40),
+        (-13.6, 41.2),
+        (-16.6, 38.6),
+        (-14.6, 30),
+    ]
+    return [
+        ribbon("throw", [(x + u, y) for u, y in fold], z + dz, w, 0.7, m)
+        for dz, w, m in ((2.8, 9, "mustard"), (-4, 4.6, "cream"))
+    ]
 
 
 def wire_table(x, z):
@@ -629,26 +646,29 @@ def wire_table(x, z):
     ]
 
 
-def tray_table(x, z):
+def tray_table(x, z, mat, hook):
+    """HAY's Don't Leave Me: a 15 in tray that its post runs up through and bends over into a handle, `hook` degrees round."""
+    c, s = math.cos(math.radians(hook)), math.sin(math.radians(hook))
     o = [
         lathe(
             "tray",
             x,
             z,
-            [(0.2, 17), (7.4, 17), (7.8, 18), (7.4, 18), (7.2, 17.4), (0.2, 17.4)],
-            "yellow",
-            28,
-        ),
-        strut("post", (x, z, 6), (x, z, 17), 0.45, 0.45, "yellow"),
+            [(0.2, 17), (7, 17), (7.5, 18), (7.2, 18), (6.8, 17.3), (0.2, 17.3)],
+            mat,
+            32,
+        )
     ]
+    bend = [(0, 8.6), (0, 21.7), (0.25, 22.4), (0.9, 22.7), (3.6, 22.7)]
+    o += tube("post", [(x + c * r, z + s * r, y) for r, y in bend], 0.4, mat)
     return o + [
         strut(
             "leg",
-            (x, z, 6.4),
-            (x + 6.6 * math.cos(t), z + 6.6 * math.sin(t), 0.5),
-            0.45,
+            (x, z, 9),
+            (x + 7 * math.cos(t), z + 7 * math.sin(t), 0.4),
             0.4,
-            "yellow",
+            0.4,
+            mat,
         )
         for t in (0.4, 2.5, 4.6)
     ]
@@ -780,10 +800,18 @@ def placemats(x, z, h=30):
     ]
 
 
-def register(x, z):
-    return [box("register", x, z, 13, 5, 0.3, 0.52, "bark")] + [
-        box("slot", x + i * 1.5, z, 0.7, 3.8, 0.5, 0.6, "dark") for i in range(-3, 4)
-    ]
+def register(x, z, along, mat):
+    """A floor vent, its long side along x or z: a metal frame round staggered rows of slots."""
+    o = [box("register", x, z, 13, 5, 0.3, 0.52, mat)]
+    for row in range(5):
+        for i in range(-3, 4):
+            u, v = x + i * 1.6 + (0.4 if row % 2 else -0.4), z + (row - 2) * 0.72
+            corners = [
+                (u + a, v + b, 0.54)
+                for a, b in ((-0.6, -0.17), (0.6, -0.17), (0.6, 0.17), (-0.6, 0.17))
+            ]
+            o.append(quad("slot", corners, (0, 0, 1), "dark"))
+    return spun(o, x, z, 0 if along == "x" else 90)
 
 
 def outlet(x, z, along):

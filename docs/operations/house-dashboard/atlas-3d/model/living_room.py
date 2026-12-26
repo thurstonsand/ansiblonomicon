@@ -4,6 +4,7 @@ import furniture as F
 from house import HEAD
 from kit import *
 import lights as L
+import pets
 
 TALL, PANE = 117, 79
 ROOM = [[631.2, 186.8, 290.8, 182.8], [615, 337, 16.2, 32.6]]
@@ -20,7 +21,7 @@ TV = "media_player.living_room_living_room"
 
 
 def furnish(main):
-    """Returns the pieces to bake, the lamps the page lights itself, the robot, and what stands in the room only while one light is traced."""
+    """Returns the pieces to bake, the lamps the page lights itself, the robot that moves about, and what stands in the room only while one light is traced."""
     light = lambda name: next(
         f for f in main["fixtures"] if f["entity"] == "light.living_room_" + name
     )
@@ -72,7 +73,7 @@ def furnish(main):
         + F.live_table(875, 277, 38, 86)
         + F.placemats(875, 277)
         + F.toy_box(779.5, 195.2)
-        + F.register(838, 193.5)
+        + F.register(838, 193.5, "x", "bark")
         + F.outlet(700, 187, "x")
         + F.outlet(866, 187, "x")
     )
@@ -92,7 +93,7 @@ def furnish(main):
         + F.lounge(676, 242, "birch", "denim")
         + F.throws(676, 242)
         + F.wire_table(694, 212)
-        + F.tray_table(782, 209)
+        + F.tray_table(782, 209, "yellow", 200)
         + F.purifier(912, 363)
     )
     robot = F.matic()
@@ -125,4 +126,9 @@ def furnish(main):
                 0,
             )
         ]
-    return keep, glows, robot, {TV: box("tv", FACE + 20, SCREEN, 2, 66, 43, 81, "dark")}
+    return (
+        keep,
+        glows,
+        [robot, pets.chance_on_couch(789, 259.5)],
+        {TV: box("tv", FACE + 20, SCREEN, 2, 66, 43, 81, "dark")},
+    )
