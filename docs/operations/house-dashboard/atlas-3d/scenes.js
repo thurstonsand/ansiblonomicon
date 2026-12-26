@@ -26,4 +26,6 @@ export function drift(state, place, seconds) {
   state.segments = Array.from({ length: 5 }, (_, i) => along(scene, steps + i));
   state.rgb = state.segments[0];
 }
-export const swatch = ({ palette }) => `linear-gradient(90deg, ${palette.map((c) => `rgb(${c.map((v) => Math.round(encode(v)))})`).join(", ")})`;
+const css = (c) => `rgb(${c.map((v) => Math.round(encode(v)))})`;
+export const swatch = ({ palette }) => `linear-gradient(90deg, ${palette.map(css).join(", ")})`;
+export const tint = ({ palette }) => css(palette[palette.length >> 1]);

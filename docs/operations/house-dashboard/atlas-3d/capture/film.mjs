@@ -1,4 +1,4 @@
-// Films a finger using the controls, 60 frames a second. STYLE=cards|sliders, or CLOSE=1 for only the touches that bounce
+// Films a finger using the controls, 60 frames a second. STYLE=cards|sliders, or CLOSE=1 for only the grabs and ticks
 // The page's clock is stepped one frame at a time, so the film shows the motion as designed; smooth.mjs measures how well it is kept up live.
 import fs from "node:fs";
 const clock = () => {
@@ -75,7 +75,7 @@ export default async ({ open, run, send, settle, sleep }) => {
   if (!chip) throw new Error("the thermostat tag is not showing");
   await tap(chip, 1500);
   if (style === "cards") {
-    const c = await mid(".dial svg", 0.5, 124 / 214), knob = async (k) => mid(`circle.${k}`);
+    const c = await mid(".dial svg", 0.5, 124 / 214), knob = async (k) => mid(`.knob.${k} .core`);
     if (CLOSE) {
       await go(await knob("heat")); await drag(arc(c, at, 75), 1500); await travel(arc(c, at, -55), 700); await lift(900);
       await tap(await mode("heat_cool"), 1000); await go(await knob("heat")); await drag(arc(c, at, 90), 1700); await lift(700); // pushes cool ahead of it

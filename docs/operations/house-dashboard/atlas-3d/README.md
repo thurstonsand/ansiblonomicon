@@ -36,9 +36,15 @@ While a dynamic scene plays, the Hue bridge reports its palette and speed but no
 
 The panel for an open room can be drawn in several styles, picked from the menu in its header and remembered on that device. Each style is one module in `controls/` with its own stylesheet; `controls/index.js` lists them and says what a module must export. `app.js` hands every style the same room, made of lights, fans, thermostats and scenes, and the same set of actions, so a new style only decides how things look and feel. Dropping one is deleting its files and its line in the list.
 
-A style draws a room once and then moves what is there, so nothing blinks or loses its place. `motion.js` holds the springs all styles share: a value can be sent somewhere new halfway through a move without a jolt, follows a finger closely while dragged, and jumps straight there for people who ask their device for less motion. In Cards, a grabbed bar bounces outward and the tick marks near a held handle stand out, then wobble back once it has gone by.
+A style draws a room once and then moves what is there, so nothing blinks or loses its place. `motion.js` holds the springs all styles share: a value can be sent somewhere new halfway through a move without a jolt, follows a finger closely while dragged, and jumps straight there for people who ask their device for less motion. In Cards, touch shows as light and never as a change of size: the light comes up at once around the finger and the ticks a handle passes cool slowly behind it. A lamp that dims is a slider with a power button; one that is only on or off is a single button.
 
 `climate.js` holds the thermostat rules every style shares: which targets each mode has and the 3 °F the Nests keep between them. It also stands in for the thermostat's answer (heating, cooling or idle) while the page is simulated.
+
+## Fitting the screen
+
+Layout follows the shape of the space, never the device. A page wider than tall puts the panel at the side; a tall one brings it up from the bottom. Floors sit in a rail at the side, except on a page that is tall enough to spare the bottom edge. This follows Apple's guidance for iPhone Duo, whose closed screen is short and wide. `upright()` in `app.js` and the media queries in `index.html` have to agree.
+
+Half folded, the panel keeps to its own side of the fold. That relies on the Viewport Segments API, which Safari 27.1 has only behind a feature flag, so by default a folded Duo gets the flat layout.
 
 ## Checking it
 
@@ -48,6 +54,7 @@ With the page served on `$PORT`, run one at a time, because they share a debuggi
 node capture/shot.mjs shots ./checks.mjs   # gestures
 node capture/shot.mjs shots ./controls.mjs # styles switch, thermostats answer
 node capture/shot.mjs shots ./smooth.mjs   # frame gaps during each interaction; SLOW=4 slows the processor
+node capture/shot.mjs shots ./poses.mjs    # nothing cut off or too small to tap, on Duo, slab phones and tablet
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
 node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer

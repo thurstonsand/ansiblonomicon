@@ -46,28 +46,27 @@ export function springs(values, draw) {
   draw(at);
   return self;
 }
-/** Things that wobble before they rest: `to` sends one to a value and past it, `kick` flicks one away from where it sits. */
-export function bounces(count, draw) {
-  const STIFF = 26, LOOSE = 0.34, at = new Float32Array(count), goal = new Float32Array(count), speed = new Float32Array(count);
+/** Marks that light up at once and cool slowly, so a moving light leaves a trail. `to` holds one at a brightness from 0 to 1, `flash` lights one in passing. */
+export function embers(count, draw) {
+  const at = new Float32Array(count), goal = new Float32Array(count);
   let last;
   const self = {
     step(t) {
-      const dt = Math.min(0.05, Math.max(0, (t - (last ?? t - 16)) / 1000)) / 4;
+      const dt = Math.min(0.05, Math.max(0, (t - (last ?? t - 16)) / 1000));
       last = t;
       let moving = false;
       for (let i = 0; i < count; i++) {
-        if (at[i] === goal[i] && !speed[i]) continue;
-        for (let n = 0; n < 4; n++) { speed[i] -= (STIFF * STIFF * (at[i] - goal[i]) + 2 * LOOSE * STIFF * speed[i]) * dt; at[i] += speed[i] * dt; }
-        if (Math.abs(at[i] - goal[i]) < 0.004 && Math.abs(speed[i]) < 0.1) { at[i] = goal[i]; speed[i] = 0; } else moving = true;
+        if (at[i] === goal[i]) continue;
+        at[i] += (goal[i] - at[i]) * (1 - Math.exp(-dt / (goal[i] > at[i] ? 0.03 : 0.38)));
+        if (Math.abs(at[i] - goal[i]) < 0.008) at[i] = goal[i]; else moving = true;
         draw(i, at[i]);
       }
       if (!moving) { running.delete(self); last = undefined; }
     },
-    to(i, value) { goal[i] = value; wake(); },
-    kick(i) { speed[i] = 38; wake(); }, // peaks near 1
+    to(i, value) { if (goal[i] !== value) { goal[i] = value; wake(); } },
+    flash(i) { if (!reduced.matches) { at[i] = 1; wake(); } },
   };
   function wake() {
-    if (reduced.matches) return void goal.fill(0);
     if (!running.size) requestAnimationFrame(frame);
     running.add(self);
   }
@@ -77,6 +76,6 @@ export function bounces(count, draw) {
 export function passed(a, b, spacing, visit) {
   for (let i = Math.floor(Math.min(a, b) / spacing); i * spacing <= Math.max(a, b); i++) { const mark = i * spacing; if (b > a ? a <= mark && mark < b : b < mark && mark <= a) visit(mark); }
 }
-/** How far marks near a held handle stand out, by their distance from it in marks; `reach` has to clear the handle and the finger on it. */
-export const swell = (away, reach) => Math.exp(-((away / reach) ** 2));
+/** How brightly a held handle lights a mark, by their distance in marks; `reach` has to clear the handle and the finger on it. */
+export const near = (away, reach) => Math.exp(-((away / reach) ** 2));
 export const appear = (el, from, options = {}) => reduced.matches || el.animate([from, {}], { duration: 260, easing: EASE, fill: "backwards", ...options });

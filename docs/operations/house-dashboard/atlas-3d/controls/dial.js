@@ -1,7 +1,7 @@
 import { MODES } from "../climate.js";
-import { FINGER, appear, bounces, passed, springs, swell } from "../motion.js";
+import { FINGER, appear, embers, near, passed, springs } from "../motion.js";
 
-const C = [140, 124], SWEEP = 270, polar = (deg, r) => [C[0] + r * Math.sin((deg * Math.PI) / 180), C[1] - r * Math.cos((deg * Math.PI) / 180)].map((v) => v.toFixed(2));
+const C = [140, 124], R = 88, SWEEP = 270, polar = (deg, r) => [C[0] + r * Math.sin((deg * Math.PI) / 180), C[1] - r * Math.cos((deg * Math.PI) / 180)].map((v) => v.toFixed(2));
 const KINDS = ["heat", "cool"];
 let moves = "target_temp_low"; // in Auto, the target the buttons move: the last one touched
 
@@ -9,43 +9,40 @@ let moves = "target_temp_low"; // in Auto, the target the buttons move: the last
 export function dial(item, act) {
   const el = document.createElement("section"), { id, min, max } = item, at = (t) => ((t - min) / (max - min) - 0.5) * SWEEP;
   el.className = "dial";
-  let ticks = "";
-  for (let t = min; t <= max; t++) { const [x1, y1] = polar(at(t), 100), [x2, y2] = polar(at(t), 112); ticks += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" data-t="${t}"/>`; }
-  el.innerHTML = `<svg viewBox="0 0 280 214">${KINDS.map((k) => `<path class="${k}"/>`).join("")}${ticks}<line class="now" x1="140" x2="140" y1="${C[1] - 112}" y2="${C[1] - 92}"/>${KINDS.map((k) => `<circle class="${k}" cx="140" cy="${C[1] - 106}" r="10" role="slider" aria-label="${MODES[k]} to" aria-valuemin="${min}" aria-valuemax="${max}"/>`).join("")}</svg><div class="reading"><span class="doing"></span><div class="aims"></div><span class="room"></span></div><div class="steps"><button aria-label="Cooler">−</button><button aria-label="Warmer">+</button></div><div class="modes"><i style="width:calc((100% - 6px) / ${item.modes.length})"></i>${item.modes.map((m) => `<button data-mode="${m}">${MODES[m]}</button>`).join("")}</div>`;
-  const $ = (q) => el.querySelector(q), ring = $("svg"), lines = [...ring.querySelectorAll("[data-t]")], steps = el.querySelectorAll(".steps button"), knob = { heat: $("circle.heat"), cool: $("circle.cool") }, arc = { heat: $("path.heat"), cool: $("path.cool") };
+  const line = (t) => { const [x1, y1] = polar(at(t), 101), [x2, y2] = polar(at(t), 112); return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" data-t="${t}"${t % 5 ? "" : ' class="fifth"'}/>`; };
+  const ticks = Array.from({ length: max - min + 1 }, (_, i) => line(min + i)).join(""), [x, y] = polar(-SWEEP / 2, R), [X, Y] = polar(SWEEP / 2, R), top = C[1] - R;
+  // the haze turns with its marker, so the rim of the disc is always brightest beside it
+  el.innerHTML = `<svg viewBox="0 0 280 214"><circle class="disc" cx="${C[0]}" cy="${C[1]}" r="73"/>${KINDS.map((k) => `<g class="haze ${k}"><radialGradient id="haze-${k}"><stop stop-opacity=".75"/><stop offset=".45" stop-opacity=".25"/><stop offset="1" stop-opacity="0"/></radialGradient><radialGradient id="rim-${k}" gradientUnits="userSpaceOnUse" cx="${C[0]}" cy="${C[1] - 73}" r="105"><stop/><stop offset="1" stop-opacity="0"/></radialGradient><circle cx="${C[0]}" cy="${top}" r="72" fill="url(#haze-${k})"/><circle cx="${C[0]}" cy="${C[1]}" r="73" stroke="url(#rim-${k})"/></g>`).join("")}<g class="ticks">${ticks}</g>${KINDS.map((k) => `<g class="embers ${k}">${ticks}</g>`).join("")}<path class="track" d="M${x} ${y}A${R} ${R} 0 1 1 ${X} ${Y}"/>${KINDS.map((k) => `<path class="arc ${k}"/>`).join("")}<circle class="now" cx="${C[0]}" cy="${top}" r="3.6"/>${KINDS.map((k) => `<g class="knob ${k}"><circle cx="${C[0]}" cy="${top}" r="12.5" role="slider" aria-label="${MODES[k]} to" aria-valuemin="${min}" aria-valuemax="${max}"/><circle class="core" cx="${C[0]}" cy="${top}" r="4.6"/></g>`).join("")}</svg><span class="humid"></span><span class="doing"></span><div class="reading"><div class="aims"></div><span class="room-now"></span></div><div class="steps"><button aria-label="Cooler">−</button><button aria-label="Warmer">+</button></div><div class="modes"><i style="width:calc((100% - 6px) / ${item.modes.length})"></i>${item.modes.map((m) => `<button data-mode="${m}">${MODES[m]}</button>`).join("")}</div>`;
+  const $ = (q) => el.querySelector(q), each = (q) => Object.fromEntries(KINDS.map((k) => [k, $(`${q}.${k}`)]));
+  const ring = $("svg"), lines = [...$(".ticks").children], steps = el.querySelectorAll(".steps button"), knob = each(".knob"), haze = each(".haze"), arc = each(".arc"), glow = each(".embers"), handle = { heat: knob.heat.firstChild, cool: knob.cool.firstChild };
   const target = (kind) => item.targets.find((t) => t.kind === kind), chosen = () => item.targets.find((t) => t.key === moves) ?? item.targets[0], working = (kind) => (item.action === `${kind}ing` ? 1 : 0);
   let grip = null, mode;
-  const nowMark = $(".now"), place = (hop) => { nowMark.style.transform = `rotate(${at(item.now).toFixed(2)}deg) translateY(${(-10 * hop).toFixed(2)}px)`; };
-  const hop = bounces(lines.length, (i, v) => {
-    const t = min + i, deg = (at(t) * Math.PI) / 180;
-    lines[i].style.transform = v ? `translate(${(10 * v * Math.sin(deg)).toFixed(2)}px, ${(-10 * v * Math.cos(deg)).toFixed(2)}px)` : "";
-    lines[i].style.setProperty("--hop", v.toFixed(3));
-    if (t === item.now) place(v);
-  });
-  // ticks stand out around a held marker, and hop when one goes by on its own
-  const crowd = () => lines.forEach((_, i) => hop.to(i, grip ? swell(min + i - grip.value, 3.4) : 0));
-  const was = {};
+  const lit = Object.fromEntries(KINDS.map((k) => [k, embers(lines.length, (i, v) => { glow[k].children[i].style.opacity = v.toFixed(3); })])), was = {};
+  /** Ticks burn between the room and where it is heading, and brightest around a held marker. */
+  const shine = (v) => { for (const k of KINDS) { const [a, b] = [item.now, v[k]].sort((m, n) => m - n), ahead = k === "heat" ? v[k] > item.now : v[k] < item.now; lines.forEach((_, i) => { const t = min + i; lit[k].to(i, Math.max(working(k) && ahead && target(k) && t >= a && t <= b ? 0.62 : 0, grip?.kind === k ? near(t - grip.value, 2.6) : 0)); }); } };
 
-  const goals = () => Object.fromEntries([["now", item.now], ...KINDS.flatMap((k) => [...(target(k) ? [[k, target(k).value]] : []), [`${k}Shown`, target(k) ? 1 : 0], [`${k}Works`, working(k)]])]);
+  const goals = () => Object.fromEntries([["now", item.now], ...KINDS.flatMap((k) => [...(target(k) ? [[k, target(k).value]] : []), [`${k}Shown`, target(k) ? 1 : 0], [`${k}Works`, working(k)], [`${k}Held`, grip?.kind === k ? 1 : 0]])]);
   const hand = springs({ heat: item.now, cool: item.now, ...goals() }, (v) => {
     for (const k of KINDS) {
-      if (v[`${k}Shown`] > 0.3 && k in was && grip?.kind !== k) passed(was[k], v[k], 1, (t) => hop.kick(t - min));
+      if (v[`${k}Shown`] > 0.3 && k in was && grip?.kind !== k) passed(was[k], v[k], 1, (t) => lit[k].flash(t - min));
       was[k] = v[k];
-      knob[k].style.transform = `rotate(${at(v[k]).toFixed(2)}deg)`;
+      knob[k].style.transform = haze[k].style.transform = `rotate(${at(v[k]).toFixed(2)}deg)`;
       knob[k].style.opacity = v[`${k}Shown`];
+      haze[k].style.opacity = v[`${k}Shown`] * Math.min(1, 0.16 + 0.4 * v[`${k}Works`] + 0.5 * v[`${k}Held`]);
       const [a, b] = [at(v.now), at(v[k])], span = k === "heat" ? b - a : a - b, alpha = v[`${k}Works`] * v[`${k}Shown`];
-      if (span > 0.3 && alpha > 0.01) { const [x1, y1] = polar(Math.min(a, b), 106), [x2, y2] = polar(Math.max(a, b), 106); arc[k].setAttribute("d", `M${x1} ${y1}A106 106 0 ${span > 180 ? 1 : 0} 1 ${x2} ${y2}`); }
-      arc[k].style.opacity = span > 0.3 ? alpha * 0.8 * Math.min(1, span / 4) : 0;
+      if (span > 0.3 && alpha > 0.01) { const [x1, y1] = polar(Math.min(a, b), R), [x2, y2] = polar(Math.max(a, b), R); arc[k].setAttribute("d", `M${x1} ${y1}A${R} ${R} 0 ${span > 180 ? 1 : 0} 1 ${x2} ${y2}`); }
+      arc[k].style.opacity = span > 0.3 ? alpha * Math.min(1, span / 4) : 0;
     }
+    $(".now").style.transform = `rotate(${at(v.now).toFixed(2)}deg)`;
     const band = v.heatShown * v.coolShown > 0.5;
-    for (const l of lines) { const t = +l.dataset.t, inside = t >= v.heat - 0.5 && t <= v.cool + 0.5; l.classList.toggle("between", band && inside); }
+    for (const l of lines) { const t = +l.dataset.t; l.classList.toggle("between", band && t >= v.heat - 0.5 && t <= v.cool + 0.5); }
     for (const b of el.querySelectorAll("[data-kind]")) { const text = `${Math.round(v[b.dataset.kind])}`; if (b.textContent !== text) b.textContent = text; }
+    shine(v);
   });
 
   function update(next, how) {
     const before = item;
     item = next;
-    if (before === next || before.now !== next.now) place(0);
     // a target that was not showing sets out from the one that was
     for (const k of KINDS) if (target(k) && hand.at[`${k}Shown`] < 0.05) { const other = KINDS.find((o) => o !== k); hand.put({ [k]: hand.at[`${other}Shown`] > 0.5 ? hand.at[other] : item.now }); }
     if (mode !== item.mode) {
@@ -54,21 +51,24 @@ export function dial(item, act) {
       $(".aims").innerHTML = item.targets.length ? item.targets.map((t) => `<button data-aim="${t.key}" data-kind="${t.kind}">${Math.round(hand.at[t.kind])}</button>`).join("<i></i>") : "<b>Off</b>";
       for (const b of el.querySelectorAll("[data-aim]")) b.onclick = () => { moves = b.dataset.aim; update(item); };
       if (!first) appear($(".aims"), { opacity: 0, scale: 0.9 });
+      $(".modes").dataset.mode = mode;
       $(".modes i").style.translate = `${item.modes.indexOf(mode) * 100}%`;
-      for (const b of el.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
+      for (const b of el.querySelectorAll(".modes button")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
     }
     const doing = working("heat") || working("cool") ? item.action[0].toUpperCase() + item.action.slice(1) : item.targets.length ? "Holding" : "";
     if ($(".doing").textContent !== doing) { $(".doing").textContent = doing; if (before !== next) appear($(".doing"), { opacity: 0, translate: "0 5px" }); }
-    $(".room").innerHTML = `Now <strong>${item.now}°</strong> · ${item.humidity}% humidity`;
-    for (const k of KINDS) { const t = target(k); knob[k].toggleAttribute("data-key", !!t); if (t) { knob[k].dataset.key = t.key; knob[k].setAttribute("aria-valuenow", t.value); } knob[k].setAttribute("tabindex", t ? 0 : -1); knob[k].setAttribute("aria-hidden", !t); }
+    $(".room-now").innerHTML = `Now <strong>${item.now}°</strong>`;
+    $(".humid").textContent = `${item.humidity}% humidity`;
+    for (const k of KINDS) { const t = target(k); handle[k].toggleAttribute("data-key", !!t); if (t) { handle[k].dataset.key = t.key; handle[k].setAttribute("aria-valuenow", t.value); } handle[k].setAttribute("tabindex", t ? 0 : -1); handle[k].setAttribute("aria-hidden", !t); }
     for (const b of el.querySelectorAll("[data-aim]")) { const t = item.targets.find((t) => t.key === b.dataset.aim); b.classList.toggle("chosen", t === chosen()); b.setAttribute("aria-label", `${MODES[t.kind]} to ${t.value}°`); }
     for (const b of steps) b.disabled = !item.targets.length;
     // under a finger the knob follows the turn itself and settles on the whole degree when let go
     hand.to(grip ? { ...goals(), [grip.kind]: grip.value } : goals(), how);
+    shine(hand.at);
   }
   const turn = (key, value, how) => { moves = key; update(act.aim(id, key, value), how); };
   steps.forEach((b, i) => { b.onclick = () => { turn(chosen().key, chosen().value + (i ? 1 : -1)); act.commit(id); }; });
-  for (const b of el.querySelectorAll("[data-mode]")) b.onclick = () => act.mode(id, b.dataset.mode);
+  for (const b of el.querySelectorAll(".modes button")) b.onclick = () => act.mode(id, b.dataset.mode);
   ring.onkeydown = (e) => {
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
     if (!step) return;
@@ -81,12 +81,12 @@ export function dial(item, act) {
   const angle = (e) => { const r = ring.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 280 - C[0], y = ((e.clientY - r.top) / r.height) * 214 - C[1]; return { deg: (Math.atan2(x, -y) * 180) / Math.PI, r: Math.hypot(x, y) }; };
   ring.onpointerdown = (e) => {
     const { deg, r } = angle(e);
-    if (r < 76 || !item.targets.length) return;
+    if (r < 74 || !item.targets.length) return;
     const near = item.targets.toSorted((a, b) => Math.abs(at(a.value) - deg) - Math.abs(at(b.value) - deg))[0];
     grip = { ...near, from: near.value, deg };
     knob[near.kind].classList.add("held");
     ring.setPointerCapture(e.pointerId);
-    crowd();
+    update(item);
   };
   ring.onpointermove = (e) => {
     if (!grip) return;
@@ -94,13 +94,11 @@ export function dial(item, act) {
     grip.deg = deg;
     grip.value = Math.min(max, Math.max(min, grip.value + (by / SWEEP) * (max - min)));
     turn(grip.key, Math.round(grip.value), FINGER);
-    crowd();
   };
   ring.onpointerup = ring.onpointercancel = () => {
     if (!grip) return;
     const { key, kind, from } = grip;
     grip = null;
-    crowd();
     knob[kind].classList.remove("held");
     if (item.targets.find((t) => t.key === key).value !== from) act.commit(id);
     else update(item);

@@ -7,7 +7,7 @@ import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
-import { SCENES, drift, swatch } from "./scenes.js";
+import { SCENES, drift, swatch, tint as hue } from "./scenes.js";
 import { Yard } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
@@ -169,7 +169,7 @@ function arrange(view) {
   const hidden = (id) => ({ x: 0, y: STOREY[id], z: 0, opacity: 0, cut: CUT / 12, dim: 1 }), whole = (id, dim) => ({ ...hidden(id), opacity: 1, cut: FULL / 12, dim });
   const out = { second: hidden("second"), main: hidden("main"), basement: hidden("basement"), yard: { opacity: 1, dim: 1 } };
   if (view === "all") {
-    const wide = innerWidth > innerHeight, middle = floorBounds("main", 0).getCenter(new THREE.Vector3());
+    const wide = !upright(), middle = floorBounds("main", 0).getCenter(new THREE.Vector3());
     ORDER.forEach((id, i) => {
       const c = floorBounds(id, 0).getCenter(new THREE.Vector3()), at = (i - 1) * (wide ? 64 : 66);
       out[id] = { x: middle.x - c.x + (wide ? at : 0), y: 0, z: middle.z - c.z + (wide ? 0 : at), opacity: 1, cut: CUT / 12, dim: 1 };
@@ -241,16 +241,20 @@ function frame(bounds, polar, azimuth) {
   }
   return { target: ok, position: ok.clone().addScaledVector(dir, hi) };
 }
-const narrow = () => innerWidth < 720;
+/** Taller than wide: the panel comes up from the bottom. Otherwise it stands at the side. index.html draws the same line. */
+const upright = () => innerHeight > innerWidth;
+/** The part of the screen that controls leave free. Offsets ignore the slide and fade the panel opens with. */
 function insets() {
-  const panel = room ? $("#panel").getBoundingClientRect() : null;
-  return narrow() ? { left: 12, right: 12, top: 168, bottom: panel ? panel.height + 40 : 96 } : { left: 60, right: panel ? panel.width + 56 : 140, top: 56, bottom: 36 };
+  const [panel, nav, top] = ["#panel", "#nav", "#top"].map($), short = innerHeight <= 640, weather = $("#weather").parentElement, rail = nav.offsetHeight > nav.offsetWidth;
+  const sheet = getComputedStyle(panel).getPropertyValue("--dock") === "sheet", side = innerWidth - (room ? panel : nav).offsetLeft;
+  if (!sheet) return { left: short ? 14 : 60, right: side + (short ? 10 : 34), top: short ? 34 : 56, bottom: short ? 14 : 36 };
+  return { left: 12, right: rail && !room ? side + 6 : 12, top: top.offsetTop + weather.offsetTop + weather.offsetHeight + (short ? 8 : 40), bottom: innerHeight - (room ? panel : rail ? { offsetTop: innerHeight } : nav).offsetTop + 16 };
 }
 const ANGLE = { yard: [0.86, 0.36], all: [0.5, 0], second: [0.62, 0.16], main: [0.62, 0.16], basement: [0.6, 0.16] };
 function go() {
   const layout = arrange(view);
   let b = new THREE.Box3(), [polar, azimuth] = ANGLE[view];
-  if (narrow() && view !== "yard") azimuth = 0;
+  if (upright() && view !== "yard") azimuth = 0;
   if (view === "yard") b.set(new THREE.Vector3(-8, -8, -18), new THREE.Vector3(108, 10, 96));
   else for (const id of view === "all" ? ORDER : [view]) b.union(floorBounds(id, 0).translate(new THREE.Vector3(layout[id].x, layout[id].y, layout[id].z)));
   if (room) {
@@ -341,7 +345,7 @@ function placeTags() {
       const g = floors[a.floor].group.position;
       p.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera);
       const x = ((p.x + 1) / 2) * width, y = ((1 - p.y) / 2) * height, w = a.el.offsetWidth / 2, h = a.el.offsetHeight / 2;
-      const shift = (a.storey ? [0] : [0, 28, -28, 46, -46]).find((s) => !taken.some((t) => x - w < t[2] && x + w > t[0] && y + s - h < t[3] && y + s + h > t[1])) ?? (a.storey || loud ? 0 : undefined);
+      const shift = (a.storey ? [0] : [0, 28, -28, 46, -46]).find((s) => !taken.some((t) => x - w < t[2] && x + w > t[0] && y + s - h < t[3] && y + s + h > t[1])) ?? (a.storey || (loud && !a.key.startsWith("climate.")) ? 0 : undefined);
       if (shift === undefined || x < w || y < 0 || x > width - w || y > height) show = false;
       else {
         taken.push([x - w, y + shift - h, x + w, y + shift + h]);
@@ -390,7 +394,7 @@ function offers(id) {
   if (picked && !names.has(picked)) items.unshift(lamp(picked, states[picked].name));
   return {
     items: [...THERMOSTATS.filter((t) => anchors.find((a) => a.key === t).room === id).map(climate), ...items],
-    scenes: tuned.length ? Object.entries(SCENES).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), on: tuned.every((l) => states[l].state === "on" && states[l].scene === key) })) : [],
+    scenes: tuned.length ? Object.entries(SCENES).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), tint: hue(s), on: tuned.every((l) => states[l].state === "on" && states[l].scene === key) })) : [],
   };
 }
 /** Everything a control can do. `dim` and `aim` follow a finger; `commit` sends what they settled on. */
@@ -419,7 +423,7 @@ function renderPanel() {
     const before = panel.offsetHeight;
     style = localStorage.controls = e.target.value;
     drawn.controls = equip(offers(room));
-    if (narrow()) go();
+    if (upright()) go();
     if (!reduced.matches) panel.animate([{ height: `${before}px` }, { height: `${panel.offsetHeight}px` }], { duration: 300, easing: EASE });
   };
 }
