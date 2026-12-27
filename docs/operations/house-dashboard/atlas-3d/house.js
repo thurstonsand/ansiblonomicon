@@ -62,7 +62,7 @@ const SURFACE = {
   garage: ["plain", 0x9a9d9e], basement: ["plain", 0x9b9c9a],
   screened_porch: ["deck", 0x9a8168], wood_deck: ["deck", 0x8f7355], covered_deck: ["deck", 0x8f7355],
 };
-const WOOD = ["wood", 0xc09a6b];
+const WOOD = ["wood", 0xc6976a];
 /** Walls are built this tall; an open room raises its own to its ceiling. */
 const RAISED = 204;
 /** The living room ceiling from the scan, in inches: 8 ft at its windows, climbing toward the ridge. */
