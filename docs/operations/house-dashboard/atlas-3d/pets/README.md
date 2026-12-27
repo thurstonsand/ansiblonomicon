@@ -44,7 +44,9 @@ A `fits` file holds what was measured in a photo: known corners of the furniture
 
 ## Chance's proportions
 
-His girths, muzzle, feet and leg length follow a tape measure, taken as his skin under the coat, at the scale 0.92 he has in `chance-couch`. `BACK`, `NECK` and `TAIL` in `anatomy.py` are how much longer he is than the scanned greyhound. His back is shorter than the tape said, because at his girths a back that long would weigh far more than he does; change those three numbers when there is a better measurement, then run `land.py` on his poses again.
+His girths, muzzle, feet and leg length follow a tape measure, taken as his skin under the coat, at the scale 0.92 he has in `chance-couch`. `BACK`, `NECK` and `TAIL` in `anatomy.py` are how much longer he is than the scanned greyhound. From the shoulder to the tail he matches the tape. From collar to tail he is about 2 inches short, because a neck long enough to close that gap looks too long; `sits` in `collar.py` is how far up the neck the strap rides. Change those numbers when there is a better measurement, then run `land.py` on his poses again.
+
+His eyes are cut by `lids` in `sculpt.py`: a hollow under the brow, a rolled rim, a fold above it and a trough running down from the inner corner, where the hair thins over darker skin.
 
 ## What does what
 
@@ -76,12 +78,12 @@ The room lights him. `kindle` reads the light the bake traced onto the furniture
 
 | File                     | Animal, triangles | Shadow, triangles | Size   |
 | ------------------------ | ----------------- | ----------------- | ------ |
-| `chance-couch.glb`       | 17,360            | 1,775             | 840 KB |
-| `chance-couch.far.glb`   | 3,098             | 207               | 93 KB  |
+| `chance-couch.glb`       | 17,352            | 1,827             | 844 KB |
+| `chance-couch.far.glb`   | 3,142             | 214               | 92 KB  |
 | `mochi-armchair.glb`     | 16,595            | 1,897             | 817 KB |
 | `mochi-armchair.far.glb` | 3,396             | 223               | 103 KB |
 
-The pictures are 867 KB and 209 KB for Chance, 457 KB and 140 KB for Mochi.
+The pictures are 868 KB and 206 KB for Chance, 457 KB and 140 KB for Mochi.
 
 A coat's two pictures are downloaded once per animal and take about 27 MB of graphics memory with their smaller copies.
 
