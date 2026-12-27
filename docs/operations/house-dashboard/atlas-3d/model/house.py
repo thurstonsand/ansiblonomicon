@@ -151,6 +151,105 @@ def well(w):
     ]
 
 
+def balusters(p):
+    """Where a screened porch's balusters stand, evenly between the ends of each rail."""
+    for x0, z0, x1, z1 in p["rails"]:
+        n = round(math.hypot(x1 - x0, z1 - z0) / 6.5)
+        for i in range(1, n):
+            yield x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n
+
+
+def rails(p):
+    """The cap and foot rail over each line of balusters: (x, z, width, depth, foot, top)."""
+    for x0, z0, x1, z1 in p["rails"]:
+        w, d = abs(x1 - x0), abs(z1 - z0)
+        for deep, y0, y1 in ((6, 31.5, 33), (1.5, 29.7, 31.5), (3, 1.5, 3)):
+            yield (
+                (x0 + x1) / 2,
+                (z0 + z1) / 2,
+                w or deep,
+                d or deep,
+                y0,
+                y1,
+            )
+
+
+def end_wall(end, mat):
+    """An end wall's shapes, each an upright (z, y) outline given depth along x."""
+    o = []
+    for shape in end["shapes"]:
+        bm = bmesh.new()
+        near, far = ([bm.verts.new(at(x, z, y)) for z, y in shape] for x in end["x"])
+        for i in range(len(shape)):
+            k = (i + 1) % len(shape)
+            bm.faces.new((near[i], near[k], far[k], far[i]))
+        bm.faces.new(near)
+        bm.faces.new(far)
+        o.append(finish(bm, "shell", mat))
+    return o
+
+
+def netting(sheer):
+    """Screens let `sheer` of the light straight through and catch the rest."""
+    t = material("netting").node_tree
+    mix = t.nodes.new("ShaderNodeMixShader")
+    mix.inputs[0].default_value = 1 - sheer
+    clear = t.nodes.new("ShaderNodeBsdfTransparent")
+    out = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
+    t.links.new(clear.outputs[0], mix.inputs[1])
+    t.links.new(t.nodes["Principled BSDF"].outputs[0], mix.inputs[2])
+    t.links.new(mix.outputs[0], out.inputs[0])
+
+
+def screened(p, room):
+    """A screened porch against the house: its sloped roof with skylights, its mesh, and the frame that carries them, which the porch's own model draws itself."""
+    roof = p["roof"]
+    low = lambda z: roof["foot"] + roof["slope"] * (z - roof["start"])
+    x, z, w, d = roof["over"]
+    holes = roof["skylights"]
+    edges = [x, *(v for h in holes for v in (h[0], h[0] + h[2])), x + w]
+    o = [
+        # a hair above the boards the porch draws under it
+        slope(a, b, z0, z1, lambda z: low(z) + 0.3, 8, "stained")
+        for i, (a, b) in enumerate(zip(edges, edges[1:]))
+        for z0, z1 in (
+            [(z, holes[i // 2][1]), (sum(holes[i // 2][1::2]), z + d)]
+            if i % 2
+            else [(z, z + d)]
+        )
+    ]
+    west, front, east, back = p["inside"]
+    # the house goes on up behind the roof
+    o.append(box("shell", x + w / 2, back + 3, w, 6, UP - 1, low(back) + 9, "wall"))
+    netting(p["sheer"])
+    for corners in (
+        [(west, front - 2.2), (east, front - 2.2)],
+        *([(e["x"][0] + 2.7, front), (e["x"][0] + 2.7, back)] for e in p["ends"]),
+    ):
+        (x0, z0), (x1, z1) = corners
+        o.append(
+            quad(
+                "shell",
+                [
+                    (x0, z0, 1),
+                    (x1, z1, 1),
+                    (x1, z1, p["head"]),
+                    (x0, z0, p["head"]),
+                ],
+                (0, 1, 0) if z0 == z1 else (1, 0, 0),
+                "netting",
+            )
+        )
+    if p["room"] != room:
+        for x, z, w, d, y0, y1 in p["posts"] + p["beams"]:
+            o.append(box("shell", x + w / 2, z + d / 2, w, d, y0, y1, "taupe"))
+        o += [box("shell", *r, "taupe") for r in rails(p)]
+        o += [box("shell", x, z, 1.5, 1.5, 3, 30, "taupe") for x, z in balusters(p)]
+        for end in p["ends"]:
+            o += end_wall(end, "taupe")
+    return o
+
+
 def without(r, hole):
     """What is left of a rectangle, as rectangles, once another is cut out of it."""
     x, z, w, d = r
@@ -254,6 +353,10 @@ def build(room):
         for w in floor.get("wells", []):
             shell += well(w)
 
+    for p in main.get("porches", []):
+        shell.extend(screened(p, room))
+    roofed = {p["room"] for p in main.get("porches", [])}
+
     def grown(r):
         """A room's rectangle reaching under its walls, but not out the far side into a gabled room."""
         x0, z0, x1, z1 = r[0] - 3.5, r[1] - 3.5, r[0] + r[2] + 3.5, r[1] + r[3] + 3.5
@@ -268,13 +371,13 @@ def build(room):
     for s in main["slabs"]:
         r = grown(s["rect"])
         rect(r, -6, -0.05, "floor")
-        if not gabled(main, s) and s["room"] not in (
+        if not gabled(main, s) and s["room"] not in roofed | {
             "wood_deck",
             "covered_deck",
             "living_room",
             "foyer",
             "main_bedroom",
-        ):
+        }:
             # a little short of the floors, so none reaches through a thin wall into the well by the stairs
             x, z, w, d = r
             lids = [[x + 1.6, z + 1.6, w - 3.2, d - 3.2]]
@@ -299,7 +402,7 @@ def build(room):
         rect(r, 2 * UP, 2 * UP + 6, "ceiling")
     edges = [626, *(v for s in SKYLIGHTS for v in s[:2]), 928]
     for i, (a, b) in enumerate(zip(edges, edges[1:])):
-        for z0, z1 in [(178, 222), (250, 320)] if i % 2 else [(178, 320)]:
+        for z0, z1 in [(182, 222), (250, 320)] if i % 2 else [(182, 320)]:
             shell.append(slope(a, b, z0, z1, vault, 7, "ceiling"))
     rect([626, 320, 302, 58], 204, 211, "ceiling")
     if own is not basement:
@@ -307,7 +410,7 @@ def build(room):
     shell.append(tray((353, 602, 183, 351), TRAYS))
     rect([574, 351, 107, 73], 96, UP, "ceiling")
     rect([602, 313, 12, 38], 96, UP, "ceiling")
-    rect([350, 178, 256, 176], TRAY_TOP + 0.5, TRAY_TOP + 6, "ceiling")
+    rect([350, 182, 256, 172], TRAY_TOP + 0.5, TRAY_TOP + 6, "ceiling")
     for o in shell:
         o.data.transform(Matrix.Translation((0, 0, -base * IN)))
     return own, shell

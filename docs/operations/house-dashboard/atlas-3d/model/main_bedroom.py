@@ -798,7 +798,7 @@ def furnish(main):
     )
     keep = (
         F.windows(*WINDOW[:3], LOW, PANE, 3)
-        + F.shutter_door(*DOOR[:3], 82)
+        + F.shutter_door(*DOOR[:3], 82, 3)
         + casing(478.5, 506, 348, 82)
         + hall_door()
         + crown()

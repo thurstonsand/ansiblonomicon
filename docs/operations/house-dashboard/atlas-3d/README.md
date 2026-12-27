@@ -43,7 +43,7 @@ The page opens as soon as the main floor's rooms are in, then fetches the other 
 
 ## Lights that show several colors
 
-The two floor lights, the wall washer and the strip behind the cloud painting are baked one zone at a time. `full.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light.
+The two floor lights, the wall washer, the strip behind the cloud painting and the porch's string of bulbs are baked one zone at a time. `full.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light, or at the low-x end of the string.
 
 ## Dynamic Hue scenes
 
@@ -111,7 +111,7 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 
 ## Fans
 
-The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's, `drum` the main bedroom's and `chains` Thurston's office's, which hangs 11 inches under a flat ceiling. Yanie's office and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.
+The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's, `drum` the main bedroom's and `chains` Thurston's office's, which hangs 11 inches under a flat ceiling, and `bowl` the screened porch's two. Yanie's office and the guest bedroom have one each; add each when its room is modeled.
 
 ## Pets
 

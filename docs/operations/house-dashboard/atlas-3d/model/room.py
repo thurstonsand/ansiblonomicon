@@ -47,6 +47,8 @@ FAR_TRIANGLES = getattr(R, "FAR_TRIANGLES", int(min(8000, max(1200, 18 * SQUARE_
 TALL = R.TALL
 # the light past which a wall looks white whatever falls on it: a room with bulbs close to its walls keeps everything up to there, and nothing past it
 WHITE = getattr(R, "WHITE", None)
+# what an outdoor room's walls are faced with, which has no baseboards
+CLADDING = getattr(R, "CLADDING", None)
 
 # ---- the room's own surfaces
 openings = [r for r, _, _ in R.OPENINGS]
@@ -101,10 +103,10 @@ def wall_faces(r, y0, y1, others):
                         "wall",
                         [P(p, base), P(q, base), P(q, high[1]), P(p, high[0])],
                         n,
-                        "wall",
+                        CLADDING or "wall",
                     )
                 )
-            if base == 0:
+            if base == 0 and not CLADDING:
                 runs.append((i, p, q, side + sign * 0.4, sign))
 
 
@@ -149,7 +151,7 @@ def weld(objects):
 
 if hasattr(R, "walls"):
     keep += R.walls()
-keep = [weld(keep), weld(skirts)]
+keep = [weld(o) for o in (keep, skirts) if o]
 for x, z, w, d, *tile in R.FLOORS:
     keep.append(
         quad(
@@ -756,7 +758,15 @@ for m in room.data.materials:
     m.node_tree.nodes.remove(m.node_tree.nodes.active)
 for name, objects in (
     ("full", (room, *glows, *loose, *panes)),
-    ("far", (far, *far_glows, *far_loose, *(o for o in panes if not o.hide_render))),
+    (
+        "far",
+        (
+            far,
+            *far_glows,
+            *far_loose,
+            *(o for o in panes if o.data.materials[0].name in ("stain", "netting")),
+        ),
+    ),
 ):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:

@@ -86,6 +86,7 @@ const shadow = depthMap(3072), roomShadow = depthMap(3072);
 const shared = {
   shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
+  net: { value: new THREE.Vector4() }, mesh: { value: new THREE.Vector2(0, 1) }, // the screened porch's
   sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
 const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
@@ -95,6 +96,7 @@ function stand(id, rooms) {
   f.uniforms.storey.value = f.group.position.y = STOREY[id];
   return f;
 }
+for (const { inside, head, sheer } of planOf("main").porches ?? []) { shared.net.value.fromArray(inside).divideScalar(12); shared.mesh.value.set(head / 12, sheer); }
 stand("main", modeled);
 const caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), casting = new THREE.Scene(), roomCasting = new THREE.Scene();
 const roomCaster = new THREE.Mesh(undefined, caster), treeCaster = new THREE.Mesh(undefined, caster), roomShadowMatrix = new THREE.Matrix4();
