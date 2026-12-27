@@ -81,20 +81,27 @@ def wall_faces(r, y0, y1, others):
                 *((m, o) if i == 0 else (o, m)), others
             ):
                 continue
+            # a window's jambs start at its sill
+            spot = (m, o) if i == 0 else (o, m)
+            base = max([y0, *(low for w, low, _ in R.OPENINGS if inside(*spot, [w]))])
             n = (0, sign, 0) if i == 0 else (sign, 0, 0)
             f = side + sign * 0.12
             P = lambda t, y: (t, f, y) if i == 0 else (f, t, y)
-            high = [min(y1, top_at(*((t, f) if i == 0 else (f, t)))) for t in (p, q)]
-            if max(high) > y0:
+            # a hair inside each end, where a wall may stop at a change of ceiling
+            high = [
+                min(y1, top_at(*((t, f) if i == 0 else (f, t))))
+                for t in (p + (m - p) * 1e-3, q + (m - q) * 1e-3)
+            ]
+            if max(high) > base:
                 keep.append(
                     quad(
                         "wall",
-                        [P(p, y0), P(q, y0), P(q, high[1]), P(p, high[0])],
+                        [P(p, base), P(q, base), P(q, high[1]), P(p, high[0])],
                         n,
                         "wall",
                     )
                 )
-            if y0 == 0:
+            if base == 0:
                 runs.append((i, p, q, side + sign * 0.4, sign))
 
 
@@ -107,7 +114,8 @@ for r, low, high in R.OPENINGS:
     wall_faces(r, high, TALL, solids)
 for i, p, q, f, sign in runs:
     P = lambda t, o, y: (t, o, y) if i == 0 else (o, t, y)
-    face, back = f + sign * 0.4, f - sign * 0.2
+    # its top edge meets whatever stands on the wall there, such as a wainscot
+    face, back = f + sign * 0.4, f + sign * (getattr(R, "SKIRT", 0.2) - 0.4)
     n = (0, sign, 0) if i == 0 else (sign, 0, 0)
     # one sloped face: a separate top edge would be thinner than a texel
     skirts.append(
@@ -205,6 +213,15 @@ def cull(o):
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bm.normal_update()
     tree = BVHTree.FromBMesh(bm)
+    # a room that shows what stands against a wall once the wall is lowered does not let its walls hide anything
+    names = [m.name for m in o.data.materials]
+    if getattr(R, "OPEN_BACKS", False):
+        verts, solid = [v.co for v in bm.verts], []
+        bm.verts.index_update()
+        for f in bm.faces:
+            if names[f.material_index] not in ("wall", "trim"):
+                solid.append([v.index for v in f.verts])
+        tree = BVHTree.FromPolygons(verts, solid)
     gone = []
     rng = np.random.default_rng(1)
     rays = rng.normal(size=(20, 3))
@@ -231,13 +248,9 @@ def cull(o):
         _, normal, _, _ = tree.ray_cast(p, d)
         return normal is None or normal.dot(d) < 0
 
-    # pieces a room wants kept though a wall seals them, because they show once that wall goes down
-    spared = {
-        i for i, m in enumerate(o.data.materials) if m.name in getattr(R, "SPARED", ())
-    }
     for f in bm.faces:
-        if f.material_index in spared:
-            continue
+        if names[f.material_index].startswith("cut"):
+            continue  # drawn where something is cut away, so it may lie inside
         c, n = f.calc_center_median(), f.normal
         free = tried = 0
         for p in [c] + [c.lerp(v.co, k) for v in f.verts for k in (0.4, 0.85)]:
@@ -367,6 +380,8 @@ def soften(a):
     out[seen] = (near * weights).sum(1) / weights.sum(1)
     lost = covered & ~seen
     out[lost] = out[seen][nearest]
+    if against.any():
+        out[against] = out[exposed].mean()
     return out
 
 
@@ -415,6 +430,30 @@ world.light_settings.distance = getattr(R, "NEAR", 36) * IN
 a, s = bake("AO")
 # texels buried where two pieces meet carry no light and would bleed out as dark dashes; a narrow gap is only dim, and its light is real
 seen = covered & (near > 0.04)
+# what faces a wall an inch away shows once that wall is lowered, so it gets the light an upright surface out in the room has
+against = np.zeros_like(covered)
+if getattr(R, "OPEN_BACKS", False):
+    px, pz = position[..., 0] / IN, -position[..., 1] / IN
+    for x, z, w, d in R.ROOM:
+        for side, gap in (
+            (-normal[..., 0], px - x),
+            (normal[..., 0], x + w - px),
+            (normal[..., 1], pz - z),
+            (-normal[..., 1], z + d - pz),
+        ):
+            against |= covered & (side > 0.9) & (gap > 0) & (gap < 1.5)
+    # so do the side walls behind a cabinet that goes down with its wall: (x, z, width, depth, foot)
+    for x, z, w, d, foot in getattr(R, "BEHIND", ()):
+        against |= (
+            covered
+            & (px > x)
+            & (px < x + w)
+            & (pz > z)
+            & (pz < z + d)
+            & (position[..., 2] / IN > foot)
+        )
+seen &= ~against
+exposed = seen & (a.mean(-1) > 0.5) & (np.abs(normal[..., 2]) < 0.3)
 print("buried", round(float((covered & ~seen).sum() / covered.sum()), 3))
 tree = cKDTree(position[seen])
 gap, neighbours = tree.query(
@@ -653,6 +692,8 @@ json.dump(
     {
         "edges": R.EDGES,
         "roof": R.ROOF,
+        # how far crown molding stands into the room, so it goes down with its wall
+        "crown": getattr(R, "CROWN", 5.6),
         "canvas": R.CANVAS,
         "mirrors": getattr(R, "MIRRORS", None),
         "stain": getattr(R, "STAIN", None),

@@ -6,11 +6,11 @@ from main_bath import cloth, facing
 
 PALETTE.update(
     {
+        "bronze, north": PALETTE["bronze"],
+        "dark, north": PALETTE["dark"],
         "granite": ((0.76, 0.67, 0.53), 0.2),
         "plaid": ((0.40, 0.022, 0.03), 1),
         "cherry": ((0.105, 0.032, 0.018), 0.4),
-        "cherry end": ((0.06, 0.02, 0.012), 1),
-        "granite end": ((0.36, 0.32, 0.26), 1),
         "espresso": ((0.03, 0.015, 0.011), 0.35),
         "holder": ((0.022, 0.016, 0.014), 0.4),
         "sconce": ((0.022, 0.016, 0.014), 0.4),
@@ -43,10 +43,11 @@ FLOORS = [[SOUTH, WEST, NORTH - SOUTH, EAST - WEST]]
 A, B, HEAD = 576.6, 600.3, 80
 # the foyer draws the whole depth of the doorway, so only a hair of it is this room's
 OPENINGS = [([SOUTH - 0.04, A, 0.04, B - A], 0, HEAD)]
-EDGES = [SOUTH + 0.3, NORTH - 0.3, WEST + 1.5, EAST - 0.3]
+# the page lowers what is past these with its wall; the vanity ends just inside them
+EDGES = [SOUTH + 0.15, NORTH - 0.15, WEST + 1.5, EAST - 0.3]
 ROOF = [TALL, TALL, 0, 0]
 CANVAS = None
-SPARED = ("cherry end", "granite end", "pier trim", "dark")
+OPEN_BACKS = True
 NEAR = 14
 FAR_TRIANGLES = 1400
 C = 768.6  # the middle of the sink, mirror and sconce
@@ -114,9 +115,10 @@ def skirting():
 
 def casing():
     """Stepped trim round the doorway, on the wall it goes down with."""
+    # sloped edges light with the faces beside them; square ones would be a few texels wide
     shape = [
-        (-0.06, 0.02),
-        (-0.06, 0.75),
+        (0, 0.02),
+        (0.6, 0.75),
         (1.5, 0.75),
         (1.6, 1.05),
         (2.8, 1.05),
@@ -132,7 +134,7 @@ def casing():
                 (B + far, 0.3),
             )
         ]
-        for far, out in [*shape, (3.9, 1.6), (3.9, 0.2)]
+        for far, out in [*shape, (3.3, 1.6), (4.2, 0.15)]
     ]
     bm = bmesh.new()
     rows = [[bm.verts.new(at(*p)) for p in run] for run in runs]
@@ -168,7 +170,7 @@ def raised(x0, x1, y0, y1, z, wide=2):
 def vanity():
     face = FRONT + 1.6
     mid = (SOUTH + NORTH) / 2
-    wide = NORTH - SOUTH - 0.2
+    wide = NORTH - SOUTH - 0.4
     under = TOP - 1.25
     o = [
         box("case", mid, (face + EAST) / 2, wide, EAST - face, 2.2, 28, "cherry"),
@@ -177,6 +179,11 @@ def vanity():
         box("panel", mid, face - 0.35, 31.6, 0.7, 27.6, 32.4, "cherry"),
         raised(752.9, 767.3, 4.6, 26.4, face),
         raised(769.7, 784.1, 4.6, 26.4, face),
+    ]
+    # solid ends either side of the basin, which show when their wall is lowered
+    o += [
+        box("end", x, (face + EAST) / 2, 4, EAST - face, 28, under, "cherry")
+        for x in (SOUTH + 2.2, NORTH - 2.2)
     ]
     for x in (766.1, 770.9):
         o += [
@@ -220,7 +227,7 @@ def vanity():
     # one slab with a hole, since strips meeting edge to edge bake a dark line
     hx, hz = (C - 8.6, C + 8.6), (614.4, 625.6)
     xs, zs = (
-        (SOUTH + 0.1, *hx, NORTH - 0.1),
+        (SOUTH + 0.2, *hx, NORTH - 0.2),
         (FRONT + 0.25, *hz, EAST - 0.1),
     )
     bm = bmesh.new()
@@ -243,7 +250,7 @@ def vanity():
     o.append(box("splash", mid, back, wide, 0.8, TOP, high, "granite"))
     o += [
         box("splash", x, (side + back) / 2, 0.8, back - side, TOP, high, "granite")
-        for x in (SOUTH + 0.5, NORTH - 0.5)
+        for x in (SOUTH + 0.6, NORTH - 0.6)
     ]
     cz, w, d = sum(hz) / 2, hx[1] - hx[0], hz[1] - hz[0]
     rings = [
@@ -266,21 +273,6 @@ def vanity():
             14,
         ),
     ]
-    # the vanity's ends touch the walls, and show when one of those is lowered
-    for x, s in ((SOUTH + 0.32, -1), (NORTH - 0.32, 1)):
-        o += [
-            quad(
-                "end",
-                [(x, a, y0), (x, EAST - 0.3, y0), (x, EAST - 0.3, y1), (x, a, y1)],
-                (s, 0, 0),
-                mat,
-            )
-            for a, y0, y1, mat in (
-                (face + 0.05, 2.3, under, "cherry end"),
-                (FRONT + 0.05, under, TOP, "granite end"),
-                (side, TOP, high, "granite end"),
-            )
-        ]
     return o + faucet(C, 628.4, TOP)
 
 
@@ -904,8 +896,8 @@ def fittings():
     x = NORTH - 0.4
     return [
         *o,
-        box("outlet", x, 623.4, 0.4, 3, 42, 47, "bronze"),
-        box("socket", x - 0.2, 623.4, 0.2, 1.4, 43, 46, "dark"),
+        box("outlet", x, 623.4, 0.4, 3, 42, 47, "bronze, north"),
+        box("socket", x - 0.2, 623.4, 0.2, 1.4, 43, 46, "dark, north"),
         *F.outlet(779.6, WEST + 0.4, "x"),
     ]
 

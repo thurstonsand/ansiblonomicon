@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { loadPet, petCoat } from "./pets.js";
+import { FUR, kindle, loadPet, petCoat } from "./pets.js";
+import { TREE, evergreen } from "./tree.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const FT = 1 / 12;
@@ -7,6 +8,7 @@ export const CUT = 50;
 export const FULL = 98;
 const SILL = 30;
 const HEAD = 84;
+const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
 const MAX_LIGHTS = 24;
 const BRIGHTNESS = 2.1;
 /** A lit paper shade. Each vertex carries how much light the bulbs inside push through it; see glowing() in furniture.py. */
@@ -54,7 +56,7 @@ const vault = (z) => Math.min(204, 96 + 0.83 * (z - 190));
 const TALL = { "dining table": 30, "couch chaise": 17, couch: 30, tv: 48, bed: 24, "LC4 Chaise": 20, table: 30, "cooktop counter": 36, "sink counter": 36, "fridge counter": 36, fridge: CUT + 14, cooktop: 37, sink: 36.5, "full height cabinet": CUT + 14, oven: CUT + 14 };
 const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1b1e20, "dining table": 0x7a5a40, table: 0x7a5a40, "LC4 Chaise": 0x3a3d3f, cooktop: 0x202325, sink: 0x8f979b, oven: 0x3b4043, fridge: 0xa9b0b3 };
 // Inches off the floor for the bulb, by fixture symbol.
-const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 34, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
+const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 46, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
 
 const vertexShader = `
 attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec4 sides; uniform vec3 place;
@@ -66,8 +68,8 @@ void main() {
     vec4 lowered = walls * (1.0 - sides);
     top = mix(cut, mix(roof, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
   }
-  if (kind > 6.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
-  else if (kind > 5.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? min(q.y, top) : -0.4;
+  if (kind > 6.5) q.y = top > ${(LOW / 12).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
+  else if (kind > 5.5) q.y = top > ${(LOW / 12).toFixed(2)} ? min(q.y, top) : -0.4;
   else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(4)};
   else if (kind > 3.5) q.y = clamp(q.y, base, top);
   vec4 p = modelMatrix * vec4(q, 1.0);
@@ -97,7 +99,9 @@ vec3 boards(vec3 c, vec2 q, float w, float broken) {
   float edge = abs(fract(q.y / w) - 0.5) * 2.0, soft = fwidth(q.y / w) * 2.0;
   return c * (1.0 - 0.22 * smoothstep(0.92 - soft, 1.0, edge) * clamp(1.0 - soft, 0.0, 1.0));
 }
-vec3 planks(vec3 c, vec2 q) { return boards(c, q, 0.27, 1.0); }`;
+vec3 planks(vec3 c, vec2 q) { return boards(c, q, 0.27, 1.0); }
+uniform float storey; // the boards upstairs run the other way
+vec2 laid(vec2 q) { return storey > 1.0 ? q.yx : q; }`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
@@ -111,7 +115,7 @@ void main() {
   vec3 n = normalize(vNormal);
   vec3 albedo = vColor;
   if (vKind > 0.5 && vKind < 3.5 && n.y > 0.5) {
-    if (vKind < 1.5) albedo = planks(albedo, vPos.xz);
+    if (vKind < 1.5) albedo = planks(albedo, laid(vPos.xz));
     else if (vKind > 2.5) albedo = boards(albedo, vPos.zx, 0.5, 0.0);
     else {
       vec2 t = abs(fract(vPos.xz) - 0.5) * 2.0; float soft = fwidth(vPos.x) * 2.0;
@@ -144,11 +148,7 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
 
-/** The house's own material, wearing a pet's baked coat. The colors its vertices carry are the shade the animal casts on itself. */
-const FURRY = {
-  vertexShader: vertexShader.replace("void main() {", "varying vec2 vCoat;\nvoid main() {\n  vCoat = uv;"),
-  fragmentShader: fragmentShader.replace("void main() {", "uniform sampler2D coat; varying vec2 vCoat;\nvoid main() {").replace("vec3 albedo = vColor;", "vec3 albedo = vColor * pow(texture(coat, vCoat).rgb, vec3(2.2));"),
-};
+const EVERGREEN = evergreen({ vertexShader, fragmentShader });
 
 /** The shadow a pet leaves on what it lies on, baked into the alpha of its corners. */
 const PET_SHADE = {
@@ -179,8 +179,8 @@ const follow = (g, height, thick) => {
 /** An upright outline of (x, y) points in inches, given depth from z0 to z1: a gable, or a vaulted ceiling seen end on. */
 const prism = (points, z0, z1, color, kind) =>
   paint(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x * FT, y * FT))), { depth: (z1 - z0) * FT, bevelEnabled: false }).translate(0, 0, z0 * FT), color, kind);
-/** How high an open room's ceiling is at a spot, in inches. Its roof is [top, foot, slope, start], climbing with z from `start`; or, with a ridge as the fifth number, climbing with x to that ridge from `start` inches either side. */
-const ceilingAt = ([top, foot, slope, start, ridge], x, z) => Math.min(top, Math.max(foot - 1, foot + slope * (ridge ? start - Math.abs(x - ridge) : z - start)));
+/** How high an open room's ceiling is at a spot, in inches. Its roof is [top, foot, slope, start], climbing with z from `start`; or, with a ridge as the fifth number, climbing with x to that ridge from `start` inches either side. A sixth is the z the ridge begins at; before it the ceiling is flat at `top`. */
+const ceilingAt = ([top, foot, slope, start, ridge, from = -1e6], x, z) => z < from ? top : Math.min(top, Math.max(foot - 1, foot + slope * (ridge ? start - Math.abs(x - ridge) : z - start)));
 const rod = (x, z, r, y0, y1, color, top = r) =>
   paint(new THREE.CylinderGeometry(top * FT, r * FT, (y1 - y0) * FT, 20).translate(x * FT, ((y0 + y1) / 2) * FT, z * FT), color);
 
@@ -190,7 +190,7 @@ const profile = (points, width, color) => {
   shape.splineThru(points.slice(1).map(([x, y]) => new THREE.Vector2(x * FT, y * FT)));
   shape.closePath();
   const bevel = 4 * FT;
-  return paint(new THREE.ExtrudeGeometry(shape, { depth: width * FT - 2 * bevel, bevelThickness: bevel, bevelSize: 2 * FT, bevelSegments: 3, curveSegments: 20 }).translate(0, 0, (-width * FT) / 2 + bevel), color);
+  return paint(new THREE.ExtrudeGeometry(shape, { depth: width * FT - 2 * bevel, bevelThickness: bevel, bevelSize: 2 * FT, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, (-width * FT) / 2 + bevel), color);
 };
 const wheels = (at, side) => [[-at, -side], [-at, side], [at, -side], [at, side]].map(([x, z]) => paint(new THREE.CylinderGeometry(12.5 * FT, 12.5 * FT, 8 * FT, 22).rotateX(Math.PI / 2).translate(x * FT, 12.5 * FT, z * FT), 0x15181a));
 const CARS = {
@@ -237,6 +237,7 @@ export class Floor {
     };
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true });
     this.glows = [];
+    this.furred = [];
     this.lamps = [];
     this.updates = [];
     this.time = 0;
@@ -332,6 +333,7 @@ export class Floor {
     this.group.add(this.targets);
 
     this.devices(fixtures);
+    for (const m of this.modeled.values()) if (m.far.loose.tree) this.tree(m);
   }
 
   emissive(geometry, color) {
@@ -395,7 +397,11 @@ export class Floor {
       this.updates.push((states) => { lamp.material.color.set(states[brew.entity].state === "on" ? 0xffa43a : 0x3a3024); });
     }
     if (this.id === "basement") this.doubleDoor("lock.basement_door", "binary_sensor.basement_door_contact", 30, 1, 0x6d7a80);
-    if (this.id === "second") this.speaker(at("media_player.thurston_office_nest_hub"), [box(0, 0, 9, 1.4, 31, 37, 0x1b1e20), box(0, 0, 26, 15, 0, 30, 0x7a5a40)], box(0, 0.9, 8, 0.3, 31.6, 36.4, 0xffffff));
+    if (this.id === "second") {
+      // the lit face of the Nest Hub on his desk, over the one in model/thurston_office.py
+      const face = () => box(0, 0, 6.2, 0.06, 0, 3.85, 0xffffff).rotateX(-Math.PI / 9).rotateY((24 * Math.PI) / 180).translate(0.36 * FT, 27.8 * FT, 1.55 * FT);
+      this.speaker(at("media_player.thurston_office_nest_hub"), [face()], face().translate(0.04 * FT, 0, 0.08 * FT));
+    }
     for (const f of fixtures.filter((f) => f.entity.startsWith("climate."))) {
       const ring = this.emissive(paint(new THREE.TorusGeometry(3 * FT, 0.8 * FT, 10, 28).rotateX(Math.PI / 2).translate(f.x * FT, 46 * FT, f.y * FT), 0xffffff), 0xffffff);
       this.mesh(rod(f.x, f.y, 2.6, 45, 46.6, 0x1b1e20));
@@ -462,29 +468,48 @@ export class Floor {
     });
   }
 
-  /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now; its model is fetched the first time it is, and `loaded` told. */
+  /** The Christmas tree. It is only here in season, so the room's bake knows nothing of it but the light it throws. */
+  tree(room) {
+    const strung = { value: new THREE.Vector3() }, { x, y } = this.data.fixtures.find((f) => f.entity === TREE), glow = this.glows.find((g) => g.fixture.entity === TREE);
+    const tree = new THREE.Mesh(room.far.loose.tree, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, strung }, ...EVERGREEN, transparent: true, side: THREE.DoubleSide, forceSinglePass: true })), shade = shadow(66, 66, this.uniforms.opacity);
+    tree.name = "tree";
+    tree.renderOrder = shade.renderOrder = 1;
+    shade.position.set(x * FT, 0.6 * FT, y * FT);
+    this.group.add(shade, tree);
+    this.updates.push(() => { strung.value.set(glow.color.r, glow.color.g, glow.color.b).multiplyScalar(glow.level * 1.5); });
+  }
+
+  /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now. Like its room, a pet has a light version and a full one for when the room is open; each is fetched the first time it is wanted, and `loaded` told. */
   pets(haunts, showing, loaded) {
     for (const [name, room] of Object.entries(haunts)) {
-      if (!this.modeled.has(room)) continue;
-      const opacity = { value: 0 }, [who, where] = name.split("-");
-      let pet, fetching, there;
+      const inside = this.modeled.get(room);
+      if (!inside) continue;
+      const opacity = { value: 0 }, [who, where] = name.split("-"), versions = {};
+      const version = (file) => {
+        const own = (versions[file] ??= {});
+        own.coming ??= Promise.all([loadPet(name, file), petCoat(who)]).then(([{ body, shade }, { coat, relief }]) => {
+          const { uniforms, relight } = kindle(inside, body);
+          const pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...inside.uniforms, ...uniforms, opacity, coat: { value: coat }, relief: { value: relief } }, vertexShader: FUR.vertexShader, fragmentShader: FUR.fragmentShader.replace("SUNLIGHT", SUNLIGHT), transparent: true, side: THREE.DoubleSide, forceSinglePass: true }));
+          pet.add(new THREE.Mesh(shade, new THREE.ShaderMaterial({ uniforms: { opacity }, ...PET_SHADE, transparent: true, depthWrite: false })));
+          pet.name = `pet-${file}`;
+          pet.renderOrder = pet.children[0].renderOrder = 1; // over the room, which is see-through too while it fades
+          this.furred.push(() => { if (pet.visible) relight(); });
+          this.group.add(pet);
+          own.pet = pet;
+          loaded();
+        });
+        return own.pet;
+      };
+      let there;
       this.updates.push((states, time, dt) => {
         const goal = showing(who, where) ? 1 : 0;
-        if (goal && !pet) {
-          fetching ??= Promise.all([loadPet(name), petCoat(who)]).then(([{ body, shade }, coat]) => {
-            pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, opacity, coat: { value: coat } }, ...FURRY, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }));
-            pet.add(new THREE.Mesh(shade, new THREE.ShaderMaterial({ uniforms: { opacity }, ...PET_SHADE, transparent: true, depthWrite: false })));
-            pet.name = `pet-${name}`;
-            pet.renderOrder = pet.children[0].renderOrder = 1; // over the room, which is see-through too while it fades
-            this.group.add(pet);
-            loaded();
-          });
-          return { live: true };
-        }
+        if (!goal && !there) { there = 0; return { live: false }; }
+        const light = version(`${name}.far`), full = inside.shown !== inside.far && version(name), pet = full || light;
+        if (!pet) return { live: true };
         there = there === undefined || dt >= 1 ? goal : there + Math.sign(goal - there) * Math.min(Math.abs(goal - there), dt * 0.8);
         opacity.value = there * this.uniforms.opacity.value;
-        if (pet) pet.visible = there > 0;
-        return { live: there !== goal };
+        for (const own of Object.values(versions)) if (own.pet) own.pet.visible = own.pet === pet && there > 0;
+        return { live: there !== goal || full === undefined };
       });
     }
   }
@@ -557,15 +582,20 @@ export class Floor {
       const solid = this.id === "basement" || z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
       parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5), solid ? 0 : HEAD, FULL + 9, 0));
     }
-    const grow = ([x, z, w, d]) => slab([x - 9, z - 9, w + 18, d + 18], FULL, FULL + 9, 0);
+    // a ceiling reaches over its walls, but not out the far side into a gabled room
+    const grow = ([x, z, w, d]) => {
+      let [right, end] = [x + w + 9, z + d + 9];
+      for (const { rect: [a, b, c, e] } of gables) if (x - 9 < a + c && right > a && z - 9 < b + e && end > b) { if (z < b) end = b; else if (x < a) right = a; }
+      return slab([x - 9, z - 9, right - x + 9, end - z + 9], FULL, FULL + 9, 0);
+    };
     for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow));
     for (const v of voids) if (v[0] !== 630.9) parts.push(grow(v));
     return mergeGeometries(parts);
   }
 
-  // The two double-height rooms open into the storey above instead of having a ceiling, and a gabled room has its own.
+  // The two double-height rooms open into the storey above instead of having a ceiling, and what lies under a gable has its own.
   ceiling({ room, rect }, grow) {
-    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some((g) => g.room === room) ? [] : [grow(rect)];
+    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some(({ room: own, rect: [x, z, w, d] }) => own === room && Math.abs(rect[0] + rect[2] / 2 - x - w / 2) < w / 2 && Math.abs(rect[1] + rect[3] / 2 - z - d / 2) < d / 2) ? [] : [grow(rect)];
   }
 
   rails(parts, lines, screened) {
@@ -589,14 +619,7 @@ export class Floor {
     if (f.icon === "hue:floor-spot") add(rod(f.x, f.y, 3.5, 0, 9, 0xffffff));
     else if (f.icon === "hue:signe-gradient-floor") { parts.push(rod(f.x, f.y, 5, 0, 1.5, metal)); add(rod(f.x, f.y, 1.4, 1.5, 58, 0xffffff)); }
     else if (f.icon === "hue:signe-gradient-table") { parts.push(box(f.x, f.y, 16, 16, 0, 28, 0x7a5a40)); add(rod(f.x, f.y, 1.4, 28, 50, 0xffffff)); }
-    else if (f.icon === "mdi:pine-tree") {
-      parts.push(rod(f.x, f.y, 3, 0, 8, 0x5c4331));
-      for (const [r, y0, y1] of [[25, 8, 34], [20, 26, 52], [14, 44, 68]]) parts.push(rod(f.x, f.y, r, y0, y1, 0x35573f, 2));
-      for (let i = 0; i < 46; i++) {
-        const t = i / 46, a = i * 2.4, r = 24 * (1 - t) + 2;
-        add(paint(new THREE.SphereGeometry(1.1 * FT, 6, 5).translate((f.x + Math.cos(a) * r) * FT, (11 + t * 54) * FT, (f.y + Math.sin(a) * r) * FT), 0xffffff));
-      }
-    } else if (f.icon === "mdi:string-lights") {
+    else if (f.icon === "mdi:string-lights") {
       for (let i = 0; i <= 26; i++) {
         const t = i / 26, sag = 8 * Math.sin(((i % 9) / 8.67) * Math.PI);
         add(paint(new THREE.SphereGeometry(1.7 * FT, 8, 6).translate((362 + t * 388) * FT, (72 - sag) * FT, 106 * FT), 0xffffff));
@@ -622,8 +645,10 @@ export class Floor {
       halo.renderOrder = 5;
       this.group.add(halo);
     }
-    // a picture goes when its wall is lowered
-    this.glows.push({ hung: f.icon === "mdi:image-frame" && this.modeled.get(f.room), fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
+    // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
+    const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
+    const hung = room && (picture || low > 75 * FT) && { room, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
+    this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
   /** Point on the floor plan, in world feet wherever the floor currently sits. */
@@ -682,7 +707,8 @@ export class Floor {
       if (!sides.some(Boolean)) continue;
       const cx = x + w / 2, cz = z + d / 2;
       [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]].forEach((past, i) => { if (past) sides[i] = 1; });
-      for (let i = from; i < to; i++) { roof.setX(i, ceilingAt(height, position.getX(i) / FT, position.getZ(i) / FT) * FT); walls.setXYZW(i, ...sides); }
+      // a wall that ends where the ceiling changes takes the height on its own side
+      for (let i = from; i < to; i++) { const px = position.getX(i) / FT, pz = position.getZ(i) / FT; roof.setX(i, ceilingAt(height, px + (cx - px) * 1e-3, pz + (cz - pz) * 1e-3) * FT); walls.setXYZW(i, ...sides); }
     }
     roof.needsUpdate = walls.needsUpdate = true;
   }
@@ -752,7 +778,7 @@ export class Floor {
         lamplit(g.mesh.material.color, g.color);
         g.mesh.material.opacity = u.opacity.value;
       }
-      if (g.hung) g.mesh.visible = u.focus.value * g.hung.uniforms.inFocus.value * u.sides.value.w > 0.5;
+      if (g.hung) g.mesh.visible = u.focus.value * g.hung.room.uniforms.inFocus.value * (g.hung.wall < 0 ? 1 : u.sides.value.getComponent(g.hung.wall)) > 0.5;
       if (g.level === 0) continue;
       u.lightPos.value[count].set(g.fixture.x * FT, g.fixture.height * FT, g.fixture.y * FT);
       const power = g.level * (g.fixture.icon === "mdi:light-recessed" ? 0.7 : g.paper ? 2.2 : 1);
@@ -792,6 +818,7 @@ export class Floor {
       r.fill.value = THREE.MathUtils.lerp(1 / (1 + 5 * lamplight), 1, Math.min(1, (u.indoors.value - 1) / 2.2));
     }
     for (const g of this.glows) if (g.paper) this.surround(g, count);
+    for (const relight of this.furred) relight();
     return { moving, live };
   }
 }
