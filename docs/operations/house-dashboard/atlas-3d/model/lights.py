@@ -282,6 +282,24 @@ def disc(f, ceiling, watts=2 * WATTS):
     ]
 
 
+def strung(f):
+    """A string of small globes, one emitter to a bulb. Home Assistant reports a color for each fifth of the string, the first at its low-x end."""
+    bulbs = [
+        emitter(
+            "POINT",
+            {**f, "x": x, "y": z},
+            y,
+            energy=f["watts"],
+            shadow_soft_size=1.1 * IN,
+        )
+        for x, z, y in f["bulbs"]
+    ]
+    zones[f["entity"]] = [[] for _ in range(5)]
+    for i, o in enumerate(bulbs):
+        zones[f["entity"]][round(4 * i / (len(bulbs) - 1))].append(o)
+    return bulbs
+
+
 def elsewhere(main):
     """Every lamp the room did not build itself, as a plain emitter. The bake drops those whose light never arrives."""
     built = set(lamps)
@@ -289,17 +307,11 @@ def elsewhere(main):
         e, icon = f["entity"], f.get("icon", "")
         if e in built or not e.startswith("light."):
             continue
+        if "bulbs" in f:
+            lamps[e] = strung(f)
+            continue
         if "watts" in f:
             o = measured(f)
-        elif icon == "mdi:string-lights":
-            o = emitter(
-                "AREA",
-                {**f, "x": 556, "y": 106},
-                70,
-                shape="RECTANGLE",
-                size=388 * IN,
-                size_y=2 * IN,
-            )
         elif icon == "mdi:pine-tree":
             o = emitter("POINT", f, 40, shadow_soft_size=16 * IN)
         else:

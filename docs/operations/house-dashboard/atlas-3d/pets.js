@@ -82,7 +82,7 @@ void main() {
     n = normalize(abs(size) * round - sign(size) * RELIEF * max(furry, step(0.01, vGloss)) * (hx * a + hy * b));
   }
   vec3 albedo = vShade * pow(texture(coat, vCoat).rgb, vec3(2.2)) * mix(1.0, 0.74 + 0.52 * h, furry * (1.0 - vTuft.x));
-  float shadow = sunColor.r < 0.002 ? 0.0 : softly(roomShadow, (roomShadowMatrix * vec4(vWorld + round * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
+  float shadow = sunColor.r < 0.002 ? 0.0 : softly(roomShadow, (roomShadowMatrix * vec4(vWorld + round * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y)) * screened(vWorld);
   vec3 most = arriving(lean), sun = sunColor * shadow;
   vec3 lit = arriving(n) + sun * max(0.0, (dot(n, sunDir) + 0.15 * furry) / (1.0 + 0.15 * furry)) + sunColor * indoors * vBounce;
   vec3 t = normalize(vFlow + round * (0.9 * (h - 0.5)) + 1e-4), shine = vec3(0.0);

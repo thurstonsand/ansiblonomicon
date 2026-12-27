@@ -63,6 +63,16 @@ Repeat an entry with another `x` and `y` for each further fixture on the same sw
 - In `model/ROOM.py`, `ROOF` takes the ridge as a fifth number, `top(x, z)` gives the wall's height at a spot, `BENDS` lists where along x and z a wall's top turns, and `walls()` returns wall faces the plan cannot describe. A ceiling in the `vault` material shows only from below.
 - **Sloped glass**: `rooms/kitchen.mjs` adds an entry to `floor.wells` where part of a flat ceiling climbs to a peak and down again round glass: its rectangle, the ceiling's `line` as three (x, height) corners, where along x the glass starts (`from`) and its panes along z. The bake, the sun and the raised walls follow it.
 
+## A porch
+
+`rooms/screened_porch.mjs` describes the porch's frame once, as `PORCH`, and `plan()` adds it to `floor.porches`. `house.js` builds the sun's shadows from it, `house.py` the light and shade of every bake, and `model/screened_porch.py` the porch itself, so a change to a post or skylight reaches all three.
+
+- **Frame**: `inside` holds its four faces, `head` the top of its openings, `roof` one slope with the skylights cut in it, and `posts`, `beams`, `rails` and `ends` the rest.
+- **Screens**: panes in the `netting` material. They let `sheer` of the light through, in the bake and in the live sun (`SCREENED` in `house.js`).
+- **Siding**: `CLADDING` names the material that faces the room's own walls, which then get no baseboards.
+- **String lights**: `bulbs` in a lamp's entry lists each bulb as (x, z, height). Its `watts` are for one bulb, and the string is baked in five color zones.
+- **Glass on a wall**: `globe, east` goes down with that wall, like any other material.
+
 ## Two storeys, front doors and robots
 
 `model/foyer.py`, `rooms/foyer.mjs` and `rooms/landing.mjs` use all of these.
