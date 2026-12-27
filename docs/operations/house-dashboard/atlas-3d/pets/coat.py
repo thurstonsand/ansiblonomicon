@@ -23,7 +23,7 @@ def cloud(p, size, seed=0, stretch=(1, 1, 1)):
 # the nose leather: its middle, from the tip of the muzzle, and its size
 NOSES = {
     "mochi": (np.array([0, -0.001, 0.002]), np.array([0.0056, 0.0065, 0.0046])),
-    "chance": (np.array([0, -0.010, -0.001]), np.array([0.0182, 0.0165, 0.0165])),
+    "chance": (np.array([0, -0.010, -0.001]), np.array([0.0212, 0.0165, 0.0165])),
 }
 
 
@@ -378,7 +378,7 @@ BLACK, SILVER, BROWN, SNOW = (
     srgb(36, 28, 23),
     srgb(236, 230, 220),
 )
-BROW = np.array([0.031, 0.369, 0.602])  # the dark tuft over each eye
+BROW = np.array([0.031, 0.369, 0.604])  # the dark tuft over each eye
 
 
 def tuft(p):
@@ -387,6 +387,16 @@ def tuft(p):
     along = unit((0.80, -0.15, -0.58))
     a = d @ along
     return np.hypot(a / 0.0205, np.linalg.norm(d - np.outer(a, along), axis=1) / 0.0115)
+
+
+def standing(p):
+    """Points on his grown head as the sculpt has them, both sides folded onto the left."""
+    joint, k = HEADS["chance"][:2]
+    return joint + (np.abs(p * [1, 0, 0]) + p * [0, 1, 1] - joint) / k
+
+
+def at_corner(p):
+    return np.clip(sculpt.bare(standing(p)), 0, 1)
 
 
 class Chance:
@@ -424,6 +434,8 @@ class Chance:
         muzzle = ramp(0.40, 0.45, y) * head
         lips = ramp(0.530, 0.514, z + 0.010 * rag) * ramp(0.428, 0.458, y) * head
         chance = np.maximum(chance, 0.95 * lips)
+        flews = ramp(0.556, 0.536, z + 0.012 * rag) * ramp(0.34, 0.39, y) * head
+        chance = np.maximum(chance, 0.72 * flews)
         patch_ear = ramp(-0.05, 0.25, cloud(p, 0.022, 14) + 0.5 * cloud(p, 0.009, 15))
         chance = np.where(at["ear"] > 0.28, 0.04 + 0.62 * patch_ear, chance)
         silver = rng.random(n) < chance
@@ -494,9 +506,14 @@ class Chance:
             srgb(24, 21, 22),
             skin,
         )
+        # thin hair over darker, pinker skin from the inner corner of each eye
+        skin = mix(
+            skin,
+            srgb(52, 38, 35)[None],
+            0.8 * at_corner(p) * (at["eye"] > 0.0012),
+        )
         # the dark of his nostrils and of the groove between them
-        joint, k = HEADS["chance"][:2]
-        q = joint + (np.stack([np.abs(x), y, z], 1) - joint) / k
+        q = standing(p)
         deep = ramp(0.0008, -0.0004, sculpt.nostril(q))
         crease = ramp(0.0016, 0.0006, q[:, 0]) * (q[:, 2] < sculpt.NOSE[2])
         deep = np.maximum(deep, 0.8 * crease) * at["nose"]
@@ -506,7 +523,7 @@ class Chance:
     def length(self, p, at):
         _x, y, _z = unstretched(p).T
         l = 0.0165 + 0.0085 * ramp(0.4, 0.8, at["thigh"])
-        l = np.where((y > 0.12) & (at["head"] < 0.5), 0.021, l)
+        l = np.where((y > 0.12) & (at["head"] < 0.5), 0.025, l)
         l = (
             l
             * (1 - 0.45 * at["arm"] - 0.45 * at["shin"])
@@ -526,7 +543,8 @@ class Chance:
             l,
         )
         l = np.where(at["ear"] > 0.1, np.where(at["inner"] > 0.5, 0.008, 0.009), l)
-        l = np.where(at["eye"] < 0.0032, 0, l)
+        l = l * (1 - 0.65 * ramp(0.0100, 0.0040, at["eye"])) * (1 - 0.6 * at_corner(p))
+        l = np.where(at["eye"] < 0.0036, 0, l)
         return np.where((at["pad"] > 0.5) | (at["nose"] > 0.5), 0, l)
 
     def thickness(self, p, at):

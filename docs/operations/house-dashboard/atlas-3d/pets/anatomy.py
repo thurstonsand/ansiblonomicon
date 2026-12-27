@@ -55,7 +55,7 @@ def built(species, name, v):
 
 
 # metres the dog gains along his back, neck and tail; his head stays where it was and the rest makes room
-BACK, NECK, TAIL = 0.12, 0.065, 0.135
+BACK, NECK, TAIL = 0.135, 0.040, 0.135
 # the middle of the scanned tail, back and up
 HANGS = np.array(
     [

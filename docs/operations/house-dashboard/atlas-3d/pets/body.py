@@ -17,7 +17,7 @@ from shape import settle as smoothed
 from tissue import Tissue, nearest
 
 SCALE = {"mochi": 1.0, "chance": 1.9}  # beside a cat
-SKIN = {"mochi": 40000, "chance": 90000}  # vertices
+SKIN = {"mochi": 40000, "chance": 110000}  # vertices
 GROWN = 0.86  # his eyes against the scanned cat's
 FEET = ("carpus", "fingers", "tarsus", "toes")
 PARTS = ("humerus_L", "humerus_R", "femur_L", "femur_R", "head", "tail")

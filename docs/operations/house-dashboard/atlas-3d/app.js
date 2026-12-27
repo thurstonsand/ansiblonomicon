@@ -136,7 +136,10 @@ if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get(
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
 // the spots each pet has, as { "mochi-armchair": room }; ?pets shows them all at once
 const haunts = await json("pets/pets.json"), spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
-const letIn = (f) => f.pets(haunts, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock()) === where, () => (dirty = true));
+// someone at the front door holds a pet's interest for ten minutes, a package until it is brought in or for two hours; ?caller puts someone there
+let door = { seen: 0, parcel: 0 };
+const caller = () => params.has("caller") || (preview.live && (Date.now() - door.seen < 600000 || Date.now() - door.parcel < 7200000));
+const letIn = (f) => f.pets(haunts, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock(), caller()) === where, () => (dirty = true));
 letIn(floors.main);
 const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
 scene.add(yard.group);
@@ -570,6 +573,9 @@ setInterval(() => {
   if (preview.live) applySky();
 }, 60000);
 setInterval(async () => { const r = await json("weather.json"); for (const k of Object.keys(real)) real[k] = r[k]; if (preview.live) applySky(); }, 300000);
+const watch = async () => { door = await json("door.json"); dirty = true; };
+watch();
+setInterval(watch, 10000);
 
 // ---- pointer: tap a lamp toggles its group, hold adjusts it; tap a room opens it, hold toggles it
 const ray = new THREE.Raycaster(), pointers = new Set();

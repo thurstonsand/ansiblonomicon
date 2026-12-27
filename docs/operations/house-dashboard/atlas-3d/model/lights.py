@@ -103,7 +103,7 @@ def signe(f):
     return F.signe(e, f["x"], f["y"], a)
 
 
-def wall_wash(f):
+def wall_wash(f, watts=40):
     e, a = f["entity"], f["beam"]["angle"]
     c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
     lamps[e] = [
@@ -112,7 +112,7 @@ def wall_wash(f):
                 "AREA",
                 {**f, "x": f["x"] + u * c, "y": f["y"] + u * s},
                 y,
-                energy=40 / 3,
+                energy=watts / 3,
                 shape="RECTANGLE",
                 size=1.7 * IN,
                 size_y=0.5 * IN,

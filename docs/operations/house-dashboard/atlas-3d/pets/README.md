@@ -22,7 +22,7 @@ Run `master.py` and `texture.py` again after any change to shape or coat. A new 
 
 ## Posing one for a new spot
 
-1. Write `poses/WHO-WHERE.json`, starting from the nearest one there is. `mochi-sit`, `chance-sit` and `chance-floor` are general, `chance-couch` is flat out on his side, and `mochi-armchair` was matched to a photo.
+1. Write `poses/WHO-WHERE.json`, starting from the nearest one there is. `mochi-sit`, `chance-sit` and `chance-floor` are general, `chance-couch` is flat out on his side, `chance-door` sits up looking at the front door, and `mochi-armchair` was matched to a photo.
 2. Finish it one of two ways. By hand, get roughly close and list in `lands` the parts that should touch down; `sh remote.sh land.py NAME` bends the legs until they do. From a photo, write `fits/NAME.json` and run `sh remote.sh fit.py NAME`.
 3. Look at it: `sh remote.sh picture.py NAME --layers skin --views quarter,left,top` takes seconds, and `--layers fur` shows the full coat. Pictures land in `out/`.
 4. Give it a `room` and a `place`, run `sh remote.sh ship.py`, and copy `live/*.glb`, `live/*.webp` and `live/pets.json` to `dist/pets/`.
@@ -44,7 +44,9 @@ A `fits` file holds what was measured in a photo: known corners of the furniture
 
 ## Chance's proportions
 
-His girths, muzzle, feet and leg length follow a tape measure, taken as his skin under the coat, at the scale 0.92 he has in `chance-couch`. `BACK`, `NECK` and `TAIL` in `anatomy.py` are how much longer he is than the scanned greyhound. His back is shorter than the tape said, because at his girths a back that long would weigh far more than he does; change those three numbers when there is a better measurement, then run `land.py` on his poses again.
+His girths, muzzle, feet and leg length follow a tape measure, taken as his skin under the coat, at the scale 0.92 he has in `chance-couch`. `BACK`, `NECK` and `TAIL` in `anatomy.py` are how much longer he is than the scanned greyhound. From the shoulder to the tail he matches the tape. From collar to tail he is about 2 inches short, because a neck long enough to close that gap looks too long; `sits` in `collar.py` is how far up the neck the strap rides. Change those numbers when there is a better measurement, then run `land.py` on his poses again.
+
+His eyes are cut by `lids` in `sculpt.py`: a hollow under the brow, a rolled rim, a fold above it and a trough running down from the inner corner, where the hair thins over darker skin.
 
 ## What does what
 
@@ -76,12 +78,14 @@ The room lights him. `kindle` reads the light the bake traced onto the furniture
 
 | File                     | Animal, triangles | Shadow, triangles | Size   |
 | ------------------------ | ----------------- | ----------------- | ------ |
-| `chance-couch.glb`       | 17,360            | 1,775             | 840 KB |
-| `chance-couch.far.glb`   | 3,098             | 207               | 93 KB  |
+| `chance-couch.glb`       | 17,352            | 1,827             | 844 KB |
+| `chance-couch.far.glb`   | 3,142             | 214               | 92 KB  |
+| `chance-door.glb`        | 17,704            | 890               | 834 KB |
+| `chance-door.far.glb`    | 3,286             | 119               | 94 KB  |
 | `mochi-armchair.glb`     | 16,595            | 1,897             | 817 KB |
 | `mochi-armchair.far.glb` | 3,396             | 223               | 103 KB |
 
-The pictures are 867 KB and 209 KB for Chance, 457 KB and 140 KB for Mochi.
+The pictures are 862 KB and 204 KB for Chance, 457 KB and 140 KB for Mochi.
 
 A coat's two pictures are downloaded once per animal and take about 27 MB of graphics memory with their smaller copies.
 

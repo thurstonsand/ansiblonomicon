@@ -307,7 +307,7 @@ def wisps(animal, body, planes, count, p, t, uv, light):
 
 
 def eye(animal, body, s, across=16):
-    """The front of the eyeball only, with a painted glint."""
+    """The front of the eyeball only."""
     v, _f = body["eyes"][s]
     rest = animal.eyes[s][0]
     middle, radius = (
@@ -351,8 +351,6 @@ def eye(animal, body, s, across=16):
             tri += [(x + i, y + i, y + j), (x + i, y + j, x + j)]
     dirs = np.array(dirs)
     c = iris(animal.who, s, dirs)
-    spark = fore * 0.86 + w * 0.42 + u * 0.18
-    c = np.where((dirs @ (spark / np.linalg.norm(spark)) > 0.965)[:, None], 0.9, c)
     p, n = middle + dirs @ r.T * radius, dirs @ r.T
     tri = np.array(tri)
     if np.cross(p[tri[0, 1]] - p[tri[0, 0]], p[tri[0, 2]] - p[tri[0, 0]]) @ n[0] < 0:

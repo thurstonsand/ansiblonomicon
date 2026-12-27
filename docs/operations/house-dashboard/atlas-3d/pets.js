@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const AWAY = "away", MINUTE = 60000;
+const AWAY = "away", DOOR = "door", MINUTE = 60000;
 
 /** Random numbers that come out the same on every device for the same words. */
 function seeded(words) {
@@ -18,9 +18,11 @@ function seeded(words) {
 /**
  * Where a pet is at `ms`: one of its `spots`, or "away". A day is a string of naps drawn from its date, so every screen in the house agrees.
  * Each move takes it somewhere new. It settles in a spot for one to three hours, and is out of sight for 20 to 50 minutes.
+ * A pet with a spot at the door goes there only while there is a `caller` outside.
  */
-export function whereabouts(pet, spots, ms) {
-  const day = new Date(ms), random = seeded(`${pet} ${day.toDateString()}`), places = [...spots].sort().concat(AWAY);
+export function whereabouts(pet, spots, ms, caller) {
+  if (caller && spots.includes(DOOR)) return DOOR;
+  const day = new Date(ms), random = seeded(`${pet} ${day.toDateString()}`), places = spots.filter((s) => s !== DOOR).sort().concat(AWAY);
   let from = day.setHours(0, 0, 0, 0), at;
   for (;;) {
     const open = places.filter((p) => p !== at);
@@ -92,7 +94,7 @@ void main() {
   if (vGloss > 0.0) {
     vec3 off = reflect(-eye, n); float bare = (1.0 - furry) * vGloss, tight = mix(18.0, 260.0, vGloss);
     vec3 spot = most * pow(max(0.0, dot(off, lean)), tight) + sun * pow(max(0.0, dot(off, sunDir)), tight);
-    shine += bare * (spot * mix(0.25, 2.0, vGloss) + arriving(off) * (0.04 + 0.5 * pow(1.0 - max(0.0, dot(round, eye)), 5.0)));
+    shine += bare * (spot * mix(0.25, 2.0, vGloss) + arriving(off) * (0.012 + 0.25 * pow(1.0 - max(0.0, dot(round, eye)), 5.0)));
   }
   float k = mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim;
   vec3 c = 1.0 - exp(-(albedo * lit + shine) * k * 1.35);
