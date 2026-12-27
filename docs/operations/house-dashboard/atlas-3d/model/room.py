@@ -44,6 +44,8 @@ FAR = 512 if SQUARE_FEET > 200 else 384 if SQUARE_FEET > 90 else 256
 # a room packed as tightly as a closet may ask for more than its floor area earns
 FAR_TRIANGLES = getattr(R, "FAR_TRIANGLES", int(min(8000, max(1200, 18 * SQUARE_FEET))))
 TALL = R.TALL
+# the light past which a wall looks white whatever falls on it: a room with bulbs close to its walls keeps everything up to there, and nothing past it
+WHITE = getattr(R, "WHITE", None)
 
 # ---- the room's own surfaces
 openings = [r for r, _, _ in R.OPENINGS]
@@ -416,7 +418,8 @@ def store(name, a):
     # what falls on each paper shade, read from the surfaces around it
     near = {e: round(float(a[beside[e]].mean()), 5) for e in papers}
     # square root keeps the dark steps fine enough for 8 bits
-    top = float(np.percentile(a[a > 0], 99.8))
+    top = float(np.percentile(a[a > 0], 99.98 if WHITE else 99.8))
+    top = min(top, WHITE or top)
     layers.append({"id": name, "scale": round(top, 5), "near": near})
     pack = lambda a: np.round(255 * np.sqrt(np.clip(a / top, 0, 1))).astype(np.uint8)
     blob.append(pack(a))

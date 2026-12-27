@@ -37,6 +37,14 @@ Most lights in the house are not connected yet. Model their fixtures as they loo
 
 A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
 
+A light photographed at night before Home Assistant has it gets a stand-in entity, `["onoff"]` in `model/modes.json`. `rooms/foyer.mjs` and `rooms/landing.mjs` use these extra values:
+
+- **`rgb`**: its color, when the photo shows something other than the usual warm white.
+- **`bulb`**: `{ high, watts, size, down }`, its height above the floor, power and radius in inches, and `down` for a flat lens in a ceiling. Every room the light reaches then traces the same lamp. The room it hangs in builds its own only when one plain emitter is not enough, as for twelve candles.
+- **`through`**: the room on the other storey that it also lights, through an open stairwell.
+
+Repeat an entry with another `x` and `y` for each further fixture on the same switch. In `model/ROOM.py`, `WHITE = 2` suits a room with bulbs within a foot of a wall: it keeps the bright patches from flattening.
+
 ## Mirrors, glass and tile
 
 `model/main_bath.py` uses all of these.

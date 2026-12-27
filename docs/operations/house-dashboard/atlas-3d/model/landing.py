@@ -2,6 +2,7 @@
 
 import foyer as W
 import furniture as F
+import lights as L
 from kit import *
 
 TALL = 96.5
@@ -39,6 +40,12 @@ EDGES = [617.2, 744.6, 380.2, 514.6]
 ROOF = [TALL, TALL, 0, 0]
 CANVAS = None
 FAR_TRIANGLES = 4500
+WHITE = W.WHITE
+AMBER = (1, 0.68, 0.27)
+BARE, GLASS = (
+    0.03,
+    1.7,
+)  # shares of the sconce's light that leave through its open top and through its bell
 
 PALETTE.update(
     {
@@ -68,7 +75,6 @@ PALETTE.update(
         "paper": ((0.76, 0.72, 0.64), 0.9),
         "pumpkin": ((0.53, 0.25, 0.04), 0.9),
         "tabby": ((0.075, 0.05, 0.037), 0.9),
-        "amber glass": ((0.80, 0.66, 0.42), 0.5),
     }
 )
 W.PALETTE.update({"umber": PALETTE["umber"]})
@@ -597,24 +603,58 @@ def cat_picture():
     ]
 
 
-def sconce(x, z, y):
-    """A bronze wall light with an amber bell shade, off."""
-    o = [
-        W.loft("plate", [[(x + a, z - d, y - 3 + b) for a, b in oval(0, 0, 2.2 * k, 3.4 * k, 20)] for d, k in ((0.1, 1), (0.5, 1), (0.9, 0.8))], "bronze"),
-        *tube("arm", [(x, z - d, h) for d, h in curve([(0.8, y - 4), (3.4, y - 5), (4.9, y - 3.6), (4.9, y - 2)], 4)], 0.34, "bronze", 7),
-        lathe("cup", x, z - 4.9, [(0.4, y - 2.6), (1.3, y - 2), (1.5, y - 0.8), (0.4, y - 0.6)], "bronze", 18),
-        lathe("shade", x, z - 4.9, [(1.4, y - 0.9), (1.9, y + 1), (2.4, y + 3), (3.3, y + 5.4), (0.05, y + 5.6)], "amber glass", 24),
+def sconce(f):
+    """A bronze wall light with a square amber glass bell, open at the top."""
+    e, x, z, wall, y = f["entity"], f["x"], f["y"], HALL[3], f["high"] - 2
+    # a tall plate, bowed at its top and foot
+    bow = [i / 6 - 1 for i in range(13)]
+    plate = lambda cut, d: [
+        *((x + u * (2.3 - cut), wall - d, y - 4.8 + cut - 0.9 * (1 - u * u)) for u in bow),
+        *((x - u * (2.3 - cut), wall - d, y + 1.6 - cut + 0.9 * (1 - u * u)) for u in bow),
     ]  # fmt: skip
-    # a rim shaded as if it were round bakes black
-    o[-1].data.set_sharp_from_angle(angle=math.radians(40))
-    return o
+    bronze = [
+        W.loft("plate", [plate(0, 0.1), plate(0, 0.6), plate(0.4, 0.9)], "bronze"),
+        *tube("arm", [(x, wall - d, h) for d, h in curve([(0.8, y - 3.2), (3, y - 4), (4.9, y - 3), (4.9, y - 1.8)], 4)], 0.42, "bronze", 7),
+        lathe("cup", x, z, [(0.4, y - 2.4), (1.2, y - 2), (1.5, y - 1.3), (1.75, y - 1.2), (1.75, y - 0.7), (0.4, y - 0.65)], "bronze", 18),
+    ]  # fmt: skip
+    L.lamps[e] = [
+        L.emitter(
+            "POINT", f, f["high"], energy=BARE * f["watts"], shadow_soft_size=1 * IN
+        )
+    ]
+    # a square with rounded corners, wider as it rises
+    n, rows = 32, 9
+    outline = [
+        (math.cos(math.tau * i / n), math.sin(math.tau * i / n)) for i in range(n)
+    ]
+    bm = bmesh.new()
+    rings, seen = [], []
+    for k in range(rows + 1):
+        t = k / rows
+        half, h = 1.6 + 0.55 * t + 0.95 * t**2.6, y - 0.8 + 6.5 * t
+        ring = []
+        for c, s in outline:
+            r = half / (abs(c) ** 7 + abs(s) ** 7) ** (1 / 7)
+            ring.append(bm.verts.new(at(x + r * c, z + r * s, h)))
+            # an eye takes in the bright wall behind it; the page cannot, so its back is dimmed
+            back = 1 - 0.85 * min(1, max(0, s + 0.4))
+            seen.append(back / (0.35 + ((r - 1) ** 2 + (h - f["high"]) ** 2) / 3))
+        rings.append(ring)
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    shade = finish(bm, "glow:" + e, "shade", True)
+    glow = shade.data.color_attributes.new("glow", "FLOAT_COLOR", "POINT")
+    for i, v in enumerate(seen):
+        glow.data[i].color = (*(0.045 * v * c for c in AMBER), 1)
+    L.papers[e] = (*L.paper(shade, GLASS * f["watts"]), 30, 60)
+    return bronze, [shade]
 
 
 def overhead():
-    """What is on the ceiling: two lights, a register, an access point, and the louvred lid of the attic fan in the little hall."""
+    """What is on the ceiling: a register, an access point, and the louvred lid of the attic fan in the little hall."""
     y = TALL
-    o = W.recessed(704.4, 461.8, y) + W.recessed(660, 461.8, y)
-    o.append(box("register", 709.4, 411, 13, 7, y - 0.5, y, "white"))
+    o = [box("register", 709.4, 411, 13, 7, y - 0.5, y, "white")]
     for k in range(5):
         a = 407.9 + k * 1.3
         o.append(
@@ -673,6 +713,14 @@ def detector():
 
 
 def furnish(second):
+    mine = lambda name: [
+        f for f in second["fixtures"] if f["entity"] == "light.landing_" + name
+    ]
+    fixtures, glows = sconce(*mine("hall_sconce"))
+    for f in mine("lights"):
+        parts, lens = W.recessed(f, TALL)
+        fixtures += parts
+        glows += lens
     keep = (
         arch_wall()
         + ceilings()
@@ -683,7 +731,7 @@ def furnish(second):
         + cat_runner()
         + painting()
         + cat_picture()
-        + sconce(598, HALL[3], 81)
+        + fixtures
         + overhead()
         + detector()
         + W.return_grille(634, 653.6, 6, 22.6, 436.8, 1, 4)
@@ -704,4 +752,4 @@ def furnish(second):
     # the well beside it, only to shade and light this room
     for o in W.shell() + W.big_window() + W.structure():
         o.data.transform(Matrix.Translation((0, 0, -W.UP * IN)))
-    return keep, [], [robot], {}
+    return keep, glows, [robot], {}

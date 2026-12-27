@@ -16,12 +16,12 @@ export const MAX_LIGHTS = 40;
 const BRIGHTNESS = 2.1;
 /** A lit paper shade. Each vertex carries how much light the bulbs inside push through it; see glowing() in furniture.py. */
 const PAPER = {
-  vertexShader: `attribute vec4 color; varying float vGlow; varying vec3 vNormal, vEye;
-void main() { vec4 p = modelMatrix * vec4(position, 1.0); vGlow = color.r; vNormal = mat3(modelMatrix) * normal; vEye = cameraPosition - p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
-  fragmentShader: `uniform vec3 glow, around; uniform float opacity; varying float vGlow; varying vec3 vNormal, vEye;
+  vertexShader: `attribute vec4 color; varying vec3 vGlow, vNormal, vEye;
+void main() { vec4 p = modelMatrix * vec4(position, 1.0); vGlow = color.rgb; vNormal = mat3(modelMatrix) * normal; vEye = cameraPosition - p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
+  fragmentShader: `uniform vec3 glow, around; uniform float opacity; varying vec3 vGlow, vNormal, vEye; // a tinted shade has a tinted glow
 void main() {
   float facing = abs(dot(normalize(vNormal), normalize(vEye)));
-  vec3 c = 1.0 - exp(-(glow * vGlow * PAPER_EXPOSURE + around) * mix(0.62, 1.0, facing));
+  vec3 c = 1.0 - exp(-(glow * vGlow * PAPER_EXPOSURE + around * vGlow / max(vGlow.r, 1e-6)) * mix(0.62, 1.0, facing));
   c = mix(c, vec3(1.0, 0.97, 0.9), 0.4 * smoothstep(0.5, 1.0, c.g) * smoothstep(0.0, 0.2, glow.r)); // a film highlight runs to white, not to yellow
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`.replace("PAPER_EXPOSURE", "150.0"),
@@ -257,7 +257,7 @@ export class Floor {
   }
 
   build(rooms) {
-    const { walls, windows, slabs, furniture, fixtures, gables = [], stops = [] } = this.data;
+    const { walls, windows, slabs, furniture, fixtures, gables = [], stops = [], passing = [] } = this.data;
     const parts = [];
     const wallColor = 0xd9d0c0;
     // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
@@ -343,6 +343,8 @@ export class Floor {
     this.group.add(this.targets);
 
     this.devices(fixtures);
+    // lights on the other storey have their lamps there, and here only what they throw
+    for (const f of passing) this.glows.push({ fixture: Object.assign(f, { height: f.high }), mesh: new THREE.Mesh(), level: 0, color: new THREE.Color(1, 1, 1) });
     for (const m of this.modeled.values()) if (m.far.loose.tree) this.tree(m);
   }
 
@@ -357,10 +359,10 @@ export class Floor {
   frontDoor({ entity: lock, room }, contact) {
     const foyer = this.modeled.get(room), lifted = { value: 0 }, [x0, z, x1] = this.data.doors.find((d) => d[4]), wide = 27.8, uniforms = { ...this.uniforms, lifted };
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader: vertexShader.replaceAll("focus", "lifted"), fragmentShader, transparent: true });
-    // rippled glass: it lets the day in, and shows no more of the yard than its color
-    const glass = new THREE.ShaderMaterial({ uniforms, vertexShader: material.vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: `${SUNLIGHT} uniform float opacity; varying vec3 vPos;
+    // rippled glass: it lets the day in, shows no more of the yard than its color, and goes dark at night once the foyer is lit
+    const glass = new THREE.ShaderMaterial({ uniforms: { ...uniforms, fill: foyer.uniforms.fill }, vertexShader: material.vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: `${SUNLIGHT} uniform float opacity, fill; varying vec3 vPos;
 float drop(vec2 p) { vec2 i = floor(p); p -= i; p = p * p * (3.0 - 2.0 * p); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); return mix(mix(h.x, h.y, p.x), mix(h.z, h.w, p.x), p.y); }
-void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * vec2(19.0, 9.0)), 0.5, clamp(4.0 * fwidth(vPos.x), 0.0, 1.0)); vec3 c = 1.0 - exp(-(skyColor * mix(vec3(0.6, 0.72, 0.62), vec3(1.6), smoothstep(2.0, 7.0, vPos.y + wave)) * (0.7 + 0.6 * wave) + sunColor * 0.04 + 0.02) * 1.35); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 0.78 * opacity); }` });
+void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * vec2(19.0, 9.0)), 0.5, clamp(4.0 * fwidth(vPos.x), 0.0, 1.0)); vec3 c = 1.0 - exp(-(skyColor * fill * mix(vec3(0.6, 0.72, 0.62), vec3(1.6), smoothstep(2.0, 7.0, vPos.y + wave)) * (0.7 + 0.6 * wave) + sunColor * 0.04 + 0.02) * 1.35); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 0.78 * opacity); }` });
     const hang = (name, x, way) => {
       const door = new THREE.Mesh(foyer.shown.loose[name], material), pane = new THREE.Mesh(hinged(box((-way * wide) / 2, 0, wide - 5, 0.5, 8, 89, 0xffffff, "wall")), glass);
       door.name = name;
@@ -672,7 +674,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
   }
 
   lamp(f, parts) {
-    const metal = 0x4a5155, h = BULB[f.icon] ?? 58;
+    const metal = 0x4a5155, h = f.high ?? BULB[f.icon] ?? 58;
     f.height = h;
     const shade = this.modeled.get(f.room)?.shown.shade(f.entity);
     if (shade) return this.lightUp(f, shade);
@@ -699,17 +701,17 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const zones = this.modeled.get(f.room)?.layers.get(f.entity)?.zones, bands = zones && Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1));
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox, { y: low } = min, { y: high } = max;
-    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : zones ? new THREE.ShaderMaterial({ ...BANDS, transparent: true, side: THREE.DoubleSide, uniforms: { bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : zones ? new THREE.ShaderMaterial({ ...BANDS, transparent: true, side: THREE.DoubleSide, uniforms: { bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: f.down ? THREE.FrontSide : THREE.DoubleSide })); // a lens in a ceiling is no more seen from above than the ceiling is
     this.group.add(mesh);
     if (paper) {
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2((max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65) } } }));
       halo.position.set(f.x * FT, (low + high) / 2, f.y * FT);
       halo.renderOrder = 5;
-      this.group.add(halo);
+      mesh.add(halo);
     }
     // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
     const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
-    const hung = room && (picture || low > 75 * FT) && { room, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
+    const hung = room && (picture || low > 75 * FT) && { room, well: low > room.rise * FT, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
     this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
@@ -862,7 +864,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
         lamplit(g.mesh.material.color, g.color);
         g.mesh.material.opacity = u.opacity.value;
       }
-      if (g.hung) g.mesh.visible = u.focus.value * g.hung.room.uniforms.inFocus.value * (g.hung.wall < 0 ? 1 : u.sides.value.getComponent(g.hung.wall)) > 0.5;
+      if (g.hung) { const { room: { uniforms: r }, wall, well } = g.hung; g.mesh.visible = u.focus.value * r.inFocus.value * (wall < 0 ? 1 : u.sides.value.getComponent(wall)) > 0.5 || (well && r.well.value.y * r.well.value.z > 0.5); }
       if (g.level === 0) continue;
       u.lightPos.value[count].set(g.fixture.x * FT, g.fixture.height * FT, g.fixture.y * FT);
       const power = g.level * (g.fixture.icon === "mdi:light-recessed" ? 0.7 : g.paper ? 2.2 : 1);

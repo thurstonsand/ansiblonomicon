@@ -238,14 +238,32 @@ def dome(f, ceiling):
     ], [lathe("glow:" + e, x, z, bowl, "shade", 28)]
 
 
+def measured(f):
+    """The plain emitter for a light whose room file describes its bulb, the same in every room it reaches."""
+    if f.get("down"):
+        return emitter(
+            "AREA",
+            f,
+            f["high"],
+            energy=f["watts"],
+            shape="DISK",
+            size=2 * f["size"] * IN,
+        )
+    return emitter(
+        "POINT", f, f["high"], energy=f["watts"], shadow_soft_size=f["size"] * IN
+    )
+
+
 def elsewhere(main):
     """Every lamp the room did not build itself, as a plain emitter. The bake drops those whose light never arrives."""
     built = set(lamps)
-    for f in main["fixtures"]:
+    for f in main["fixtures"] + main.get("passing", []):
         e, icon = f["entity"], f.get("icon", "")
         if e in built or not e.startswith("light."):
             continue
-        if icon == "mdi:string-lights":
+        if "watts" in f:
+            o = measured(f)
+        elif icon == "mdi:string-lights":
             o = emitter(
                 "AREA",
                 {**f, "x": 556, "y": 106},

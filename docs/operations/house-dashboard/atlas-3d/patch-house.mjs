@@ -22,6 +22,7 @@ const slab = (room, ...rect) => ({ room, rect });
 }
 house.modeled = {};
 for (const f of house.floors) f.fans = [];
+const STOREY = { main: 0, second: 107 };
 const rooms = await Promise.all(fs.readdirSync("rooms").sort().map(async (name) => ({ id: name.replace(".mjs", ""), room: (await import(`./rooms/${name}`)).default })));
 // a room that corrects walls another room has already corrected names that room as `after`
 for (const r of rooms.filter(({ room }) => room.after)) { rooms.splice(rooms.indexOf(r), 1); rooms.splice(rooms.findIndex(({ id }) => id === r.room.after) + 1, 0, r); }
@@ -40,10 +41,13 @@ for (const { id, room } of rooms) {
     fixtures.forEach((f, i) => { const [x, y, high, facing] = spots[i]; Object.assign(f, { x, y }, facing && { high, facing }); });
   }
   // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
-  for (const { entity, name, icon, x, y } of room.lights ?? []) {
-    floor.fixtures.push({ entity, room: id, icon, x, y, extra: false, layer: -1 });
-    house.entities[entity] = { name, state: "off" };
-    house.rooms[id].lights.push(entity);
+  for (const { entity, name, icon, x, y, rgb, bulb, through } of room.lights ?? []) {
+    const f = { entity, room: id, icon, x, y, extra: false, layer: -1, ...bulb }, far = through && house.floors.find((o) => o.id === house.rooms[through].floor);
+    floor.fixtures.push(f);
+    // a light that also shines on the other storey, through a stairwell: the room there that it lights, and its height from that floor
+    if (far) (far.passing ??= []).push({ ...f, room: through, high: +(f.high + STOREY[floor.id] - STOREY[far.id]).toFixed(1) });
+    house.entities[entity] = { name, state: "off", ...(rgb && { rgb }) };
+    if (!house.rooms[id].lights.includes(entity)) house.rooms[id].lights.push(entity);
   }
   for (const [entity, path] of Object.entries(room.robots ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), path);
   // Home Assistant has no fans yet, so these entities stand in until the Bond bridge brings them

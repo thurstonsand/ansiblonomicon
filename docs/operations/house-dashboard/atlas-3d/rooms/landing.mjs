@@ -16,12 +16,17 @@ export default {
     // two edges stand short of the stairs by as much as the page lays a floor past its room
     slabs([[[677.3, 376.6], slab("landing", 676.5, 378.8, 70, 58)], [[615.3, 443], slab("landing", 616.3, 436.8, 130.2, 45.2), slab("landing", 676, 482, 70.5, 42.6)], [[561.9, 438.3]], [[547.6, 449.5], slab("landing", 553.8, 437.2, 57.1, 78.6)], [[615.3, 376.6], slab("linen_closet", 616.3, 380.4, 56.3, 36)]]);
   },
+  lights: [
+    ...[[704.4, 461.8], [660, 461.8]].map(([x, y]) => ({ entity: "light.landing_lights", name: "Landing lights", icon: "mdi:light-recessed", x, y, rgb: [255, 240, 196], bulb: { high: 96, watts: 8, size: 2.4, down: true }, through: "foyer" })),
+    { entity: "light.landing_hall_sconce", name: "Hall sconce", icon: "mdi:wall-sconce", x: 598, y: 510.9, rgb: [255, 238, 222], bulb: { high: 83, watts: 6.5, size: 1 } },
+  ],
   at: { "climate.landing_second_floor_thermostat": [664, 438, 55, 1], "vacuum.second_floor_matic": [738, 510] },
   robots: { "vacuum.second_floor_matic": { lane: [[722, 510], [722, 448], [660, 452], [660, 468], [722, 500]], parked: Math.PI / 2 } },
   views: {
     open: [14, "none"], morning: [9, "none"], night: [20, ""],
     shelf: [14, "none", { stand: [[694, 56, 440], [737, 19, 409], 58] }], cats: [14, "none", { look: [718, 0, 413, 0.5, -1.5, 9] }], painting: [14, "none", { stand: [[690, 56, 490], [747, 66, 499], 40] }],
     matic: [14, "none", { look: [736, 5, 510, 0.9, -1.3, 5] }], latch: [14, "none", { stand: [[712, 43, 425], [677, 36, 405], 40] }], picture: [14, "none", { stand: [[704, 58, 421], [677, 58, 421], 40] }],
+    "n-sconce": [23, "sconce", { stand: [[592, 62, 456], [581, 65, 516], 67.3] }], "n-thermostat": [23, "landing_lights", { stand: [[690, 60, 518], [650, 64, 437], 67.3] }], "n-arch": [23, "landing_lights", { stand: [[706, 58, 520], [712, 63, 380], 67.3] }], "n-well": [23, "foyer_"],
     "p-shelf": [15, "none", { stand: [[697, 60, 470], [735, 15, 405], 62] }], "p-matic": [15, "none", { stand: [[684, 57, 470], [747, 38, 492], 66] }], "p-grille": [15, "none", { stand: [[655, 57, 505], [650, 38, 437], 62] }],
     "p-closet": [15, "none", { stand: [[726, 58, 432], [676, 43, 402], 62] }], "p-ceiling": [15, "none", { stand: [[684, 53, 500], [712, 93, 400], 66] }], "p-sconce": [15, "none", { stand: [[575, 58, 470], [601, 67, 516], 62] }],
   },

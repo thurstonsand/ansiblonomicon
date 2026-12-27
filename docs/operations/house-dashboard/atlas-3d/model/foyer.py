@@ -1,6 +1,7 @@
 """The foyer, from Thurston's scan and photos: the hall, the stairs, and everything in the open well up to the second floor's ceiling. The landing models only what stands on its own floor, so the page can show either room, or either floor, with nothing missing or drawn twice."""
 
 import furniture as F
+import lights as L
 from kit import *
 from mathutils.geometry import tessellate_polygon
 
@@ -60,6 +61,7 @@ CROWN = 0
 BENDS = ((), (STEP, NICHE))
 RISE = UP  # from here up, the landing's view of the house draws this room too
 FAR_TRIANGLES = 5000
+WHITE = 2
 CLOSE = True  # the landing's view shows this room's light version from near by
 
 # the mirror leans back against the wall beside the stairs, its foot out in the hall
@@ -1194,21 +1196,23 @@ def nest(x, z, y, sign, ring="gilt"):
     ]
 
 
-def recessed(x, z, ceiling, r=3.4):
-    """A recessed light, off: a white trim ring round a pale lens."""
-    c = ceiling
+def recessed(f, ceiling, r=3.4):
+    """A recessed light: a white trim ring, and the lens the page lights."""
+    x, z, c = f["x"], f["y"], ceiling
     return [
         lathe("trim", x, z, [(r, c - 0.05), (r, c - 0.3), (r - 0.9, c - 0.35), (r - 1, c - 0.1)], "white", 28),
-        lathe("lens", x, z, [(r - 0.95, c - 0.15), (0.05, c - 0.16)], "shade", 28),
+    ], [
+        lathe("glow:" + f["entity"], x, z, [(r - 0.95, c - 0.15), (0.05, c - 0.16)], "shade", 28),
     ]  # fmt: skip
 
 
-def alcove_light(x, z):
-    """A thin round flush light with a black rim, off."""
-    c, r = EAVE, 5.5
+def alcove_light(f):
+    """A thin round flush light: a black rim, and the disc the page lights."""
+    x, z, c, r = f["x"], f["y"], EAVE, 5.5
     return [
         lathe("rim", x, z, [(r, c - 0.05), (r, c - 1.1), (r - 0.5, c - 1.15), (r - 0.55, c - 0.9)], "iron", 36),
-        lathe("lens", x, z, [(r - 0.5, c - 0.95), (0.05, c - 1)], "shade", 36),
+    ], [
+        lathe("glow:" + f["entity"], x, z, [(r - 0.5, c - 0.95), (0.05, c - 1)], "shade", 36),
     ]  # fmt: skip
 
 
@@ -1226,10 +1230,33 @@ def switches(axis, a, face, sign, y, gangs=1):
     ]
 
 
-def chandelier():
-    """Twelve candles in three tiers. Its canopy shows in the scan; its arms were solved from two photos."""
+def chandelier(f):
+    """Twelve candles in three tiers. Its canopy shows in the scan; its arms were solved from two photos. Returns the metal, the filaments the page lights, and the glass round them."""
+    e, x, z = f["entity"], f["x"], f["y"]
     tiers = ((6, 17.4, 11.1, 41), (3, 12.4, 17, 70), (3, 6.9, 23, 15))
-    return F.chandelier(679, 627, 130, TALL, tiers)
+    metal, glass = F.chandelier(x, z, 130, TALL, tiers)
+    for o in metal:  # near black, or its own bulbs would turn it silver
+        o.data.materials[0] = material("iron")
+    # its wire runs down through the chain
+    metal.append(strut("wire", (x, z, 160), (x, z, TALL - 1), 0.2, 0.2, "iron", 4))
+    L.lamps[e], flames = [], []
+    for o in glass:
+        a, b, y = (
+            sum(v.co[i] for v in o.data.vertices) / len(o.data.vertices) / IN
+            for i in range(3)
+        )
+        L.lamps[e].append(
+            L.emitter(
+                "POINT",
+                {**f, "x": a, "y": -b},
+                y,
+                energy=f["watts"] / len(glass),
+                shadow_soft_size=0.5 * IN,
+            )
+        )
+        flame = [(0.05, y - 1.6), (0.62, y - 0.7), (0.6, y + 0.2), (0.05, y + 2)]
+        flames.append(lathe("glow:" + e, a, -b, flame, "shade", 7))
+    return metal, flames, glass
 
 
 bulbs = []
@@ -1245,12 +1272,17 @@ def structure():
 
 
 def furnish(main):
-    lit, glass = chandelier()
-    # its wire runs down through the chain
-    lit.append(
-        strut("wire", (679, 627, 160), (679, 627, TALL - 1), 0.2, 0.2, "metal", 4)
-    )
+    mine = lambda name: [
+        f for f in main["fixtures"] if f["entity"] == "light.foyer_" + name
+    ]
+    fixtures, glows, glass = chandelier(*mine("chandelier"))
     bulbs.extend(glass)
+    for parts, lens in (
+        *(alcove_light(f) for f in mine("alcove_lights")),
+        *(recessed(f, HALL) for f in mine("hallway_lights")),
+    ):
+        fixtures += parts
+        glows += lens
     plates = (
         switches("z", 395, NORTH, -1, 45.5)
         + switches("z", 628.5, NORTH, -1, 46.5)
@@ -1274,11 +1306,7 @@ def furnish(main):
         + oval_frame()
         + return_grille(645.4, 671.6, 7, 28.6, 423.6, -1, 1)
         + nest(659.7, 380.5, 56.4, 1)
-        + recessed(709, 402, HALL)
-        + recessed(712, 489, HALL)
-        + alcove_light(756.8, 662.6)
-        + alcove_light(603.7, 662.6)
-        + lit
+        + fixtures
         + plates
         + F.outlet(NORTH - 0.2, 411, "z")
         + F.outlet(NORTH - 0.2, 613, "z")
@@ -1295,4 +1323,4 @@ def furnish(main):
         bpy.context.collection.objects.link(hung)
         hung.location = at(x, 706.9)
         o.hide_render = True
-    return keep, [], leaves, {}
+    return keep, glows, leaves, {}
