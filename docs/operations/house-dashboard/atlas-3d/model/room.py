@@ -178,13 +178,16 @@ sky.inputs[0].default_value = (1, 1, 1, 1)
 sky.inputs[1].default_value = 0
 
 S.render.engine = "CYCLES"
-if sys.platform == "darwin":
-    gpu = bpy.context.preferences.addons["cycles"].preferences
-    gpu.compute_device_type = "METAL"
-    gpu.get_devices()
-    for d in gpu.devices:
-        d.use = d.type == "METAL"
-    S.cycles.device = "GPU"
+gpu = bpy.context.preferences.addons["cycles"].preferences
+for kind in ("METAL",) if sys.platform == "darwin" else ("OPTIX", "CUDA"):
+    cards = gpu.get_devices_for_type(kind)
+    if cards:
+        gpu.compute_device_type = kind
+        for d in gpu.devices:
+            d.use = d.type == kind
+        S.cycles.device = "GPU"
+        print("baking with", kind, [d.name for d in cards])
+        break
 S.cycles.samples = SAMPLES
 S.cycles.use_denoising = True
 S.cycles.max_bounces = 6

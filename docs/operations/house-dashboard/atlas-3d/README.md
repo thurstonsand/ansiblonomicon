@@ -21,6 +21,14 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 `bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout, sharing the Python in `~/scratch/atlas-bake/venv`. Full bakes take turns; drafts do not wait. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
 
+When pod153 already has a queue, `bake-colab.sh` bakes a room on a Google Colab GPU with the same arguments. Colab time is limited, so pod153 comes first.
+
+1. Write a random token to `~/.config/atlas-colab-token`.
+2. Through Executor's `google-colab` app, create an L4 runtime and run `colab-worker.py` in it, with `KEY_HASH` replaced by the token's SHA-256. It prints its address. The account got one GPU at a time; an L4 has the ray tracing cores that Cycles uses, an A100 does not.
+3. Run `WORKER=https://… sh bake-colab.sh ROOM 1536 1024`. Several rooms can bake at once.
+
+The worker receives the model code, the plan, the yard and the house's latitude, never photos, scans or the address. It gives the runtime back 15 minutes after its last request; delete it sooner when nothing is left to bake.
+
 ## Adding a room
 
 [MODELING.md](MODELING.md) is the guide, and `sh new-room.sh ROOM` makes a checkout to work in, so several rooms can be modeled at once. A room is `model/ROOM.py`, which returns its surfaces, furniture and lamps, and `rooms/ROOM.mjs`, which tells the plan and the page about it. `house.py` builds the rest of the house around a room being baked so light enters and escapes correctly.

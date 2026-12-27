@@ -177,8 +177,7 @@ def floor_mat():
         box("rim", a, z, 1.6, z1 - z0 - 3.2, 0.5, 0.95, "grip")
         for a in (x0 + 0.8, x1 - 0.8)
     ]
-    # only the open part in front of the robot is worth its bars
-    a = 655.6
+    a = x0 + 2.4
     while a < x1 - 2:
         o.append(
             quad(
@@ -200,10 +199,10 @@ def floor_mat():
             quad(
                 "bar",
                 [
-                    (654.6, b, 0.82),
+                    (x0 + 1.6, b, 0.82),
                     (x1 - 1.6, b, 0.82),
                     (x1 - 1.6, b + 0.4, 0.82),
-                    (654.6, b + 0.4, 0.82),
+                    (x0 + 1.6, b + 0.4, 0.82),
                 ],
                 (0, 0, 1),
                 "grip",
