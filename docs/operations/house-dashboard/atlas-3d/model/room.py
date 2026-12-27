@@ -695,10 +695,16 @@ if (
 ):  # no gradient light reaches this room; the page still wants a layer to read
     shares.append(np.zeros((SIZE // 2, SIZE // 2, 4), np.uint8))
     far_shares.append(np.zeros((FAR, FAR, 4), np.uint8))
-open(OUT + "/full.light", "wb").write(np.stack(blob).tobytes())
-open(OUT + "/far.light", "wb").write(np.stack(far_blob).tobytes())
-open(OUT + "/full.zones", "wb").write(np.stack(shares).tobytes())
-open(OUT + "/far.zones", "wb").write(np.stack(far_shares).tobytes())
+for name, maps in (
+    ("full.light", blob),
+    ("far.light", far_blob),
+    ("full.zones", shares),
+    ("far.zones", far_shares),
+):
+    # each row as its difference from the one above, which the page adds back up
+    rows = np.concatenate(maps)
+    rows[1:] -= rows[:-1].copy()
+    rows.tofile(f"{OUT}/{name}")
 json.dump(
     {
         "edges": R.EDGES,

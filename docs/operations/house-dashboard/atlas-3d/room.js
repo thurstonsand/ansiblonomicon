@@ -30,8 +30,7 @@ float topAt(vec3 at, bool hung) {
   float lip = at.y > 87.5 ? crown : 0.0; // crown molding goes with its wall
   vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
   float down = max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)), full = (well.x > 0.0 || at.z < ridgeFrom ? roof.x : min(roof.x, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w))) / 12.0;
-  bool wall = at.x < edges.x || at.x > edges.y || at.z < edges.z || at.z > edges.w;
-  float top = mix(mix(cut, wall ? ${OUTLINE} : ${PLAN}, focus), mix(full, ${OUTLINE}, down), focus * inFocus);
+  float top = mix(mix(cut, ${PLAN}, focus), mix(full, ${OUTLINE}, down), focus * inFocus);
   return mix(top, mix(well.x + 4.17, mix(full, well.x + 1.6, down), well.z), well.y);
 }`;
 /** Reads the room's traced light at a place in its light map: the sky with what the sun bounces, and each lamp. */
@@ -238,9 +237,9 @@ void main() {
 };
 const FLOORS = ["floor", "marble", "slate"].map((name) => FINISH[name][0]);
 /** The floor a room's slabs cover, in six-inch squares. Each corner lists the nearest open floor on four sides of it, by place in the light map and weight. */
-const bareFloor = ({ surface, light }, slabs, aoScale) => {
+const bareFloor = ({ surface, light }, slabs, layers) => {
   const { position, normal, uv, tint, gloss } = surface.attributes, index = surface.index.array, { data, width } = light.image, open = [];
-  const dark = (u, v) => (data[Math.min(width - 1, Math.floor(v * width)) * width + Math.min(width - 1, Math.floor(u * width))] / 255) ** 2 * aoScale;
+  const traced = [...layers].filter(([id]) => id !== "sky").map(([, l]) => l), read = (u, v) => { const texel = Math.min(width - 1, Math.floor(v * width)) * width + Math.min(width - 1, Math.floor(u * width)); return traced.map(({ index, scale }) => (data[index * width * width + texel] / 255) ** 2 * scale); };
   for (let t = 0; t < index.length; t += 3) {
     const [a, b, c] = index.subarray(t, t + 3);
     if (!FLOORS.includes(gloss.getX(a)) || normal.getY(a) < 0.95 || Math.abs(position.getY(a)) > 0.04) continue;
@@ -250,10 +249,12 @@ const bareFloor = ({ surface, light }, slabs, aoScale) => {
       const q = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / whole, r = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / whole;
       if (q < 0 || r < 0 || q + r > 1) continue;
       const at = [uv.getX(a), uv.getY(a)].map((from, k) => from + q * (uv.getComponent(b, k) - from) + r * (uv.getComponent(c, k) - from));
-      open.push({ x, z, at, a, seen: dark(...at) });
+      open.push({ x, z, at, a, seen: read(...at) });
     }
   }
-  const clear = 0.85 * open.map((o) => o.seen).sort((a, b) => a - b)[Math.floor(open.length * 0.9)], lit = open.filter((o) => o.seen > clear);
+  const most = traced.map((_, k) => open.map((o) => o.seen[k]).sort((a, b) => a - b)[Math.floor(open.length * 0.9)]), lamps = traced.map((_, k) => k).filter((k) => k && most[k] > 0.03);
+  // open to the room above, and not in a shadow some lamp casts: half as bright as the floor within a yard of it
+  const lit = open.filter((o) => o.seen[0] > 0.85 * most[0]).filter((o, _, clear) => lamps.every((k) => !clear.some((p) => p.seen[k] * 0.5 > o.seen[k] && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 9)));
   if (!lit.length) throw new Error("a modeled room has no open floor");
   const parts = slabs.map(([left, top, w, d]) => {
     const [x0, z0, wide, deep] = [left - 3.5, top - 3.5, w + 7, d + 7].map((v) => v / 12), g = new THREE.PlaneGeometry(wide, deep, Math.ceil(wide * 2), Math.ceil(deep * 2)).rotateX(-Math.PI / 2).translate(x0 + wide / 2, 0, z0 + deep / 2), n = g.attributes.position.count;
@@ -414,7 +415,9 @@ async function loadDetail(meta, name, size, zonesSize, suns, tree) {
   const stack = async (file, size, depth, format) => {
     const r = await fetch(file);
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
-    const t = new THREE.DataArrayTexture(new Uint8Array(await r.arrayBuffer()), size, size, depth);
+    const data = new Uint8Array(await r.arrayBuffer()), row = data.length / size / depth;
+    for (let i = row; i < data.length; i++) data[i] += data[i - row]; // stored as the difference from the row above, which packs a fifth smaller
+    const t = new THREE.DataArrayTexture(data, size, size, depth);
     return Object.assign(t, { format, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
   };
   const [gltf, light, shares, standing] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, Math.max(1, meta.layers.filter((l) => l.zones).length), THREE.RGBAFormat), tree]);
@@ -464,7 +467,7 @@ export async function loadRoom(json, id, room, tree) {
       mesh.add(this.panes);
       this.tend = () => {};
       if (id === room) { // a closet's floor is cleared with its room's
-        const cleared = { value: 0 }, bare = new THREE.Mesh(bareFloor(far, slabs, layers.get("ao").scale), new THREE.ShaderMaterial({ ...BARE, transparent: true, uniforms: { ...uniforms, opacity: cleared, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture } } }));
+        const cleared = { value: 0 }, bare = new THREE.Mesh(bareFloor(far, slabs, layers), new THREE.ShaderMaterial({ ...BARE, transparent: true, uniforms: { ...uniforms, opacity: cleared, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture } } }));
         bare.position.y = 0.01;
         bare.renderOrder = 1;
         mesh.add(bare);
