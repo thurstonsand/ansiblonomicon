@@ -35,7 +35,7 @@ Serve your checkout with `amp orb service start atlas-ROOM --command './serve.sh
 
 Most lights in the house are not connected yet. Model their fixtures as they look unlit, and give them no light of their own: no entity, no bake layer. Lights Home Assistant already has are in the plan's fixtures; those get real lamps through `lights.py` and are matched to night photos in a second pass. Fans are modeled and listed in `rooms/ROOM.mjs`; their lights stay off too.
 
-A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
+A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. `rgb` sets the color of one on a plain switch, when its bulbs are not the usual warm white. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
 
 To match a light to its photos, list it in the room file's `lamps`: `curve` pairs brightness settings with the watts the light draws there, for a switch that does not dim evenly, `segments` gives each of its color zones its own white, and `rgb` the white of a light without zones. A light in `lights` takes its `rgb` there. `rooms/main_floor_w_i_c.mjs` has the first two, for a switch that runs two different fixtures.
 
