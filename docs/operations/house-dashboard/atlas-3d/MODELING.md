@@ -94,7 +94,7 @@ Report every border you were unsure about, with its coordinates.
 
 Model and light every room as well as it can look. Do not simplify, shrink or leave out anything to save triangles, light map size, download size or frame rate, and never because another room is large. `budget` prints where the page stands; report its numbers and leave them. Once every room is in, the whole house is measured together and cuts are chosen there.
 
-Floor views draw a light version of each room, sized automatically. If something visible breaks up in it, raise `FAR_TRIANGLES`, or `FAR`, the side of its light map in pixels, in `model/ROOM.py`.
+Floor views draw a light version of each room, sized automatically. If something visible breaks up in it, raise `FAR_TRIANGLES`, or `FAR`, the side of its light map in pixels, in `model/ROOM.py`. If lines drawn flat in a door smear across it, name their material in `FAR_KEEPS`; more triangles do not help.
 
 ## Finishing
 
