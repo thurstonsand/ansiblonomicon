@@ -217,6 +217,8 @@ def cull(o):
     tree = BVHTree.FromBMesh(bm)
     # a room that shows what stands against a wall once the wall is lowered does not let its walls hide anything
     names = [m.name for m in o.data.materials]
+    # stacks and rows of cloth show through gaps narrower than this; a room full of them says how narrow, and its small faces stay if any ray escapes
+    slit = getattr(R, "SLIT", None)
     if getattr(R, "OPEN_BACKS", False):
         verts, solid = [v.co for v in bm.verts], []
         bm.verts.index_update()
@@ -243,9 +245,9 @@ def cull(o):
                     return True
         return False
 
-    def open_to(p, d):
+    def open_to(p, d, near=6):
         """Whether a spot has room before it that way. Meeting the back of a face means it is inside a hollow piece."""
-        if tree.ray_cast(p, d, 6 * IN)[0]:
+        if tree.ray_cast(p, d, near * IN)[0]:
             return False
         _, normal, _, _ = tree.ray_cast(p, d)
         return normal is None or normal.dot(d) < 0
@@ -255,14 +257,21 @@ def cull(o):
             continue  # drawn where something is cut away, so it may lie inside
         c, n = f.calc_center_median(), f.normal
         free = tried = 0
+        small = slit and f.calc_area() < 4 * IN**2
         for p in [c] + [c.lerp(v.co, k) for v in f.verts for k in (0.4, 0.85)]:
             for r in rays:
                 d = r if r.dot(n) > 0 else -r
                 if d.dot(n) > 0.15:
                     tried += 1
-                    free += open_to(p + n * 0.02 * IN, d)
-        if free < 0.05 * tried and not shows(f):
+                    free += open_to(p + n * 0.02 * IN, d, slit if small else 6)
+        if (not free if small else free < 0.05 * tried) and not shows(f):
             gone.append(f)
+    if slit:  # a small face at the edge of a gap can be missed by every ray, so what touches a kept face stays too
+        hidden = set(gone)
+        edge = {v for f in bm.faces if f not in hidden for v in f.verts}
+        gone = [
+            f for f in gone if edge.isdisjoint(f.verts) or f.calc_area() > 4 * IN**2
+        ]
     print("culled", len(gone), "of", len(bm.faces))
     bmesh.ops.delete(bm, geom=gone, context="FACES")
     bm.to_mesh(o.data)
