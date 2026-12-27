@@ -226,7 +226,7 @@ def build(room):
         ):
             # a little short of the floors, so none reaches through a thin wall into the well by the stairs
             x, z, w, d = r
-            rect([x + 0.6, z + 0.6, w - 1.2, d - 1.2], height(s["room"]), UP, "ceiling")
+            rect([x + 1.6, z + 1.6, w - 3.2, d - 3.2], height(s["room"]), UP, "ceiling")
     for s in second["slabs"]:
         if (
             s["room"] == "landing"
