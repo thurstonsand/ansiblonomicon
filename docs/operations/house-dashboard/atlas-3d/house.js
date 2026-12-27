@@ -573,8 +573,10 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
         const light = version(`${name}.far`), full = inside.shown !== inside.far && version(name), pet = full || light;
         if (!pet) return { live: true };
         there = there === undefined || dt >= 1 ? goal : there + Math.sign(goal - there) * Math.min(Math.abs(goal - there), dt * 0.8);
-        opacity.value = there * this.uniforms.opacity.value;
-        for (const own of Object.values(versions)) if (own.pet) own.pet.visible = own.pet === pet && there > 0;
+        // it leaves with the furniture under it when another room is open
+        const { focus, inFocus } = inside.uniforms;
+        opacity.value = there * this.uniforms.opacity.value * (1 - focus.value * (1 - inFocus.value));
+        for (const own of Object.values(versions)) if (own.pet) own.pet.visible = own.pet === pet && opacity.value > 0;
         return { live: there !== goal || full === undefined };
       });
     }
