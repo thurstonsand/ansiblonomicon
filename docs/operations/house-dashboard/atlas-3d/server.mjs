@@ -1,4 +1,4 @@
-// Serves the prototype plus one read-only fact from Home Assistant: the weather. It has no path that sends commands.
+// Serves the prototype plus two read-only facts from Home Assistant: the weather, and when someone was last at the front door. It has no path that sends commands.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,15 +8,24 @@ const { HA_TOKEN, PORT } = process.env, root = path.resolve("dist");
 if (!HA_TOKEN || !PORT) throw new Error("HA_TOKEN and PORT are required");
 const { lat, lon } = JSON.parse(fs.readFileSync("site/home.json"));
 const TYPES = { ".webp": "image/webp", ".woff2": "font/woff2", ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".bin": "application/octet-stream" };
-let cached = { at: 0 };
-async function weather() {
-  if (Date.now() - cached.at < 120000) return cached.body;
-  const r = await fetch("https://ha.thurstons.house/api/states/weather.forecast_home", { headers: { Authorization: `Bearer ${HA_TOKEN}` }, signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
-  const { state, attributes: a } = await r.json();
-  cached = { at: Date.now(), body: JSON.stringify({ lat, lon, condition: state, cloud: a.cloud_coverage, temperature: a.temperature, wind: a.wind_speed, from: a.wind_bearing }) };
-  return cached.body;
-}
+/** A state in Home Assistant, shaped by `pick` and asked for again once it is `ttl` ms old. */
+const fact = (entity, ttl, pick) => {
+  let at = 0, body;
+  return async () => {
+    if (Date.now() - at < ttl) return body;
+    const r = await fetch(`https://ha.thurstons.house/api/states/${entity}`, { headers: { Authorization: `Bearer ${HA_TOKEN}` }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
+    body = JSON.stringify(pick(await r.json()));
+    at = Date.now();
+    return body;
+  };
+};
+let seen = 0;
+const FACTS = {
+  "/weather.json": fact("weather.forecast_home", 120000, ({ state, attributes: a }) => ({ lat, lon, condition: state, cloud: a.cloud_coverage, temperature: a.temperature, wind: a.wind_speed, from: a.wind_bearing })),
+  // when the doorbell last saw a person; an event's state is its time, and plain motion or a sound may come after it
+  "/door.json": fact("event.front_door_doorbell_motion", 8000, ({ state, attributes: a }) => { if (a.event_type === "camera_person") seen = Date.parse(state); return { seen }; }),
+};
 http.createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, "http://x");
   if (req.method !== "GET") return res.writeHead(405).end();
@@ -24,8 +33,8 @@ http.createServer(async (req, res) => {
     fs.appendFileSync("bench.log", `${JSON.stringify({ at: new Date().toISOString(), agent: String(req.headers["user-agent"]).slice(0, 200), result: (searchParams.get("result") ?? "").slice(0, 600) })}\n`);
     return res.writeHead(204).end();
   }
-  if (pathname === "/weather.json") {
-    try { res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" }).end(await weather()); }
+  if (Object.hasOwn(FACTS, pathname)) {
+    try { res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" }).end(await FACTS[pathname]()); }
     catch (error) { console.error(error); if (!res.headersSent) res.writeHead(502); res.end(); }
     return;
   }

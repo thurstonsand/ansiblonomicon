@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const AWAY = "away", MINUTE = 60000;
+const AWAY = "away", DOOR = "door", MINUTE = 60000;
 
 /** Random numbers that come out the same on every device for the same words. */
 function seeded(words) {
@@ -18,9 +18,11 @@ function seeded(words) {
 /**
  * Where a pet is at `ms`: one of its `spots`, or "away". A day is a string of naps drawn from its date, so every screen in the house agrees.
  * Each move takes it somewhere new. It settles in a spot for one to three hours, and is out of sight for 20 to 50 minutes.
+ * A pet with a spot at the door goes there only while there is a `caller` outside.
  */
-export function whereabouts(pet, spots, ms) {
-  const day = new Date(ms), random = seeded(`${pet} ${day.toDateString()}`), places = [...spots].sort().concat(AWAY);
+export function whereabouts(pet, spots, ms, caller) {
+  if (caller && spots.includes(DOOR)) return DOOR;
+  const day = new Date(ms), random = seeded(`${pet} ${day.toDateString()}`), places = spots.filter((s) => s !== DOOR).sort().concat(AWAY);
   let from = day.setHours(0, 0, 0, 0), at;
   for (;;) {
     const open = places.filter((p) => p !== at);
