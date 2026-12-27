@@ -34,14 +34,31 @@ float topAt(vec3 at, bool hung) {
   float top = mix(mix(cut, wall ? ${OUTLINE} : ${PLAN}, focus), mix(full, ${OUTLINE}, down), focus * inFocus);
   return mix(top, mix(well.x + 4.17, mix(full, well.x + 1.6, down), well.z), well.y);
 }`;
+/** Reads the room's traced light at a place in its light map: the sky with what the sun bounces, and each lamp. */
+const TRACED = `
+uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float indoors, fill, aoScale, skyScale; uniform int count, baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}];
+float layer(vec2 uv, int i) { float v = texture(light, vec3(uv, float(i))).r; return v * v; }
+/** A gradient light throws a different color from each zone along it; the bake kept each zone's share of what lands here. */
+vec3 blend(vec2 uv, int z) {
+  vec4 s = texture(shares, vec3(uv, float(z)));
+  return zoneColor[z * 5] * s.x + zoneColor[z * 5 + 1] * s.y + zoneColor[z * 5 + 2] * s.z + zoneColor[z * 5 + 3] * s.w + zoneColor[z * 5 + 4] * max(0.0, 1.0 - s.x - s.y - s.z - s.w);
+}
+vec3 daylight(vec2 uv) {
+  float ao = layer(uv, 0) * aoScale;
+  return vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * (0.16 * ao + layer(uv, 1) * skyScale * 2.1) + sunColor * indoors * texture(bounce, uv).rgb;
+}
+vec3 lamplight(vec2 uv, int i) { return baked[i] < 0 ? vec3(0.0) : (zoned[i] < 0 ? lightColor[i] : blend(uv, zoned[i])) * layer(uv, baked[i]) * bakedScale[i]; }`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
 uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix;
-uniform sampler2DArray light; uniform sampler2D bounce; uniform float indoors, fill; uniform vec2 shadowEase; uniform float opacity, dim, aoScale, skyScale;
-uniform vec4 canvas; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane; uniform int canvasZone, count; uniform vec3 lightPos[${MAX}], lightColor[${MAX}]; uniform int baked[${MAX}]; uniform float bakedScale[${MAX}];
-uniform sampler2DArray shares; uniform int zoned[${MAX}]; uniform vec3 zoneColor[${ZONED * 5}];
+uniform vec2 shadowEase; uniform float opacity, dim;
+uniform vec4 canvas; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane; uniform int canvasZone; uniform vec3 lightPos[${MAX}];
 varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
+#ifdef BARE
+varying vec3 vTraced;
+#endif
+${TRACED}
 ${CUTAWAY}
 ${PLANKS}
 vec3 rug(vec2 p) {
@@ -145,11 +162,6 @@ vec3 stained(vec3 at) {
   if (t <= 0.0 || any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) return vec3(1.0);
   return pow(textureLod(stain, vec2(q.x, 1.0 - q.y), 4.0).rgb, vec3(2.2)) * 0.9;
 }
-/** A gradient light throws a different color from each zone along it; the bake kept each zone's share of what lands here. */
-vec3 blend(int z) {
-  vec4 s = texture(shares, vec3(vUv, float(z)));
-  return zoneColor[z * 5] * s.x + zoneColor[z * 5 + 1] * s.y + zoneColor[z * 5 + 2] * s.z + zoneColor[z * 5 + 3] * s.w + zoneColor[z * 5 + 4] * max(0.0, 1.0 - s.x - s.y - s.z - s.w);
-}
 /** The strip behind the canvas in its five colors, up the left, over the top, down the right and back: whichever part is nearest shows most. */
 vec3 behind(vec2 q) {
   if (canvasZone < 0) return vec3(0.0);
@@ -158,11 +170,12 @@ vec3 behind(vec2 q) {
   for (int i = 0; i < 5; i++) { vec2 d = q - spots[i]; float w = 1.0 / (0.03 + dot(d, d)); sum += zoneColor[canvasZone * 5 + i] * w; all += w; }
   return sum / all;
 }
-float layer(int i) { float v = texture(light, vec3(vUv, float(i))).r; return v * v; }
 void main() {
   vec3 at = vPos * 12.0;
   bool hung = finish.x > 3.5 && finish.x < 4.75;
+#ifndef BARE
   if (vPos.y > topAt(at, hung)) discard;
+#endif
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
   if (finish.x > 0.2 && finish.x < 0.275 && dot(n, eye) < 0.0) discard;
   int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : -1;
@@ -192,22 +205,73 @@ void main() {
   } else if (finish.x > 2.5) base = n.y > 0.7 ? slab(albedo, at.xz) : albedo;
   else if (finish.x > 1.5) base = rug(at.xz);
   else if (finish.x > 0.5) base = planks(albedo, laid(vPos.xz));
-  float ao = layer(0) * aoScale;
-  vec3 lit = vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * (0.16 * ao + layer(1) * skyScale * 2.1), sheen = vec3(0.0);
+  vec3 sheen = vec3(0.0);
   float sun = max(dot(n, sunDir), 0.0) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
-  lit += sunColor * (sun * (sun > 0.0 ? stained(at) : vec3(1.0)) + indoors * texture(bounce, vUv).rgb);
+  vec3 lit = sunColor * sun * (sun > 0.0 ? stained(at) : vec3(1.0));
+#ifdef BARE
+  lit += vTraced;
+#else
+  lit += daylight(vUv);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= count) break;
     if (baked[i] < 0) continue;
-    vec3 e = (zoned[i] < 0 ? lightColor[i] : blend(zoned[i])) * layer(baked[i]) * bakedScale[i];
+    vec3 e = lamplight(vUv, i);
     lit += e;
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
+#endif
   if (finish.x > 7.5 && finish.x < 8.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
   float k = mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y * smoothstep(0.2, 1.0, vPos.y / max(well.x, 0.1)));
   vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
+
+/** A closed room's floor with nothing on it. Its traced light is dark wherever furniture stood, so each corner takes the light of the open floor around it instead. */
+const BARE = {
+  defines: { BARE: 1 },
+  vertexShader: vertexShader.replace("void main() {", `attribute vec4 near, far, share; uniform vec3 skyColor, sunColor; varying vec3 vTraced;
+${TRACED}
+vec3 traced(vec2 uv) { vec3 sum = daylight(uv); for (int i = 0; i < ${MAX}; i++) { if (i >= count) break; sum += lamplight(uv, i); } return sum; }
+void main() {
+  vTraced = traced(near.xy) * share.x + traced(near.zw) * share.y + traced(far.xy) * share.z + traced(far.zw) * share.w;`).replace("vUv = uv;", "vUv = vec2(0.0);"),
+  fragmentShader,
+};
+const FLOORS = ["floor", "marble", "slate"].map((name) => FINISH[name][0]);
+/** The floor a room's slabs cover, in six-inch squares. Each corner lists the nearest open floor on four sides of it, by place in the light map and weight. */
+const bareFloor = ({ surface, light }, slabs, aoScale) => {
+  const { position, normal, uv, tint, gloss } = surface.attributes, index = surface.index.array, { data, width } = light.image, open = [];
+  const dark = (u, v) => (data[Math.min(width - 1, Math.floor(v * width)) * width + Math.min(width - 1, Math.floor(u * width))] / 255) ** 2 * aoScale;
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = index.subarray(t, t + 3);
+    if (!FLOORS.includes(gloss.getX(a)) || normal.getY(a) < 0.95 || Math.abs(position.getY(a)) > 0.04) continue;
+    const [ax, az, bx, bz, cx, cz] = [a, b, c].flatMap((i) => [position.getX(i), position.getZ(i)]), whole = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), step = 1 / 3;
+    if (!whole) continue;
+    for (let x = Math.ceil(Math.min(ax, bx, cx) / step) * step; x <= Math.max(ax, bx, cx); x += step) for (let z = Math.ceil(Math.min(az, bz, cz) / step) * step; z <= Math.max(az, bz, cz); z += step) {
+      const q = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / whole, r = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / whole;
+      if (q < 0 || r < 0 || q + r > 1) continue;
+      const at = [uv.getX(a), uv.getY(a)].map((from, k) => from + q * (uv.getComponent(b, k) - from) + r * (uv.getComponent(c, k) - from));
+      open.push({ x, z, at, a, seen: dark(...at) });
+    }
+  }
+  const clear = 0.85 * open.map((o) => o.seen).sort((a, b) => a - b)[Math.floor(open.length * 0.9)], lit = open.filter((o) => o.seen > clear);
+  if (!lit.length) throw new Error("a modeled room has no open floor");
+  const parts = slabs.map(([left, top, w, d]) => {
+    const [x0, z0, wide, deep] = [left - 3.5, top - 3.5, w + 7, d + 7].map((v) => v / 12), g = new THREE.PlaneGeometry(wide, deep, Math.ceil(wide * 2), Math.ceil(deep * 2)).rotateX(-Math.PI / 2).translate(x0 + wide / 2, 0, z0 + deep / 2), n = g.attributes.position.count;
+    const lists = { near: [4, []], far: [4, []], share: [4, []], tint: [3, []], gloss: [3, []] };
+    for (let i = 0; i < n; i++) {
+      const x = g.attributes.position.getX(i), z = g.attributes.position.getZ(i), sides = Array(4).fill({ away: 1e6, of: lit[0] });
+      for (const of of lit) { const dx = of.x - x, dz = of.z - z, side = (dx + dz > 0) * 2 + (dx - dz > 0), away = dx * dx + dz * dz; if (away < sides[side].away) sides[side] = { away, of }; }
+      const shares = sides.map(({ away }) => 1 / (away + 0.05)), all = shares.reduce((a, b) => a + b), { a } = sides.reduce((a, b) => (b.away < a.away ? b : a)).of;
+      lists.near[1].push(...sides[0].of.at, ...sides[1].of.at);
+      lists.far[1].push(...sides[2].of.at, ...sides[3].of.at);
+      lists.share[1].push(...shares.map((v) => v / all));
+      for (const [name, from] of [["tint", tint], ["gloss", gloss]]) lists[name][1].push(from.getX(a), from.getY(a), from.getZ(a));
+    }
+    for (const [name, [size, list]] of Object.entries(lists)) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+    return g;
+  });
+  return mergeGeometries(parts);
+};
 
 /** Glass is left out of the light map and drawn over the room: clear panes and globes that show mostly at their rims, and stained glass lit by the sky behind it. */
 const glassFragment = `
@@ -386,7 +450,7 @@ export async function loadRoom(json, id, room, tree) {
   return {
     id, room, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, mirrored: !!meta.mirrors, shown: far,
     full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`, tree?.("full")).catch((error) => { full = undefined; throw error; })),
-    build(floorUniforms, inFocus) {
+    build(floorUniforms, inFocus, slabs) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
       const uniforms = this.uniforms = {
         ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, ridge: { value: meta.roof[4] ?? 0 }, ridgeFrom: { value: meta.roof[5] ?? -1e6 }, crown: { value: meta.crown ?? 5.6 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus, well: { value: new THREE.Vector4((meta.rise ?? 0) / 12, 0, 0, 1) },
@@ -398,13 +462,22 @@ export async function loadRoom(json, id, room, tree) {
       this.panes = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
       this.panes.renderOrder = 4;
       mesh.add(this.panes);
+      this.tend = () => {};
+      if (id === room) { // a closet's floor is cleared with its room's
+        const cleared = { value: 0 }, bare = new THREE.Mesh(bareFloor(far, slabs, layers.get("ao").scale), new THREE.ShaderMaterial({ ...BARE, transparent: true, uniforms: { ...uniforms, opacity: cleared, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture } } }));
+        bare.position.y = 0.01;
+        bare.renderOrder = 1;
+        mesh.add(bare);
+        this.tend = () => { cleared.value = uniforms.opacity.value * uniforms.focus.value * (1 - inFocus.value); bare.visible = cleared.value > 0.01; };
+      }
       if (meta.mirrors) {
         const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
         const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
         reflection.renderOrder = 2;
         reflection.frustumCulled = false; // it is drawn far from where its corners are
         mesh.add(reflection);
-        this.tend = () => { opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (lean || uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
+        const { tend } = this;
+        this.tend = () => { tend(); opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (lean || uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
       }
       return mesh;
     },

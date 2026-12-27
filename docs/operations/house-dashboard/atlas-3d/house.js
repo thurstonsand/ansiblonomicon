@@ -6,8 +6,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const FT = 1 / 12;
 export const CUT = 50;
 export const FULL = 98;
-// How high, in feet, an open room leaves the walls the viewer looks over and those of the other rooms, and what stands in the other rooms.
-export const OUTLINE = 0.15, PLAN = 0.04;
+// How high, in feet, an open room leaves the walls the viewer looks over and those of the other rooms. What stands in the other rooms goes just under the floor.
+export const OUTLINE = 0.15, PLAN = -0.02;
 const SILL = 30;
 const HEAD = 84;
 const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
@@ -340,7 +340,7 @@ export class Floor {
     for (const g of parts) { const n = g.attributes.position.count; if (g.userData.rect || g.userData.stands) this.bounds.push({ ...g.userData, from, to: from + n }); from += n; }
     this.shell = raisable(mergeGeometries(parts));
     this.standing = this.mesh(this.shell);
-    for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
+    for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }, slabs.filter((s) => s.room === m.room).map((s) => s.rect)), { name: m.id })); }
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
     const panes = windows.map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff, "header"));
@@ -849,7 +849,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     let moving = false, live = false, count = 0;
     const used = new Set(), homes = [];
     for (const m of this.modeled.values()) for (const c of m.uniforms.zoneColor.value) c.set(0, 0, 0);
-    for (const m of this.modeled.values()) m.tend?.();
+    for (const m of this.modeled.values()) m.tend();
     this.clear(this.uniforms.focus.value > 0.5 ? this.raised : null);
     this.time = time;
     for (const update of this.updates) {
