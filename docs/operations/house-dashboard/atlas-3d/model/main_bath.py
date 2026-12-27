@@ -55,6 +55,8 @@ OPENINGS = [(WINDOW, 30, 81), (SHUTTERS, 44, 82), (TOILET, 0, 81), (CLOSET, 0, 8
 EDGES = [357, 508.5, 353.1, 491.8]
 ROOF = [TALL, TALL, 0, 0]
 CANVAS = None
+FAR, FAR_TRIANGLES = 512, 8000
+WHITE = 2
 # each mirror as (middle, half its width, foot, crown of its arch), on the wall at `at` that faces `normal`
 MIRRORS = {
     "normal": [0, -1],
@@ -266,82 +268,101 @@ REACH, OUT = (-10, 0, 10), 486.6
 
 
 def globe(name, x, z, y, r):
-    """A ribbed glass ball, open round its fitter."""
-    sides, rings = 36, 11
-    bm = bmesh.new()
-    rows = []
-    for i in range(rings):
-        a = math.radians(4 + 146 * i / (rings - 1))
-        rows.append(
-            [
-                bm.verts.new(
-                    at(
-                        x + (r + 0.14 * (-1) ** k) * math.sin(a) * math.cos(t),
-                        z + (r + 0.14 * (-1) ** k) * math.sin(a) * math.sin(t),
-                        y - r * math.cos(a),
-                    )
-                )
-                for k, t in ((k, math.tau * k / sides) for k in range(sides))
-            ]
-        )
-    for a, b in zip(rows, rows[1:]):
-        for k in range(sides):
-            bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
-    return finish(bm, name, "lantern", True)
+    """A glass ball, open round its fitter. The page draws its feathered ribs."""
+    profile = [
+        (r * math.sin(a), y - r * math.cos(a))
+        for a in (math.radians(1 + 149 * i / 24) for i in range(25))
+    ]
+    return lathe(name, x, z, profile, "lantern", 48)
+
+
+def facets(bm, rings):
+    """Joins rings of points with flat triangles and closes both ends. Turning each ring half a step from the last makes them kites, as a cutter would."""
+    rings = [[bm.verts.new(p) for p in ring] for ring in rings]
+    for a, b in zip(rings, rings[1:]):
+        for i in range(len(a)):
+            k = (i + 1) % len(a)
+            bm.faces.new((a[i], a[k], b[i]))
+            bm.faces.new((a[k], b[k], b[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+
+
+def bead(bm, x, z, y, r, turn):
+    """An octagon cut on both sides, hanging edge down and facing `turn`."""
+    c, s = math.cos(turn), math.sin(turn)
+    rings = []
+    for n, (out, wide) in enumerate(((-0.62, 0.52), (0, 1), (0.62, 0.52))):
+        ring = []
+        for i in range(8):
+            t = math.tau * (i + n % 2 / 2) / 8
+            u, v = wide * r * math.cos(t), wide * r * math.sin(t)
+            ring.append(at(x + out * r * c - u * s, z + out * r * s + u * c, y + v))
+        rings.append(ring)
+    facets(bm, rings)
+
+
+# an almond drop from its point to its eye: how far up, and half its width there, as shares of its length
+ALMOND = ((0, 0.02), (0.07, 0.11), (0.2, 0.19), (0.36, 0.225), (0.54, 0.18))
+ALMOND += ((0.74, 0.105), (0.9, 0.05), (1, 0.03))
+
+
+def drop(bm, x, z, foot, long, turn):
+    """A cut almond, a little over half as thick as it is wide."""
+    c, s = math.cos(turn), math.sin(turn)
+    rings = []
+    for n, (up, half) in enumerate(ALMOND):
+        ring = []
+        for i in range(10):
+            t = math.tau * (i + n % 2 / 2) / 10
+            u, v = half * long * math.cos(t), 0.55 * half * long * math.sin(t)
+            ring.append(at(x + u * c - v * s, z + u * s + v * c, foot + up * long))
+        rings.append(ring)
+    facets(bm, rings)
+
+
+# rings of strings from the rim inward: how many, how far out, where they end, how long the drop at the end is
+STRINGS = ((20, 5.8, 90.5, 2.25), (18, 4.8, 88.5, 2.25), (14, 3.6, 86.7, 2.1))
+STRINGS += ((10, 1.6, 84.9, 1.75),)
 
 
 def crystals(x, z):
-    """Strings of drops under the tub light, longer toward the middle, one ball hanging lowest."""
-    o = []
-    for n, r, top, drop in (
-        (15, 5.7, 93.6, 3.1),
-        (13, 4.5, 91.8, 3),
-        (10, 3.2, 89.8, 3),
-        (7, 1.7, 88, 2.8),
-    ):
+    """Strings of cut beads under the tub light, each ending in an almond drop, and one ball hanging lowest."""
+    rng = np.random.default_rng(3)
+    bm = bmesh.new()
+    top, pitch = 93.6, 0.46
+
+    def string(a, b, foot):
+        n = max(1, round((top - foot) / pitch))
         for i in range(n):
-            t = math.tau * (i + 0.5 * (n % 2)) / n
-            a, b = x + r * math.cos(t), z + r * math.sin(t)
-            o.append(
-                lathe(
-                    "glass:drop",
-                    a,
-                    b,
-                    [
-                        (0.05, top - drop),
-                        (0.48, top - drop + 0.75),
-                        (0.34, top - drop + 1.8),
-                        (0.05, top - 0.4),
-                    ],
-                    "crystal",
-                    6,
-                    False,
+            y = top - (top - foot) * (i + 0.5) / n
+            bead(bm, a, b, y, 0.21, rng.uniform(0, math.tau))
+
+    for k, (n, r, foot, long) in enumerate(STRINGS):
+        for i in range(n):
+            t = math.tau * (i + 0.5 * (k % 2)) / n
+            out, low = r + rng.uniform(-0.12, 0.12), foot + rng.uniform(-0.15, 0.15)
+            a, b = x + out * math.cos(t), z + out * math.sin(t)
+            string(a, b, low + long)
+            # its broad side faces out, give or take a swing
+            drop(bm, a, b, low, long, t + math.pi / 2 + rng.uniform(-0.6, 0.6))
+    ball, r = 84.0, 0.65
+    string(x, z, ball + r)
+    facets(
+        bm,
+        [
+            [
+                at(
+                    x + r * math.sin(p) * math.cos(t),
+                    z + r * math.sin(p) * math.sin(t),
+                    ball - r * math.cos(p),
                 )
-            )
-            o.append(
-                strut(
-                    "glass:bead",
-                    (a, b, top - 0.5),
-                    (a, b, 94.2),
-                    0.13,
-                    0.13,
-                    "crystal",
-                    4,
-                )
-            )
-    o.append(
-        lathe(
-            "glass:ball",
-            x,
-            z,
-            [(0.05, 83.4), (0.55, 83.75), (0.72, 84.3), (0.55, 84.85), (0.05, 85.2)],
-            "crystal",
-            8,
-            False,
-        )
+                for t in (math.tau * (i + n % 2 / 2) / 14 for i in range(14))
+            ]
+            for n, p in enumerate(math.pi * (0.06 + 0.88 * i / 8) for i in range(9))
+        ],
     )
-    o.append(strut("glass:bead", (x, z, 85), (x, z, 94), 0.12, 0.12, "crystal", 4))
-    return o
+    return [finish(bm, "glass:crystals", "crystal")]
 
 
 def crown(lines):
@@ -423,7 +444,7 @@ def casing(a0, a1, wall, face, y0, y1, wide=4.2, sill=False):
     return o
 
 
-def stadium(w, h, n=8):
+def stadium(w, h, n=14):
     """Points round a slot with half-round ends, from its middle, in order of angle."""
     r = min(w, h) / 2
     if h >= w:
@@ -486,7 +507,7 @@ def half_moon(x, z, y, side):
         [(0, -2)]
         + [
             (side * 1.9 * math.cos(t), 2 * math.sin(t))
-            for t in (math.pi * (i / 10 - 0.5) for i in range(1, 10))
+            for t in (math.pi * (i / 20 - 0.5) for i in range(1, 20))
         ]
         + [(0, 2)]
     )
@@ -538,7 +559,7 @@ def vanity(x0, x1):
                 0.42,
                 0.42,
                 "gold",
-                10,
+                20,
             ),
             strut(
                 "stem",
@@ -547,7 +568,7 @@ def vanity(x0, x1):
                 0.25,
                 0.25,
                 "gold",
-                6,
+                12,
             ),
         ]
     y0, y1, f, b = top - 1.3, top, z - 0.8, back + 0.4
@@ -610,13 +631,13 @@ def faucet(x, z, y):
         [(0, 0), (0, 5.4)]
         + [
             (-2.4 + 2.4 * math.cos(t), 5.4 + 2.4 * math.sin(t))
-            for t in (math.pi * i / 9 for i in range(1, 10))
+            for t in (math.pi * i / 18 for i in range(1, 19))
         ]
         + [(-4.9, 4.4)]
     )
-    o = tube("spout", [(x, z + d, y + h) for d, h in bend], 0.52, "metal", 10)
+    o = tube("spout", [(x, z + d, y + h) for d, h in bend], 0.52, "metal", 18)
     o.append(
-        lathe("foot", x, z, [(1.15, y), (0.95, y + 0.5), (0.6, y + 1.8)], "metal", 16)
+        lathe("foot", x, z, [(1.15, y), (0.95, y + 0.5), (0.6, y + 1.8)], "metal", 32)
     )
     for s in (-1, 1):
         o += [
@@ -626,7 +647,7 @@ def faucet(x, z, y):
                 z,
                 [(1.1, y), (0.9, y + 0.5), (0.45, y + 1.6), (0.5, y + 2.6)],
                 "metal",
-                14,
+                28,
             ),
             strut(
                 "lever",
@@ -635,7 +656,7 @@ def faucet(x, z, y):
                 0.36,
                 0.28,
                 "metal",
-                8,
+                16,
             ),
         ]
     return o
@@ -645,14 +666,14 @@ def mirror(c, r, y0, y1):
     """An arched mirror in a thin brass frame. The page draws what it shows just in front of its glass."""
     pts = [(c - r, y0), (c + r, y0)] + [
         (c + r * math.cos(t), y1 - r + r * math.sin(t))
-        for t in (math.pi * i / 24 for i in range(25))
+        for t in (math.pi * i / 48 for i in range(49))
     ]
     bm = bmesh.new()
     bm.faces.new([bm.verts.new(at(x, 492.68, y)) for x, y in pts])
     glass = facing(finish(bm, "mirror", "mirror"), 0, -1, 0)
     rim = pts[1:] + [pts[0]]
     return [glass] + tube(
-        "frame", [(x, 491.95, y) for x, y in [*rim, rim[0]]], 0.42, "gold", 6
+        "frame", [(x, 491.95, y) for x, y in [*rim, rim[0]]], 0.42, "gold", 12
     )
 
 
@@ -660,28 +681,57 @@ def sconce(c):
     """Three arms off a black disc, each ending in a brass cap over a ribbed globe."""
     y = 86.4
     o = [
-        strut("disc", (c, WALL - 0.3, y), (c, WALL - 1.2, y), 2.5, 2.3, "metal", 24),
-        strut("arm", (c, WALL - 1, y), (c, OUT, y), 0.45, 0.45, "gold", 8),
+        strut("disc", (c, WALL - 0.3, y), (c, WALL - 1.2, y), 2.5, 2.3, "metal", 48),
+        strut("arm", (c, WALL - 1, y), (c, OUT, y), 0.45, 0.45, "gold", 14),
     ]
     lo, hi = REACH[0], REACH[-1]
-    bar = [
-        (lo, 83.9),
-        (lo, 85.6),
-        (lo + 0.7, 86.4),
-        (hi - 0.7, 86.4),
-        (hi, 85.6),
-        (hi, 83.9),
+    turn = [math.pi / 2 * i / 8 for i in range(9)]
+    bend = [(0.8 * (1 - math.cos(t)), 85.6 + 0.8 * math.sin(t)) for t in turn]
+    bar = [(lo, 85)] + [(lo + u, v) for u, v in bend]
+    bar += [(hi - u, v) for u, v in reversed(bend)] + [(hi, 85)]
+    o += tube("bar", [(c + u, OUT, v) for u, v in bar], 0.36, "metal", 14)
+    o += [
+        strut("drop", (c, OUT, 86.4), (c, OUT, 85), 0.36, 0.36, "metal", 14),
+        strut("sleeve", (c - 1.45, OUT, y), (c + 1.45, OUT, y), 0.52, 0.52, "gold", 20),
+        strut(
+            "screw",
+            (c, WALL - 1.2, y + 1.55),
+            (c, WALL - 1.5, y + 1.55),
+            0.24,
+            0.16,
+            "gold",
+            14,
+        ),
+    ] + [
+        strut(
+            "screw",
+            (c + u, WALL - 1.2, y - 0.6),
+            (c + u, WALL - 1.7, y - 0.6),
+            0.34,
+            0.34,
+            "metal",
+            14,
+        )
+        for u in (-1.7, 1.7)
     ]
-    o += tube("bar", [(c + u, OUT, v) for u, v in bar], 0.36, "metal")
-    o.append(strut("drop", (c, OUT, 86.4), (c, OUT, 83.9), 0.36, 0.36, "metal", 8))
     return o + [
         lathe(
             "cap",
             c + u,
             OUT,
-            [(1.75, 82.9), (1.6, 83.5), (0.9, 84.3), (0.4, 84.6)],
+            [
+                (1.78, 82.5),
+                (1.78, 83.35),
+                (1.55, 83.45),
+                (1.3, 83.95),
+                (0.8, 84.25),
+                (0.36, 84.35),
+                (0.28, 84.6),
+                (0.42, 84.85),
+                (0.36, 85.1),
+            ],
             "gold",
-            16,
+            32,
         )
         for u in REACH
     ]
@@ -700,7 +750,7 @@ def bulb(x, z, y0, y1, r):
             (r * 0.42, y1),
         ],
         "shade",
-        10,
+        24,
     )
 
 
@@ -785,7 +835,7 @@ def filament(x, z):
             0.16,
             0.16,
             "shade",
-            4,
+            8,
         )
         for t in turns
     ]
@@ -811,12 +861,13 @@ def lamps(light):
     L.lamps[e] = [
         scattered(L.emitter("POINT", f, 90.6, shadow_soft_size=0.5 * IN, energy=TUB))
     ]
+    sockets = [
+        (x + 2.3 * math.cos(t), z + 2.3 * math.sin(t))
+        for t in (0.5, 0.5 + math.tau / 3, 0.5 + 2 * math.tau / 3)
+    ]
     glows += lit(
         e,
-        [
-            bulb(x + 2.3 * math.cos(t), z + 2.3 * math.sin(t), 89.4, 92.4, 0.6)
-            for t in (0.5, 0.5 + math.tau / 3, 0.5 + 2 * math.tau / 3)
-        ],
+        [bulb(a, b, 88.3, 91.2, 0.6) for a, b in sockets],
     )
     keep = [
         lathe(
@@ -825,8 +876,12 @@ def lamps(light):
             z,
             [(6.3, 95.6), (6.4, 95.4), (6.4, 93.8), (6.2, 93.7), (0.2, 94)],
             "canopy",
-            40,
+            72,
         ),
+        lathe("finial", x, z, [(0.4, 93.95), (0.4, 93.6), (0.15, 93.3)], "gold", 20),
+    ] + [
+        lathe("socket", a, b, [(0.36, 93.95), (0.36, 91.4), (0.28, 91.1)], "gold", 20)
+        for a, b in sockets
     ]
     # a frosted drum that shines all over, its rim included
     f = light("shower_light")
@@ -836,9 +891,9 @@ def lamps(light):
         L.emitter("POINT", f, 90.4, energy=RIM, shadow_soft_size=4 * IN),
     ]
     drum = [(0.05, 92.6), (4.6, 92.8), (5.9, 93.2), (6.5, 93.8), (6.5, 94.7)]
-    glows += lit(e, [lathe("dome", x, z, drum, "shade", 36)])
+    glows += lit(e, [lathe("dome", x, z, drum, "shade", 72)])
     rim = [(6.5, 94.7), (5.9, 95.1), (5.9, 95.7)]
-    keep += [lathe("rim", x, z, rim, "white", 40)]
+    keep += [lathe("rim", x, z, rim, "white", 72)]
     f = light("toilet_light")
     grille, panel = F.bath_fan(f["x"], f["y"], 95.9, light=True)
     L.lamps[f["entity"]] = [downlight(f, 94.2, 4.5, FAN, shape="SQUARE")]
@@ -848,7 +903,7 @@ def lamps(light):
 def tub(x, z):
     """A freestanding oval tub, 59 by 31: tapered body, a broad lip round its rim, sloped inside."""
 
-    def loop(a, b, n=2.6, sides=56):
+    def loop(a, b, n=2.6, sides=112):
         o = []
         for i in range(sides):
             t = math.tau * i / sides
@@ -898,26 +953,26 @@ def filler(x, z):
         [(0, 28), (0, 40)]
         + [
             (3.1 - 3.1 * math.cos(t), 40 + 3.1 * math.sin(t))
-            for t in (math.pi * i / 10 for i in range(1, 11))
+            for t in (math.pi * i / 20 for i in range(1, 21))
         ]
         + [(6.2, 38.6)]
     )
-    o = tube("spout", [(x + a, z, y) for a, y in bend], 0.55, "metal", 10)
+    o = tube("spout", [(x + a, z, y) for a, y in bend], 0.55, "metal", 18)
     o += [
-        strut("column", (x, z, 0.3), (x, z, 32), 0.95, 0.95, "metal", 16),
-        lathe("plate", x, z, [(2.1, 0.3), (2.1, 0.7), (1, 1)], "metal", 24),
+        strut("column", (x, z, 0.3), (x, z, 32), 0.95, 0.95, "metal", 28),
+        lathe("plate", x, z, [(2.1, 0.3), (2.1, 0.7), (1, 1)], "metal", 48),
     ]
     o += [
-        strut("yoke", (x, z - 1.8, 31.2), (x, z + 4.6, 31.2), 0.85, 0.85, "metal", 12),
-        strut("valve", (x, z + 0.4, 27.8), (x, z - 3.2, 27.8), 0.85, 0.85, "metal", 12),
+        strut("yoke", (x, z - 1.8, 31.2), (x, z + 4.6, 31.2), 0.85, 0.85, "metal", 24),
+        strut("valve", (x, z + 0.4, 27.8), (x, z - 3.2, 27.8), 0.85, 0.85, "metal", 24),
         strut(
-            "lever", (x, z - 2.6, 28), (x + 0.3, z - 3.4, 32.2), 0.22, 0.22, "metal", 6
+            "lever", (x, z - 2.6, 28), (x + 0.3, z - 3.4, 32.2), 0.22, 0.22, "metal", 12
         ),
     ]
     o += [
-        strut("lever", (x, z - 1.4, 31.6), (x, z - 2.6, 34.4), 0.22, 0.22, "metal", 6),
+        strut("lever", (x, z - 1.4, 31.6), (x, z - 2.6, 34.4), 0.22, 0.22, "metal", 12),
         strut(
-            "wand", (x + 0.4, z + 4, 31), (x + 0.4, z + 4, 40), 0.62, 0.62, "metal", 12
+            "wand", (x + 0.4, z + 4, 31), (x + 0.4, z + 4, 40), 0.62, 0.62, "metal", 24
         ),
     ]
     hose = [
@@ -948,7 +1003,7 @@ def filler(x, z):
             )
             for t in (0, 0.25, 0.5, 0.75)
         ]
-    return o + tube("hose", [*path, hose[-1]], 0.3, "metal", 6)
+    return o + tube("hose", [*path, hose[-1]], 0.3, "metal", 12)
 
 
 def cloth(name, rows, mat):
@@ -1035,9 +1090,9 @@ def ladder(x0, x1, wall):
             (x, wall + 1.2, high),
             (x, wall + 0.2, high),
         ]
-        o += tube("post", path, 0.62, "metal", 8)
+        o += tube("post", path, 0.62, "metal", 16)
     rail = lambda y, r, m: strut(
-        "rail", (x0, lean(y), y), (x1, lean(y), y), r, r, m, 10
+        "rail", (x0, lean(y), y), (x1, lean(y), y), r, r, m, 18
     )
     o += [rail(62, 0.55, "walnut"), rail(44, 0.4, "metal"), rail(14, 0.4, "metal")]
     o += [
@@ -1065,7 +1120,7 @@ def ladder(x0, x1, wall):
 def toilet(x, z):
     """Tank against the wall at x, bowl toward +x, a washlet seat with its lid down."""
 
-    def oval(cx, a, b, n=40):
+    def oval(cx, a, b, n=80):
         # rounder in front, squarer at the hinge
         return [
             (
@@ -1139,7 +1194,7 @@ def toilet(x, z):
             0.4,
             0.3,
             "metal",
-            8,
+            16,
         ),
     ]
 
@@ -1150,7 +1205,7 @@ def bin_(x, z):
         (x - 6.6 - g, z - 3.6 - g),
         *(
             (x + 3 + (3.6 + g) * math.cos(t), z + (3.6 + g) * math.sin(t))
-            for t in (math.pi * (i / 12 - 0.5) for i in range(13))
+            for t in (math.pi * (i / 24 - 0.5) for i in range(25))
         ),
         (x - 6.6 - g, z + 3.6 + g),
     ]
@@ -1161,6 +1216,17 @@ def bin_(x, z):
         plate("lid", outline(-0.5), 14.1, 14.5, "steel"),
         box("pedal", x + 7.4, z, 2, 2.6, 0.6, 1.2, "steel"),
     ]
+
+
+def louvre(x, y, z0, z1):
+    """One tilted slat, 2 3/4 inches wide, thickest along its middle."""
+    bm = bmesh.new()
+    rim = ((1.1, -0.85), (0.14, 0.18), (-1.1, 0.85), (-0.14, -0.18))
+    ends = [[bm.verts.new(at(x + u, z, y + v)) for u, v in rim] for z in (z0, z1)]
+    for i in range(4):
+        k = (i + 1) % 4
+        bm.faces.new((ends[0][i], ends[0][k], ends[1][k], ends[1][i]))
+    return finish(bm, "louvre", "trim")
 
 
 def shutters(x, z0, z1, y0, y1):
@@ -1186,19 +1252,7 @@ def shutters(x, z0, z1, y0, y1):
         ]
         y = y0 + 5.2
         while y < y1 - 3.6:
-            o.append(
-                quad(
-                    "louvre",
-                    [
-                        (x + 1.95, a + 1.9, y - 0.95),
-                        (x + 1.95, b - 1.9, y - 0.95),
-                        (x - 0.25, b - 1.9, y + 0.75),
-                        (x - 0.25, a + 1.9, y + 0.75),
-                    ],
-                    (0.6, 0, 0.8),
-                    "trim",
-                )
-            )
+            o.append(louvre(x + 0.85, y - 0.1, a + 1.9, b - 1.9))
             y += 2.35
         o.append(box("rod", x + 2.05, c, 0.4, 0.6, y0 + 4.6, y1 - 4, "trim"))
     return o + [
@@ -1270,6 +1324,33 @@ def cane_chair(x, z, rot):
             ),
             box("rail", x + s * 7.3, z - 0.4, 1, 15, 15.4, 17.6, "birch"),
         ]
+        # a bent brace runs up the front of each back leg and turns forward to the front one
+        o += tube(
+            "brace",
+            [
+                P(s * 7.4, -9.2, 0.4),
+                P(s * 7.25, -7.8, 9.4),
+                P(s * 7.25, -7.1, 11.3),
+                P(s * 7.3, -5.6, 12.4),
+                P(s * 7.3, -3.4, 12.8),
+                P(s * 7.4, 7.6, 13),
+            ],
+            0.5,
+            "birch",
+            14,
+        )
+        # brass screws through the back leg: into the seat rail and the foot and head of the cane back
+        for y in (16.5, 23.7, 32.2):
+            (u0, v0, y0), (u1, v1, y1) = next(
+                (p, q) for p, q in zip(lean, lean[1:]) if y <= q[2]
+            )
+            k = (y - y0) / (y1 - y0)
+            u, v = u0 + (u1 - u0) * k, v0 + (v1 - v0) * k
+            o.append(
+                strut(
+                    "screw", (u, v - 0.55, y), (u, v - 0.82, y), 0.24, 0.13, "gold", 14
+                )
+            )
     o += [box("rail", x, z + v, 13.8, 1, 15.2, 17.6, "birch") for v in (-7.8, 7.4)]
     ring = lambda w, h, r: oblong(0, 0, w, h, r, 5)
     seat = [P(a, b, 18.4) for a, b in ring(18, 17, 4)]
@@ -1277,7 +1358,7 @@ def cane_chair(x, z, rot):
     bm.faces.new([bm.verts.new(at(*p)) for p in seat])
     o += [
         facing(finish(bm, "seat", "cane"), 0, 0, 1),
-        *tube("wrap", [*seat, seat[0]], 0.75, "birch", 7),
+        *tube("wrap", [*seat, seat[0]], 0.75, "birch", 14),
     ]
     # the back curves round the sitter and leans with the legs
     spot = lambda u, v: P(u, -9.7 + 0.022 * u * u - 0.24 * v, 28.4 + v)
@@ -1297,7 +1378,7 @@ def cane_chair(x, z, rot):
     for a, b in zip(rim, [*rim[1:], rim[0]]):
         k = max(1, round(math.dist(a, b) / 3.2))
         edge += [tuple(p + (q - p) * i / k for p, q in zip(a, b)) for i in range(k)]
-    return spun([*o, *tube("wrap", [*edge, edge[0]], 0.85, "sisal", 7)], x, z, rot)
+    return spun([*o, *tube("wrap", [*edge, edge[0]], 0.85, "sisal", 14)], x, z, rot)
 
 
 def bath_mat(x, z, rot):
@@ -1389,17 +1470,26 @@ def shower():
             [(f, z, 78), (f + 3, z, 78.2), (f + 5.4, z, 77), (f + 7, z, 75)],
             0.45,
             "metal",
+            16,
         ),
-        strut("head", (f + 6.8, z, 75.4), (f + 9.2, z, 71.6), 1, 2.8, "metal", 8),
     ]
+    # its head flares like a bell from the ball joint to a broad face
+    axis = lambda t: (f + 6.8 + 2.4 * t, z, 75.4 - 3.8 * t)
+    bell = ((0, 0.75), (0.25, 0.85), (0.5, 1.25), (0.75, 2), (0.92, 2.7), (1, 2.75))
+    o += [
+        strut("head", axis(p), axis(q), r, k, "metal", 36)
+        for (p, r), (q, k) in zip(bell, bell[1:])
+    ]
+    o.append(strut("face", axis(1), axis(1.02), 2.3, 2.3, "dark", 36))
     o += [
         box("plate", f + 0.4, z, 0.8, 5.4, 41, 47.6, "metal", 0.5),
-        strut("hub", (f + 0.8, z, 44.4), (f + 3.2, z, 44.4), 1.3, 0.9, "metal", 12),
+        strut("hub", (f + 0.8, z, 44.4), (f + 3.2, z, 44.4), 1.3, 0.9, "metal", 24),
         *tube(
             "lever",
             [(f + 2.8, z, 44.4), (f + 5, z, 44.4), (f + 6, z, 43.6), (f + 6.2, z, 41)],
             0.45,
             "metal",
+            16,
         ),
     ]
     # the glass itself is drawn by the page: here are its polished edges, hinges, clips and handle
