@@ -1,7 +1,7 @@
 // Films a finger using the controls, 60 frames a second. STYLE=cards|sliders, or CLOSE=1 for only the grabs and ticks; HOUR=13 for daylight
 // The page's clock is stepped one frame at a time, so the film shows the motion as designed; smooth.mjs measures how well it is kept up live.
 import fs from "node:fs";
-const clock = () => {
+export const clock = () => {
   const now = performance.now.bind(performance), raf = requestAnimationFrame.bind(window), later = setTimeout.bind(window), cancel = clearTimeout.bind(window);
   let v = null, frames = [], timers = new Map(), id = 0;
   performance.now = () => v ?? now();

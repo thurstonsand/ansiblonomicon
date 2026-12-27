@@ -25,7 +25,7 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 [MODELING.md](MODELING.md) is the guide, and `sh new-room.sh ROOM` makes a checkout to work in, so several rooms can be modeled at once. A room is `model/ROOM.py`, which returns its surfaces, furniture and lamps, and `rooms/ROOM.mjs`, which tells the plan and the page about it. `house.py` builds the rest of the house around a room being baked so light enters and escapes correctly.
 
-Its walls rise to its own ceiling when it opens. Whichever of them stand between the viewer and the room drop to knee height, and a picture hung on a dropped wall goes with it.
+Its walls rise to its own ceiling when it opens. Each wall's height then follows the view: full while the viewer faces it, down to a low outline once they look over it, and a picture hung on a dropped wall goes with it. The rest of the floor sinks to its plan, so nothing stands between the viewer and the room. `WALLS` in `app.js` holds two other styles to compare, picked in the testing drawer or with `?walls=`.
 
 ## Two versions of a modeled room
 
@@ -78,6 +78,7 @@ node capture/shot.mjs shots ./poses.mjs    # nothing cut off or too small to tap
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
 node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer
+node capture/shot.mjs shots ./heading.mjs  # the view keeps its heading between rooms, and a slow page ends up sharp
 node capture/shot.mjs shots ./detail.mjs   # full detail only for the room that is open
 node capture/shot.mjs shots ./tree.mjs     # the Christmas tree's season, and nothing left of it afterwards
 ROOM=main_bedroom ONLY=open,night node capture/shot.mjs shots ./rooms.mjs   # named views of a room; at most four
@@ -87,6 +88,8 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 `capture/night.mjs` stands where the photos in `photos/night/` were taken and renders the same lamps, for judging color and brightness.
 
 `FILM=tokyo ROOM=living_room node capture/shot.mjs shots ./drift.mjs` writes 30 seconds of a scene as frames, 15 a second, for ffmpeg.
+
+`node capture/shot.mjs shots ./walk.mjs` films a walk through four rooms and once round the living room, 30 frames a second.
 
 `STYLE=cards node capture/shot.mjs shots ./film.mjs` films a finger using that style, 60 frames a second. It steps the page's clock frame by frame, so it shows the motion as designed and never drops a frame (`CLOSE=1` films only the grabs and ticks); only `smooth.mjs` and `?bench` say how a device keeps up.
 

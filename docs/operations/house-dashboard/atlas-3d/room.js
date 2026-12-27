@@ -7,8 +7,8 @@ import { PLANKS, SUNLIGHT, hinged, paint } from "./house.js";
 const MAX = 24, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
 // 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 long fur, light and dark in patches; 17 the powder room's granite; 18 a plaid towel; 19 what glows on its own.
-// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away.
-const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [19, 1, 0], "blue litter": [19, 1, 0], slate: [15, 40, 0.15], fur: [16, 1, 0], sack: [16, 1, 0], granite: [17, 70, 0.4], plaid: [18, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it, as does the plate of the bath's chandelier, so its crystals can be seen from above; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away.
+const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], canopy: [0.25, 45, 0.9], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [19, 1, 0], "blue litter": [19, 1, 0], slate: [15, 40, 0.15], fur: [16, 1, 0], sack: [16, 1, 0], granite: [17, 70, 0.4], plaid: [18, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 const HUNG = ["south", "north", "west", "east"];
 const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp, strong] = FINISH[like] ?? [0, 1, 0]; return [wall ? (kind === 8 ? 8.1 + 0.1 * HUNG.indexOf(wall) : 0.27 + 0.007 * HUNG.indexOf(wall)) : kind, sharp, strong]; };
 
@@ -25,12 +25,13 @@ void main() {
 }`;
 /** Everything above this height at a spot is cut away, in feet. A wall the viewer looks over takes what hangs on it along. */
 const CUTAWAY = `
-uniform vec4 edges, roof, sides, well; uniform float ridge, ridgeFrom, crown, cut, focus, inFocus; // well is for a room open to the storey above: that storey's floor, how much of it shows, how far the room beside the well is open, and how bright; a ridge above 0 is where along x the ceiling peaks, past z = ridgeFrom; without one it climbs with z
+uniform vec3 low; uniform vec4 edges, roof, sides, well; uniform float ridge, ridgeFrom, crown, cut, focus, inFocus; // well is for a room open to the storey above: that storey's floor, how much of it shows, how far the room beside the well is open, and how bright; a ridge above 0 is where along x the ceiling peaks, past z = ridgeFrom; without one it climbs with z
 float topAt(vec3 at, bool hung) {
   float lip = at.y > 87.5 ? crown : 0.0; // crown molding goes with its wall
   vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
   float down = max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)), full = (well.x > 0.0 || at.z < ridgeFrom ? roof.x : min(roof.x, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w))) / 12.0;
-  float top = mix(cut, mix(full, 1.6, down), focus * inFocus);
+  bool wall = at.x < edges.x || at.x > edges.y || at.z < edges.z || at.z > edges.w;
+  float top = mix(mix(cut, wall ? low.y : low.z, focus), mix(full, low.x, down), focus * inFocus);
   return mix(top, mix(well.x + 4.17, mix(full, well.x + 1.6, down), well.z), well.y);
 }`;
 const fragmentShader = `
@@ -165,7 +166,7 @@ void main() {
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
   if (finish.x > 0.2 && finish.x < 0.275 && dot(n, eye) < 0.0) discard;
   int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : -1;
-  if (hungOn >= 0 && vPos.y > mix(roof.x / 12.0, 1.6, (1.0 - sides[hungOn]) * focus * inFocus)) discard;
+  if (hungOn >= 0 && vPos.y > mix(roof.x / 12.0, low.x, (1.0 - sides[hungOn]) * focus * inFocus)) discard;
   if (finish.x > 0.235 && finish.x < 0.245 && min(sides.y, sides.w) < 0.99 && max(focus * inFocus, well.y * well.z) > 0.0) discard;
   vec2 face = abs(n.x) > 0.5 ? at.zy : at.xy;
   if (finish.x > 18.5) shine = albedo * (0.12 + 0.5 * abs(dot(n, eye)));
@@ -217,6 +218,25 @@ varying vec3 vPos, vNormal, vEye, albedo, finish;
 ${CUTAWAY}
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float ripple(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+/** Cut crystal: what each facet bends toward the eye, a little further for blue than for red, which is where its fire comes from. It turns with the viewer, so no bake could hold it. */
+vec3 crystal(vec3 n, vec3 eye) {
+  vec3 sum = vec3(0.0), id = floor(vPos * vec3(26.0, 9.0, 26.0));
+  for (int f = 0; f < 3; f++) { // the front facet and two seen through it
+    vec3 tilt = vec3(hash(id.xz + float(f) * 7.0), hash(id.xy + float(f) * 3.0), hash(id.zy + float(f) * 5.0)) - 0.5, m = normalize(n + tilt * float(f) * 0.9);
+    for (int k = 0; k < 3; k++) {
+      vec3 way = f == 0 ? reflect(-eye, m) : refract(-eye, m, 1.0 / (1.47 + 0.05 * float(k)));
+      float seen = 0.9 * skyColor[k] * indoors * fill * smoothstep(0.55, 0.95, abs(sin(dot(way, vec3(5.0, 3.0, 7.0))))) + 0.25 * sunColor[k] * pow(max(dot(way, sunDir), 0.0), 12.0);
+      for (int i = 0; i < ${MAX}; i++) {
+        if (i >= count) break;
+        if (baked[i] < 0) continue;
+        vec3 d = lightPos[i] - vPos; float r2 = dot(d, d), aim = max(dot(way, d / sqrt(r2)), 0.0);
+        seen += lightColor[i][k] * (5.5 * pow(abs(sin(dot(way, vec3(5.0, 3.0, 7.0)))), 9.0) + 3.0 * pow(aim, 6.0) + 40.0 * pow(aim, 60.0)) / (0.9 + r2);
+      }
+      sum[k] += seen * (f == 0 ? 0.6 : 0.5);
+    }
+  }
+  return sum;
+}
 void main() {
   vec3 at = vPos * 12.0;
   if (vPos.y > topAt(at, false)) discard;
@@ -239,6 +259,9 @@ void main() {
     behind += sunColor * 0.10 * smoothstep(-0.2, 0.8, abs(stainPlane.x < 0.5 ? sunDir.x : sunDir.z)); // sun caught in the ripples
     c = t.rgb * (behind * mix(0.55 + 0.9 * wave, 0.9, t.a) + (air * 0.35 + lamp * 0.9) * mix(0.12, 0.7, t.a)) + spark * 0.25 + 0.02 * air;
     a = 1.0;
+  } else if (finish.y > 0.5) {
+    c = crystal(n, eye);
+    a = clamp(0.12 + 0.35 * rim + 0.9 * max(c.r, max(c.g, c.b)), 0.0, 0.97);
   } else {
     a = mix(finish.x, 0.85, rim);
     c = albedo * (air * mix(0.75, 1.5, rim) + lamp * (0.35 + 2.0 * finish.x)) + spark * 1.5;
@@ -339,8 +362,9 @@ async function loadDetail(meta, name, size, zonesSize, suns, tree) {
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color, glass = GLASS[o.material.name];
-      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, 0, 0] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
-      (glass ? panes : surfaces).push(geometry);
+      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, +(o.material.name === "crystal"), 0] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
+      if (o.material.name === "stain") panes.unshift(geometry); // glass writes no depth, so the opaque window goes first or it would cover the crystals in front of it
+      else (glass ? panes : surfaces).push(geometry);
     }
   });
   for (const [key, parts] of Object.entries(shades)) {

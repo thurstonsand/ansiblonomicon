@@ -76,6 +76,7 @@ const shadow = depthMap(3072), roomShadow = depthMap(3072);
 const shared = {
   shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
+  low: { value: new THREE.Vector3() }, // how high, in feet, an open room leaves: a wall the viewer looks over, the other rooms' walls, and what stands in them
   sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
 const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
@@ -202,10 +203,9 @@ async function finish(id) {
   dirty = true;
 }
 
-/** The day as a strip of half hours under the clock, taller while the sun is up, and as the sun's arc in the preview panel. */
+/** The sun's arc in the preview panel. */
 function drawDay(hour, ms) {
   const start = new Date(ms).setHours(0, 0, 0, 0), up = (h) => sunAt(start + h * 3600000, report.lat, report.lon).elevation;
-  $("#day").innerHTML = Array.from({ length: 48 }, (_, i) => `<line x1="${i * 4 + 1}" x2="${i * 4 + 1}" y1="${up(i / 2) > 0 ? 0 : 4}" y2="10" class="${Math.abs(i / 2 - hour) < 0.26 ? "now" : i / 2 < hour ? "past" : ""}"/>`).join("");
   const W = 272, at = (h) => [13 + (h / 24) * (W - 26), 46 - up(h) * 0.5], path = Array.from({ length: 97 }, (_, i) => at(i / 4).map((v) => v.toFixed(1)).join()).join(" "), [x, y] = at(hour);
   $("#arc").innerHTML = `<clipPath id="above"><rect width="${W}" height="46"/></clipPath><path class="land" d="M0 46H${W}"/><polyline class="night" points="${path}"/><polyline class="sunlit" clip-path="url(#above)" points="${path}"/><circle class="${y < 46 ? "sunlit" : "night"}" cx="${x}" cy="${y}" r="7"/>`;
 }
@@ -313,9 +313,16 @@ function go() {
     [polar, azimuth, high = CUT] = house.modeled[room] ?? [0.58, 0.12]; // modeled rooms open to the side that shows most of what is in them, and a tall one says how much of its height to fit
     b.max.y += high / 12;
   }
-  const to = frame(b, polar, azimuth);
+  const seen = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  seen.radius ||= 1; // the first view starts from nowhere
+  // walking on to the next room keeps the way the viewer faces, until they leave or recenter
+  if (room !== go.room || view !== go.view) go.facing = room && go.room && go.view === view ? seen.theta : undefined;
+  azimuth = go.facing ?? azimuth;
+  go.room = room; go.view = view;
+  const to = frame(b, polar, azimuth), end = new THREE.Spherical().setFromVector3(to.position.clone().sub(to.target)), walk = to.target.distanceTo(controls.target);
+  const path = { a: seen, b: end, turn: Math.atan2(Math.sin(end.theta - seen.theta), Math.cos(end.theta - seen.theta)), lift: Math.max(0, walk * 1.2 - Math.abs(end.radius - seen.radius)) };
   tween = {
-    start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : 760, to, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
+    start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : Math.min(1500, 700 + 14 * walk + 180 * Math.abs(path.turn)), to, path, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
     from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id]?.uniforms.focus.value ?? 0) },
   };
   go.ran = true;
@@ -553,6 +560,15 @@ const override = (patch) => { if (preview.live) Object.assign(preview, real, { h
 $("#hour").oninput = () => override({ hour: +$("#hour").value });
 for (const b of document.querySelectorAll("[data-sky]")) b.onclick = () => { const [condition, cloud] = SKIES[b.dataset.sky]; override({ condition, cloud }); };
 $("#live").onclick = () => { preview.live = true; showPreview(); };
+const WALLS = {
+  Now: { low: [1.6, CUT / 12, CUT / 12] },
+  Follow: { low: [0.35, CUT / 12, CUT / 12], follows: true },
+  Stage: { low: [0.15, 0.15, 0.04], follows: true },
+};
+let walls = params.get("walls") ?? "Stage";
+$("#walls").innerHTML = Object.keys(WALLS).map((n) => `<button data-walls="${n}">${n}</button>`).join("");
+const showWalls = () => { for (const b of document.querySelectorAll("[data-walls]")) b.setAttribute("aria-pressed", b.dataset.walls === walls); };
+for (const b of document.querySelectorAll("[data-walls]")) b.onclick = () => { walls = b.dataset.walls; showWalls(); dirty = true; };
 $("#tune").hidden = !params.has("test"); // the real page only ever shows the real time and weather
 $("#tune").onclick = () => $("#preview").classList.toggle("open");
 setInterval(() => {
@@ -616,12 +632,12 @@ canvas.addEventListener("pointercancel", (e) => { pointers.delete(e.pointerId); 
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("keydown", (e) => { if (e.key === "Escape") setView(room ? view : "main"); });
 for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => setView(b.dataset.view);
-$("#recenter").onclick = go;
-controls.addEventListener("change", () => (dirty = true));
+$("#recenter").onclick = () => { go.facing = undefined; go(); };
+controls.addEventListener("change", () => (dirty = travelling = true));
 
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
-// A slow GPU gets fewer pixels in motion, then one sharp frame at rest.
-let last = performance.now(), painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, live = false, calm = false, posed = 0;
+// A slow GPU gets fewer pixels while the view moves, never fewer than the page's own, and earns them back once it keeps up.
+let last = performance.now(), painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
 const roomOf = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => r.lights.map((l) => [l, id]))), scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -632,12 +648,13 @@ function tick(t0) {
   if (document.hidden) return;
   if (tween) {
     const t = Math.min(1, (t0 - tween.start) / tween.duration), k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-    camera.position.lerpVectors(tween.from.position, tween.to.position, k);
     controls.target.lerpVectors(tween.from.target, tween.to.target, k);
+    const { a, b, turn, lift } = tween.path; // round the point looked at, so the house turns under the viewer instead of rushing past
+    camera.position.setFromSphericalCoords(Math.exp(lerp(Math.log(a.radius), Math.log(b.radius), k)) + lift * Math.sin(Math.PI * k) ** 2, lerp(a.phi, b.phi, k), a.theta + turn * k).add(controls.target);
     camera.lookAt(controls.target);
     for (const [key, to] of Object.entries(tween.layout)) for (const p of Object.keys(to)) anim[key][p] = lerp(tween.from.layout[key][p], to[p], k);
     ORDER.forEach((id, i) => { if (floors[id]) floors[id].uniforms.focus.value = lerp(tween.from.focus[i], tween.focus[i], k); });
-    dirty = true;
+    dirty = travelling = true;
     if (t >= 1) { tween = null; controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
   }
   if (controls.enabled) controls.update();
@@ -645,23 +662,31 @@ function tick(t0) {
   if (t0 < easing) dirty = true;
   const alive = live && !STILL && !reduced.matches;
   if (!dirty && !(alive && t0 - painted > (calm ? 90 : 40))) {
-    if (streak && !alive && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
-    if (!alive) streak = 0;
+    if (streak && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
+    streak = 0;
     return;
   }
-  if (++streak > 2) {
+  if (!travelling) { ratio(SHARP); streak = 0; }
+  else if (++streak > 2) {
     slow = gap > 34 ? slow + 1 : 0;
-    if (slow > 3 && moving > 0.6) { moving *= 0.75; slow = 0; }
+    quick = gap < 22 ? quick + 1 : 0;
+    if (slow > 3) { moving = Math.max(Math.min(1, SHARP), moving * 0.75); slow = 0; }
+    if (quick > 45) { moving = Math.min(SHARP, moving / 0.75); quick = 0; }
     ratio(moving);
   }
-  dirty = false;
+  dirty = travelling = false;
   draw(time, Math.min(0.25, (t0 - painted) / 1000) || dt);
   painted = t0;
 }
 /** Lowers whichever walls of the open room stand between it and the viewer, and raises the rest. Returns whether any is still moving. */
 let up = [1, 1, 1, 1], inside = false;
 function face(dt) {
-  const { x, z } = tween ? tween.to.position.clone().sub(tween.to.target) : camera.position.clone().sub(controls.target), far = Math.hypot(x, z) || 1, sides = shared.sides.value, at = sides.toArray();
+  const { follows, low } = WALLS[walls], sides = shared.sides.value, at = sides.toArray(), { x, z } = tween && !follows ? tween.to.position.clone().sub(tween.to.target) : camera.position.clone().sub(controls.target), far = Math.hypot(x, z) || 1;
+  shared.low.value.set(...low);
+  if (follows) {
+    sides.fromArray([-x, x, -z, z].map((d) => (inside ? 1 : 1 - THREE.MathUtils.smoothstep(d / far, 0.25, 0.5))));
+    return sides.toArray().some((v, i) => v !== at[i]);
+  }
   // a wall changes a little later than it would change back, so none flickers at the edge
   up = [-x, x, -z, z].map((d, i) => (inside || d / far < (up[i] ? 0.3 : 0.2) ? 1 : 0));
   const step = STILL || reduced.matches || floors[view].uniforms.focus.value < 0.02 ? 1 : dt * 4;
@@ -719,6 +744,7 @@ function resize() {
 }
 new ResizeObserver(resize).observe($("#stage"));
 for (const n of params.getAll("sim")) SIMS[n].go();
+showWalls();
 showPreview();
 refresh();
 const coming = Object.fromEntries(ORDER.filter((id) => id !== "main").map((id) => [id, finish(id)])), finished = Promise.all(Object.values(coming));
@@ -754,7 +780,7 @@ window.atlas = {
   stand(eye, target, fov) { tween = null; inside = true; controls.enabled = false; camera.fov = fov; camera.near = 0.3; camera.updateProjectionMatrix(); const [a, b] = [eye, target].map(([x, y, z]) => new THREE.Vector3(x / 12, y / 12, z / 12)); controls.target.copy(b); camera.position.copy(a); camera.lookAt(b); dirty = true; },
   /** With ?still, shows drifting scenes as they stand after `seconds`, so a film can be taken frame by frame. */
   pose(seconds) { posed = seconds; dirty = true; return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); },
-  states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
+  heading: () => controls.getAzimuthalAngle(), states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
   spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
   shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, sides: () => shared.sides.value.toArray(), info: renderer.info,
 };
