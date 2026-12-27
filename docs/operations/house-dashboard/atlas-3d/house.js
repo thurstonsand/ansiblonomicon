@@ -11,6 +11,12 @@ const HEAD = 84;
 const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
 const MAX_LIGHTS = 24;
 const BRIGHTNESS = 2.1;
+/** The share of its full light a lamp gives at a brightness of 0 to 255. Its measured `curve`, where it has one, pairs settings with the watts drawn there. */
+const output = (curve, level) => {
+  if (!curve) return 0.15 + 0.85 * (level / 255);
+  const i = Math.max(1, curve.findIndex(([at]) => at >= level)), [[a, p], [b, q]] = [curve[i - 1], curve[i]];
+  return (p + (q - p) * Math.max(0, (level - a) / (b - a))) / curve.at(-1)[1];
+};
 /** A lit paper shade. Each vertex carries how much light the bulbs inside push through it; see glowing() in furniture.py. */
 const PAPER = {
   vertexShader: `attribute vec4 color; varying float vGlow; varying vec3 vNormal, vEye;
@@ -837,7 +843,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const u = this.uniforms;
     for (const g of this.glows) {
       const s = states[g.fixture.entity];
-      const target = s.state === "on" ? 0.15 + 0.85 * ((s.brightness ?? 255) / 255) : 0;
+      const target = s.state === "on" ? output(g.fixture.curve, s.brightness ?? 255) : 0, segments = s.segments ?? g.fixture.segments;
       const tint = (rgb) => new THREE.Color().setRGB(...rgb.map((v) => v / 255), THREE.SRGBColorSpace), color = tint(s.rgb || [255, 221, 176]);
       const k = 1 - Math.exp(-dt * 9);
       if (Math.abs(target - g.level) > 0.004 || (target && g.color.distanceTo?.(color) > 0.01)) moving = true;
@@ -845,7 +851,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       if (Math.abs(target - g.level) < 0.004) g.level = target;
       g.color.lerp(color, k);
       g.bands?.forEach((c, i) => {
-        const goal = s.segments ? tint(s.segments[i]) : color;
+        const goal = segments ? tint(segments[i]) : color;
         if (target && !s.scene && Math.hypot(c.r - goal.r, c.g - goal.g, c.b - goal.b) > 0.01) moving = true;
         c.lerp(goal, k);
       });
