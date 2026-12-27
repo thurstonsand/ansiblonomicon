@@ -493,13 +493,14 @@ export async function loadRoom(json, id, room, tree) {
       this.panes = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
       this.panes.renderOrder = 4;
       mesh.add(this.panes);
-      this.tend = () => {};
+      // once a closed room is down to its bare floor there is nothing left of it to draw
+      this.tend = () => { const gone = uniforms.focus.value * (1 - inFocus.value) > 0.999; for (const o of [mesh, this.panes]) { if (gone) o.layers.disable(0); else o.layers.enable(0); } };
       if (id === room) { // a closet's floor is cleared with its room's
-        const cleared = { value: 0 }, bare = new THREE.Mesh(bareFloor(far, slabs, layers), new THREE.ShaderMaterial({ ...BARE, transparent: true, uniforms: { ...uniforms, opacity: cleared, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture } } }));
+        const { tend } = this, cleared = { value: 0 }, bare = new THREE.Mesh(bareFloor(far, slabs, layers), new THREE.ShaderMaterial({ ...BARE, transparent: true, uniforms: { ...uniforms, opacity: cleared, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture } } }));
         bare.position.y = 0.01;
         bare.renderOrder = 1;
         mesh.add(bare);
-        this.tend = () => { cleared.value = uniforms.opacity.value * uniforms.focus.value * (1 - inFocus.value); bare.visible = cleared.value > 0.01; };
+        this.tend = () => { tend(); cleared.value = uniforms.opacity.value * uniforms.focus.value * (1 - inFocus.value); bare.visible = cleared.value > 0.01; };
       }
       if (meta.mirrors) {
         const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
