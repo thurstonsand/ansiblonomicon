@@ -6,10 +6,13 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const FT = 1 / 12;
 export const CUT = 50;
 export const FULL = 98;
+// How high, in feet, an open room leaves the walls the viewer looks over and those of the other rooms, and what stands in the other rooms.
+export const OUTLINE = 0.15, PLAN = 0.04;
 const SILL = 30;
 const HEAD = 84;
 const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
-const MAX_LIGHTS = 24;
+/** How many lights can be on at once on one floor; the TV takes two. */
+export const MAX_LIGHTS = 40;
 const BRIGHTNESS = 2.1;
 /** The share of its full light a lamp gives at a brightness of 0 to 255. Its measured `curve`, where it has one, pairs settings with the watts drawn there. */
 const output = (curve, level) => {
@@ -65,16 +68,16 @@ const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1
 const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 46, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
 
 const vertexShader = `
-attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec3 low; uniform vec4 sides; uniform vec3 place;
+attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec4 sides; uniform vec3 place;
 varying vec3 vColor, vPos, vNormal, vWorld; varying float vKind;
 void main() {
   vec3 q = position;
-  float top = mix(cut, low.y, focus);
+  float top = mix(cut, ${OUTLINE}, focus);
   if (roof > 0.0) { // a wall of the open room, up to its ceiling unless the viewer looks over it
     vec4 lowered = walls * (1.0 - sides);
-    top = mix(cut, mix(roof, low.x, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
+    top = mix(cut, mix(roof, ${OUTLINE}, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
   }
-  if (roof < 0.0) q.y = min(q.y, mix(99.0, low.z, focus)); // stands in a room that is not the open one
+  if (roof < 0.0) q.y = min(q.y, mix(99.0, ${PLAN}, focus)); // stands in a room that is not the open one
   else if (kind > 6.5) q.y = top > ${(LOW / 12).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
   else if (kind > 5.5) q.y = top > ${(LOW / 12).toFixed(2)} ? min(q.y, top) : -0.4;
   else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(4)};
@@ -329,7 +332,7 @@ export class Floor {
     for (const g of parts) { const n = g.attributes.position.count; if (g.userData.rect || g.userData.stands) this.bounds.push({ ...g.userData, from, to: from + n }); from += n; }
     this.shell = raisable(mergeGeometries(parts));
     this.standing = this.mesh(this.shell);
-    for (const m of this.modeled.values()) { const { boards } = rooms[m.id]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
+    for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
     const panes = windows.map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff, "header"));
@@ -742,7 +745,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
   }
 
   setFocus(room) {
-    for (const m of this.modeled.values()) m.uniforms.inFocus.value = room === m.id ? 1 : 0;
+    for (const m of this.modeled.values()) m.uniforms.inFocus.value = room === m.room ? 1 : 0;
     this.raise(room);
     for (const fan of this.fans) fan.open.value = room === fan.room ? 1 : 0;
     const rects = this.data.slabs.filter((s) => s.room === room).slice(0, 6);
@@ -788,7 +791,9 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       }
       if (!sides.some(Boolean)) continue;
       const cx = x + w / 2, cz = z + d / 2;
-      [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]].forEach((past, i) => { if (past) sides[i] = 1; });
+      const past = [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]];
+      if (!past.some(Boolean) && ((sides[0] && sides[1]) || (sides[2] && sides[3]))) sides.fill(0); // a wall with the room on both sides stays up, as the room's own model of it does
+      past.forEach((is, i) => { if (is) sides[i] = 1; });
       const mx = middle((i) => position.getX(i), from, to), mz = middle((i) => position.getZ(i), from, to), step = height[2] > 99; // a ceiling this steep is a step, and a piece of wall is on one side of it
       const most = Math.min(...stops.filter(([a, b, c, e]) => mx > a && mx < a + c && mz > b && mz < b + e).map((s) => s[4]));
       // a wall that ends where the ceiling changes takes the height on its own side
@@ -828,7 +833,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const used = new Set(), homes = [];
     for (const m of this.modeled.values()) for (const c of m.uniforms.zoneColor.value) c.set(0, 0, 0);
     for (const m of this.modeled.values()) m.tend?.();
-    this.clear(this.uniforms.low.value.z < 0.1 && this.uniforms.focus.value > 0.5 ? this.raised : null);
+    this.clear(this.uniforms.focus.value > 0.5 ? this.raised : null);
     this.time = time;
     for (const update of this.updates) {
       const r = update(states, time, dt);
