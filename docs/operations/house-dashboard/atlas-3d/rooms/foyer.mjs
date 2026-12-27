@@ -18,6 +18,11 @@ export default {
     // the side walls stop at the alcoves' floors, and the front one at the round window
     floor.stops = [[640, 520, 38, 9, 95], [600, 636.5, 16, 130, 120.2], [745, 636.5, 8, 73, 120.2], [649, 700, 62, 12, 106]];
   },
+  lights: [
+    { entity: "light.foyer_chandelier", name: "Chandelier", icon: "mdi:chandelier", x: 679, y: 627, rgb: [255, 238, 224], bulb: { high: 147, watts: 60, size: 10 }, through: "landing" },
+    ...[[756.8, 662.6], [603.7, 662.6]].map(([x, y]) => ({ entity: "light.foyer_alcove_lights", name: "Alcove lights", icon: "mdi:ceiling-light", x, y, rgb: [255, 240, 196], bulb: { high: 166, watts: 13, size: 5, down: true }, through: "landing" })),
+    ...[[709, 402], [712, 489]].map(([x, y]) => ({ entity: "light.foyer_hallway_lights", name: "Hallway lights", icon: "mdi:light-recessed", x, y, rgb: [255, 232, 190], bulb: { high: 94.5, watts: 5, size: 2.4, down: true } })),
+  ],
   at: { "climate.foyer_main_floor_thermostat": [659.7, 381.7, 56.4, 1], "lock.foyer_front_door": [680, 706.4] },
   views: {
     open: [14, "none"], morning: [9, "none"], evening: [17, "none"], night: [20, ""],
@@ -26,6 +31,7 @@ export default {
     "p-stairs": [15, "none", { stand: [[715, 62, 668], [625, 60, 560], 66] }], "p-well": [15, "none", { stand: [[712, 60, 520], [675, 125, 700], 66] }],
     "p-table": [15, "none", { stand: [[735, 60, 640], [662, 28, 565], 56] }], "p-bedroom": [15, "none", { stand: [[700, 60, 470], [655, 50, 385], 62] }],
     mirror: [15, "none", { stand: [[735, 60, 520], [668, 32, 543], 50] }], racks: [14, "none", { look: [730, 12, 697, 1.0, 3.3, 8] }], coats: [14, "none", { stand: [[668, 58, 625], [628, 34, 702], 55] }],
+    "n-chandelier": [23, "chandelier", { stand: [[705, 178, 530], [684, 98, 704], 67.3] }], "n-garage": [23, "alcove", { stand: [[672, 60, 668], [606, 128, 662], 67.3] }], "n-nook": [23, "alcove", { stand: [[690, 60, 668], [756, 128, 662], 67.3] }], "n-hall": [23, "hallway", { stand: [[714, 58, 590], [708, 88, 380], 67.3] }],
     top: [14, "none", { look: [630, 100, 495, 0.86, 0.6, 12] }],
     seam: [14, "none", { stand: [[668, 80, 560], [747, 100, 610], 72] }], nook: [14, "none", { stand: [[668, 64, 668], [760, 50, 671], 72] }], passage: [14, "none", { stand: [[697, 66, 410], [641, 50, 400], 62] }], chandelier: [14, "none", { stand: [[712, 125, 560], [679, 140, 627], 55] }], rug: [14, "none", { look: [698, 0, 610, 0.5, 0.2, 17] }], mat: [14, "none", { look: [692, 0, 691, 0.5, 0.1, 8] }],
   },

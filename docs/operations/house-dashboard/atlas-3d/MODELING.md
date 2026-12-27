@@ -39,6 +39,13 @@ A light added to Home Assistant after the plan was measured goes in the room fil
 
 To match a light to its photos, list it in the room file's `lamps`: `curve` pairs brightness settings with the watts the light draws there, for a switch that does not dim evenly, `segments` gives each of its color zones its own white, and `rgb` the white of a light without zones. A light in `lights` takes its `rgb` there. `rooms/main_floor_w_i_c.mjs` has the first two, for a switch that runs two different fixtures.
 
+A light photographed at night before Home Assistant has it gets a stand-in entity, `["onoff"]` in `model/modes.json`. `rooms/foyer.mjs` and `rooms/landing.mjs` use these extra values:
+
+- **`bulb`**: `{ high, watts, size, down }`, its height above the floor, power and radius in inches, and `down` for a flat lens in a ceiling. Every room the light reaches then traces the same lamp. The room it hangs in builds its own only when one plain emitter is not enough, as for twelve candles.
+- **`through`**: the room on the other storey that it also lights, through an open stairwell.
+
+Repeat an entry with another `x` and `y` for each further fixture on the same switch. In `model/ROOM.py`, `WHITE = 2` suits a room with bulbs within a foot of a wall: it keeps the bright patches from flattening.
+
 ## Mirrors, glass and tile
 
 `model/main_bath.py` uses all of these.
