@@ -116,3 +116,13 @@ It stands in the breakfast nook from the day after Thanksgiving through January 
 The tree is not in the nook's bake. `model/tree.py` writes it as `dist/tree/full.glb` for the open room and `far.glb` for floor views, and the page lights it live and gives it its own shadows. Only the glow of its lights on the room is baked, as a layer like any other lamp's, traced with a stand-in tree that no other layer sees. Out of season the page drops its fixture, light, control and scene before anything is built, and never downloads it.
 
 Hue scatters a scene's five colors over the string at random, so each bulb in `model/tree.py` has one of the five places in the light's `segments`, and the branches take color from the bulbs beside them. The room gets one color from all of them, weighted toward blue because that is how it looks in a photo with only the tree on.
+
+## The garage
+
+`garage.js` moves what moves there. The overhead door follows `cover.garage_door` at its real pace, 13 seconds up and 14.3 down, and stops wherever `current_position` says. Each car shows while its parking sensor is on. The charger's cable runs to the Tesla only while the car is both parked and plugged in, because the cable sensor belongs to the car and also reports other chargers.
+
+On trash day, and more dimly the evening before, the cart that goes out glows where it stands: the green lid for recycling, the tan one for garbage. `?trash=` picks how: `rim`, the default, puts a strip of light under the lid, `lantern` one inside the cart, and `under` one beneath it. The light each throws on the room is baked like a lamp's.
+
+## Credits
+
+The Tesla is adapted from [Tesla M3 model](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by wintrez, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): refitted to a 2023 Model 3 Performance and repainted, with new materials and fewer triangles.

@@ -13,10 +13,10 @@ export default async ({ open, run }) => {
     check(name, "triangles", await run("atlas.info.render.triangles")); check(name, "draws", await run("atlas.info.render.calls"));
   }
   
-  /** Files plus the four heaviest sun positions of each room, the most a page blends at once. */
+  /** Files plus the four heaviest sun positions of each room, the most a page blends at once; a room with a door to the outside has a second set with it open. */
   const download = (view, what, files, rooms, folder) => {
     let bytes = files.reduce((sum, f) => sum + zlib.gzipSync(fs.readFileSync(`dist/${f}`), { level: 4 }).length, 0);
-    for (const r of rooms) bytes += JSON.parse(fs.readFileSync(`dist/${r}/room.json`)).sun.at.map((s) => fs.statSync(`dist/${r}/${folder}/${s.file}`).size).sort((a, b) => b - a).slice(0, 4).reduce((a, b) => a + b, 0);
+    for (const r of rooms) for (const { at } of [JSON.parse(fs.readFileSync(`dist/${r}/room.json`))].flatMap((m) => [m.sun, m.sunOpen ?? []].flat())) bytes += at.map((s) => fs.statSync(`dist/${r}/${folder}/${s.file}`).size).sort((a, b) => b - a).slice(0, 4).reduce((a, b) => a + b, 0);
     check(view, what, +(bytes / 1e6).toFixed(1));
   };
   // the page opens with the main floor; pets and the other floors' rooms follow

@@ -20,6 +20,7 @@ import house
 from kit import *
 from lights import lamps, papers, switch, zones
 import lights
+from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 import numpy as np
 from PIL import Image
@@ -166,6 +167,12 @@ for o in panes:
     o.hide_render = o.data.materials[0].name != "stain"
 for g in glows:
     g.visible_diffuse = g.visible_shadow = g.name in {"glow:" + e for e in papers}
+# what comes and goes is built apart from the room, each thing on its own
+moving = R.moves() if hasattr(R, "moves") else {}
+for _, _, clear in moving.values():
+    for o in clear:
+        o.hide_render = True
+SUNK = json.load(open("dist/house.json"))["rooms"][NAME].get("sunk", 0)
 lights.elsewhere(floor)
 for o in only.values():
     o.hide_render = True
@@ -270,47 +277,131 @@ def cull(o):
 
 
 cull(room)
-room.data.uv_layers.new(name="light")
-bpy.ops.object.mode_set(mode="EDIT")
-bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.uv.smart_project(
-    angle_limit=math.radians(60),
-    island_margin=1.5 / SIZE,
-    area_weight=0,
-    correct_aspect=False,
+
+
+def own_normals(o):
+    """Gives a surface back the normals it was fitted with, which its triangles only approximate."""
+    own = o.data.attributes.get("own")
+    if own:
+        v = np.empty(len(own.data) * 3, np.float32)
+        own.data.foreach_get("vector", v)
+        o.data.normals_split_custom_set(v.reshape(-1, 3).tolist())
+
+
+def one(name, objects):
+    """Joins one moving thing's pieces."""
+    if any("own" in o.data.attributes for o in objects):
+        for o in objects:
+            if "own" not in o.data.attributes:
+                v = np.empty(len(o.data.loops) * 3, np.float32)
+                o.data.corner_normals.foreach_get("vector", v)
+                o.data.attributes.new("own", "FLOAT_VECTOR", "CORNER").data.foreach_set(
+                    "vector", v
+                )
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objects:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    if len(objects) > 1:
+        bpy.ops.object.join()
+    objects[0].name = name
+    own_normals(objects[0])
+    return objects[0]
+
+
+movers = {n: one(f"move_{n}", objects) for n, (_, objects, _) in moving.items()}
+move_panes = {
+    n: one(f"moveglass_{n}", clear) for n, (_, _, clear) in moving.items() if clear
+}
+kinds = {n: kind for n, (kind, _, _) in moving.items()}
+cars, doors, props = (
+    [movers[n] for n in movers if kinds[n] == k] for k in ("car", "door", "prop")
 )
-bpy.ops.uv.average_islands_scale()
-bpy.ops.uv.pack_islands(margin=1.5 / SIZE, rotate=True)
-bpy.ops.object.mode_set(mode="OBJECT")
+solid, all_of = [room, *doors], [room, *movers.values()]
+
+
+def unwrap(objects, size, **more):
+    """One atlas for all of them."""
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objects:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(
+        angle_limit=math.radians(60), island_margin=1.5 / size, area_weight=0, **more
+    )
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(margin=1.5 / size, rotate=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def stage(shown=(), ajar=0, out=False):
+    """Sets which cars are parked, how far the door is open, and whether the loose props are out."""
+    for o in cars:
+        o.hide_render = o not in shown
+    for o in props:
+        o.hide_render = not out
+    for n, o in movers.items():
+        if kinds[n] == "door":
+            o.matrix_world = R.pose(n, ajar)
+
+
+for o in all_of:
+    for layer in list(o.data.uv_layers):  # round pieces come with their own
+        o.data.uv_layers.remove(layer)
+    o.data.uv_layers.new(name="light")
+unwrap(all_of, SIZE, correct_aspect=False)
 room.data.calc_loop_triangles()
 print("room triangles", len(room.data.loop_triangles))
 # the shell behind each kept surface would shade it, so the room's own surfaces sit just in front of it
 im = bpy.data.images.new("bake", SIZE, SIZE, float_buffer=True, alpha=False)
-for m in room.data.materials:
+for m in {m.name: m for o in all_of for m in o.data.materials}.values():
     n = m.node_tree.nodes.new("ShaderNodeTexImage")
     n.image = im
     m.node_tree.nodes.active = n
 
 
-def bake(kind="DIFFUSE", o=room, im=im):
+def bake(kind="DIFFUSE", objects=None, im=im, add=False):
+    if objects is None:
+        return gather(kind)
     t = time.time()
     bpy.ops.object.select_all(action="DESELECT")
-    bpy.context.view_layer.objects.active = o
-    o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[0]
+    for o in objects:
+        o.select_set(True)
     side = im.size[0]
     if kind == "DIFFUSE":
         bpy.ops.object.bake(
-            type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=0
+            type="DIFFUSE",
+            pass_filter={"DIRECT", "INDIRECT"},
+            margin=0,
+            use_clear=not add,
         )
     elif kind == "BOUNCE":
-        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"INDIRECT"}, margin=0)
+        bpy.ops.object.bake(
+            type="DIFFUSE", pass_filter={"INDIRECT"}, margin=0, use_clear=not add
+        )
     elif kind == "NORMAL":
-        bpy.ops.object.bake(type="NORMAL", normal_space="OBJECT", margin=0)
+        bpy.ops.object.bake(
+            type="NORMAL", normal_space="OBJECT", margin=0, use_clear=not add
+        )
     else:
-        bpy.ops.object.bake(type=kind, margin=0)
+        bpy.ops.object.bake(type=kind, margin=0, use_clear=not add)
     a = np.empty(side * side * 4, np.float32)
     im.pixels.foreach_get(a)
     return a.reshape(side, side, 4)[::-1, :, :3].copy(), time.time() - t
+
+
+def gather(kind="DIFFUSE", ajar=0):
+    """The room as it is with the cars away, and the cars as they stand in it. The second bake keeps what the first wrote."""
+    stage((), ajar)
+    a, s = bake(kind, solid)
+    if len(all_of) > len(solid):
+        stage(cars, ajar, True)
+        a, t = bake(kind, cars + props, add=True)
+        s += t
+    return a, s
 
 
 def shifted(a, dy, dx):
@@ -408,18 +499,24 @@ normal, _ = bake("NORMAL")
 normal = normal * 2 - 1
 S.cycles.samples = SAMPLES
 covered = np.abs(position).sum(-1) > 1e-6
-texel = math.sqrt(sum(p.area for p in room.data.polygons) / covered.sum())
+theirs = np.zeros_like(covered)  # the texels of what comes and goes
+if cars + props:
+    stage((), 0)
+    theirs = covered & ~(np.abs(bake("POSITION", solid)[0]).sum(-1) > 1e-6)
+texel = math.sqrt(sum(p.area for o in all_of for p in o.data.polygons) / covered.sum())
 print("texel inches", round(texel / IN, 2), "used", round(covered.mean(), 2))
-layers, blob, far_blob = [], [], []
+layers, blob, far_blob, unpacked = [], [], [], {}
 shares, far_shares = [], []
 
 
-def store(name, a):
+def store(name, a, top=None):
     # what falls on each paper shade, read from the surfaces around it
     near = {e: round(float(a[beside[e]].mean()), 5) for e in papers}
     # square root keeps the dark steps fine enough for 8 bits
-    top = float(np.percentile(a[a > 0], 99.98))
-    top = min(top, WHITE or top)
+    if not top:
+        top = float(np.percentile(a[a > 0], 99.98))
+        top = min(top, WHITE or top)
+    unpacked[name] = a
     layers.append({"id": name, "scale": round(top, 5), "near": near})
     pack = lambda a: np.round(255 * np.sqrt(np.clip(a / top, 0, 1))).astype(np.uint8)
     blob.append(pack(a))
@@ -433,6 +530,8 @@ world.light_settings.distance = getattr(R, "NEAR", 36) * IN
 a, s = bake("AO")
 # texels buried where two pieces meet carry no light and would bleed out as dark dashes; a narrow gap is only dim, and its light is real
 seen = covered & (near > 0.04)
+# a car's panel gaps are thinner than a texel, and its paint would carry their shadow in beads: they are drawn dark instead
+seen &= ~theirs | (near > 0.7)
 # what faces a wall within OPEN_BACKS inches shows once that wall is lowered, so it gets the light an upright surface out in the room has
 against = np.zeros_like(covered)
 if getattr(R, "OPEN_BACKS", False):
@@ -458,10 +557,10 @@ if getattr(R, "OPEN_BACKS", False):
 seen &= ~against
 exposed = seen & (a.mean(-1) > 0.5) & (np.abs(normal[..., 2]) < 0.3)
 print("buried", round(float((covered & ~seen).sum() / covered.sum()), 3))
-tree = cKDTree(position[seen])
-gap, neighbours = tree.query(
-    position[seen], k=56, distance_upper_bound=3 * IN, workers=8
-)
+# a parked car's tires must not shade the floor they stand on, which shows when it is gone: cars and room take no light from each other
+apart = np.concatenate((position, theirs[..., None] * 10.0), -1)
+tree = cKDTree(apart[seen])
+gap, neighbours = tree.query(apart[seen], k=56, distance_upper_bound=3 * IN, workers=8)
 alone = ~np.isfinite(gap)
 neighbours = np.where(alone, np.arange(len(gap))[:, None], neighbours)
 facing = np.clip((normal[seen][neighbours] * normal[seen][:, None]).sum(-1), 0, 1)
@@ -470,7 +569,7 @@ weights = np.where(alone, 0, np.exp(-((gap / (1.3 * IN)) ** 2)) * facing**12).as
 )
 weights[:, 0] = np.maximum(weights[:, 0], 1e-4)
 # a dark cranny borrows from a surface that faces its way, even two feet off, before one hidden just behind it that faces another
-place = np.concatenate((position, normal * 24 * IN), -1)
+place = np.concatenate((apart, normal * 24 * IN), -1)
 _, nearest = cKDTree(place[seen]).query(place[covered & ~seen], workers=8)
 places = position[..., [0, 1, 2]] / IN
 beside = {
@@ -528,39 +627,42 @@ def slim(o, goal, smallest=5, close=False):
     return o
 
 
+far_moves = {
+    n: slim(o, getattr(R, "FAR_MOVES", {}).get(n, 400), 1.5) for n, o in movers.items()
+}
+for o in far_moves.values():
+    own_normals(o)
 far = slim(room, FAR_TRIANGLES, *((2, True) if hasattr(R, "CLOSE") else ()))
 far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
 far_loose = [slim(o, 900, 1) for o in loose]
-bpy.ops.object.select_all(action="DESELECT")
-bpy.context.view_layer.objects.active = far
-far.select_set(True)
-bpy.ops.object.mode_set(mode="EDIT")
-bpy.ops.mesh.select_all(action="SELECT")
-bpy.ops.uv.smart_project(
-    angle_limit=math.radians(60), island_margin=1.5 / FAR, area_weight=0
-)
-bpy.ops.uv.average_islands_scale()
-bpy.ops.uv.pack_islands(margin=1.5 / FAR, rotate=True)
-bpy.ops.object.mode_set(mode="OBJECT")
+fars = [far, *far_moves.values()]
+unwrap(fars, FAR)
 far_im = bpy.data.images.new("far", FAR, FAR, float_buffer=True, alpha=False)
 slots = [
     n
-    for m in room.data.materials
+    for m in {m.name: m for o in all_of for m in o.data.materials}.values()
     for n in m.node_tree.nodes
     if n.type == "TEX_IMAGE" and n.image == im
 ]
-far.hide_render = False
+for o in fars:
+    o.hide_render = False
 S.cycles.samples = 1
 for n in slots:
     n.image = far_im
-far_position, _ = bake("POSITION", far, far_im)
-far_normal, _ = bake("NORMAL", far, far_im)
+far_position, _ = bake("POSITION", fars, far_im)
+far_ours, _ = bake(
+    "POSITION", [far, *(far_moves[n] for n in movers if kinds[n] == "door")], far_im
+)
+far_theirs = (np.abs(far_position).sum(-1) > 1e-6) & ~(np.abs(far_ours).sum(-1) > 1e-6)
+far_normal, _ = bake("NORMAL", fars, far_im)
 for n in slots:
     n.image = im
 S.cycles.samples = SAMPLES
-far.hide_render = True
+for o in fars:
+    o.hide_render = True
 far_covered = np.abs(far_position).sum(-1) > 1e-6
-gap, far_from = tree.query(far_position[far_covered], k=48, workers=8)
+far_apart = np.concatenate((far_position, far_theirs[..., None] * 10.0), -1)
+gap, far_from = tree.query(far_apart[far_covered], k=48, workers=8)
 facing = np.clip(
     (normal[seen][far_from] * (far_normal[far_covered] * 2 - 1)[:, None]).sum(-1), 0, 1
 )
@@ -596,12 +698,35 @@ def divide(parts):
     far_shares.append(pack([thin(p) for p in parts]))
 
 
+def vary(name, kind):
+    """What moving things change of a layer: the layer again with the door open, and the share of the light each car leaves the room when only it is parked. Dividing the two lets the page put any mix of them together."""
+    if doors:
+        store(f"{name}:open", smooth(gather(kind, 1)[0]))
+    for ajar, tail in (
+        ((0, ""), (1, ":open")) if doors and name == "sky" else ((0, ""),)
+    ):
+        without = unpacked[name + tail]
+        for n, o in movers.items():
+            if kinds[n] != "car":
+                continue
+            stage((o,), ajar)
+            shaded = bake(kind, solid)[0]
+            shaded[theirs] = without[theirs][:, None]
+            shaded = smooth(shaded)
+            least = 0.02 * float(without[seen].mean())
+            left = spread(np.where(theirs, 1, (shaded + least) / (without + least)), 24)
+            store(f"{n}:{name}{tail}", np.clip(left, 0, 1.5), 1.5)
+
+
 store("ao", smooth(a))
 print("ao", round(s, 1))
 sky.inputs[1].default_value = 1
 a, s = bake()
 a = smooth(a)
 store("sky", a)
+if moving:  # the page looks for the ambient and the sky in the first two layers
+    vary("ao", "AO")
+    vary("sky", "DIFFUSE")
 sky.inputs[1].default_value = 0
 print("sky", round(s, 1), a.mean())
 for e in lamps:
@@ -609,7 +734,8 @@ for e in lamps:
         o.hide_render = e != k
     switch(e, True)
     S.cycles.samples = 2
-    probe = bake()[0].mean()
+    stage()
+    probe = bake(objects=[room])[0].mean()
     S.cycles.samples = SAMPLES
     if probe < 0.0008:
         switch(e, False)
@@ -628,6 +754,8 @@ for e in lamps:
         store(e, a)
         if e in zones:
             divide(parts)
+        elif moving and e.startswith("light."):
+            vary(e, "DIFFUSE")
     switch(e, False)
 
 
@@ -656,7 +784,7 @@ shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT + "/sun/far")
 if hasattr(R, "STAIN"):
     R.picture().save(f"{OUT}/{R.STAIN['image']}", quality=92, method=6)
-suns = []
+suns, suns_open = [], []
 S.cycles.samples = max(64, SAMPLES // 2)
 for r, dec in enumerate(DECS):
     for c, hour in enumerate(HOURS):
@@ -666,30 +794,31 @@ for r, dec in enumerate(DECS):
         sun.rotation_euler = (
             Vector((v[0], -v[1], v[2])).to_track_quat("Z", "Y").to_euler()
         )
-        a, s = bake("BOUNCE")
-        a = smooth(a * math.pi, True)
-        top = max(1e-4, float(np.percentile(a[seen], 99.8)))
-        name = f"{r}-{c}.webp"
-        for folder, light in (
-            (OUT + "/sun/", a),
-            (OUT + "/sun/far/", np.stack([thin(a[..., i]) for i in range(3)], -1)),
-        ):
-            Image.fromarray(
-                np.round(255 * np.sqrt(np.clip(light / top, 0, 1))).astype(np.uint8)
-            ).save(folder + name, quality=88, method=4)
-        suns.append(
-            {
-                "row": r,
-                "column": c,
-                "file": name,
-                "scale": round(top, 5),
-                "near": {
-                    e: [round(float(x), 5) for x in a[beside[e]].mean(0)]
-                    for e in papers
-                },
-            }
-        )
-        print("sun", dec, hour, round(s, 1), "mean", a[seen].mean(0).round(4))
+        for ajar, tail in ((0, ""), (1, "open-")) if doors else ((0, ""),):
+            a, s = gather("BOUNCE", ajar)
+            a = smooth(a * math.pi, True)
+            top = max(1e-4, float(np.percentile(a[seen], 99.8)))
+            name = f"{tail}{r}-{c}.webp"
+            for folder, light in (
+                (OUT + "/sun/", a),
+                (OUT + "/sun/far/", np.stack([thin(a[..., i]) for i in range(3)], -1)),
+            ):
+                Image.fromarray(
+                    np.round(255 * np.sqrt(np.clip(light / top, 0, 1))).astype(np.uint8)
+                ).save(folder + name, quality=88, method=4)
+            (suns_open if ajar else suns).append(
+                {
+                    "row": r,
+                    "column": c,
+                    "file": name,
+                    "scale": round(top, 5),
+                    "near": {
+                        e: [round(float(x), 5) for x in a[beside[e]].mean(0)]
+                        for e in papers
+                    },
+                }
+            )
+            print("sun", dec, hour, tail, round(s, 1), "mean", a[seen].mean(0).round(4))
 if (
     not shares
 ):  # no gradient light reaches this room; the page still wants a layer to read
@@ -719,18 +848,45 @@ json.dump(
         "far": FAR,
         "layers": layers,
         "sun": {"decs": DECS, "hours": HOURS, "at": suns},
+        "sunOpen": {"decs": DECS, "hours": HOURS, "at": suns_open}
+        if suns_open
+        else None,
+        "sunk": SUNK,
+        "moves": kinds,
+        "motion": getattr(R, "MOTION", None),
     },
     open(OUT + "/room.json", "w"),
 )
-for m in room.data.materials:
+stage(cars, 0, True)
+for m in {m.name: m for o in all_of for m in o.data.materials}.values():
     m.node_tree.nodes.remove(m.node_tree.nodes.active)
+lowered = set()
 for name, objects in (
-    ("full", (room, *glows, *loose, *panes)),
-    ("far", (far, *far_glows, *far_loose, *(o for o in panes if not o.hide_render))),
+    ("full", (room, *glows, *loose, *panes, *movers.values(), *move_panes.values())),
+    (
+        "far",
+        (
+            far,
+            *far_glows,
+            *far_loose,
+            *(o for o in panes if not o.hide_render),
+            *far_moves.values(),
+            *move_panes.values(),
+        ),
+    ),
 ):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objects:
         o.select_set(True)
+        # full versions of what moves are named after it, and so are the light ones
+        if o in far_moves.values():
+            n = next(n for n in far_moves if far_moves[n] == o)
+            movers[n].name, o.name = f"full_{n}", f"move_{n}"
+        o.matrix_world = (
+            Matrix.Translation((0, 0, (0 if o in lowered else -SUNK) * IN))
+            @ o.matrix_world
+        )
+        lowered.add(o)
     bpy.ops.export_scene.gltf(
         filepath=f"{OUT}/{name}.glb",
         use_selection=True,

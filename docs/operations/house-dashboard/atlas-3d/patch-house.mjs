@@ -32,6 +32,8 @@ for (const { id, room } of rooms) {
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
   if (room.within) house.rooms[id].within = room.within;
   if (room.boards) house.rooms[id].boards = room.boards;
+  if (room.sunk) house.rooms[id].sunk = room.sunk;
+  Object.assign(house.entities, room.entities);
   room.plan?.({ floor, slab, walls: redraw(floor.walls), windows: redraw(floor.windows), doors: redraw(floor.doors), slabs: redraw(floor.slabs, (s) => s.rect) });
   // an entity with several fixtures lists a spot for each, in the plan's order
   for (const [entity, at] of Object.entries(room.at ?? {})) {

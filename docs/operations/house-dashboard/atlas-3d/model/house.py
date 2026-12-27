@@ -187,7 +187,11 @@ def build(room):
     ]
     height = lambda r: house["rooms"][r].get("ceiling", FULL)
     own = next(f for f in house["floors"] if f["id"] == house["rooms"][room]["floor"])
-    base = {"basement": DOWN, "main": 0, "second": UP}[own["id"]]
+    base = {"basement": DOWN, "main": 0, "second": UP}[own["id"]] - house["rooms"][
+        room
+    ].get("sunk", 0)
+    # a floor lower than the rest of its storey, such as the garage's
+    sunk = lambda r: house["rooms"][r].get("sunk", 0)
     shell = []
 
     def rect(r, y0, y1, mat):
@@ -229,11 +233,16 @@ def build(room):
                     )
                 )
                 continue
-            rect(w, y, y + UP, "wall")
+            rect(w, y or -max(map(sunk, house["rooms"])) - 3, y + UP, "wall")
         for w in floor["windows"]:
             if y and w[1] == 182.8 and w[0] > 700:
                 continue
-            rect(span(w), y, y + (w[4] if len(w) > 4 else SILL), "wall")
+            rect(
+                span(w),
+                y or -max(map(sunk, house["rooms"])) - 3,
+                y + (w[4] if len(w) > 4 else SILL),
+                "wall",
+            )
             head = w[5] if len(w) > 5 else HEAD
             if head < FULL:
                 rect(span(w), y + head, y + UP, "wall")
@@ -244,7 +253,9 @@ def build(room):
                 y + d[4]
                 if len(d) > 4
                 else y
-                if d[1] > 700 or (d[0] == d[2] and d[0] < 360)
+                if d[1] > 700
+                # the garage models its own door, which can stand open
+                or (d[0] == d[2] and d[0] < 360 and room != "garage")
                 else y + HEAD,
                 y + UP,
                 "wall",
@@ -267,7 +278,8 @@ def build(room):
 
     for s in main["slabs"]:
         r = grown(s["rect"])
-        rect(r, -6, -0.05, "floor")
+        low = sunk(s["room"])
+        rect(r, -6 - low, -0.05 - low, "floor")
         if not gabled(main, s) and s["room"] not in (
             "wood_deck",
             "covered_deck",
@@ -286,7 +298,13 @@ def build(room):
         if (
             s["room"] == "landing"
         ):  # over the foyer, which has no ceiling of its own above
-            rect(s["rect"], FULL - 0.5, UP - 0.05, "floor")
+            # it also reaches over a corner of the garage, whose ceiling is a little higher
+            rect(
+                s["rect"],
+                FULL + (0.5 if room == "garage" else -0.5),
+                UP - 0.05,
+                "floor",
+            )
         if height(s["room"]) != FULL and not gabled(second, s):
             x, z, w, d = s["rect"]
             rect(

@@ -99,10 +99,20 @@ stand("main", modeled);
 const caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), casting = new THREE.Scene(), roomCasting = new THREE.Scene();
 const roomCaster = new THREE.Mesh(undefined, caster), treeCaster = new THREE.Mesh(undefined, caster), roomShadowMatrix = new THREE.Matrix4();
 roomCasting.add(roomCaster, treeCaster);
+const strays = [];
 function shade(f) {
   const add = (to, geometry) => { const mesh = new THREE.Mesh(geometry, caster); mesh.position.y = STOREY[f.id]; to.add(mesh); }, walls = f.casters();
   for (const to of [casting, roomCasting]) add(to, walls);
-  for (const m of f.modeled.values()) for (const g of [m.far.surface, m.far.loose.tree]) if (g) add(casting, g);
+  for (const m of f.modeled.values()) {
+    for (const g of [m.far.surface, m.far.loose.tree]) if (g) add(casting, g);
+    // what comes and goes casts from wherever it is now; seen from close by, its shadow needs the shape that is drawn
+    for (const [name, body] of Object.entries(m.moves)) for (const to of [casting, roomCasting]) {
+      const own = new THREE.Mesh(m.far.moves[name].surface, caster), base = new THREE.Matrix4().makeTranslation(0, STOREY[f.id], 0);
+      own.matrixAutoUpdate = false;
+      to.add(own);
+      strays.push(() => { own.visible = body.visible; own.matrix.multiplyMatrices(base, body.matrix); own.matrixWorldNeedsUpdate = true; if (to === roomCasting) { own.visible &&= dressed === m; own.geometry = m.shown.moves[name].surface; } });
+    }
+  }
 }
 shade(floors.main);
 let dressed = null; // the modeled room drawn in full
@@ -118,6 +128,7 @@ function cast(target, scene, matrix, center, half, direction) {
   renderer.setRenderTarget(null);
 }
 function castShadow(direction) {
+  for (const place of strays) place();
   cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(55, 4, 38), 62, direction);
   if (dressed) {
     const { floor } = house.rooms[dressed.room], box = floors[floor].roomBox(dressed.room), size = box.getSize(new THREE.Vector3());
@@ -373,7 +384,7 @@ function news() {
   const door = (lock, contact, name) => { if (states[contact].state === "on") say(lock, 100, "door", `${name} open`, true); else if (states[lock].state !== "locked") say(lock, 90, "unlocked", `${name} unlocked`, true); };
   door(DOOR, OPEN, "Front door");
   door("lock.basement_door", "binary_sensor.basement_door_contact", "Basement door");
-  if (states[GARAGE].state !== "closed") say(GARAGE, 95, "cover", "Garage open", true);
+  if (states[GARAGE].state !== "closed") say(GARAGE, 95, "cover", `Garage ${states[GARAGE].state}`, true);
   for (const f of house.floors.flatMap((d) => d.fixtures)) {
     const s = states[f.entity];
     if (f.entity.startsWith("vacuum.") && s.state === "cleaning") say(f.entity, 60, "robot", "Matic cleaning");
@@ -415,11 +426,20 @@ for (const id of ORDER) {
 function tapDevice(id) {
   const s = states[id], domain = id.split(".")[0];
   if (domain === "lock") call(s.state === "locked" ? "lock.unlock" : "lock.lock", id, { state: s.state === "locked" ? "unlocked" : "locked" });
-  else if (domain === "cover") call("cover.toggle", id, { state: s.state === "closed" ? "open" : "closed" });
+  else if (domain === "cover") operate(id);
   else if (domain === "switch") call("switch.toggle", id, { state: s.state === "on" ? "off" : "on" });
   else if (domain === "media_player") call("media_player.media_play_pause", id, { state: s.state === "playing" ? (id === TV ? "off" : "idle") : "playing" });
   else if (domain === "vacuum") call(s.state === "cleaning" ? "vacuum.return_to_base" : "vacuum.start", id, { state: s.state === "cleaning" ? "docked" : "cleaning" });
   else openRoom(anchors.find((a) => a.key === id).room);
+}
+/** The garage door as Home Assistant reports it: on its way for as long as it takes, then there. Tapping it while it moves stops it. */
+let arriving;
+function operate(id) {
+  const s = states[id], moving = s.state.endsWith("ing"), opens = s.state === "closed";
+  clearTimeout(arriving);
+  if (moving) return call("cover.stop", id, { state: "open", current_position: floors.main.ajar() });
+  call(`cover.${opens ? "open" : "close"}_cover`, id, { state: opens ? "opening" : "closing", current_position: undefined });
+  arriving = setTimeout(() => { set(id, { state: opens ? "open" : "closed", current_position: opens ? 100 : 0 }); refresh(); }, STILL || reduced.matches ? 0 : opens ? 130 * (100 - floors.main.ajar()) : 143 * floors.main.ajar());
 }
 const rank = (a) => (active.has(a.key) ? 1e10 + active.get(a.key).rank : a.device ? 1e8 : (a.area || 0) + (a.room && lit(a.room) ? 1e9 : a.room && house.rooms[a.room].lights.length ? 5e8 : 0));
 function placeTags() {
@@ -561,16 +581,20 @@ function refresh() {
 // ---- testing drawer, opened from ?test: pretend it is another hour, another sky, or that something happened
 const is = (id, state) => states[id].state === state;
 const flip = (id, on, off) => set(id, { state: is(id, on) ? off : on });
+const CABLE = "binary_sensor.nausea_charge_cable", TRASH = "sensor.trash_pickup_reminder", plug = (state) => { set(CABLE, { state }); set("cover.nausea_charge_port_door", { state: state === "on" ? "open" : "closed" }); };
 const SIMS = {
   "Front door": { on: () => is(OPEN, "on"), go: () => { const open = is(OPEN, "on"); set(OPEN, { state: open ? "off" : "on" }); set(DOOR, { state: open ? "locked" : "unlocked" }); } },
   Visitor: { on: () => !!pretend.seen, go: () => { pretend.seen = pretend.seen ? 0 : Date.now(); answer(); } },
   Package: { on: () => !!pretend.parcel, go: () => { pretend.parcel = pretend.parcel ? 0 : Date.now(); answer(); } },
-  Garage: { on: () => is(GARAGE, "open"), go: () => flip(GARAGE, "open", "closed") },
+  Garage: { on: () => !is(GARAGE, "closed"), go: () => { clearTimeout(arriving); set(GARAGE, { current_position: undefined }); flip(GARAGE, "closed", "open"); } },
   TV: { on: () => is(TV, "playing"), go: () => flip(TV, "playing", "off") },
   Music: { on: () => is(POD, "playing"), go: () => { flip(POD, "playing", "idle"); states[POD].rgb = [255, 120, 70]; } },
   Matic: { on: () => is(MATIC, "cleaning"), go: () => flip(MATIC, "cleaning", "docked") },
-  Charging: { on: () => is(CHARGE, "charging"), go: () => flip(CHARGE, "charging", "complete") },
+  Charging: { on: () => is(CHARGE, "charging"), go: () => { flip(CHARGE, "charging", "complete"); if (is(CHARGE, "charging")) plug("on"); } },
+  "Plugged in": { on: () => is(CABLE, "on"), go: () => { plug(is(CABLE, "on") ? "off" : "on"); if (is(CABLE, "off")) set(CHARGE, { state: "disconnected" }); } },
   Heating: { on: () => states[THERMOSTATS[0]].action === "heating", go: () => { const to = SIMS.Heating.on() ? 71 : 74; for (const t of THERMOSTATS) { states[t].state = "heat"; aim(states[t], "temperature", to); } } },
+  "Beetle away": { on: () => is("binary_sensor.garage_beetle_parked", "off"), go: () => flip("binary_sensor.garage_beetle_parked", "off", "on") },
+  ...Object.fromEntries([["Garbage today", "today", ["Garbage"]], ["Recycling today", "today", ["Recycling"]], ["Both tomorrow", "tomorrow", ["Garbage", "Recycling"]]].map(([name, state, types]) => [name, { on: () => is(TRASH, state) && states[TRASH].pickup_types.join() === types.join(), go: () => set(TRASH, SIMS[name].on() ? { state: "hidden", pickup_types: [] } : { state, pickup_types: types }) }])),
   "Tesla away": { on: () => is("binary_sensor.garage_tesla_parked", "off"), go: () => flip("binary_sensor.garage_tesla_parked", "off", "on") },
 };
 const SKIES = { Clear: ["sunny", 0], Broken: ["partlycloudy", 45], Overcast: ["cloudy", 100], Rain: ["pouring", 100], Snow: ["snowy", 100], Storm: ["lightning-rainy", 100] };
@@ -732,6 +756,7 @@ function draw(time, dt) {
     const s = f.step(states, reduced.matches || STILL ? 1 : dt, unlit, time);
     if (s.moving) dirty = true;
     live ||= s.live;
+    if (s.recast && now.sun[0] > 0.002) castShadow(now.direction);
   }
   yard.group.visible = anim.yard.opacity > 0.01;
   yard.uniforms.opacity.value = anim.yard.opacity;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FUR, kindle, loadPet, petCoat } from "./pets.js";
 import { TREE, evergreen } from "./tree.js";
+import { garage } from "./garage.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const FT = 1 / 12;
@@ -210,27 +211,6 @@ const without = ([x, z, w, d], [hx, hz, hw, hd]) => {
 const rod = (x, z, r, y0, y1, color, top = r) =>
   paint(new THREE.CylinderGeometry(top * FT, r * FT, (y1 - y0) * FT, 20).translate(x * FT, ((y0 + y1) / 2) * FT, z * FT), color);
 
-const profile = (points, width, color) => {
-  const shape = new THREE.Shape();
-  shape.moveTo(points[0][0] * FT, points[0][1] * FT);
-  shape.splineThru(points.slice(1).map(([x, y]) => new THREE.Vector2(x * FT, y * FT)));
-  shape.closePath();
-  const bevel = 4 * FT;
-  return paint(new THREE.ExtrudeGeometry(shape, { depth: width * FT - 2 * bevel, bevelThickness: bevel, bevelSize: 2 * FT, bevelSegments: 2, curveSegments: 6 }).translate(0, 0, (-width * FT) / 2 + bevel), color);
-};
-const wheels = (at, side) => [[-at, -side], [-at, side], [at, -side], [at, side]].map(([x, z]) => paint(new THREE.CylinderGeometry(12.5 * FT, 12.5 * FT, 8 * FT, 22).rotateX(Math.PI / 2).translate(x * FT, 12.5 * FT, z * FT), 0x15181a));
-const CARS = {
-  beetle: () => mergeGeometries([
-    profile([[-80, 12], [-82, 24], [-66, 34], [-30, 37], [30, 37], [66, 34], [82, 24], [80, 12]], 66, 0x8fb3c4),
-    profile([[-52, 34], [-34, 51], [0, 58], [32, 51], [50, 34]], 54, 0x23282b),
-    profile([[-26, 54], [0, 59.5], [24, 54]], 48, 0x8fb3c4), ...wheels(52, 29),
-  ]),
-  model3: () => mergeGeometries([
-    profile([[-90, 11], [-92, 26], [-74, 32], [-30, 35], [40, 36], [88, 35], [92, 22], [90, 11]], 70, 0xc3c7ca),
-    profile([[-46, 32], [-18, 49], [10, 54], [40, 49], [74, 34]], 58, 0x1c2023), ...wheels(57, 31),
-  ]),
-};
-
 /** Where the front door's visitors and packages are, in inches; `floor` is the porch's height. */
 export const PORCH = { entity: "camera.front_porch", x: 706, z: 738, floor: -3.6 };
 
@@ -270,6 +250,7 @@ export class Floor {
     this.glows = [];
     this.furred = [];
     this.lamps = [];
+    this.extras = [];
     this.updates = [];
     this.time = 0;
     this.build(rooms);
@@ -295,7 +276,12 @@ export class Floor {
     for (const { room, rect: [x, z, w, d] } of slabs) {
       const [kind, color] = SURFACE[room] || WOOD;
       const grow = rooms[room].outdoor ? 0 : 3.5;
-      parts.push(slab([x - grow, z - grow, w + grow * 2, d + grow * 2], -6, 0, color, kind));
+      const low = rooms[room].sunk ?? 0, r = [x - grow, z - grow, w + grow * 2, d + grow * 2];
+      parts.push(slab(r, -6 - low, -low, color, kind));
+      if (low) for (const side of [[r[0], r[1], 3, r[3]], [r[0] + r[2] - 3, r[1], 3, r[3]], [r[0], r[1], r[2], 3], [r[0], r[1] + r[3] - 3, r[2], 3]]) {
+        const out = this.data.doors.find(([x1, z1, x2, z2]) => x1 === x2 && side[2] === 3 && Math.abs(x1 - side[0]) < 6 && z1 > side[1] && z2 < side[1] + side[3] && z2 - z1 > 100);
+        for (const at of out ? [[side[0], side[1], 3, out[1] - side[1]], [side[0], out[3], 3, side[1] + side[3] - out[3]]] : [side]) parts.push(slab(at, -low, -5, wallColor));
+      } // the house stands on a step round it
     }
     // what spans an opening needs a corner under a ridge, to follow it
     const ridges = [...[...this.modeled.values()].flatMap((m) => m.roof[4] ?? []), ...wells.map((w) => w.line[1][0])], split = ([x, z, w, d]) => { const r = ridges.find((r) => x - w / 2 < r && r < x + w / 2); return r ? [[x - w / 2, r], [r, x + w / 2]].map(([a, b]) => [(a + b) / 2, z, b - a, d]) : [[x, z, w, d]]; };
@@ -451,28 +437,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const at = (entity) => fixtures.find((f) => f.entity === entity);
     if (this.id === "main") {
       this.frontDoor(at("lock.foyer_front_door"), "binary_sensor.front_door_contact");
-      const garage = at("cover.garage_door"), door = this.mesh(mergeGeometries([0, 1, 2, 3].map((i) => box(garage.x, garage.y, 3, 208, i * 21 + 0.5, (i + 1) * 21, 0xc6cbcd, "wall"))));
-      this.updates.push((states) => {
-        const top = Math.min(this.uniforms.cut.value, HEAD * FT);
-        door.position.y = top * (1 - door.scale.y);
-        return { on: door.scale, key: "y", to: states["cover.garage_door"].state === "closed" ? 1 : 0.07, rate: 1.6 };
-      });
-      for (const [name, sensor, x, z] of [["beetle", "binary_sensor.garage_beetle_parked", 478, 672], ["model3", "binary_sensor.garage_tesla_parked", 474, 566]]) {
-        const car = this.mesh(CARS[name]());
-        car.position.set(x * FT, 0, z * FT);
-        this.updates.push((states) => { car.visible = states[sensor].state === "on"; });
-      }
-      const cable = this.mesh(mergeGeometries([box(576, 520, 5, 9, 36, 52, 0xe8e9e6), box(566, 526, 2, 2, 0, 38, 0x2b2f31), box(560, 536, 14, 2, 0, 2, 0x2b2f31)]));
-      const pulse = this.emissive(box(573, 520, 1, 5, 47, 49, 0xffffff), 0x5abb88);
-      const trail = this.emissive(mergeGeometries([0, 1, 2, 3, 4].map((i) => box(420 + i * 30, 529, 18, 2.5, 1, 2, 0xffffff))), 0x5abb88);
-      this.updates.push((states, time) => {
-        const on = states["sensor.nausea_charging"].state === "charging" && states["binary_sensor.garage_tesla_parked"].state === "on";
-        cable.visible = pulse.visible = true;
-        trail.visible = on;
-        pulse.material.color.set(on ? 0x5abb88 : 0x35403b);
-        trail.material.opacity = this.uniforms.opacity.value * (0.55 + 0.4 * Math.sin(time * 2.4));
-        return { live: on };
-      });
+      garage(this);
       // a package on the front porch, taped along its top, with a label
       const parcel = this.mesh(mergeGeometries([box(0, 0, 19, 14, 0, 12, 0xb98a58), box(0, 0, 19.2, 2.2, 0.1, 12.2, 0xd9b98c), box(4.5, 3.8, 6, 4, 12, 12.25, 0xf1efe9)]).rotateY(0.3));
       parcel.position.set(PORCH.x * FT, PORCH.floor * FT, PORCH.z * FT);
@@ -655,7 +620,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const living = ([x, z]) => this.id === "second" && x > 630 && x < 900 && z < 186;
     for (const w of walls) {
       if (living(w)) continue;
-      if (this.id !== "second" || w[0] !== 920.3) { parts.push(slab(w, -6, FULL + 9, 0)); continue; }
+      if (this.id !== "second" || w[0] !== 920.3) { parts.push(slab(w, this.id === "main" ? -14 : -6, FULL + 9, 0)); continue; }
       const [x, z, t, d] = w;
       parts.push(slab([x, z, t, 245 - z], -6, FULL + 9, 0), slab([x, 307, t, z + d - 307], -6, FULL + 9, 0), slab([x, 245, t, 62], -6, 13, 0), follow(slab([x, 245, t, 62], 0, 1, 0), (at) => 31 + (at - 245) * 0.645, 60));
     }
@@ -681,6 +646,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       parts.push(box(...at, -6, low, 0), ...(high < FULL ? [box(...at, high, FULL + 9, 0)] : []));
     }
     for (const [x1, z1, x2, z2, high] of doors) {
+      if (x1 === x2 && x1 < 360 && z1 > 500 && this.id === "main") { parts.push(box(x1, (z1 + z2) / 2, 5, z2 - z1, HEAD, FULL + 9, 0)); continue; } // the overhead door casts its own shadow, wherever it is
       const solid = this.id === "basement" || z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
       parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5), high ?? (solid ? 0 : HEAD), FULL + 9, 0));
       // its leaves shade what their glass does not light
@@ -776,7 +742,8 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     room.shown = detail;
     this.group.getObjectByName(room.id).geometry = detail.surface;
     room.panes.geometry = detail.panes;
-    for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture]]) room.uniforms[name].value = value;
+    for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ["probes", detail.probes]] : [])]) room.uniforms[name].value = value;
+    for (const [name, { surface, panes }] of Object.entries(detail.moves)) { room.moves[name].geometry = surface; room.moves[name].children[0].geometry = panes; }
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
   }
@@ -867,7 +834,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
 
   /** Eases every lamp toward its reported state; returns whether anything is still moving. */
   step(states, dt, unlit, time) {
-    let moving = false, live = false, count = 0;
+    let moving = false, live = false, recast = false, count = 0;
     const used = new Set(), homes = [];
     for (const m of this.modeled.values()) for (const c of m.uniforms.zoneColor.value) c.set(0, 0, 0);
     for (const m of this.modeled.values()) m.tend();
@@ -877,6 +844,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       const r = update(states, time, dt);
       if (!r) continue;
       live ||= !!r.live;
+      recast ||= !!r.recast;
       if (!r.on) continue;
       const gap = r.to - r.on[r.key], pace = (r.rate ?? 3) * dt;
       r.on[r.key] = Math.abs(gap) < 0.004 ? r.to : r.on[r.key] + Math.sign(gap) * Math.min(Math.abs(gap), pace * (0.25 + Math.abs(gap)));
@@ -945,6 +913,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       } else this.pour(count++, f.entity, used);
       live ||= tv;
     }
+    for (const extra of this.extras) count = extra(states, count, used);
     u.count.value = count;
     // once a room is lit at night the eye settles on its lamps, and what little comes from outside no longer shows
     for (const { id, uniforms: r } of this.modeled.values()) {
@@ -954,6 +923,6 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     }
     for (const g of this.glows) if (g.paper) this.surround(g, count);
     for (const relight of this.furred) relight();
-    return { moving, live };
+    return { moving, live, recast };
   }
 }

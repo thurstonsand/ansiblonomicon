@@ -76,6 +76,19 @@ Repeat an entry with another `x` and `y` for each further fixture on the same sw
 - **Robots**: `robots` gives a vacuum the `lane` it drives and the heading it is `parked` at. `F.matic(face="dog")` is the second floor's.
 - **Tall rooms**: a third value in `angle` is how many inches of the room's height to fit on screen.
 
+## Rooms with things that move
+
+`model/garage.py` and `garage.js` do this for the overhead door, the cars and the charger's cable. Only rooms that define `moves()` pay for it: their shaders are compiled with `MOVES`.
+
+- **`moves()`** returns `{name: (kind, objects, glass)}`. A `car` comes and goes and takes light from the room. A `door` runs along its track; `pose(name, ajar)` says where each piece of it stands, and `garage.js` repeats that sum on the page from the numbers in `MOTION`. A `prop` is lit but too small to shade anything. They share one light map with the room.
+- **Light with a car gone**: the room is baked without any cars, so an empty floor is clean. Each car then gets one more trace of the daylight, the ambient and the lamp, stored as the share of light it leaves on every surface. The page multiplies in the shares of the cars that are parked, so any mix of them needs no bake of its own.
+- **Light with the door open**: the sky, the ambient, the lamp and the sun's bounce are traced again with the door up, and the page blends the two by how far it is open. Halfway is a mix of both ends, not a trace of its own. Direct sunlight and its shadows are live and always exact.
+- **`FAR_MOVES`** gives the triangles of each thing's light version.
+- **Polished paint** (`pearl`, `candy`, `brightwork` and the like, finish 33) mirrors a simple box of the room with its windows, door opening and lamps, each side as bright as it is lit at that moment.
+- **`sunk`** in the room file is how far the floor lies under the house's own. Heights in the model are then measured from that lower floor, and `room.py` lowers what it exports.
+
+`model/cars.py` finishes both cars. `tools/beetle.py` and `tools/tesla.py` make the meshes in `model/cars/`; run them again only to change a car's shape. The first needs the private scan and the second the original download.
+
 ## Where rooms meet
 
 - The middle of a shared wall is the border. Each room models its own side: wall face, baseboard, casing, and its half of the opening's jambs and floor. The living room and main bedroom already cover the full depth of their openings, so stop at the wall face there until the coordinating thread joins them.
