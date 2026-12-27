@@ -94,7 +94,7 @@ void main() {
   if (vGloss > 0.0) {
     vec3 off = reflect(-eye, n); float bare = (1.0 - furry) * vGloss, tight = mix(18.0, 260.0, vGloss);
     vec3 spot = most * pow(max(0.0, dot(off, lean)), tight) + sun * pow(max(0.0, dot(off, sunDir)), tight);
-    shine += bare * (spot * mix(0.25, 2.0, vGloss) + arriving(off) * (0.04 + 0.5 * pow(1.0 - max(0.0, dot(round, eye)), 5.0)));
+    shine += bare * (spot * mix(0.25, 2.0, vGloss) + arriving(off) * (0.012 + 0.25 * pow(1.0 - max(0.0, dot(round, eye)), 5.0)));
   }
   float k = mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim;
   vec3 c = 1.0 - exp(-(albedo * lit + shine) * k * 1.35);

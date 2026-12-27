@@ -61,7 +61,13 @@ def light(animal, count):
     """A light skin: for each of its vertices, which full vertices it follows and how much. Decimated with the head blown up, so the face keeps more than its share."""
     face = ramp(0.16, 0.05, Place(animal).fields["muzzle"] / animal.scale**0.7)
     grown = animal.v + (animal.v - Place(animal).tip) * (0.9 * face)[:, None]
-    if animal.species == "dog":  # and his toes
+    if animal.species == "dog":  # and most of all his lids and nostrils, then his toes
+        spots = [(v.mean(0), np.ptp(v[:, 0]) / 2, 1.2) for v, _ in animal.eyes.values()]
+        spots.append((Place(animal).tip, 0.014 * animal.scale, 0.8))
+        for middle, size, more in spots:
+            out = animal.v - middle
+            close = ramp(5.5, 1.0, np.linalg.norm(out, axis=1) / size)
+            grown = grown + out * (more * close)[:, None]
         for n in ("fingers", "toes"):
             for s, side in (("L", -1), ("R", 1)):
                 own = (

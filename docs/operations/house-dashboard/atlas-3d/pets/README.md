@@ -22,7 +22,7 @@ Run `master.py` and `texture.py` again after any change to shape or coat. A new 
 
 ## Posing one for a new spot
 
-1. Write `poses/WHO-WHERE.json`, starting from the nearest one there is. `mochi-sit`, `chance-sit` and `chance-floor` are general, `chance-couch` is flat out on his side, and `mochi-armchair` was matched to a photo.
+1. Write `poses/WHO-WHERE.json`, starting from the nearest one there is. `mochi-sit`, `chance-sit` and `chance-floor` are general, `chance-couch` is flat out on his side, `chance-door` sits up looking at the front door, and `mochi-armchair` was matched to a photo.
 2. Finish it one of two ways. By hand, get roughly close and list in `lands` the parts that should touch down; `sh remote.sh land.py NAME` bends the legs until they do. From a photo, write `fits/NAME.json` and run `sh remote.sh fit.py NAME`.
 3. Look at it: `sh remote.sh picture.py NAME --layers skin --views quarter,left,top` takes seconds, and `--layers fur` shows the full coat. Pictures land in `out/`.
 4. Give it a `room` and a `place`, run `sh remote.sh ship.py`, and copy `live/*.glb`, `live/*.webp` and `live/pets.json` to `dist/pets/`.
@@ -80,10 +80,12 @@ The room lights him. `kindle` reads the light the bake traced onto the furniture
 | ------------------------ | ----------------- | ----------------- | ------ |
 | `chance-couch.glb`       | 17,352            | 1,827             | 844 KB |
 | `chance-couch.far.glb`   | 3,142             | 214               | 92 KB  |
+| `chance-door.glb`        | 17,704            | 890               | 834 KB |
+| `chance-door.far.glb`    | 3,286             | 119               | 94 KB  |
 | `mochi-armchair.glb`     | 16,595            | 1,897             | 817 KB |
 | `mochi-armchair.far.glb` | 3,396             | 223               | 103 KB |
 
-The pictures are 868 KB and 206 KB for Chance, 457 KB and 140 KB for Mochi.
+The pictures are 862 KB and 204 KB for Chance, 457 KB and 140 KB for Mochi.
 
 A coat's two pictures are downloaded once per animal and take about 27 MB of graphics memory with their smaller copies.
 
