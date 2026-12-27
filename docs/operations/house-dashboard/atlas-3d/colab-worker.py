@@ -11,6 +11,7 @@ import threading
 import time
 import urllib.request
 
+# Colab takes back a runtime whose cell has finished, even while the GPU bakes, so this cell runs until the work is done.
 KEY, IDLE = "KEY_HASH", 15 * 60
 ROOT = pathlib.Path("/content/atlas")
 ROOT.mkdir(exist_ok=True)
@@ -90,7 +91,6 @@ threading.Thread(
     target=http.server.ThreadingHTTPServer(("127.0.0.1", 8790), Worker).serve_forever,
     daemon=True,
 ).start()
-threading.Thread(target=rest, daemon=True).start()
 urllib.request.urlretrieve(
     "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64",
     ROOT / "cloudflared",
@@ -109,7 +109,7 @@ tunnel = subprocess.Popen(
     stderr=subprocess.PIPE,
     text=True,
 )
-print(
+(ROOT / "url").write_text(
     next(
         m[0]
         for line in tunnel.stderr
@@ -125,3 +125,4 @@ print(
         text=True,
     ).stdout
 )
+rest()

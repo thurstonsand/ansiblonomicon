@@ -24,7 +24,7 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 When pod153 already has a queue, `bake-colab.sh` bakes a room on a Google Colab GPU with the same arguments. Colab time is limited, so pod153 comes first.
 
 1. Write a random token to `~/.config/atlas-colab-token`.
-2. Through Executor's `google-colab` app, create an L4 runtime and run `colab-worker.py` in it, with `KEY_HASH` replaced by the token's SHA-256. It prints its address. The account got one GPU at a time; an L4 has the ray tracing cores that Cycles uses, an A100 does not.
+2. Through Executor's `google-colab` app, create an L4 runtime and run `colab-worker.py` in it, with `KEY_HASH` replaced by the token's SHA-256. It never returns while there is work, so let that call time out, then read its address from `/content/atlas/url` in a second session. If that file never appears, the tunnel hung: kill `cloudflared` there and run the cell again. The account got one GPU at a time; an L4 has the ray tracing cores that Cycles uses, an A100 does not.
 3. Run `WORKER=https://… sh bake-colab.sh ROOM 1536 1024`. Several rooms can bake at once.
 
 The worker receives the model code, the plan, the yard and the house's latitude, never photos, scans or the address. It gives the runtime back 15 minutes after its last request; delete it sooner when nothing is left to bake.
