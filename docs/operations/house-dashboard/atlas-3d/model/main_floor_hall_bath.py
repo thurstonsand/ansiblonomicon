@@ -1,38 +1,41 @@
 """The powder room, from Thurston's scan and photos: a vanity under a framed mirror at one end, a toilet under five leaf prints at the other."""
 
 import furniture as F
+import lights as L
 from kit import *
-from main_bath import cloth, facing
+from main_bath import cloth, facing, lit
 
 PALETTE.update(
     {
         "bronze, north": PALETTE["bronze"],
         "dark, north": PALETTE["dark"],
+        **{f"trim, {wall}": PALETTE["trim"] for wall in ("south", "north", "west")},
         "granite": ((0.76, 0.67, 0.53), 0.2),
         "plaid": ((0.40, 0.022, 0.03), 1),
         "cherry": ((0.105, 0.032, 0.018), 0.4),
         "espresso": ((0.03, 0.015, 0.011), 0.35),
         "holder": ((0.022, 0.016, 0.014), 0.4),
-        "sconce": ((0.022, 0.016, 0.014), 0.4),
-        "frost": ((0.80, 0.82, 0.79), 0.4),
-        "beaded": ((0.047, 0.025, 0.018), 0.4),
+        "sconce": ((0.013, 0.010, 0.009), 0.4),
+        "beaded": ((0.012, 0.0065, 0.0055), 0.4),
         "glazing": ((0.60, 0.59, 0.56), 0.9),
         "roll": ((0.84, 0.83, 0.80), 1),
         "pier trim": ((0.84, 0.84, 0.81), 0.5),
-        "copper": ((0.36, 0.13, 0.055), 0.4),
+        "copper": ((0.11, 0.045, 0.025), 0.4),
+        "iron": ((0.016, 0.010, 0.008), 0.4),
         "porcelain": ((0.84, 0.84, 0.82), 0.15),
         "steel": ((0.34, 0.335, 0.32), 0.35),
         "barnwood": ((0.17, 0.085, 0.045), 0.9),
         "paper": ((0.74, 0.70, 0.64), 1),
         "sage": ((0.105, 0.175, 0.14), 1),
         "eucalyptus": ((0.27, 0.36, 0.30), 1),
-        "amber": ((0.24, 0.095, 0.02), 0.2),
+        "amber": ((0.10, 0.04, 0.012), 0.2),
+        "clear": ((0.42, 0.38, 0.31), 0.2),
         "gilt": ((0.52, 0.34, 0.12), 0.3),
         "soap": ((0.62, 0.115, 0.05), 0.5),
         "tissue": ((0.66, 0.10, 0.17), 0.8),
         "poppy": ((0.72, 0.27, 0.05), 1),
-        "lilac": ((0.30, 0.20, 0.50), 1),
-        "petal": ((0.70, 0.36, 0.42), 1),
+        "lilac": ((0.24, 0.16, 0.38), 1),
+        "petal": ((0.58, 0.31, 0.33), 1),
         "keys": ((0.30, 0.31, 0.32), 0.8),
     }
 )
@@ -51,6 +54,8 @@ OPEN_BACKS = True
 NEAR = 14
 FAR_TRIANGLES = 1400
 C = 768.6  # the middle of the sink, mirror and sconce
+REACH = 5.2  # from there to each of the sconce's bells
+VANITY = "light.main_floor_hall_bath_vanity_lights"
 GLASS = (C, 10.7, 42.8, 70)
 MIRRORS = {
     "normal": [0, -1],
@@ -78,18 +83,18 @@ def loops(name, rings, mat, cap=True, smooth=False, sharp=40):
 
 
 def skirting():
-    """Tall baseboard with a stepped cap and a shoe at the floor, mitred in the corners."""
+    """Tall baseboard with a stepped cap and a shoe at the floor, mitred in the corners. It stands taller than a lowered wall, so each run goes down with its own."""
     shape = [(1.4, 0.3), (1.3, 0.8), (0.85, 1.15), (0.85, 5.6)]
     shape += [(1.15, 5.9), (1.05, 6.4), (0.6, 6.8), (0.5, 7.3), (0.05, 7.5)]
     end = FRONT + 1.5
     lines = (
-        ((SOUTH, WEST), (SOUTH, A - 3.9), (1, 0), 1, 0),
-        ((SOUTH, B + 3.9), (SOUTH, end), (1, 0), 0, 0),
-        ((SOUTH, WEST), (NORTH, WEST), (0, 1), 1, 1),
-        ((NORTH, WEST), (NORTH, end), (-1, 0), 1, 0),
+        ((SOUTH, WEST), (SOUTH, A - 3.9), (1, 0), 1, 0, "south"),
+        ((SOUTH, B + 3.9), (SOUTH, end), (1, 0), 0, 0, "south"),
+        ((SOUTH, WEST), (NORTH, WEST), (0, 1), 1, 1, "west"),
+        ((NORTH, WEST), (NORTH, end), (-1, 0), 1, 0, "north"),
     )
     o = []
-    for (x0, z0), (x1, z1), (nx, nz), m0, m1 in lines:
+    for (x0, z0), (x1, z1), (nx, nz), m0, m1, wall in lines:
         ax, az = (1, 0) if nz else (0, 1)
         P = lambda x, z, k, out, y: (
             x + nx * out + ax * k * out,
@@ -106,7 +111,7 @@ def skirting():
                     P(x0, z0, m0, b, q),
                 ],
                 (nx, nz, 0.3),
-                "trim",
+                f"trim, {wall}",
             )
             for (a, p), (b, q) in zip(shape, shape[1:])
         ]
@@ -283,16 +288,16 @@ def faucet(x, z, y):
         for t in (math.pi * i / 8 for i in range(9))
     ]
     o = tube(
-        "spout", [(x, z + a, y + h) for a, h in [*arc, (-4.3, 3.5)]], 0.5, "bronze", 10
+        "spout", [(x, z + a, y + h) for a, h in [*arc, (-4.3, 3.5)]], 0.5, "iron", 10
     )
     o += [
-        plate("plate", oblong(x, z, 6.9, 2.2, 1.05, 5), y, y + 0.6, "bronze"),
+        plate("plate", oblong(x, z, 6.9, 2.2, 1.05, 5), y, y + 0.6, "iron"),
         lathe(
             "foot",
             x,
             z,
             [(1, y + 0.6), (0.85, y + 1.3), (0.58, y + 2.4), (0.62, y + 2.7)],
-            "bronze",
+            "iron",
             14,
         ),
     ]
@@ -310,7 +315,7 @@ def faucet(x, z, y):
                     (0.62, y + 2.4),
                     (0.3, y + 2.9),
                 ],
-                "bronze",
+                "iron",
                 14,
             ),
             strut(
@@ -319,7 +324,7 @@ def faucet(x, z, y):
                 (c + s * 2.2, z - 0.2, y + 2.7),
                 0.26,
                 0.36,
-                "bronze",
+                "iron",
                 8,
             ),
             strut(
@@ -393,8 +398,8 @@ def mirror():
 
 
 def sconce():
-    """Two frosted bells hung from a bronze bar with turned finials."""
-    y, z, half = 78.9, EAST - 5.4, 5.2
+    """A bronze bar with turned finials, which two frosted bells hang from."""
+    y, z, half = 78.9, EAST - 5.4, REACH
     along = lambda n, x0, x1, r0, r1, sides=12: strut(
         n, (x0, z, y), (x1, z, y), r0, r1, "sconce", sides
     )
@@ -433,26 +438,53 @@ def sconce():
                 "sconce",
                 16,
             ),
-            lathe(
-                "bell",
-                c,
-                z,
-                [
-                    (1.45, 77.3),
-                    (1.85, 76.4),
-                    (2.12, 75),
-                    (2.25, 73.4),
-                    (2.35, 72.5),
-                    (2.65, 72.05),
-                    (2.45, 71.8),
-                    (1.3, 72.5),
-                    (0.1, 72.7),
-                ],
-                "frost",
-                24,
-            ),
         ]
     return o
+
+
+BELL = [(1.5, 77.3), (1.72, 76.8), (1.9, 76.2), (2.03, 75.5), (2.13, 74.8)]
+BELL += [(2.21, 74), (2.29, 73.2), (2.38, 72.6), (2.62, 72.25), (2.65, 71.8)]
+BULB = [
+    (0.6, 77.2),
+    (0.75, 76),
+    (1.1, 75),
+    (1.2, 74),
+    (1.1, 73.1),
+    (0.7, 72.5),
+    (0.05, 72.3),
+]
+WATTS = 0.7  # each bulb
+DEEP = 13  # how much brighter the glass is than drawn, so the page shows its shape and not one flat white
+
+
+def bells(main):
+    """The sconce's open frosted shades and the bulbs inside, which the page lights."""
+    f = next(f for f in main["fixtures"] if f["entity"] == VANITY)
+    spots = [(f["x"] + s * REACH, f["y"]) for s in (-1, 1)]
+    L.lamps[VANITY] = [
+        L.emitter(
+            "POINT", {**f, "x": x, "y": z}, 74, shadow_soft_size=1.1 * IN, energy=WATTS
+        )
+        for x, z in spots
+    ]
+    # inverse square inches from the bulb, softened by the frosting, plus what bounces round inside; 1.1 makes the upper wall as bright as in his photo
+    level = [r / (r * r + (y - 74) ** 2 + 1) ** 1.5 for r, y in BELL]
+    level = [1.1 * (v + 0.04) / IN**2 / DEEP for v in level]
+    n, sets = 24, ([], [])
+    turns = [math.tau * i / n for i in range(n)]
+    for x, z in spots:
+        rings = [
+            [(x + r * math.cos(t), z + r * math.sin(t), y) for t in turns]
+            for r, y in BELL
+        ]
+        shade = loops("bell", rings, "shade", False, True, 60)
+        sets[0].append(F.glowing(shade, [v for v in level for _ in turns]))
+        bulb = lathe("bulb", x, z, BULB, "shade", 14)
+        sets[1].append(F.glowing(bulb, [300] * len(bulb.data.vertices)))
+    shades, bulbs = (lit(VANITY, pieces)[0] for pieces in sets)
+    bulbs.hide_render = True
+    L.papers[VANITY] = (*L.paper(shades, WATTS * DEEP), 20, 50)
+    return [shades, bulbs]
 
 
 # ---- on the counter
@@ -486,7 +518,7 @@ def flowers(x, z, y):
             16,
         )
     ]
-    heads = {"lilac": [], "petal": [], "paper": []}
+    heads = {"lilac": [], "petal": []}
     stems = (
         (2.6, -0.9, 6.4, "lilac"),
         (3.1, 0, 8.2, "lilac"),
@@ -494,9 +526,9 @@ def flowers(x, z, y):
         (0.4, 0, 8.8, "petal"),
         (-0.8, -0.7, 7.2, "petal"),
         (-1.6, 0.3, 8, "petal"),
-        (-0.4, -1.4, 5.8, "paper"),
+        (-0.4, -1.4, 5.8, "petal"),
         (1.4, -1.2, 5.2, "petal"),
-        (-1.9, -0.5, 5.9, "paper"),
+        (-1.9, -0.5, 5.9, "petal"),
     )
     for k, (u, v, h, mat) in enumerate(stems):
         base, tip = (x, z, y + 2.6), (x + u, z + v, y + 3 + h)
@@ -511,7 +543,7 @@ def flowers(x, z, y):
                     base[2] + (tip[2] - base[2]) * t,
                 )
             )
-    return o + [bloom("flowers", s, 0.36, m) for m, s in heads.items()]
+    return o + [bloom("flowers", s, 0.29, m) for m, s in heads.items()]
 
 
 def counter():
@@ -521,7 +553,7 @@ def counter():
     x, z = 782.6, 628.4
     o += [
         plate("bottle", oblong(x, z, 3.1, 1.9, 0.3, 2), y, y + 2.3, "amber"),
-        plate("bottle", oblong(x, z, 3.1, 1.9, 0.3, 2), y + 2.3, y + 3.6, "white"),
+        plate("bottle", oblong(x, z, 3.1, 1.9, 0.3, 2), y + 2.3, y + 3.6, "clear"),
         lathe("collar", x, z, [(0.62, y + 3.6), (0.62, y + 4.6)], "gilt", 14),
     ] + [
         strut(
@@ -1088,7 +1120,7 @@ def furnish(main):
             *prints(),
             *grille,
         ],
-        [],
+        bells(main),
         [],
         {},
     )

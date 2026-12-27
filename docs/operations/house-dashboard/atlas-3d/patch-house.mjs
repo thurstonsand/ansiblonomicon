@@ -39,9 +39,9 @@ for (const { id, room } of rooms) {
     fixtures.forEach((f, i) => { const [x, y, high, facing] = spots[i]; Object.assign(f, { x, y }, facing && { high, facing }); });
   }
   // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
-  for (const { entity, name, icon, x, y } of room.lights ?? []) {
+  for (const { entity, name, icon, x, y, rgb } of room.lights ?? []) {
     floor.fixtures.push({ entity, room: id, icon, x, y, extra: false, layer: -1 });
-    house.entities[entity] = { name, state: "off" };
+    house.entities[entity] = { name, state: "off", rgb };
     house.rooms[id].lights.push(entity);
   }
   for (const [entity, path] of Object.entries(room.robots ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), path);
