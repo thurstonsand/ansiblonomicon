@@ -196,6 +196,17 @@ const prism = (points, z0, z1, color, kind) =>
   paint(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x * FT, y * FT))), { depth: (z1 - z0) * FT, bevelEnabled: false }).translate(0, 0, z0 * FT), color, kind);
 /** How high an open room's ceiling is at a spot, in inches. Its roof is [top, foot, slope, start], climbing with z from `start`; or, with a ridge as the fifth number, climbing with x to that ridge from `start` inches either side. A sixth is the z the ridge begins at; before it the ceiling is flat at `top`. */
 const ceilingAt = ([top, foot, slope, start, ridge, from = -1e6], x, z) => z < from ? top : Math.min(top, Math.max(foot - 1, foot + slope * (ridge ? start - Math.abs(x - ridge) : z - start)));
+/** The same where a flat ceiling climbs into a well round sloped glass: along its `line` of (x, y) corners inside its rectangle and the walls round it, and flat outside. */
+const wellAt = ({ rect: [a, b, , d], line }, x, z) => {
+  if (x <= a || z > b + d) return line[0][1];
+  const i = Math.max(1, line.findIndex(([at]) => at >= x)), [[x0, y0], [x1, y1]] = x > line.at(-1)[0] ? [line.at(-1), line.at(-1)] : [line[i - 1], line[i]];
+  return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0 || 1);
+};
+/** What is left of a rectangle, as rectangles, once another is cut out of it. */
+const without = ([x, z, w, d], [hx, hz, hw, hd]) => {
+  const a = Math.max(x, hx), b = Math.min(x + w, hx + hw), c = Math.max(z, hz), e = Math.min(z + d, hz + hd);
+  return a >= b || c >= e ? [[x, z, w, d]] : [[x, z, a - x, d], [b, z, x + w - b, d], [a, z, b - a, c - z], [a, e, b - a, z + d - e]].filter(([, , p, q]) => p > 0.01 && q > 0.01);
+};
 const rod = (x, z, r, y0, y1, color, top = r) =>
   paint(new THREE.CylinderGeometry(top * FT, r * FT, (y1 - y0) * FT, 20).translate(x * FT, ((y0 + y1) / 2) * FT, z * FT), color);
 
@@ -271,7 +282,7 @@ export class Floor {
   }
 
   build(rooms) {
-    const { walls, windows, slabs, furniture, fixtures, gables = [], stops = [], passing = [] } = this.data;
+    const { walls, windows, slabs, furniture, fixtures, gables = [], wells = [], stops = [], passing = [], heads = {} } = this.data;
     const parts = [];
     const wallColor = 0xd9d0c0;
     // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
@@ -287,7 +298,7 @@ export class Floor {
       parts.push(slab([x - grow, z - grow, w + grow * 2, d + grow * 2], -6, 0, color, kind));
     }
     // what spans an opening needs a corner under a ridge, to follow it
-    const ridges = [...this.modeled.values()].flatMap((m) => m.roof[4] ?? []), split = ([x, z, w, d]) => { const r = ridges.find((r) => x - w / 2 < r && r < x + w / 2); return r ? [[x - w / 2, r], [r, x + w / 2]].map(([a, b]) => [(a + b) / 2, z, b - a, d]) : [[x, z, w, d]]; };
+    const ridges = [...[...this.modeled.values()].flatMap((m) => m.roof[4] ?? []), ...wells.map((w) => w.line[1][0])], split = ([x, z, w, d]) => { const r = ridges.find((r) => x - w / 2 < r && r < x + w / 2); return r ? [[x - w / 2, r], [r, x + w / 2]].map(([a, b]) => [(a + b) / 2, z, b - a, d]) : [[x, z, w, d]]; };
     for (const [x1, z1, x2, z2, low = SILL, high = HEAD] of windows) {
       const long = [(x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 5), Math.max(Math.abs(z2 - z1), 5)];
       bounding([Math.min(x1, x2), Math.min(z1, z2), Math.abs(x2 - x1), Math.abs(z2 - z1)], 5, box(...long, this.id === "main" ? -40 : -6, low, wallColor, "wall"), ...split(long).flatMap((at) => [...(high < FULL ? [box(...at, high, RAISED, wallColor, "header")] : []), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
@@ -295,7 +306,9 @@ export class Floor {
     for (const { fronts } of gables) for (const { z: [z0, z1], over = [] } of fronts) for (const shape of over) { const xs = shape.map(([x]) => x), x = Math.min(...xs); bounding([x, (z0 + z1) / 2, Math.max(...xs) - x, 0], 5, prism(shape, z0, z1, wallColor, "header")); }
     for (const [x1, z1, x2, z2, high = HEAD] of this.data.doors) {
       const at = [(x1 + x2) / 2, (z1 + z2) / 2, x2 - x1 || 6, z2 - z1 || 6];
+      const from = parts.length, only = heads[[x1, z1]]; // the one room that raises what is over this door, where the wall it belongs to does not rise with the other
       bounding([x1, z1, x2 - x1, z2 - z1], 5, ...split(at).flatMap((at) => [box(...at, high, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
+      if (only) for (const g of parts.slice(from)) g.userData.only = only;
     }
     const belongs = (id, from) => { for (const g of parts.slice(from)) g.userData = { stands: id }; };
     const room = (x, z) => slabs.find(({ rect: [a, b, w, d] }) => x > a && z > b && x < a + w && z < b + d)?.room;
@@ -466,12 +479,13 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       this.updates.push((states) => { parcel.visible = states[PORCH.entity].parcel; });
       this.television(at(TV));
       this.speaker(at("media_player.main_bedroom_homepod"), [rod(0, 0, 2.8, 29, 35.4, 0x2c3033, 2.6)], rod(0, 0, 1.6, 35.4, 35.8, 0xffffff));
-      this.speaker(at("media_player.kitchen_homeview"), [box(0, 0, 11, 1.4, 38, 46, 0x1b1e20), box(0, -2, 5, 4, 37, 39, 0xc9ccca)], box(0, 0.9, 10, 0.3, 38.6, 45.4, 0xffffff));
+      // the lit face of the display on the counter, over the one in model/kitchen.py
+      const face = () => box(0, 0, 6.2, 0.06, 0, 3.85, 0xffffff).rotateX(-Math.PI / 9).rotateY((-46 * Math.PI) / 180).translate(-0.97 * FT, 36.8 * FT, 0.94 * FT);
+      this.speaker(at("media_player.kitchen_homeview"), [face()], face().translate(-0.08 * FT, 0, 0.08 * FT));
       const brew = at("switch.espresso_machine_power");
-      const machine = this.mesh(mergeGeometries([box(0, 0, 13, 15, 36, 50, 0xb9bec0), box(0, 0, 15, 17, 34, 37, 0x3a3f42), box(-8, 0, 5, 5, 42, 45, 0x24282a), box(0, 0, 11, 12, 50, 51.5, 0x3a3f42)]));
-      const lamp = this.emissive(box(-6.9, 5, 0.6, 2.4, 46, 48, 0xffffff), 0xffffff);
-      machine.position.set(brew.x * FT, 0, brew.y * FT);
-      lamp.position.copy(machine.position);
+      // the ring round its power button, on the machine in model/kitchen.py
+      const lamp = this.emissive(paint(new THREE.TorusGeometry(0.62 * FT, 0.09 * FT, 6, 24).rotateY(Math.PI / 2), 0xffffff), 0xffffff);
+      lamp.position.set(brew.x * FT, 47.6 * FT, brew.y * FT);
       this.updates.push((states) => { lamp.material.color.set(states[brew.entity].state === "on" ? 0xffa43a : 0x3a3024); });
     }
     if (this.id === "basement") this.doubleDoor("lock.basement_door", "binary_sensor.basement_door_contact", 30, 1, 0x6d7a80);
@@ -637,7 +651,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
 
   /** Full-height geometry that blocks the sun, whatever is cut away on screen. */
   casters() {
-    const { walls, windows, doors, slabs, voids, gables = [] } = this.data, wide = (a, b, t) => Math.max(Math.abs(b - a), t), parts = [];
+    const { walls, windows, doors, slabs, voids, gables = [], wells = [] } = this.data, wide = (a, b, t) => Math.max(Math.abs(b - a), t), parts = [];
     const living = ([x, z]) => this.id === "second" && x > 630 && x < 900 && z < 186;
     for (const w of walls) {
       if (living(w)) continue;
@@ -654,6 +668,12 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       const reach = Math.max(ridge - x, x + w - ridge) + 9, at = (a, lift) => [a, foot + slope * (w / 2 - Math.abs(a - ridge)) + lift], roof = [ridge - reach, ridge, ridge + reach];
       parts.push(prism([...roof.map((a) => at(a, 0)), ...roof.reverse().map((a) => at(a, 9))], z - 9, z + d + 9, 0));
       for (const { z: [z0, z1], solid } of fronts) for (const shape of solid) parts.push(prism(shape, z0, z1, 0));
+    }
+    for (const { rect: [, z, , d], line: [a, peak, b], glass } of wells) {
+      const on = (x) => [x, peak[1] + ((b[1] - peak[1]) * (x - peak[0])) / (b[0] - peak[0])], lip = on(glass.from), lid = (run, z0, z1) => prism([...run, ...run.toReversed().map(([x, y]) => [x, y + 9])], z0, z1, 0), edges = [z - 4, ...glass.z.flat(), z + d + 4];
+      parts.push(lid([[a[0] - 6, a[1]], a, peak, lip], z - 4, z + d + 4));
+      for (let i = 0; i < edges.length; i += 2) parts.push(lid([lip, on(b[0] + 6)], edges[i], edges[i + 1]));
+      for (const from of [z - 4, z + d]) parts.push(prism([a, peak, b], from, from + 4, 0));
     }
     for (const [x1, z1, x2, z2, low = SILL, high = HEAD] of windows) {
       if (living([x1, z1])) continue;
@@ -672,14 +692,14 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       for (const { rect: [a, b, c, e] } of gables) if (x - 9 < a + c && right > a && z - 9 < b + e && end > b) { if (z < b) end = b; else if (x < a) right = a; }
       return slab([x - 9, z - 9, right - x + 9, end - z + 9], FULL, FULL + 9, 0);
     };
-    for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow));
+    for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow, wells));
     for (const v of voids) if (v[0] !== 630.9) parts.push(grow(v));
     return mergeGeometries(parts);
   }
 
   // The two double-height rooms open into the storey above instead of having a ceiling, and what lies under a gable has its own.
-  ceiling({ room, rect }, grow) {
-    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some(({ room: own, rect: [x, z, w, d] }) => own === room && Math.abs(rect[0] + rect[2] / 2 - x - w / 2) < w / 2 && Math.abs(rect[1] + rect[3] / 2 - z - d / 2) < d / 2) ? [] : [grow(rect)];
+  ceiling({ room, rect }, grow, wells) {
+    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some(({ room: own, rect: [x, z, w, d] }) => own === room && Math.abs(rect[0] + rect[2] / 2 - x - w / 2) < w / 2 && Math.abs(rect[1] + rect[3] / 2 - z - d / 2) < d / 2) ? [] : wells.reduce((left, w) => left.flatMap((r) => without(r, w.rect)), [rect]).map((r) => (r === rect ? grow(r) : slab(r, FULL, FULL + 9, 0)));
   }
 
   rails(parts, lines, screened) {
@@ -793,9 +813,10 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const room = this.modeled.get(id) ?? { edges: [Math.min(...rects.map(([x]) => x)), Math.max(...rects.map(([x, , w]) => x + w)), Math.min(...rects.map(([, z]) => z)), Math.max(...rects.map(([, z, , d]) => z + d))], roof: [CUT, CUT, 0, 0] };
     if (this.raised === id) return;
     this.raised = id;
-    const { stops = [] } = this.data, middle = (get, from, to) => { let low = Infinity, high = -Infinity; for (let i = from; i < to; i++) { low = Math.min(low, get(i)); high = Math.max(high, get(i)); } return (low + high) / 2 / FT; };
+    const { wells = [] } = this.data, well = wells.find((w) => w.room === id), stops = [...(this.data.stops ?? []), ...wells.map(({ line, glass: { z } }) => [line.at(-1)[0] - 1, z[0][0], 10, z.at(-1)[1] - z[0][0], 12])], middle = (get, from, to) => { let low = Infinity, high = -Infinity; for (let i = from; i < to; i++) { low = Math.min(low, get(i)); high = Math.max(high, get(i)); } return (low + high) / 2 / FT; };
     roof.array.fill(0);
-    for (const { stands, rect, reach, from, to } of this.bounds) {
+    for (const { stands, rect, reach, only, from, to } of this.bounds) {
+      if (only && only !== id) continue;
       if (stands) { if (stands !== id) roof.array.fill(-1, from, to); continue; }
       const [x, z, w, d] = rect;
       const { edges, roof: height } = room, sides = [0, 0, 0, 0], close = (a, b) => Math.abs(a - b) < reach;
@@ -814,7 +835,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       const mx = middle((i) => position.getX(i), from, to), mz = middle((i) => position.getZ(i), from, to), step = height[2] > 99; // a ceiling this steep is a step, and a piece of wall is on one side of it
       const most = Math.min(...stops.filter(([a, b, c, e]) => mx > a && mx < a + c && mz > b && mz < b + e).map((s) => s[4]));
       // a wall that ends where the ceiling changes takes the height on its own side
-      for (let i = from; i < to; i++) { const px = position.getX(i) / FT, pz = position.getZ(i) / FT; roof.setX(i, Math.min(most, step ? ceilingAt(height, mx, mz) : ceilingAt(height, px + (cx - px) * 1e-3, pz + (cz - pz) * 1e-3)) * FT); walls.setXYZW(i, ...sides); }
+      for (let i = from; i < to; i++) { const px = position.getX(i) / FT, pz = position.getZ(i) / FT; roof.setX(i, Math.min(most, well ? wellAt(well, px, mz) : step ? ceilingAt(height, mx, mz) : ceilingAt(height, px + (cx - px) * 1e-3, pz + (cz - pz) * 1e-3)) * FT); walls.setXYZW(i, ...sides); }
     }
     roof.needsUpdate = walls.needsUpdate = true;
   }

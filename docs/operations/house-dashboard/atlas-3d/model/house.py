@@ -127,6 +127,46 @@ def gable(g, y0=0):
     ]
 
 
+def well(w):
+    """Where part of a flat ceiling climbs to a peak and down again round sloped glass: the ceiling's underside follows `line`, open to the sky past `glass.from` along x, between each pair of z."""
+    _, z, _, deep = w["rect"]
+    a, peak, b = w["line"]
+    c = w["glass"]["from"]
+    lip = [c, peak[1] + (b[1] - peak[1]) * (c - peak[0]) / (b[0] - peak[0])]
+    past = [b[0] + 6, b[1] + (b[1] - peak[1]) * 6 / (b[0] - peak[0])]
+    # a little above what the room draws of it, and its ends no lower than the flat ceiling
+    lid = lambda run, z0, z1: prism(
+        [*([p, y + 0.3] for p, y in run), *([p, y + 7] for p, y in reversed(run))],
+        z0,
+        z1,
+        "ceiling",
+    )
+    edges = [z, *(v for pair in w["glass"]["z"] for v in pair), z + deep]
+    ends = [a, peak, b]
+    return [
+        lid([[a[0] - 4, a[1]], a, peak, lip], z - 4, z + deep + 4),
+        *(lid([lip, past], *pair) for pair in zip(edges[::2], edges[1::2])),
+        prism(ends, z - 3.9, z, "wall"),
+        prism(ends, z + deep, z + deep + 3.9, "wall"),
+    ]
+
+
+def without(r, hole):
+    """What is left of a rectangle, as rectangles, once another is cut out of it."""
+    x, z, w, d = r
+    a, b = max(x, hole[0]), min(x + w, hole[0] + hole[2])
+    c, e = max(z, hole[1]), min(z + d, hole[1] + hole[3])
+    if a >= b or c >= e:
+        return [r]
+    parts = (
+        [x, z, a - x, d],
+        [b, z, x + w - b, d],
+        [a, z, b - a, c - z],
+        [a, e, b - a, z + d - e],
+    )
+    return [p for p in parts if p[2] > 0.01 and p[3] > 0.01]
+
+
 def gabled(floor, s):
     """Whether a slab lies under one of its floor's gables. A gable may cover only part of a room."""
     x, z, w, d = s["rect"]
@@ -211,6 +251,8 @@ def build(room):
             )
         for g in floor.get("gables", []):
             shell += gable(g, y)
+        for w in floor.get("wells", []):
+            shell += well(w)
 
     def grown(r):
         """A room's rectangle reaching under its walls, but not out the far side into a gabled room."""
@@ -235,7 +277,11 @@ def build(room):
         ):
             # a little short of the floors, so none reaches through a thin wall into the well by the stairs
             x, z, w, d = r
-            rect([x + 1.6, z + 1.6, w - 3.2, d - 3.2], height(s["room"]), UP, "ceiling")
+            lids = [[x + 1.6, z + 1.6, w - 3.2, d - 3.2]]
+            for hole in main.get("wells", []):
+                lids = [p for lid in lids for p in without(lid, hole["rect"])]
+            for lid in lids:
+                rect(lid, height(s["room"]), UP, "ceiling")
     for s in second["slabs"]:
         if (
             s["room"] == "landing"

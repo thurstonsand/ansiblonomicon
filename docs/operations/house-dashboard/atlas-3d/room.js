@@ -6,11 +6,11 @@ import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SUNLIGHT, hinged, paint } from "./ho
 
 const MAX = MAX_LIGHTS, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 long fur, light and dark in patches; 17 the powder room's granite; 18 a plaid towel; 19 what glows on its own.
-// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it, as does the plate of the bath's chandelier, so its crystals can be seen from above; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away.
-const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], canopy: [0.25, 45, 0.9], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [19, 1, 0], "blue litter": [19, 1, 0], slate: [15, 40, 0.15], fur: [16, 1, 0], sack: [16, 1, 0], granite: [17, 70, 0.4], plaid: [18, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 long fur, light and dark in patches; 17 the powder room's granite; 18 a plaid towel; 19 what glows on its own; 20 the kitchen's veined stone, 21 its glazed wall tile and 22 the slats under its bar.
+// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it, as does the plate of the bath's chandelier, so its crystals can be seen from above; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away; tile and slats add 0.1 to 0.4 instead, and tile, like a wall, is not drawn from behind. 0.255 is a face up in a ceiling, which nothing above it sees.
+const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], canopy: [0.25, 45, 0.9], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], "wire shelf": [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [19, 1, 0], brownstone: [20, 60, 0.4], zellige: [21, 60, 0.4], slatted: [22, 24, 0.12], aloft: [0.255, 1, 0], canted: [0.255, 1, 0], joinery: [0, 30, 0.12], jade: [0, 90, 0.5], enamel: [0, 80, 0.4], honey: [0, 45, 0.8], "blue litter": [19, 1, 0], slate: [15, 40, 0.15], fur: [16, 1, 0], sack: [16, 1, 0], granite: [17, 70, 0.4], plaid: [18, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 const HUNG = ["south", "north", "west", "east"];
-const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp, strong] = FINISH[like] ?? [0, 1, 0]; return [wall ? (kind === 8 ? 8.1 + 0.1 * HUNG.indexOf(wall) : 0.27 + 0.007 * HUNG.indexOf(wall)) : kind, sharp, strong]; };
+const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp, strong] = FINISH[like] ?? [0, 1, 0]; return [wall ? (kind > 19.5 ? kind + 0.1 * (HUNG.indexOf(wall) + 1) : kind === 8 ? 8.1 + 0.1 * HUNG.indexOf(wall) : 0.27 + 0.007 * HUNG.indexOf(wall)) : kind, sharp, strong]; };
 
 // How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture.
 const GLASS = { pane: 0.1, globe: 0.18, lantern: 0.18, crystal: 0.42, stain: 2 };
@@ -115,6 +115,30 @@ vec3 granite(vec3 c, vec3 p) {
   c = mix(c, vec3(0.20, 0.135, 0.13), 0.75 * smoothstep(0.56, 0.72, drift) * smoothstep(0.42, 0.66, cloudy(q * 0.9 + 14.0)));
   float fleck = cloudy(q * vec2(2.1, 1.5) + 60.0); return mix(c, vec3(0.03, 0.028, 0.03), smoothstep(0.655, 0.70 + 0.1 * s, fleck + 0.42 * (drift - 0.5)) * 0.92);
 }
+/** The kitchen's stone: cream clouded with grey, with drifts of broken brown streaks that run with the counter. Drawn through the slab, so its edges carry on from its top. */
+vec3 brownstone(vec3 c, vec3 p) {
+  vec2 q = p.x < 830.0 ? vec2(p.z, p.x) : p.xz; q.y += p.y * 0.8; float s = fwidth(q.x) + fwidth(q.y), near = clamp(1.3 - 0.9 * s, 0.0, 1.0);
+  float w = q.y + 11.0 * smoothNoise(q * vec2(0.03, 0.05) + 3.0) + 4.0 * smoothNoise(q * vec2(0.09, 0.16) + 8.0) + 1.3 * smoothNoise(q * vec2(0.32, 0.5));
+  float broad = smoothNoise(vec2(q.x * 0.03, w * 0.16) + 5.0), mid = cloudy(vec2(q.x * 0.10, w * 0.45) + 17.0), fine = mix(0.5, cloudy(vec2(q.x * 0.35, w * 1.5) + 31.0), near), grain = mix(0.5, cloudy(q * vec2(1.6, 2.4) + 50.0), near);
+  vec3 stone = mix(c * vec3(0.60, 0.61, 0.62), c, smoothstep(0.3, 0.62, 0.55 * broad + 0.45 * mid));
+  float drift = smoothstep(0.38, 0.66, 0.5 * smoothNoise(vec2(q.x * 0.035, w * 0.2) + 70.0) + 0.5 * mid);
+  stone = mix(stone, vec3(0.33, 0.235, 0.15), 0.8 * drift * smoothstep(0.28, 0.62, fine));
+  stone = mix(stone, vec3(0.085, 0.066, 0.052), 0.8 * smoothstep(0.60, 0.78, 0.45 * drift + 0.55 * fine + 0.25 * (grain - 0.5)) * smoothstep(0.1, 0.6, drift));
+  return stone * (0.8 + 0.4 * grain);
+}
+/** Handmade tile 9.8 by 2.5 inches in a running bond, each glazed a little lighter or darker and none of them quite flat. */
+vec3 zellige(vec3 c, vec2 p) {
+  vec2 q = vec2(p.x, p.y - 36.0) / vec2(9.8, 2.5); float row = floor(q.y); q.x += 0.5 * mod(row, 2.0) + 0.06 * hash(vec2(row, 4.0));
+  vec2 id = vec2(floor(q.x), row), f = (fract(q) - 0.5) * vec2(9.8, 2.5), e = vec2(4.9, 1.25) - abs(f); float s = max(fwidth(p.x) + fwidth(p.y), 0.02), near = clamp(1.4 - 1.2 * s, 0.0, 1.0);
+  c *= 0.9 + 0.2 * hash(id + 2.0); c *= 1.0 + near * 0.36 * (smoothNoise(p * vec2(0.7, 1.5) + 40.0 * hash(id)) - 0.5) + near * 0.16 * (smoothNoise(p * vec2(2.0, 4.0) + 9.0) - 0.5);
+  float line = 1.0 - smoothstep(0.05, 0.05 + s, min(e.x, e.y)); return mix(c, c * vec3(0.74, 0.72, 0.70), line * min(1.0, 0.14 / s + 0.2));
+}
+/** Oak slats an inch wide with black felt showing between them. */
+vec3 slatted(vec3 c, vec2 p) {
+  float r = p.x / 1.575, s = fwidth(r), id = floor(r), f = abs(fract(r) - 0.5), clear = clamp(1.4 - 1.5 * s, 0.0, 1.0), felt = smoothstep(0.335 - s * 0.5, 0.335 + s * 0.5, f);
+  float grain = mix(0.5, cloudy(vec2(p.x * 3.1, p.y * 0.16 + 40.0 * hash(vec2(id, 7.0)))), clear); c *= (0.86 + 0.28 * hash(vec2(id, 3.0))) * mix(1.0, 0.72 + 0.56 * grain, clear) * (1.0 - 0.25 * smoothstep(0.24, 0.335, f) * clear);
+  return mix(c, vec3(0.010, 0.010, 0.011), mix(0.325, felt, clear));
+}
 /** A Christmas tartan: red crossed by broad green bands edged in cream, with thin yellow lines. Where two bands cross, both show. */
 vec3 plaid(vec3 c, vec3 p) {
   vec2 q = vec2(p.x, p.z + p.y) / 3.3; float s = 3.3 * fwidth(q.x) + 3.3 * fwidth(q.y); vec3 sum = vec3(0.0);
@@ -177,11 +201,15 @@ void main() {
 #endif
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
   if (finish.x > 0.2 && finish.x < 0.275 && dot(n, eye) < 0.0) discard;
-  int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : -1;
+  int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : finish.x > 19.5 ? int(fract(finish.x) * 10.0 + 0.5) - 1 : -1;
   if (hungOn >= 0 && vPos.y > mix(roof.x / 12.0, ${OUTLINE}, (1.0 - sides[hungOn]) * focus * inFocus)) discard;
   if (finish.x > 0.235 && finish.x < 0.245 && min(sides.y, sides.w) < 0.99 && max(focus * inFocus, well.y * well.z) > 0.0) discard;
+  if (abs(finish.x - 0.255) < 0.004 && eye.y > 0.0 || finish.x > 20.5 && finish.x < 21.5 && dot(n, eye) < 0.0) discard;
   vec2 face = abs(n.x) > 0.5 ? at.zy : at.xy;
-  if (finish.x > 18.5) shine = albedo * (0.12 + 0.5 * abs(dot(n, eye)));
+  if (finish.x > 21.5) base = slatted(albedo, face);
+  else if (finish.x > 20.5) base = zellige(albedo, face);
+  else if (finish.x > 19.5) base = brownstone(albedo, at);
+  else if (finish.x > 18.5) shine = albedo * (0.12 + 0.5 * abs(dot(n, eye)));
   else if (finish.x > 17.5) base = plaid(albedo, at);
   else if (finish.x > 16.5) base = granite(albedo, at);
   else if (finish.x > 15.5) base = fur(albedo, vPos);
