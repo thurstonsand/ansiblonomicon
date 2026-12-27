@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { TREE } from "./tree.js";
-import { OUTLINE, PLAN, PLANKS, SUNLIGHT, hinged, paint } from "./house.js";
+import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SUNLIGHT, hinged, paint } from "./house.js";
 
-const MAX = 24, ZONED = 3, MIRRORS = 4;
+const MAX = MAX_LIGHTS, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
 // 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 long fur, light and dark in patches; 17 the powder room's granite; 18 a plaid towel; 19 what glows on its own.
 // 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it, as does the plate of the bath's chandelier, so its crystals can be seen from above; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away.

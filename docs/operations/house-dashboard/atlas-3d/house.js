@@ -11,7 +11,8 @@ export const OUTLINE = 0.15, PLAN = 0.04;
 const SILL = 30;
 const HEAD = 84;
 const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
-const MAX_LIGHTS = 24;
+/** How many lights can be on at once on one floor; the TV takes two. */
+export const MAX_LIGHTS = 40;
 const BRIGHTNESS = 2.1;
 /** A lit paper shade. Each vertex carries how much light the bulbs inside push through it; see glowing() in furniture.py. */
 const PAPER = {
