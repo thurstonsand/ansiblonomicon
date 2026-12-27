@@ -2,8 +2,9 @@ services:
   anypod:
     image: ghcr.io/thurstonsand/anypod:nightly
     init: true
-    # Transcription uses every core it can reach; this leaves half the machine free.
-    cpus: "8"
+    # Transcription uses every core it can reach; this leaves three of the machine's 16 free. anypod's
+    # transcription_workers times transcription_threads must stay under it, or the workers are throttled.
+    cpus: "13"
     restart: unless-stopped
     environment:
       BASE_URL: https://anypod.thurstons.house
