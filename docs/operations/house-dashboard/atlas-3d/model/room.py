@@ -488,8 +488,8 @@ beside = {
 
 
 # ---- the same room for floor views: a tenth of the triangles, its light copied from the full room's surfaces
-def slim(o, goal, smallest=5, close=False):
-    """A copy of `o` cut to `goal` triangles, without the loose pieces under `smallest` inches. One that is seen from close by keeps the corners of its walls."""
+def slim(o, goal, smallest=5, close=False, keeps=()):
+    """A copy of `o` cut to `goal` triangles, without the loose pieces under `smallest` inches. One that is seen from close by keeps the corners of its walls, and `keeps` names materials whose corners stay: lines drawn flat in a door would otherwise smear across it."""
     o = o.copy()
     o.data = o.data.copy()
     S.collection.objects.link(o)
@@ -512,13 +512,17 @@ def slim(o, goal, smallest=5, close=False):
     bm.to_mesh(o.data)
     bm.verts.index_update()
     corners = {
-        v.index for f in bm.faces if f.calc_area() > 150 * IN**2 for v in f.verts
+        v.index
+        for f in bm.faces
+        if (close and f.calc_area() > 150 * IN**2)
+        or o.data.materials[f.material_index].name in keeps
+        for v in f.verts
     }
     bm.free()
     o.data.calc_loop_triangles()
     m = o.modifiers.new("slim", "DECIMATE")
     m.ratio = min(1, goal / len(o.data.loop_triangles))
-    if close:
+    if corners:
         free = o.vertex_groups.new(name="free")
         free.add([v.index for v in o.data.vertices if v.index not in corners], 1, "ADD")
         m.vertex_group = "free"
@@ -532,7 +536,12 @@ def slim(o, goal, smallest=5, close=False):
     return o
 
 
-far = slim(room, FAR_TRIANGLES, *((2, True) if hasattr(R, "CLOSE") else ()))
+far = slim(
+    room,
+    FAR_TRIANGLES,
+    *((2, True) if hasattr(R, "CLOSE") else ()),
+    keeps=getattr(R, "FAR_KEEPS", ()),
+)
 far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
 far_loose = [slim(o, 900, 1) for o in loose]
 bpy.ops.object.select_all(action="DESELECT")
