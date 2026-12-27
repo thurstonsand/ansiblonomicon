@@ -17,7 +17,7 @@ from live import ground, live
 from pose import turns
 
 IN = 0.0254
-KINDS = {"f4": 5126, "u4": 5125, "i1": 5120, "u1": 5121, "u2": 5123}
+KINDS = {"f4": 5126, "u4": 5125, "i1": 5120, "i2": 5122, "u1": 5121, "u2": 5123}
 
 
 def housed(place, v, n):
@@ -31,13 +31,13 @@ def housed(place, v, n):
 
 def packed(v, f, n, c, uv, finish):
     """A mesh with its corners merged and packed small: {attribute: (type, array)} and its triangles."""
-    small = lambda a: np.clip(np.round(a * 127), -127, 127).astype("i1")
-    n8 = np.pad(small(n), ((0, 0), (0, 1)))
+    fine = lambda a, most, kind: np.round(np.clip(a, -1, 1) * most).astype(kind)
+    n16 = np.pad(fine(n, 32767, "i2"), ((0, 0), (0, 1)))
     c8 = np.round(c * 255).astype("u1")
     uv16 = np.round(np.clip(uv * [1, -1] + [0, 1], 0, 1) * 65535).astype("u2")
     raw = [
         np.ascontiguousarray(a).view("u1").reshape(len(v), -1)
-        for a in (v.astype("f4"), n8, c8, uv16, small(finish))
+        for a in (v.astype("f4"), n16, c8, uv16, fine(finish, 127, "i1"))
     ]
     rows, index = np.unique(
         np.ascontiguousarray(np.hstack(raw)), axis=0, return_inverse=True
@@ -50,11 +50,11 @@ def packed(v, f, n, c, uv, finish):
     cut = lambda a, b, kind: np.ascontiguousarray(rows[:, a:b]).view(kind)
     return {
         "POSITION": ("VEC3", cut(0, 12, "f4")),
-        "NORMAL": ("VEC3", cut(12, 16, "i1")),
-        "COLOR_0": ("VEC4", cut(16, 20, "u1")),
-        "TEXCOORD_0": ("VEC2", cut(20, 24, "u2")),
-        "_FLOW": ("VEC4", cut(24, 28, "i1")),
-    }, f.astype("u2")
+        "NORMAL": ("VEC3", cut(12, 20, "i2")),
+        "COLOR_0": ("VEC4", cut(20, 24, "u1")),
+        "TEXCOORD_0": ("VEC2", cut(24, 28, "u2")),
+        "_FLOW": ("VEC4", cut(28, 32, "i1")),
+    }, f.astype("u4" if len(rows) > 65535 else "u2")
 
 
 def glb(path, meshes):
