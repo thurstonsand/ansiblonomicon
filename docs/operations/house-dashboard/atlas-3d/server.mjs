@@ -1,4 +1,4 @@
-// Serves the prototype plus two read-only facts from Home Assistant: the weather, and who or what is at the front door. It has no path that sends commands.
+// Serves the prototype plus what Home Assistant knows of the weather and the front door: who or what is there, its photo, and the doorbell's live video. It has no path that sends commands.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -36,8 +36,36 @@ const FACTS = {
     return { seen, parcel: left && door.state !== "on" && Date.parse(door.last_changed) < left ? left : 0 };
   }),
 };
+const KINDS = { person: "motion", package: "package" };
+/** The photo the "Front door snapshot" automation took at `at` ms, or null until it is there. Its file names repeat after 1000 seconds, so an older file is not the one. */
+async function photo(kind, at) {
+  const r = await fetch(`https://ha.thurstons.house/media/local/doorbell/${KINDS[kind]}-${Math.floor(at / 1000) % 1000}.jpg`, { headers: { Authorization: `Bearer ${HA_TOKEN}` }, signal: AbortSignal.timeout(10000) });
+  if (r.status === 404 || Date.parse(r.headers.get("last-modified")) < Math.floor(at / 1000) * 1000) return null;
+  if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+/** Trades a browser's video offer for the doorbell's answer; the video itself goes straight from Google to the browser. Home Assistant keeps the doorbell sending until this response is closed. */
+function live(offer, res) {
+  const ha = new WebSocket("wss://ha.thurstons.house/api/websocket"), fail = (why) => { console.error("doorbell video:", why); ha.close(); res.destroy(); };
+  res.writeHead(200, { "content-type": "application/x-ndjson", "cache-control": "no-store" });
+  res.on("close", () => ha.close());
+  ha.onerror = () => res.closed || fail("no connection to Home Assistant");
+  ha.onclose = () => res.end();
+  ha.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.type === "auth_required") ha.send(JSON.stringify({ type: "auth", access_token: HA_TOKEN }));
+    else if (m.type === "auth_ok") ha.send(JSON.stringify({ id: 1, type: "camera/webrtc/offer", entity_id: "camera.front_door_doorbell", offer }));
+    else if (m.type === "auth_invalid" || m.success === false || m.event?.type === "error") fail(JSON.stringify(m));
+    else if (m.event?.type === "answer") res.write(`${JSON.stringify({ answer: m.event.answer })}\n`);
+  };
+}
 http.createServer(async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, "http://x");
+  if (req.method === "POST" && pathname === "/porch/live") {
+    let offer = "";
+    for await (const part of req) if ((offer += part).length > 100000) return res.writeHead(413).end();
+    return live(offer, res);
+  }
   if (req.method !== "GET") return res.writeHead(405).end();
   if (pathname === "/bench") {
     fs.appendFileSync("bench.log", `${JSON.stringify({ at: new Date().toISOString(), agent: String(req.headers["user-agent"]).slice(0, 200), result: (searchParams.get("result") ?? "").slice(0, 600) })}\n`);
@@ -46,6 +74,13 @@ http.createServer(async (req, res) => {
   if (Object.hasOwn(FACTS, pathname)) {
     try { res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" }).end(await FACTS[pathname]()); }
     catch (error) { console.error(error); if (!res.headersSent) res.writeHead(502); res.end(); }
+    return;
+  }
+  if (pathname === "/porch/photo.jpg" && Object.hasOwn(KINDS, searchParams.get("kind")) && +searchParams.get("at") > 0) {
+    try {
+      const image = await photo(searchParams.get("kind"), +searchParams.get("at"));
+      res.writeHead(image ? 200 : 404, { "content-type": "image/jpeg", "cache-control": image ? "private, max-age=600" : "no-store" }).end(image);
+    } catch (error) { console.error(error); res.writeHead(502).end(); }
     return;
   }
   const file = path.join(root, pathname === "/" ? "index.html" : path.normalize(pathname));

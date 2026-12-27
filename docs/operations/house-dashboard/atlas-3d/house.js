@@ -215,6 +215,9 @@ const CARS = {
   ]),
 };
 
+/** Where the front door's visitors and packages are, in inches; `floor` is the porch's height. */
+export const PORCH = { entity: "camera.front_porch", x: 706, z: 738, floor: -3.6 };
+
 /** A soft dark patch, `w` by `d` inches, under something that moves and so has no baked shadow. */
 const shadow = (w, d, opacity) => new THREE.Mesh(new THREE.PlaneGeometry(w * FT, d * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
 
@@ -450,6 +453,10 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
         trail.material.opacity = this.uniforms.opacity.value * (0.55 + 0.4 * Math.sin(time * 2.4));
         return { live: on };
       });
+      // a package on the front porch, taped along its top, with a label
+      const parcel = this.mesh(mergeGeometries([box(0, 0, 19, 14, 0, 12, 0xb98a58), box(0, 0, 19.2, 2.2, 0.1, 12.2, 0xd9b98c), box(4.5, 3.8, 6, 4, 12, 12.25, 0xf1efe9)]).rotateY(0.3));
+      parcel.position.set(PORCH.x * FT, PORCH.floor * FT, PORCH.z * FT);
+      this.updates.push((states) => { parcel.visible = states[PORCH.entity].parcel; });
       this.television(at(TV));
       this.speaker(at("media_player.main_bedroom_homepod"), [rod(0, 0, 2.8, 29, 35.4, 0x2c3033, 2.6)], rod(0, 0, 1.6, 35.4, 35.8, 0xffffff));
       this.speaker(at("media_player.kitchen_homeview"), [box(0, 0, 11, 1.4, 38, 46, 0x1b1e20), box(0, -2, 5, 4, 37, 39, 0xc9ccca)], box(0, 0.9, 10, 0.3, 38.6, 45.4, 0xffffff));

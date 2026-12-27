@@ -11,7 +11,7 @@
 /* Glass: a heavy blur turns whatever is behind into even color, then the light or dark wash keeps words readable over all of it. */
 :root { --wash:rgb(238 243 246/.5); --lens:blur(30px) saturate(2.3) brightness(1.15); --well:rgb(255 255 255/.34); --lift:rgb(255 255 255/.6); --shine:rgb(255 255 255/.9); --rim:inset 0 1px 0 rgb(255 255 255/.8),inset 0 0 0 1px rgb(255 255 255/.38),0 1px 2px rgb(30 45 55/.12),0 10px 30px rgb(30 45 55/.14); --gap:20px; --l:max(var(--gap),env(safe-area-inset-left)); --r:max(var(--gap),env(safe-area-inset-right)); --t:max(var(--gap),env(safe-area-inset-top)); --b:max(var(--gap),env(safe-area-inset-bottom)); }
 :root[data-theme=dark] { --wash:rgb(15 19 21/.3); --lens:blur(30px) saturate(2.4) brightness(1.05); --well:rgb(225 240 250/.06); --lift:rgb(225 240 250/.15); --shine:rgb(235 246 252/.5); --rim:inset 0 1px 0 rgb(220 240 250/.24),inset 0 0 0 1px rgb(200 225 240/.1),0 10px 34px rgb(0 0 0/.34); }
-#panel,#preview,#nav,#tools button,#news button,.room,.device,.storey { background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); } .room,.device,.storey,#news button { --lens:blur(14px) saturate(1.8) brightness(1.1); } [data-theme=dark] :is(.room,.device,.storey,#news button) { --lens:blur(14px) saturate(1.9) brightness(.7); }
+#panel,#preview,#porch,#nav,#tools button,#news button,.room,.device,.storey { background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); } .room,.device,.storey,#news button { --lens:blur(14px) saturate(1.8) brightness(1.1); } [data-theme=dark] :is(.room,.device,.storey,#news button) { --lens:blur(14px) saturate(1.9) brightness(.7); }
 #panel,#nav,#preview { --muted:color-mix(in srgb,var(--fg) 92%,transparent); }
 html { background:var(--sky-low); }
 html,body { height:100%; margin:0; overflow:hidden; color:var(--fg); font:14px/1.3 Hanken,system-ui,Roboto,sans-serif; overscroll-behavior:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
@@ -51,6 +51,13 @@ body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display
 #panel header { position:relative; z-index:1; display:flex; align-items:center; margin-left:-8px; } #back { width:44px; height:48px; display:grid; place-items:center; }
 #panel h2 { flex:1; margin:0; font-size:17px; font-weight:600; } #style { min-height:36px; padding:0 4px; border:0; border-radius:10px; background:none; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; } #style option { background:var(--surface); color:var(--fg); } .empty { color:var(--muted); }
 [hidden] { display:none !important; }
+/* What the doorbell sees. The picture is square with the porch in its lower half, so the small card shows only that. */
+#porch { position:absolute; left:var(--l); bottom:var(--b); width:300px; padding:0 10px 10px; border-radius:26px; z-index:1; }
+#porch header { display:flex; align-items:center; gap:8px; padding-left:6px; } #porch h2 { margin:0; font-size:15px; font-weight:600; white-space:nowrap; } #porch time { flex:1; font-size:13px; white-space:nowrap; } #porch header button { width:44px; height:44px; margin-right:-8px; display:grid; place-items:center; }
+#porch .view { position:relative; display:block; width:100%; aspect-ratio:4/3; border-radius:17px; overflow:hidden; background:rgb(0 0 0/.35); } #porch.large { width:min(560px,100% - 2*var(--l),100vh - var(--t) - var(--b) - 60px); } #porch.large .view { aspect-ratio:1; }
+#porch :is(img,video) { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 100%; } #porch img:not([src]) { display:none; } #porch video { opacity:0; transition:opacity .4s; } #porch.playing video { opacity:1; }
+#porch i { position:absolute; left:10px; top:10px; padding:3px 9px 3px 8px; border-radius:11px; background:rgb(0 0 0/.5); color:#fff; font-size:12px; font-style:normal; opacity:0; transition:opacity .4s; } #porch.playing i { opacity:1; } #porch i::before { content:""; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#ff5a45; }
+#porch .go { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin-top:8px; border-radius:17px; background:var(--lift); }
 #bench { position:fixed; inset:auto 16px 16px; margin:0; padding:16px; border-radius:16px; background:rgba(20,24,27,.9); color:#e8e8e8; font:16px/1.6 Hanken,system-ui; white-space:pre-wrap; z-index:50; }
 .focused #nav,.focused #news,#stage:has(#preview.open) #nav { opacity:0; visibility:hidden; }
 #toast { position:absolute; left:var(--l); bottom:var(--b); padding:8px 14px; border-radius:18px; background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); opacity:0; transition:opacity .2s; } #toast.show { opacity:1; }
@@ -61,11 +68,13 @@ body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display
   #panel { --dock:sheet; left:var(--l); right:var(--r); top:auto; bottom:var(--b); width:auto; max-width:440px; max-height:50%; margin:0 auto; }
   #nav { left:0; right:0; top:auto; bottom:max(14px,env(safe-area-inset-bottom)); width:fit-content; margin:0 auto; flex-direction:row; }
   #top { left:max(18px,env(safe-area-inset-left)); } #top h1 { font-size:52px; } #news { flex-direction:row; flex-wrap:wrap; max-width:calc(100vw - 100px); } #preview { left:10px; right:10px; width:auto; }
+  #porch { bottom:calc(var(--b) + 84px); } .focused #porch { top:calc(var(--t) + 120px); bottom:auto; width:220px; } .focused #porch.large { width:calc(100% - 2*var(--l)); }
   .room { font-size:12px; } #toast { left:18px; bottom:92px; } .focused #toast { display:none; }
 }
 @media (max-height:640px) {
   :root { --gap:10px; --dial:240px; }
   #top { top:max(10px,env(safe-area-inset-top)); left:max(16px,env(safe-area-inset-left)); } #top h1 { font-size:36px; } #top h1 small { font-size:14px; } #top #date { font-size:13px; } #top p { margin-top:2px; font-size:13px; }
+  #porch { width:230px; }
   #tools { top:var(--t); } #nav button { width:58px; height:48px; } #panel { padding:2px 10px 10px; } #back { height:44px; }
 }
 @media (max-height:640px) and (max-aspect-ratio:1/1) {
@@ -90,6 +99,7 @@ body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display
   </div>
   <nav id="nav"><button data-view="all"><svg viewBox="0 0 24 24"><path class=here d="M12 3.5l8 4-8 4-8-4z"/><path class=here d="M4 12l8 4 8-4"/><path class=here d="M4 16.5l8 4 8-4"/></svg><span>All</span></button><button data-view="second"><svg viewBox="0 0 24 24"><path class=here d="M12 3.5l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/></svg><span>Second</span></button><button data-view="main"><svg viewBox="0 0 24 24"><path d="M12 3.5l8 4-8 4-8-4z"/><path class=here d="M4 12l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/></svg><span>Main</span></button><button data-view="basement"><svg viewBox="0 0 24 24"><path d="M12 3.5l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path class=here d="M4 16.5l8 4 8-4"/></svg><span>Basement</span></button><button data-view="yard"><svg viewBox="0 0 24 24"><path class="here" d="M12 21v-8M12 17l3.5-2.5M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 9 17h6a4 4 0 0 0 1.6-7A5 5 0 0 0 12 3z"/></svg><span>Yard</span></button></nav>
   <aside id="panel"></aside>
+  <aside id="porch" hidden aria-live="polite"></aside>
   <aside id="preview"><h2>Time and weather<button id="live">Live</button></h2><div id="sky"><svg id="arc" viewBox="0 0 272 88" aria-hidden="true"></svg><input id="hour" type="range" min="0" max="23.95" step="0.05" aria-label="Hour of day"></div><div id="skies" class="chips"></div><h3>Pretend this is happening</h3><div id="sims" class="chips"></div></aside>
   <div id="toast" role="status"></div>
 </div>

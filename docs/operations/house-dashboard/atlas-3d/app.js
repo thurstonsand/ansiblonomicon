@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { Floor, CUT, FULL } from "./house.js";
+import { Floor, CUT, FULL, PORCH } from "./house.js";
 import { loadFans, loadRoom } from "./room.js";
 import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
 import { whereabouts } from "./pets.js";
+import { Porch } from "./porch.js";
 import { TREE, loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
@@ -56,6 +57,7 @@ for (const id of Object.keys(states)) {
 const THERMOSTATS = Object.keys(states).filter((id) => id.startsWith("climate."));
 for (const id of THERMOSTATS) set(id, { state: "heat", hvac_modes: Object.keys(MODES), min_temp: 50, max_temp: 90, current_temperature: 71, humidity: 30, temperature: 71, target_temp_low: 68, target_temp_high: 75, action: "idle" });
 set(OPEN, { state: "off" });
+states[PORCH.entity] = { name: "Front door camera", state: "clear", parcel: false };
 set(TV, { state: "off" });
 set("binary_sensor.basement_door_contact", { state: "off" });
 
@@ -136,9 +138,19 @@ if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get(
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
 // the spots each pet has, as { "mochi-armchair": room }; ?pets shows them all at once
 const haunts = await json("pets/pets.json"), spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
-// someone at the front door holds a pet's interest for ten minutes, a package until it is brought in or for two hours; ?caller puts someone there
+// when someone was last at the front door and when a package came, for the real time or as pretended; ?caller puts someone there
+const porch = new Porch($("#porch")), pretend = { seen: params.has("caller") ? Date.now() : 0, parcel: 0 };
 let door = { seen: 0, parcel: 0 };
-const caller = () => params.has("caller") || (preview.live && (Date.now() - door.seen < 600000 || Date.now() - door.parcel < 7200000));
+const since = (what, ms) => { const at = pretend[what] || (preview.live ? door[what] : 0); return Date.now() - at < ms ? at : 0; };
+const parcelled = () => since("parcel", 7200000), visited = () => since("seen", 120000);
+/** A visitor holds a pet's interest for ten minutes, a package until it is brought in or for two hours. */
+const caller = () => since("seen", 600000) || parcelled();
+function answer() {
+  const seen = visited(), parcel = parcelled(), kind = seen ? "person" : parcel ? "package" : undefined, state = kind ?? "clear", s = states[PORCH.entity];
+  porch.update(kind, seen || parcel);
+  if (s.state !== state || s.parcel !== !!parcel) { set(PORCH.entity, { state, parcel: !!parcel }); refresh(); }
+  dirty = true;
+}
 const letIn = (f) => f.pets(haunts, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock(), caller()) === where, () => (dirty = true));
 letIn(floors.main);
 const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
@@ -365,6 +377,8 @@ function news() {
     if (f.entity.startsWith("switch.") && s.state === "on") say(f.entity, 40, "switch", "Espresso machine on");
     if (f.entity.startsWith("climate.") && s.action !== "idle") say(f.entity, 20, "heat", `${s.action === "heating" ? "Heating" : "Cooling"} to ${targets(s).find((t) => s.action.startsWith(t.kind)).value}°`);
   }
+  const p = states[PORCH.entity];
+  if (p.state !== "clear") say(PORCH.entity, 85, p.state === "person" ? "person" : "parcel", p.state === "person" ? "At the door" : "Package");
   if (states[CHARGE].state === "charging") say(CHARGE, 55, "charge", `Nausea ${Math.round(states["sensor.nausea_battery_level"].state)}%`);
   return list.sort((a, b) => b.rank - a.rank);
 }
@@ -389,6 +403,7 @@ for (const f of house.floors)
   for (const { entity, room, x, y } of f.fixtures)
     if (!entity.startsWith("light.")) tag(entity, "device", () => tapDevice(entity), { floor: f.id, room, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
 tag(CHARGE, "device", () => setView("main", "garage"), { floor: "main", room: "garage", device: true, x: 474, z: 566, h: 60 });
+tag(PORCH.entity, "device", () => porch.look(), { floor: "main", device: true, x: PORCH.x, z: PORCH.z, h: 24 });
 for (const id of ORDER) {
   const b = floorBounds(id, 0);
   tag(`floor-${id}`, "storey", () => setView(id), { floor: id, storey: true, x: b.getCenter(new THREE.Vector3()).x * 12, z: b.max.z * 12 + 40, h: 0 });
@@ -515,7 +530,7 @@ function refresh() {
   for (const id of Object.keys(house.rooms)) tags.get(id).classList.toggle("on", lit(id));
   for (const a of anchors.filter((a) => a.device)) {
     const s = states[a.key], n = active.get(a.key), domain = a.key.split(".")[0];
-    const icon = { lock: "locked", cover: "cover", switch: "switch", media_player: a.key === TV ? "tv" : "media", vacuum: "robot", sensor: "charge" }[domain];
+    const icon = { lock: "locked", cover: "cover", switch: "switch", media_player: a.key === TV ? "tv" : "media", vacuum: "robot", sensor: "charge", camera: "camera" }[domain];
     a.el.innerHTML = n ? `${svg(n.icon)}<span>${n.text}</span>` : icon ? svg(icon) : `${s.current_temperature}°`;
     a.el.setAttribute("aria-label", n?.text ?? `${s.name}: ${s.state}`);
     a.el.classList.toggle("alert", !!n?.alert);
@@ -531,7 +546,7 @@ function refresh() {
     const b = document.createElement("button"), a = anchors.find((a) => a.key === n.entity);
     b.className = n.alert ? "alert" : "";
     b.innerHTML = `${svg(n.icon)}${n.text}`;
-    b.onclick = () => setView(a.floor, a.room);
+    b.onclick = () => (n.entity === PORCH.entity ? porch.look() : setView(a.floor, a.room));
     return b;
   }));
   for (const b of document.querySelectorAll("[data-sim]")) b.setAttribute("aria-pressed", SIMS[b.dataset.sim].on());
@@ -544,6 +559,8 @@ const is = (id, state) => states[id].state === state;
 const flip = (id, on, off) => set(id, { state: is(id, on) ? off : on });
 const SIMS = {
   "Front door": { on: () => is(OPEN, "on"), go: () => { const open = is(OPEN, "on"); set(OPEN, { state: open ? "off" : "on" }); set(DOOR, { state: open ? "locked" : "unlocked" }); } },
+  Visitor: { on: () => !!pretend.seen, go: () => { pretend.seen = pretend.seen ? 0 : Date.now(); answer(); } },
+  Package: { on: () => !!pretend.parcel, go: () => { pretend.parcel = pretend.parcel ? 0 : Date.now(); answer(); } },
   Garage: { on: () => is(GARAGE, "open"), go: () => flip(GARAGE, "open", "closed") },
   TV: { on: () => is(TV, "playing"), go: () => flip(TV, "playing", "off") },
   Music: { on: () => is(POD, "playing"), go: () => { flip(POD, "playing", "idle"); states[POD].rgb = [255, 120, 70]; } },
@@ -573,7 +590,7 @@ setInterval(() => {
   if (preview.live) applySky();
 }, 60000);
 setInterval(async () => { const r = await json("weather.json"); for (const k of Object.keys(real)) real[k] = r[k]; if (preview.live) applySky(); }, 300000);
-const watch = async () => { door = await json("door.json"); dirty = true; };
+const watch = async () => { door = await json("door.json"); answer(); };
 watch();
 setInterval(watch, 10000);
 
