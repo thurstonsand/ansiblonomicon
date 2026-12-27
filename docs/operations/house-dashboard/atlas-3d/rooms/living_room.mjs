@@ -1,8 +1,12 @@
 export default {
   floor: "main",
   angle: [0.8, 0.44],
-  plan({ windows }) {
-    windows([[[756.8, 182.4], [756.8, 182.4, 851.3, 182.4, 9]]]);
+  after: "main_bedroom",
+  /** Its scan and the porch's both put the door and window on their shared wall nearer the bedroom than the plan does. */
+  plan({ walls, windows, doors }) {
+    windows([[[756.8, 182.4], [752.5, 182.4, 848, 182.4, 9]]]);
+    doors([[[712.9, 182.4], [705, 182.4, 737, 182.4]]]);
+    walls([[[553.5, 179.8], [553.5, 179.8, 151.5, 6.5]], [[750.4, 172.1], [737, 179.8, 15.5, 6.5]], [[852.6, 179.8], [848, 179.8, 73.2, 6.5]]]);
   },
   at: {
     "light.living_room_rear_center_floor_lamp": [761, 198], "light.living_room_floor_light_left": [640, 366], "light.living_room_floor_light_right": [671, 190.5], "light.living_room_front_right_floor_lamp": [915, 344],

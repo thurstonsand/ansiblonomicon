@@ -8,7 +8,7 @@ import lights as L
 TALL, PANE = 117, 79
 ROOM = [[631.2, 186.8, 290.8, 182.8], [615, 337, 16.2, 32.6]]
 FLOORS = [[627.7, 183, 297.8, 190], [614.7, 337, 14, 36]]
-WINDOW, DOOR = [756.9, 179.8, 95.7, 6.5], [712.9, 179.8, 37.5, 6.5]
+WINDOW, DOOR = [752.5, 179.8, 95.5, 6.5], [705, 179.8, 32, 6.5]
 LOW = 9
 OPENINGS = [(WINDOW, LOW, PANE), (DOOR, 0, HEAD - 2)]
 # for the page: past these lines (west, east, north, south on the plan) a surface belongs to that wall, and the walls' tops follow min(top, base + slope * (z - start))
