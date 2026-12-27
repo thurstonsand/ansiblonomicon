@@ -81,24 +81,27 @@ def wall_faces(r, y0, y1, others):
                 *((m, o) if i == 0 else (o, m)), others
             ):
                 continue
+            # a window's jambs start at its sill
+            spot = (m, o) if i == 0 else (o, m)
+            base = max([y0, *(low for w, low, _ in R.OPENINGS if inside(*spot, [w]))])
             n = (0, sign, 0) if i == 0 else (sign, 0, 0)
             f = side + sign * 0.12
             P = lambda t, y: (t, f, y) if i == 0 else (f, t, y)
-            # a step in the ceiling belongs to the side of it this piece is on
+            # a hair inside each end, where a wall may stop at a change of ceiling
             high = [
                 min(y1, top_at(*((t, f) if i == 0 else (f, t))))
-                for t in (p + 0.01, q - 0.01)
+                for t in (p + (m - p) * 1e-3, q + (m - q) * 1e-3)
             ]
-            if max(high) > y0:
+            if max(high) > base:
                 keep.append(
                     quad(
                         "wall",
-                        [P(p, y0), P(q, y0), P(q, high[1]), P(p, high[0])],
+                        [P(p, base), P(q, base), P(q, high[1]), P(p, high[0])],
                         n,
                         "wall",
                     )
                 )
-            if y0 == 0:
+            if base == 0:
                 runs.append((i, p, q, side + sign * 0.4, sign))
 
 

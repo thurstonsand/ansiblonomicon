@@ -4,13 +4,13 @@ One thread models one room in its own checkout, made with `sh new-room.sh ROOM`,
 
 ## Your files
 
-| File             | What goes in it                                                                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `model/ROOM.py`  | The room's surfaces, openings, furniture and lamps. Pieces and colors only this room has go here too; add colors with `PALETTE.update(...)` |
-| `rooms/ROOM.mjs` | Its floor, the angle it opens at, its flat ceiling's height, corrections to the plan, where its fixtures and fans really are, named views   |
-| `photos/ROOM/`   | Photos, private                                                                                                                             |
-| `scan/ROOM/`     | One GLB and its `fit.json`, private                                                                                                         |
-| `dist/ROOM/`     | The bake, git-ignored                                                                                                                       |
+| File             | What goes in it                                                                                                                                                                     |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model/ROOM.py`  | The room's surfaces, openings, furniture and lamps. Pieces and colors only this room has go here too; add colors with `PALETTE.update(...)`                                         |
+| `rooms/ROOM.mjs` | Its floor, the angle it opens at, its flat ceiling's height, which way its floorboards run (`boards`), corrections to the plan, where its fixtures and fans really are, named views |
+| `photos/ROOM/`   | Photos, private                                                                                                                                                                     |
+| `scan/ROOM/`     | One GLB and its `fit.json`, private                                                                                                                                                 |
+| `dist/ROOM/`     | The bake, git-ignored                                                                                                                                                               |
 
 Other rooms are being modeled at the same time, so change shared files (`kit.py`, `furniture.py`, `lights.py`, `house.py`, `room.py`, `room.js`, `house.js`, `app.js`) only by adding to them, and only when the room needs it: a new shader pattern in `FINISH`, a ceiling that is not flat in `house.py`. Tell the coordinating thread about anything that changes how existing rooms behave.
 
@@ -75,6 +75,7 @@ A light added to Home Assistant after the plan was measured goes in the room fil
 Report every border you were unsure about, with its coordinates.
 
 - `patch-house.mjs` moves nearly the whole second floor sheet 17.4 inches back along x, so its walls stand on the main floor's. Its far outer wall was already right, which leaves the guest rooms with the difference: trust their scans over the plan.
+- Floorboards run along x on the main floor and along z upstairs unless the room says otherwise. Photos show them along z in the foyer and its hall, and along x on the landing.
 - The second floor stands 107 inches above the main floor, measured on the stairs. Main floor ceilings are at about 95, and the landing's ceiling is 97 above its own floor. A bake assumes 96 unless the room gives its own `ceiling`.
 
 ## Budget

@@ -110,21 +110,32 @@ def prism(points, z0, z1, mat):
     return finish(bm, "shell", mat)
 
 
-def gable(g):
+def gable(g, y0=0):
     """A room's ridged ceiling, its ridge along z, and the walls that close its ends above the rest."""
     x, z, w, d = g["rect"]
     ridge = g["ridge"]
     reach = max(ridge - x, x + w - ridge) + 4
     line = [
-        (a, g["foot"] + g["slope"] * (w / 2 - abs(a - ridge)))
+        (a, y0 + g["foot"] + g["slope"] * (w / 2 - abs(a - ridge)))
         for a in (ridge - reach, ridge, ridge + reach)
     ]
     roof = [*line, *((a, y + 7) for a, y in reversed(line))]
     return [prism(roof, z - 3.5, z + d + 6.5, "ceiling")] + [
-        prism(shape, *front["z"], "wall")
+        prism([(a, y0 + y) for a, y in shape], *front["z"], "wall")
         for front in g["fronts"]
         for shape in front["solid"]
     ]
+
+
+def gabled(floor, s):
+    """Whether a slab lies under one of its floor's gables. A gable may cover only part of a room."""
+    x, z, w, d = s["rect"]
+    return any(
+        g["room"] == s["room"]
+        and abs(x + w / 2 - g["rect"][0] - g["rect"][2] / 2) < g["rect"][2] / 2
+        and abs(z + d / 2 - g["rect"][1] - g["rect"][3] / 2) < g["rect"][3] / 2
+        for g in floor.get("gables", [])
+    )
 
 
 def build(room):
@@ -198,14 +209,13 @@ def build(room):
                 y + UP,
                 "wall",
             )
-    gables = main.get("gables", [])
-    for g in gables:
-        shell += gable(g)
+        for g in floor.get("gables", []):
+            shell += gable(g, y)
 
     def grown(r):
         """A room's rectangle reaching under its walls, but not out the far side into a gabled room."""
         x0, z0, x1, z1 = r[0] - 3.5, r[1] - 3.5, r[0] + r[2] + 3.5, r[1] + r[3] + 3.5
-        for a, b, w, d in (g["rect"] for g in gables):
+        for a, b, w, d in (g["rect"] for g in main.get("gables", [])):
             if x0 < a + w and x1 > a and z0 < b + d and z1 > b:
                 if z0 < b < z1:
                     z1 = b
@@ -216,13 +226,12 @@ def build(room):
     for s in main["slabs"]:
         r = grown(s["rect"])
         rect(r, -6, -0.05, "floor")
-        if s["room"] not in (
+        if not gabled(main, s) and s["room"] not in (
             "wood_deck",
             "covered_deck",
             "living_room",
             "foyer",
             "main_bedroom",
-            *(g["room"] for g in gables),
         ):
             # a little short of the floors, so none reaches through a thin wall into the well by the stairs
             x, z, w, d = r
@@ -232,7 +241,7 @@ def build(room):
             s["room"] == "landing"
         ):  # over the foyer, which has no ceiling of its own above
             rect(s["rect"], FULL - 0.5, UP - 0.05, "floor")
-        if height(s["room"]) != FULL:
+        if height(s["room"]) != FULL and not gabled(second, s):
             x, z, w, d = s["rect"]
             rect(
                 (x - 3.5, z - 3.5, w + 7, d + 7),

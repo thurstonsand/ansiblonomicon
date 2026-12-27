@@ -8,6 +8,7 @@ export const CUT = 50;
 export const FULL = 98;
 const SILL = 30;
 const HEAD = 84;
+const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
 const MAX_LIGHTS = 24;
 const BRIGHTNESS = 2.1;
 /** A lit paper shade. Each vertex carries how much light the bulbs inside push through it; see glowing() in furniture.py. */
@@ -67,8 +68,8 @@ void main() {
     vec4 lowered = walls * (1.0 - sides);
     top = mix(cut, mix(roof, 1.6, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
   }
-  if (kind > 6.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
-  else if (kind > 5.5) q.y = top > ${(HEAD / 12 + 0.02).toFixed(2)} ? min(q.y, top) : -0.4;
+  if (kind > 6.5) q.y = top > ${(LOW / 12).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
+  else if (kind > 5.5) q.y = top > ${(LOW / 12).toFixed(2)} ? min(q.y, top) : -0.4;
   else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(4)};
   else if (kind > 3.5) q.y = clamp(q.y, base, top);
   vec4 p = modelMatrix * vec4(q, 1.0);
@@ -98,7 +99,9 @@ vec3 boards(vec3 c, vec2 q, float w, float broken) {
   float edge = abs(fract(q.y / w) - 0.5) * 2.0, soft = fwidth(q.y / w) * 2.0;
   return c * (1.0 - 0.22 * smoothstep(0.92 - soft, 1.0, edge) * clamp(1.0 - soft, 0.0, 1.0));
 }
-vec3 planks(vec3 c, vec2 q) { return boards(c, q, 0.27, 1.0); }`;
+vec3 planks(vec3 c, vec2 q) { return boards(c, q, 0.27, 1.0); }
+uniform float endwise; // 1 where the boards run along z
+vec2 laid(vec2 q) { return endwise > 0.5 ? q.yx : q; }`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
@@ -112,7 +115,7 @@ void main() {
   vec3 n = normalize(vNormal);
   vec3 albedo = vColor;
   if (vKind > 0.5 && vKind < 3.5 && n.y > 0.5) {
-    if (vKind < 1.5) albedo = planks(albedo, vPos.xz);
+    if (vKind < 1.5) albedo = planks(albedo, laid(vPos.xz));
     else if (vKind > 2.5) albedo = boards(albedo, vPos.zx, 0.5, 0.0);
     else {
       vec2 t = abs(fract(vPos.xz) - 0.5) * 2.0; float soft = fwidth(vPos.x) * 2.0;
@@ -176,8 +179,8 @@ const follow = (g, height, thick) => {
 /** An upright outline of (x, y) points in inches, given depth from z0 to z1: a gable, or a vaulted ceiling seen end on. */
 const prism = (points, z0, z1, color, kind) =>
   paint(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x * FT, y * FT))), { depth: (z1 - z0) * FT, bevelEnabled: false }).translate(0, 0, z0 * FT), color, kind);
-/** How high an open room's ceiling is at a spot, in inches. Its roof is [top, foot, slope, start], climbing with z from `start`; or, with a ridge as the fifth number, climbing with x to that ridge from `start` inches either side. */
-const ceilingAt = ([top, foot, slope, start, ridge], x, z) => Math.min(top, Math.max(foot - 1, foot + slope * (ridge ? start - Math.abs(x - ridge) : z - start)));
+/** How high an open room's ceiling is at a spot, in inches. Its roof is [top, foot, slope, start], climbing with z from `start`; or, with a ridge as the fifth number, climbing with x to that ridge from `start` inches either side. A sixth is the z the ridge begins at; before it the ceiling is flat at `top`. */
+const ceilingAt = ([top, foot, slope, start, ridge, from = -1e6], x, z) => z < from ? top : Math.min(top, Math.max(foot - 1, foot + slope * (ridge ? start - Math.abs(x - ridge) : z - start)));
 const rod = (x, z, r, y0, y1, color, top = r) =>
   paint(new THREE.CylinderGeometry(top * FT, r * FT, (y1 - y0) * FT, 20).translate(x * FT, ((y0 + y1) / 2) * FT, z * FT), color);
 
@@ -224,7 +227,7 @@ export class Floor {
     texture.needsUpdate = true;
     const array = (make) => Array.from({ length: MAX_LIGHTS }, make);
     this.uniforms = {
-      ...shared, cut: { value: CUT * FT }, base: { value: -0.5 }, storey: { value: 0 }, place: { value: this.group.position }, dayLayer: { value: grid.day }, dim: { value: 1 },
+      ...shared, cut: { value: CUT * FT }, base: { value: -0.5 }, storey: { value: 0 }, endwise: { value: +(data.id === "second") }, place: { value: this.group.position }, dayLayer: { value: grid.day }, dim: { value: 1 },
       maps: { value: texture },
       grid: { value: new THREE.Vector4(grid.x * FT, grid.y * FT, grid.w * 3 * FT, grid.h * 3 * FT) },
       count: { value: 0 }, opacity: { value: 1 },
@@ -314,7 +317,7 @@ export class Floor {
     this.bounds = [];
     for (const g of parts) { const n = g.attributes.position.count; if (g.userData.rect) this.bounds.push({ ...g.userData, from, to: from + n }); from += n; }
     this.shell = this.mesh(raisable(mergeGeometries(parts))).geometry;
-    for (const m of this.modeled.values()) this.group.add(Object.assign(m.build(this.uniforms, { value: 0 }), { name: m.id }));
+    for (const m of this.modeled.values()) { const { boards } = rooms[m.id]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
     const panes = windows.map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff));
@@ -443,7 +446,11 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       this.updates.push((states) => { lamp.material.color.set(states[brew.entity].state === "on" ? 0xffa43a : 0x3a3024); });
     }
     if (this.id === "basement") this.doubleDoor("lock.basement_door", "binary_sensor.basement_door_contact", 30, 1, 0x6d7a80);
-    if (this.id === "second") this.speaker(at("media_player.thurston_office_nest_hub"), [box(0, 0, 9, 1.4, 31, 37, 0x1b1e20), box(0, 0, 26, 15, 0, 30, 0x7a5a40)], box(0, 0.9, 8, 0.3, 31.6, 36.4, 0xffffff));
+    if (this.id === "second") {
+      // the lit face of the Nest Hub on his desk, over the one in model/thurston_office.py
+      const face = () => box(0, 0, 6.2, 0.06, 0, 3.85, 0xffffff).rotateX(-Math.PI / 9).rotateY((24 * Math.PI) / 180).translate(0.36 * FT, 27.8 * FT, 1.55 * FT);
+      this.speaker(at("media_player.thurston_office_nest_hub"), [face()], face().translate(0.04 * FT, 0, 0.08 * FT));
+    }
     for (const f of fixtures.filter((f) => f.entity.startsWith("climate."))) {
       if (f.facing) { this.thermostat(f); continue; }
       const ring = this.emissive(paint(new THREE.TorusGeometry(3 * FT, 0.8 * FT, 10, 28).rotateX(Math.PI / 2).translate(f.x * FT, 46 * FT, f.y * FT), 0xffffff), 0xffffff);
@@ -639,9 +646,9 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     return mergeGeometries(parts);
   }
 
-  // The two double-height rooms open into the storey above instead of having a ceiling, and a gabled room has its own.
+  // The two double-height rooms open into the storey above instead of having a ceiling, and what lies under a gable has its own.
   ceiling({ room, rect }, grow) {
-    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some((g) => g.room === room) ? [] : [grow(rect)];
+    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some(({ room: own, rect: [x, z, w, d] }) => own === room && Math.abs(rect[0] + rect[2] / 2 - x - w / 2) < w / 2 && Math.abs(rect[1] + rect[3] / 2 - z - d / 2) < d / 2) ? [] : [grow(rect)];
   }
 
   rails(parts, lines, screened) {
@@ -756,7 +763,8 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]].forEach((past, i) => { if (past) sides[i] = 1; });
       const mx = middle((i) => position.getX(i), from, to), mz = middle((i) => position.getZ(i), from, to), step = height[2] > 99; // a ceiling this steep is a step, and a piece of wall is on one side of it
       const most = Math.min(...stops.filter(([a, b, c, e]) => mx > a && mx < a + c && mz > b && mz < b + e).map((s) => s[4]));
-      for (let i = from; i < to; i++) { roof.setX(i, Math.min(most, step ? ceilingAt(height, mx, mz) : ceilingAt(height, position.getX(i) / FT, position.getZ(i) / FT)) * FT); walls.setXYZW(i, ...sides); }
+      // a wall that ends where the ceiling changes takes the height on its own side
+      for (let i = from; i < to; i++) { const px = position.getX(i) / FT, pz = position.getZ(i) / FT; roof.setX(i, Math.min(most, step ? ceilingAt(height, mx, mz) : ceilingAt(height, px + (cx - px) * 1e-3, pz + (cz - pz) * 1e-3)) * FT); walls.setXYZW(i, ...sides); }
     }
     roof.needsUpdate = walls.needsUpdate = true;
   }

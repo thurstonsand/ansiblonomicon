@@ -1,6 +1,7 @@
 // The foyer reaches the second floor's ceiling past z 526. Its own model draws the stairs, the low walls round them and everything over them; the landing draws what stands on its own floor.
 export default {
   floor: "main",
+  boards: "z",
   angle: [0.86, 0.6, 80],
   after: "main_bedroom",
   plan({ walls, doors, slabs, slab, floor }) {
