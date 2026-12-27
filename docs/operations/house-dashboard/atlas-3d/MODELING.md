@@ -26,7 +26,7 @@ Products Thurston has identified:
 2. **Look up real products.** Use the maker's dimensions for anything recognizable, and check them against the scan.
 3. **Model it clean.** Photos and scans are for measuring and interpretation only. Leave out clutter, cables, laundry, packages, people and anything Thurston says to skip; keep what gives the room its character. Never publish or commit photos, scans or renders of scans.
 4. **Draft.** `node patch-house.mjs`, `sh bake-remote.sh ROOM 1024 32 --few` (about 35 s), `sh build.sh`, then look at it with `ROOM=ROOM ONLY=open,… node capture/shot.mjs shots ./rooms.mjs`. Put each picture beside the photo taken from the same spot and fix what differs.
-5. **Full bake.** `sh bake-remote.sh ROOM 1536 1024`, or 1024 for the size in a room under about 150 square feet. Full bakes from all checkouts wait their turn on the MacBook, so one can take much longer than its own 10 minutes. Bake in full only when the drafts are right.
+5. **Full bake.** `sh bake-remote.sh ROOM 1536 1024`. The log's `texel inches` should be 0.5 or less; raise the size to 2048 when it is not. Full bakes from all checkouts wait their turn on the MacBook, so one can take much longer than its own 10 minutes. Bake in full only when the drafts are right.
 6. **Check** with `checks`, `detail`, `fans`, `scenes`, `controls` and `budget`, one at a time, commit on your branch, and report.
 
 Serve your checkout with `amp orb service start atlas-ROOM --command './serve.sh' --portal` from the app folder. Never run two captures from one checkout at once, or a capture beside the bake that is replacing its files.
@@ -90,9 +90,11 @@ Report every border you were unsure about, with its coordinates.
 - Floorboards run along x on the main floor and along z upstairs unless the room says otherwise. Photos show them along z in the foyer and its hall, and along x on the landing.
 - The second floor stands 107 inches above the main floor, measured on the stairs. Main floor ceilings are at about 95, and the landing's ceiling is 97 above its own floor. A bake assumes 96 unless the room gives its own `ceiling`.
 
-## Budget
+## No early cuts
 
-An open room, everything around it included, stays under 140,000 triangles and 13 MB. Aim for about 40,000 triangles of your own in a large room, 20,000 in a small one, and spend them where the eye goes. The light version for floor views is sized automatically. `FAR_TRIANGLES` and `FAR`, the side of its light map in pixels, override that in `model/ROOM.py`.
+Model and light every room as well as it can look. Do not simplify, shrink or leave out anything to save triangles, light map size, download size or frame rate, and never because another room is large. `budget` prints where the page stands; report its numbers and leave them. Once every room is in, the whole house is measured together and cuts are chosen there.
+
+Floor views draw a light version of each room, sized automatically. If something visible breaks up in it, raise `FAR_TRIANGLES`, or `FAR`, the side of its light map in pixels, in `model/ROOM.py`.
 
 ## Finishing
 

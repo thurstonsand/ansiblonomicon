@@ -61,7 +61,7 @@ CANVAS = None
 CROWN = 0
 BENDS = ((), (STEP, NICHE))
 RISE = UP  # from here up, the landing's view of the house draws this room too
-FAR_TRIANGLES = 5000
+FAR_TRIANGLES = 12000
 WHITE = 2
 CLOSE = True  # the landing's view shows this room's light version from near by
 
