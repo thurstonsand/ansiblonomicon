@@ -252,7 +252,8 @@ def molding(profile, start, end, normal, ends=(0, 0), mat="trim"):
 def casing(axis, a0, a1, face, sign, head, wide=3.6):
     """Stepped trim round a doorway from a0 to a1, on the wall at `face` that looks along `sign`. `axis` is the way the wall runs."""
     o = []
-    for inset, out, t in ((0, 0, 0.8), (wide * 0.5, 0.8, 0.7)):
+    # reaches a little into the opening, over the edge of what lines it
+    for inset, out, t in ((-0.35, 0, 0.8), (wide * 0.5, 0.8, 0.7)):
         d = face + sign * (out + t / 2)
         for p, q, y0, y1 in (
             (a0 - wide, a0 - inset, 0.3, head + wide),
@@ -515,7 +516,7 @@ def stairs():
         ),
         quad(
             "riser",
-            [(672.5, 484.5, y), (672.5, RAIL[0], y), (672.5, RAIL[0], UP - 1), (672.5, 484.5, UP - 1)],
+            [(672.2, 484.5, y), (672.2, RAIL[0], y), (672.2, RAIL[0], UP - 1), (672.2, 484.5, UP - 1)],
             (-1, 0, 0),
             "trim",
         ),

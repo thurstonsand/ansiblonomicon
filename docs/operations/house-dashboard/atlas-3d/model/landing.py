@@ -599,12 +599,15 @@ def cat_picture():
 
 def sconce(x, z, y):
     """A bronze wall light with an amber bell shade, off."""
-    return [
+    o = [
         W.loft("plate", [[(x + a, z - d, y - 3 + b) for a, b in oval(0, 0, 2.2 * k, 3.4 * k, 20)] for d, k in ((0.1, 1), (0.5, 1), (0.9, 0.8))], "bronze"),
         *tube("arm", [(x, z - d, h) for d, h in curve([(0.8, y - 4), (3.4, y - 5), (4.9, y - 3.6), (4.9, y - 2)], 4)], 0.34, "bronze", 7),
         lathe("cup", x, z - 4.9, [(0.4, y - 2.6), (1.3, y - 2), (1.5, y - 0.8), (0.4, y - 0.6)], "bronze", 18),
-        lathe("shade", x, z - 4.9, [(1.4, y - 0.9), (1.9, y + 1), (2.4, y + 3), (3.3, y + 5.4), (3.1, y + 5.3), (2.2, y + 3), (1.3, y - 0.6)], "amber glass", 24),
+        lathe("shade", x, z - 4.9, [(1.4, y - 0.9), (1.9, y + 1), (2.4, y + 3), (3.3, y + 5.4), (0.05, y + 5.6)], "amber glass", 24),
     ]  # fmt: skip
+    # a rim shaded as if it were round bakes black
+    o[-1].data.set_sharp_from_angle(angle=math.radians(40))
+    return o
 
 
 def overhead():

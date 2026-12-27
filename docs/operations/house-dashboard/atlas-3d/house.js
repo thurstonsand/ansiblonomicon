@@ -43,7 +43,7 @@ const MOUNT = { out: 5, down: 15, wall: 631.4 };
 // Walls, caps and headers are built at full height; the vertex shader cuts them, so the cut can animate.
 const KIND = { plain: 0, wood: 1, tile: 2, deck: 3, wall: 4, cap: 5, header: 6, lintel: 7 };
 const SURFACE = {
-  main_bath: ["tile", 0xb9c2c5], main_floor_hall_bath: ["tile", 0xb9c2c5], laundry: ["tile", 0xb0babd],
+  main_bath: ["tile", 0xb9c2c5], laundry: ["tile", 0xb0babd],
   guest_bath: ["tile", 0xb9c2c5], second_floor_hall_bath: ["tile", 0xb9c2c5],
   garage: ["plain", 0x9a9d9e], basement: ["plain", 0x9b9c9a],
   screened_porch: ["deck", 0x9a8168], wood_deck: ["deck", 0x8f7355], covered_deck: ["deck", 0x8f7355],

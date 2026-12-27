@@ -126,6 +126,7 @@ def litter_robot(x, z, face):
             foot=False,
         ),
     ]
+    o[-1].data.flip_normals()  # seen from inside
     litter = [(a, b) for a, b in oval(0, 0, 6.2, 9, 20)]
     o.append(
         W.sheet(
