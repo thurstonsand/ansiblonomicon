@@ -9,6 +9,7 @@ HALL, TALL = 95, 203.5  # the ceilings of the hall and of the well
 UP = 107  # the landing's floor
 STEP = 526  # past here, toward the front door, there is nothing overhead until TALL
 SOUTH, NORTH, FRONT = 614.6, 746.5, 703.8  # wall faces
+FACE = FRONT - 0.12  # the front wall as drawn, a hair inside
 LEDGE, EAVE, NICHE = (
     121,
     167.3,
@@ -106,7 +107,7 @@ PALETTE.update(
 
 def top(x, z):
     """How high the plan's walls run before something else takes over: the hall's ceiling, an alcove, or the wall above the front door."""
-    if z > FRONT - 0.5:
+    if abs(z - FACE) < 0.05:
         return DOORWAY[2]
     if z < STEP or (640 < x < 680 and z < RAIL[1] + 0.5):
         return HALL
@@ -276,7 +277,8 @@ def shell():
     """Every surface the plan does not know: ceilings, the barrel vault, the alcoves, and the walls over the front door and beside the stairs."""
     c, r = VAULT
     m, w, sill = GLASS
-    lean = [(BEND, EAVE), (FRONT, FOOT)]
+    rim = w + 5  # the front wall ends just under the window's casing
+    lean = [(BEND, EAVE), (FACE, FOOT)]
     south, north = BACKS
     flat = lambda x0, x1, z0, z1, y, n, mat: quad(
         "flat", [(x0, z0, y), (x1, z0, y), (x1, z1, y), (x0, z1, y)], (0, 0, n), mat
@@ -312,7 +314,7 @@ def shell():
         # the front wall over the doors
         sheet(
             "front",
-            lambda x, y: (x, FRONT - 0.12, y),
+            lambda x, y: (x, FACE, y),
             [
                 [
                     (SOUTH, DOORWAY[2]),
@@ -321,13 +323,17 @@ def shell():
                     (north, LEDGE),
                     (north, FOOT),
                     (c + r, FOOT),
-                    *bow,
+                    (c + r, EAVE),
+                    (m + rim, EAVE),
+                    (m + rim, sill - 4.6),
+                    (m - rim, sill - 4.6),
+                    (m - rim, EAVE),
+                    (c - r, EAVE),
                     (c - r, FOOT),
                     (south, FOOT),
                     (south, LEDGE),
                     (SOUTH, LEDGE),
                 ],
-                arched(m, w, sill, EAVE),
             ],
             (0, -1, 0),
             "wall",
@@ -352,8 +358,20 @@ def shell():
             "wall",
         ),
     ]
+    # and round the window's head
+    arch = [
+        (
+            m + rim * math.cos(math.pi * i / 24),
+            EAVE + rim * math.sin(math.pi * i / 24),
+        )
+        for i in range(25)
+    ]
+    o += [
+        quad("front", [(x, FACE, y) for x, y in (*bow[i : i + 2], *arch[i : i + 2][::-1])], (0, -1, 0), "wall")
+        for i in range(24)
+    ]  # fmt: skip
     vault = bmesh.new()
-    rows = [[vault.verts.new(at(x, z, y)) for x, y in bow] for z in (634.8, FRONT)]
+    rows = [[vault.verts.new(at(x, z, y)) for x, y in bow] for z in (634.8, FACE)]
     for i in range(24):
         f = vault.faces.new((rows[0][i], rows[0][i + 1], rows[1][i + 1], rows[1][i]))
         f.normal_update()
@@ -374,6 +392,7 @@ def shell():
         (c + r, NORTH, north, -1),
     ):
         x0, x1 = min(inner, back), max(inner, back)
+        edge = wall + s * 0.12
         o += [
             flat(x0, x1, 634.8, BEND, EAVE, -1, "vault"),
             quad(
@@ -385,17 +404,17 @@ def shell():
             ),
             quad(
                 "wedge",
-                [(inner, BEND, EAVE), (inner, FRONT, FOOT), (inner, FRONT, EAVE)],
+                [(inner, BEND, EAVE), (inner, FACE, FOOT), (inner, FACE, EAVE)],
                 (s, 0, 0),
                 "barrel",
             ),
-            flat(min(wall, back), max(wall, back), NICHE, FRONT, LEDGE, 1, "wall"),
+            flat(min(edge, back), max(edge, back), NICHE, FACE, LEDGE, 1, "wall"),
             quad(
                 "alcove",
                 [
                     (back + s * 0.12, NICHE, LEDGE),
-                    (back + s * 0.12, FRONT, LEDGE),
-                    (back + s * 0.12, FRONT, FOOT),
+                    (back + s * 0.12, FACE, LEDGE),
+                    (back + s * 0.12, FACE, FOOT),
                     (back + s * 0.12, BEND, EAVE),
                     (back + s * 0.12, NICHE, EAVE),
                 ],
@@ -405,10 +424,10 @@ def shell():
             quad(
                 "alcove",
                 [
-                    (wall, NICHE + 0.12, LEDGE),
-                    (back, NICHE + 0.12, LEDGE),
-                    (back, NICHE + 0.12, EAVE),
-                    (wall, NICHE + 0.12, EAVE),
+                    (edge, NICHE + 0.02, LEDGE),
+                    (back, NICHE + 0.02, LEDGE),
+                    (back, NICHE + 0.02, EAVE),
+                    (edge, NICHE + 0.02, EAVE),
                 ],
                 (0, 1, 0),
                 "wall",
@@ -418,30 +437,23 @@ def shell():
 
 
 def big_window():
-    """The round-headed window over the front door, in a wide stepped casing."""
+    """The round-headed window over the front door, in a wide stepped casing: one molding from the glass out to the wall."""
     m, w, sill = GLASS
-    o = slab(
-        "reveal",
-        "z",
-        FRONT - 0.2,
-        FRONT + 5,
-        [arched(m, w + 0.6, sill - 0.6, EAVE), arched(m, w, sill, EAVE)],
+    steps = ((0, -5), (0, 0.8), (2.6, 0.8), (2.6, 1.6), (5.6, 1.6), (5.6, 0.1))
+    o = loft(
+        "casing",
+        [
+            [(x, FRONT - out, y) for x, y in arched(m, w + d, sill - d, EAVE)]
+            for d, out in steps
+        ],
         "trim",
+        smooth=False,
+        foot=False,
+        head=False,
     )
-    for out, wide, foot in ((0.8, 5.6, 5.2), (1.6, 5.6, 5.2)):
-        inner = 0 if out < 1 else 2.6
-        o += slab(
-            "casing",
-            "z",
-            FRONT - out,
-            FRONT - 0.1 if out < 1 else FRONT - 0.8,
-            [
-                arched(m, w + wide, sill - foot, EAVE),
-                arched(m, w + inner, sill - inner, EAVE),
-            ],
-            "trim",
-        )
-    return o
+    if sum(p.normal.y * p.area for p in o.data.polygons) < 0:
+        o.data.flip_normals()  # toward the room
+    return [o]
 
 
 # ---- the stairs
@@ -1196,13 +1208,22 @@ def nest(x, z, y, sign, ring="gilt"):
     ]
 
 
+def lens(f, r, y):
+    """The lit face of a ceiling light. It looks down, and the page leaves it out from above."""
+    circle = [
+        (f["x"] + r * math.cos(a), f["y"] + r * math.sin(a), y)
+        for a in (math.tau * i / 32 for i in range(32))
+    ]
+    return quad("glow:" + f["entity"], circle, (0, 0, -1), "shade")
+
+
 def recessed(f, ceiling, r=3.4):
     """A recessed light: a white trim ring, and the lens the page lights."""
     x, z, c = f["x"], f["y"], ceiling
     return [
         lathe("trim", x, z, [(r, c - 0.05), (r, c - 0.3), (r - 0.9, c - 0.35), (r - 1, c - 0.1)], "white", 28),
     ], [
-        lathe("glow:" + f["entity"], x, z, [(r - 0.95, c - 0.15), (0.05, c - 0.16)], "shade", 28),
+        lens(f, r - 0.95, c - 0.15),
     ]  # fmt: skip
 
 
@@ -1212,7 +1233,7 @@ def alcove_light(f):
     return [
         lathe("rim", x, z, [(r, c - 0.05), (r, c - 1.1), (r - 0.5, c - 1.15), (r - 0.55, c - 0.9)], "iron", 36),
     ], [
-        lathe("glow:" + f["entity"], x, z, [(r - 0.5, c - 0.95), (0.05, c - 1)], "shade", 36),
+        lens(f, r - 0.5, c - 0.95),
     ]  # fmt: skip
 
 

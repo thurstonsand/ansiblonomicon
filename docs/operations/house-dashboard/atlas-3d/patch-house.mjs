@@ -40,6 +40,11 @@ for (const { id, room } of rooms) {
     // what hangs on a wall also says how high, and which way along z it faces
     fixtures.forEach((f, i) => { const [x, y, high, facing] = spots[i]; Object.assign(f, { x, y }, facing && { high, facing }); });
   }
+  // what a light's fixtures are really like: how brightly it burns at each setting, and the white of each color zone
+  for (const [entity, { rgb, ...look }] of Object.entries(room.lamps ?? {})) {
+    if (rgb) house.entities[entity].rgb = rgb;
+    for (const f of floor.fixtures) if (f.entity === entity) Object.assign(f, look);
+  }
   // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
   for (const { entity, name, icon, x, y, rgb, bulb, through } of room.lights ?? []) {
     const f = { entity, room: id, icon, x, y, extra: false, layer: -1, ...bulb }, far = through && house.floors.find((o) => o.id === house.rooms[through].floor);

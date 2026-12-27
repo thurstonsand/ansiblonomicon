@@ -4,6 +4,7 @@ import random
 
 import furniture as F
 from kit import *
+import lights as L
 
 TALL = 96
 WEST, EAST, SOUTH, NORTH = 378, 464.6, 750.4, 813.4
@@ -24,11 +25,13 @@ PALETTE.update(
     {
         "slate": ((0.38, 0.355, 0.325), 0.5),
         "cabinet": ((0.70, 0.60, 0.455), 0.5),
-        "knob": ((0.42, 0.31, 0.18), 0.3),
+        "cabinet line": ((0.30, 0.245, 0.175), 0.6),
+        "knob": ((0.20, 0.15, 0.10), 0.3),
         "graphite": ((0.215, 0.195, 0.175), 0.35),
-        "graphite top": ((0.175, 0.16, 0.145), 0.35),
+        "graphite top": ((0.135, 0.12, 0.107), 0.35),
         "case": ((0.045, 0.045, 0.048), 0.4),
         "seam": ((0.02, 0.02, 0.021), 0.6),
+        "steel": ((0.20, 0.19, 0.18), 0.2),
         "tinted": ((0.032, 0.030, 0.036), 0.1),
         "drum": ((0.060, 0.055, 0.060), 0.2),
         "print": ((0.52, 0.51, 0.49), 0.5),
@@ -39,10 +42,10 @@ PALETTE.update(
         "rust": ((0.20, 0.042, 0.018), 1),
         "orange": ((0.72, 0.19, 0.03), 1),
         "peach": ((0.70, 0.37, 0.20), 1),
-        "pink": ((0.72, 0.30, 0.235), 0.5),
+        "pink": ((0.80, 0.42, 0.335), 0.5),
         "pale pink": ((0.80, 0.56, 0.47), 0.5),
         "cheek": ((0.76, 0.25, 0.22), 0.6),
-        "kraft": ((0.50, 0.265, 0.075), 0.9),
+        "kraft": ((0.46, 0.235, 0.09), 0.9),
         "towel": ((0.76, 0.72, 0.65), 1),
         "gold stripe": ((0.72, 0.43, 0.10), 1),
         "groove": ((0.68, 0.68, 0.66), 0.6),
@@ -261,7 +264,7 @@ def machine(x, handle):
                 (10.7, d + 1.45),
                 (10.6, d + 1.2),
             ],
-            "chrome",
+            "steel",
             48,
             head=False,
         ),
@@ -415,24 +418,39 @@ def machine(x, handle):
 
 # ---- the wall cabinets
 def shaker(x0, x1, y0, y1, z):
-    """A cabinet door whose back is at z: a flat panel set into a square frame."""
-    s, t = 2.4, 0.8
-    m = (x0 + x1) / 2
-    P = lambda a, b, p, q: box(
-        "door", (a + b) / 2, z + (t + 0.3) / 2, b - a, t - 0.3, p, q, "cabinet"
+    """A cabinet door whose back is at z. Frame, shadow line and panel lie side by side in one plane: a step between them would be thinner than a texel and bake as a smudge."""
+    front, line, s = z + 0.8, 0.14, 2.4
+    F_ = lambda a, b, p, q, m="cabinet": quad(
+        "door",
+        [(a, front, p), (b, front, p), (b, front, q), (a, front, q)],
+        (0, 1, 0),
+        m,
     )
+
+    def ring(inset, wide, mat):
+        a, b, p, q = x0 + inset, x1 - inset, y0 + inset, y1 - inset
+        return [
+            F_(a, a + wide, p, q, mat),
+            F_(b - wide, b, p, q, mat),
+            F_(a + wide, b - wide, p, p + wide, mat),
+            F_(a + wide, b - wide, q - wide, q, mat),
+        ]
+
+    m = s + line
     return [
-        P(x0, x0 + s, y0, y1),
-        P(x1 - s, x1, y0, y1),
-        P(x0 + s, x1 - s, y0, y0 + s),
-        P(x0 + s, x1 - s, y1 - s, y1),
-        box("panel", m, z + 0.15, x1 - x0, 0.3, y0, y1, "cabinet"),
+        box("door", (x0 + x1) / 2, z + 0.37, x1 - x0, 0.74, y0, y1, "cabinet"),
+        *ring(0, s, "cabinet"),
+        *ring(s, line, "cabinet line"),
+        F_(x0 + m, x1 - m, y0 + m, y1 - m),
     ]
 
 
 def cabinets():
     low, z = 54.6, 390.2
-    x0, x1 = SOUTH + 0.15, NORTH - 0.15
+    x0, x1 = (
+        SOUTH + 0.3,
+        NORTH - 0.3,
+    )  # inside EDGES, or an end would go down with the side wall
     o = [
         box(
             "carcass",
@@ -705,7 +723,7 @@ def towel(x, z, y):
 # ---- the drying rack
 def rack():
     """Fillniture's ceiling rack, 92 by 48.5 cm: twelve dowels between white bars, slung at each end from a rope that runs over pulleys to a cleat by the door."""
-    x, z0, z1, y, half, roof = 766, 423, 459.2, 69, 9.55, 95.6
+    x, z0, z1, y, half, roof = 766, 423, 459.2, 68.3, 9.55, 95.6
     dark = "metal"
     o = []
     for s in (-1, 1):
@@ -1084,28 +1102,25 @@ def rug():
     return spun(o, (x0 + x1) / 2, (z0 + z1) / 2, -1.2)
 
 
-def ceiling_light(x, z):
-    """A white pan with a mushroom of opal glass, 11 1/2 inches across."""
+def ceiling_light(f):
+    """A white pan with a mushroom of opal glass, 11 1/2 inches across, that glows evenly all over."""
+    e, x, z = f["entity"], f["x"], f["y"]
+    L.lamps[e] = [
+        L.emitter("POINT", f, 92.4, shadow_soft_size=3.2 * IN, energy=0.95 * L.WATTS)
+    ]
+    glass = [
+        (5.2, 94.6),
+        (5.7, 94.2),
+        (5.75, 93.4),
+        (5.4, 92.3),
+        (4.3, 91.2),
+        (2.6, 90.6),
+        (0.05, 90.4),
+    ]
     return [
         plate("pan", oblong(x, z, 11, 11, 5.5, 8), 94.6, 95.9, "white", 0.2, 2),
-        lathe(
-            "bowl",
-            x,
-            z,
-            [
-                (5.2, 94.6),
-                (5.7, 94.2),
-                (5.75, 93.4),
-                (5.4, 92.3),
-                (4.3, 91.2),
-                (2.6, 90.6),
-                (0.05, 90.4),
-            ],
-            "opal",
-            32,
-        ),
         lid(oblong(x, z, 11, 11, 5.5, 8), 95.95),
-    ]
+    ], [lathe("glow:" + e, x, z, glass, "opal", 32)]
 
 
 def doorway():
@@ -1124,7 +1139,7 @@ def doorway():
         jamb(x1 - 0.2, 0.4, 0.3, 80),
         jamb(m, x1 - x0, 79.6, 80),
         box("threshold", m, EAST + 0.85, x1 - x0, 2.5, 0.3, 0.8, "threshold"),
-        *hung("north", F.six_panel(*leaf, 31.3, 79.6, 263)),
+        *hung("north", F.six_panel(*leaf, 31.3, 79.6, 268)),
         *spun(
             [
                 lid(
@@ -1149,12 +1164,17 @@ def doorway():
                 )
             ],
             *leaf,
-            263,
+            268,
         ),
     ]
 
 
 def furnish(main):
+    lamp, glow = ceiling_light(
+        next(
+            f for f in main["fixtures"] if f["entity"] == "light.laundry_ceiling_light"
+        )
+    )
     keep = (
         machine(767.4, 1)
         + machine(799.3, -1)
@@ -1165,7 +1185,7 @@ def furnish(main):
         + pal(797.6, 399.4, 38.4)
         + paper_bag(805.4, 403.4, 38.4)
         + rug()
-        + ceiling_light(782.6, 424.8)
+        + lamp
         + doorway()
         + hung(
             "west",
@@ -1182,4 +1202,4 @@ def furnish(main):
             ],
         )
     )
-    return keep, [], [], {}
+    return keep, glow, [], {}

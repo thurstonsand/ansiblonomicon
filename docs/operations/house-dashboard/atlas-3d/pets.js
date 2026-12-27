@@ -74,10 +74,10 @@ void main() {
   float furry = clamp(1.6 * length(vFlow) - 0.3, 0.0, 1.0);
   vec2 dx = dFdx(vCoat), dy = dFdy(vCoat);
   float h = texture(relief, vCoat).r;
-  if (vTuft.x < 0.5) { // the clumps of the full groom, as a bumpy surface
+  if (vTuft.x < 0.5) { // the clumps of the full groom, or the grain of a leather collar, as a bumpy surface
     float hx = texture(relief, vCoat + dx).r - h, hy = texture(relief, vCoat + dy).r - h;
     vec3 px = dFdx(vPos), py = dFdy(vPos), a = cross(py, round), b = cross(round, px); float size = dot(px, a);
-    n = normalize(abs(size) * round - sign(size) * RELIEF * furry * (hx * a + hy * b));
+    n = normalize(abs(size) * round - sign(size) * RELIEF * max(furry, step(0.01, vGloss)) * (hx * a + hy * b));
   }
   vec3 albedo = vShade * pow(texture(coat, vCoat).rgb, vec3(2.2)) * mix(1.0, 0.74 + 0.52 * h, furry * (1.0 - vTuft.x));
   float shadow = sunColor.r < 0.002 ? 0.0 : softly(roomShadow, (roomShadowMatrix * vec4(vWorld + round * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
@@ -90,7 +90,7 @@ void main() {
     shine *= furry * vShade.r * (0.35 + 1.3 * h * h);
   }
   if (vGloss > 0.0) {
-    vec3 off = reflect(-eye, round); float bare = (1.0 - furry) * vGloss, tight = mix(18.0, 260.0, vGloss);
+    vec3 off = reflect(-eye, n); float bare = (1.0 - furry) * vGloss, tight = mix(18.0, 260.0, vGloss);
     vec3 spot = most * pow(max(0.0, dot(off, lean)), tight) + sun * pow(max(0.0, dot(off, sunDir)), tight);
     shine += bare * (spot * mix(0.25, 2.0, vGloss) + arriving(off) * (0.04 + 0.5 * pow(1.0 - max(0.0, dot(round, eye)), 5.0)));
   }

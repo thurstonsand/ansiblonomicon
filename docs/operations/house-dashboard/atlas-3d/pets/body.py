@@ -17,7 +17,7 @@ from shape import settle as smoothed
 from tissue import Tissue, nearest
 
 SCALE = {"mochi": 1.0, "chance": 1.9}  # beside a cat
-SKIN = {"mochi": 40000, "chance": 60000}  # vertices
+SKIN = {"mochi": 40000, "chance": 90000}  # vertices
 GROWN = 0.86  # his eyes against the scanned cat's
 FEET = ("carpus", "fingers", "tarsus", "toes")
 PARTS = ("humerus_L", "humerus_R", "femur_L", "femur_R", "head", "tail")
@@ -89,7 +89,7 @@ class Animal:
         r, t, _ = self.poser.frames(apart)
         spread, turn = skinned(v, weights, (r, t, 1.0))
         paws, floor = [], v[:, 2].min()
-        for ball, wrist, k in (("fingers", "carpus", 1.0), ("toes", "tarsus", 0.92)):
+        for ball, wrist, k in (("fingers", "carpus", 0.88), ("toes", "tarsus", 0.82)):
             for s in "LR":
                 a, b = (self.rig.index[f"{n}_{s}"] for n in (ball, wrist))
                 middle = self.rig.pivot[a] + [0, 0.004, 0]
@@ -106,6 +106,7 @@ class Animal:
                 np.vstack([fore[1], hind[1] + len(fore[0])]),
             )
         v, f = thinned(*sculpt.dog(spread, f, paws), SKIN[self.who])
+        was = A.unstretched(v)
         v = smoothed(
             v,
             f,
@@ -113,7 +114,7 @@ class Animal:
                 -(
                     (
                         np.linalg.norm(
-                            (v - [0, -0.24, 0.37]) / [0.06, 0.05, 0.085], axis=1
+                            (was - [0, -0.24, 0.37]) / [0.06, 0.05, 0.085], axis=1
                         )
                     )
                     ** 2
@@ -128,22 +129,28 @@ class Animal:
         v = np.einsum(
             "vab,vb->va", back, v - np.einsum("vk,vka->va", w, (weights @ t)[k])
         )
-        rump = np.exp(-((np.linalg.norm(v - [0, -0.205, 0.470], axis=1) / 0.055) ** 2))
-        legs = ramp(0.33, 0.28, v[:, 2]) * ramp(floor + 0.07, floor + 0.10, v[:, 2])
+        was = A.unstretched(v)
+        floor = was[:, 2].min()
+        rump = np.exp(
+            -((np.linalg.norm(was - [0, -0.205, 0.470], axis=1) / 0.055) ** 2)
+        )
+        legs = ramp(0.33, 0.28, was[:, 2]) * ramp(floor + 0.07, floor + 0.10, was[:, 2])
         v = smoothed(
             smoothed(v, f, rump, 60),
             f,
             np.maximum(
                 legs,
-                0.35 * (v[:, 1] < 0.27) * ramp(floor + 0.045, floor + 0.075, v[:, 2]),
+                0.35
+                * (was[:, 1] < 0.27)
+                * ramp(floor + 0.045, floor + 0.075, was[:, 2]),
             ),
             30,
         )
         # the scan is a lean show dog, every rib and tendon on view
         trunk = (
-            ramp(floor + 0.17, floor + 0.23, v[:, 2])
-            * ramp(0.29, 0.24, v[:, 1])
-            * ramp(-0.29, -0.24, v[:, 1])
+            ramp(floor + 0.17, floor + 0.23, was[:, 2])
+            * ramp(0.29, 0.24, was[:, 1])
+            * ramp(-0.29, -0.24, was[:, 1])
         )
         v = smoothed(v, f, trunk, 70)
         self.pinna, self.lining = np.zeros(len(v)), np.zeros(len(v))

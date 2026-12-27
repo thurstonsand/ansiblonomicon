@@ -29,11 +29,11 @@ LOOK = {
     ),
     # a little forward of where his lids open, so a crescent of white shows at the outer corner
     "chance": Look(
-        srgb(38, 25, 17),
-        srgb(19, 13, 10),
-        srgb(184, 146, 130),
-        21,
-        51,
+        srgb(46, 29, 18),
+        srgb(20, 13, 10),
+        srgb(176, 142, 128),
+        22,
+        52,
         sculpt.GAZE * [0.72, 1, 0.4],
     ),
 }

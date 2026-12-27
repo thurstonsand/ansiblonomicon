@@ -14,6 +14,12 @@ const LOW = 73; // a wall lower than this carries nothing over its openings; the
 /** How many lights can be on at once on one floor; the TV takes two. */
 export const MAX_LIGHTS = 40;
 const BRIGHTNESS = 2.1;
+/** The share of its full light a lamp gives at a brightness of 0 to 255. Its measured `curve`, where it has one, pairs settings with the watts drawn there. */
+const output = (curve, level) => {
+  if (!curve) return 0.15 + 0.85 * (level / 255);
+  const i = Math.max(1, curve.findIndex(([at]) => at >= level)), [[a, p], [b, q]] = [curve[i - 1], curve[i]];
+  return (p + (q - p) * Math.max(0, (level - a) / (b - a))) / curve.at(-1)[1];
+};
 /** A lit paper shade. Each vertex carries how much light the bulbs inside push through it; see glowing() in furniture.py. */
 const PAPER = {
   vertexShader: `attribute vec4 color; varying vec3 vGlow, vNormal, vEye;
@@ -703,15 +709,15 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const { min, max } = geometry.boundingBox, { y: low } = min, { y: high } = max;
     const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : zones ? new THREE.ShaderMaterial({ ...BANDS, transparent: true, side: THREE.DoubleSide, uniforms: { bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: f.down ? THREE.FrontSide : THREE.DoubleSide })); // a lens in a ceiling is no more seen from above than the ceiling is
     this.group.add(mesh);
-    if (paper) {
+    // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
+    const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
+    const hung = room && (picture || low > 71 * FT) && { room, well: low > room.rise * FT, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
+    if (paper && !hung) {
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2((max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65) } } }));
       halo.position.set(f.x * FT, (low + high) / 2, f.y * FT);
       halo.renderOrder = 5;
       mesh.add(halo);
     }
-    // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
-    const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
-    const hung = room && (picture || low > 75 * FT) && { room, well: low > room.rise * FT, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
     this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
@@ -844,7 +850,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const u = this.uniforms;
     for (const g of this.glows) {
       const s = states[g.fixture.entity];
-      const target = s.state === "on" ? 0.15 + 0.85 * ((s.brightness ?? 255) / 255) : 0;
+      const target = s.state === "on" ? output(g.fixture.curve, s.brightness ?? 255) : 0, segments = s.segments ?? g.fixture.segments;
       const tint = (rgb) => new THREE.Color().setRGB(...rgb.map((v) => v / 255), THREE.SRGBColorSpace), color = tint(s.rgb || [255, 221, 176]);
       const k = 1 - Math.exp(-dt * 9);
       if (Math.abs(target - g.level) > 0.004 || (target && g.color.distanceTo?.(color) > 0.01)) moving = true;
@@ -852,7 +858,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       if (Math.abs(target - g.level) < 0.004) g.level = target;
       g.color.lerp(color, k);
       g.bands?.forEach((c, i) => {
-        const goal = s.segments ? tint(s.segments[i]) : color;
+        const goal = segments ? tint(segments[i]) : color;
         if (target && !s.scene && Math.hypot(c.r - goal.r, c.g - goal.g, c.b - goal.b) > 0.01) moving = true;
         c.lerp(goal, k);
       });

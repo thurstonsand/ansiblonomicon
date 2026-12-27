@@ -5,7 +5,7 @@ import random
 from kit import *
 import lights as L
 
-TALL = 96
+TALL = 95.4
 ROOM = [[513.6, 351.9, 55.4, 141.1], [569, 425.9, 67, 54.5], [569, 480.4, 43, 12.6]]
 BATH = [511.65, 426, 1.95, 30]  # the closet's half of the opening
 FLOORS = [*ROOM, BATH]
@@ -15,9 +15,11 @@ ROOF = [TALL, TALL, 0, 0]
 CANVAS = None
 NEAR = 6
 FAR_TRIANGLES = 5000
+DISC, BOWL = 47, 23  # watts for the bake, matched to night photos
 
 PALETTE.update(
     {
+        "vault": PALETTE["ceiling"],
         "pier": PALETTE["wall"],
         "pier trim": PALETTE["trim"],
         "melamine": ((0.80, 0.79, 0.75), 0.45),
@@ -888,9 +890,12 @@ def filled():
 
 def furnish(main):
     pier()
-    domes = [
-        L.dome(f, TALL) for f in main["fixtures"] if f["room"] == "main_floor_w_i_c"
-    ]
+    flat, bowl = [f for f in main["fixtures"] if f["room"] == "main_floor_w_i_c"]
+    lit = [L.disc(flat, TALL, DISC), L.dome(bowl, TALL, BOWL)]
+    # their whites differ, so each is its own zone, the one that hangs lower first
+    e = flat["entity"]
+    panel, *bulbs = L.lamps[e]
+    L.zones[e] = [bulbs, [panel]]
     x, z, w, d = BATH
     keep = [
         quad(
@@ -908,6 +913,20 @@ def furnish(main):
         *hamper(546.2, 465.6, 490.8),
         *hamper(558.8, 465.6, 490.8),
     ]
-    for parts, _ in domes:
+    keep += [
+        quad(
+            "ceiling",
+            [
+                (x, z, TALL - 0.1),
+                (x + w, z, TALL - 0.1),
+                (x + w, z + d, TALL - 0.1),
+                (x, z + d, TALL - 0.1),
+            ],
+            (0, 0, -1),
+            "vault",
+        )
+        for x, z, w, d in ROOM
+    ]
+    for parts, _ in lit:
         keep += parts
-    return keep, [g for _, lit in domes for g in lit], [], {}
+    return keep, [g for _, glow in lit for g in glow], [], {}

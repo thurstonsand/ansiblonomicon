@@ -5,7 +5,13 @@
   "light.living_room_rear_center_floor_lamp": [
     "onoff"
   ],
+  "light.main_floor_hall_bath_vanity_lights": [
+    "onoff"
+  ],
   "light.living_room_floor_lamps": [
+    "onoff"
+  ],
+  "light.main_bath_toilet_light": [
     "onoff"
   ],
   "light.main_bath_vanity_lights": [
@@ -366,6 +372,9 @@
     "onoff"
   ],
   "light.landing_hall_sconce": [
+    "onoff"
+  ],
+  "light.laundry_ceiling_light": [
     "onoff"
   ]
 }

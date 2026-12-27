@@ -42,20 +42,24 @@ Joint angles are degrees from standing, three to a joint; the top of `pose.py` s
 
 A `fits` file holds what was measured in a photo: known corners of the furniture with their pixels, which give the camera, and the pixels of the nose, eyes, joints and tail. The solver bends the joints until those points line up, the body rests on its surfaces and nothing is overturned. Photos are private and stay out of the repository.
 
+## Chance's proportions
+
+His girths, muzzle, feet and leg length follow a tape measure, taken as his skin under the coat, at the scale 0.92 he has in `chance-couch`. `BACK`, `NECK` and `TAIL` in `anatomy.py` are how much longer he is than the scanned greyhound. His back is shorter than the tape said, because at his girths a back that long would weigh far more than he does; change those three numbers when there is a better measurement, then run `land.py` on his poses again.
+
 ## What does what
 
-| File                      | Part                                                                                                                                                         |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `anatomy.py`              | Bones and joints, muscles that thicken as they shorten, how skin is shared among joints                                                                      |
-| `shape.py`, `sculpt.py`   | What makes each of them himself: Mochi's build over the scanned cat; Chance's own head, ears, feet and stocky body                                           |
-| `pose.py`                 | Joint limits, posing, and solving a pose from a photo                                                                                                        |
-| `tissue.py`, `body.py`    | Skin settling over muscle, against itself and onto furniture; `body.py` puts an animal together                                                              |
-| `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                                                                             |
-| `eyes.py`, `collar.py`    | Eyes; their collars, fitted to the neck in each pose, with the coat pressed flat under them. Mochi's tag hangs as low as his chest and what he lies on allow |
-| `master.py`               | The full-resolution master                                                                                                                                   |
-| `texture.py`              | Derives the page's animal from the master: a light skin, a 2048-pixel picture of the groom's color and a 1024-pixel one of how high the hair stands          |
-| `live.py`, `ship.py`      | The page's versions of a pose, full with loose tufts of hair and far without, and the files the page loads                                                   |
-| `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                                                                            |
+| File                      | Part                                                                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anatomy.py`              | Bones and joints, muscles that thicken as they shorten, how skin is shared among joints                                                                                                                                                           |
+| `shape.py`, `sculpt.py`   | What makes each of them himself: Mochi's build over the scanned cat; Chance's own head, ears, feet and stocky body                                                                                                                                |
+| `pose.py`                 | Joint limits, posing, and solving a pose from a photo                                                                                                                                                                                             |
+| `tissue.py`, `body.py`    | Skin settling over muscle, against itself and onto furniture; `body.py` puts an animal together                                                                                                                                                   |
+| `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                                                                                                                                                                  |
+| `eyes.py`, `collar.py`    | Eyes; their collars, fitted to the neck in each pose, with the coat pressed flat under them. Chance's is tooled leather, painted by `leather` into the top strip of his pictures. Mochi's tag hangs as low as his chest and what he lies on allow |
+| `master.py`               | The full-resolution master                                                                                                                                                                                                                        |
+| `texture.py`              | Derives the page's animal from the master: a light skin, a 2048-pixel picture of the groom's color and a 1024-pixel one of how high the hair stands                                                                                               |
+| `live.py`, `ship.py`      | The page's versions of a pose, full with loose tufts of hair and far without, and the files the page loads                                                                                                                                        |
+| `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                                                                                                                                                                 |
 
 ## What the page loads
 
@@ -65,19 +69,19 @@ A `fits` file holds what was measured in a photo: known corners of the furniture
 
 - `WHO-relief.webp` is how high the hair stands against the hair around it, grey where it is level. It bends the light over each wisp and darkens the partings.
 - `_FLOW` is which way the hair lies at a vertex, so sheen runs across the strands. Its length is 0 on bare skin, and its fourth number is how wet or polished that is: 1 for eyes, less for nose, claws and collar.
-- `COLOR_0` holds the shade the animal casts on itself. Eyes, claws, whiskers and collar carry their own color there and read a white strip of the picture.
+- `COLOR_0` holds the shade the animal casts on itself. Eyes, claws, whiskers, buckles and Mochi's collar carry their own color there and read a white strip of the picture. Chance's strap and its loose end have their own patches beside that strip, with the grain in the relief picture.
 - A tuft is one triangle that the shader cuts into strands. An alpha of 0 marks it, with how far across it a point is in green and how far up in blue.
 
 The room lights him. `kindle` reads the light the bake traced onto the furniture within 2.5 feet of him, lamp by lamp, and works out how much arrives from each side; the page mixes those by the lamps that are on. Baking a room again needs nothing done here.
 
 | File                     | Animal, triangles | Shadow, triangles | Size   |
 | ------------------------ | ----------------- | ----------------- | ------ |
-| `chance-couch.glb`       | 17,096            | 1,693             | 830 KB |
-| `chance-couch.far.glb`   | 2,998             | 207               | 87 KB  |
+| `chance-couch.glb`       | 17,360            | 1,775             | 840 KB |
+| `chance-couch.far.glb`   | 3,098             | 207               | 93 KB  |
 | `mochi-armchair.glb`     | 16,595            | 1,897             | 817 KB |
 | `mochi-armchair.far.glb` | 3,396             | 223               | 103 KB |
 
-The pictures are 832 KB and 191 KB for Chance, 466 KB and 144 KB for Mochi.
+The pictures are 867 KB and 209 KB for Chance, 457 KB and 140 KB for Mochi.
 
 A coat's two pictures are downloaded once per animal and take about 27 MB of graphics memory with their smaller copies.
 
