@@ -40,7 +40,7 @@ R = importlib.import_module(NAME)
 SQUARE_FEET = (
     sum(s["rect"][2] * s["rect"][3] for s in floor["slabs"] if s["room"] == NAME) / 144
 )
-FAR = 512 if SQUARE_FEET > 200 else 384 if SQUARE_FEET > 90 else 256
+FAR = getattr(R, "FAR", 512 if SQUARE_FEET > 200 else 384 if SQUARE_FEET > 90 else 256)
 # a room packed as tightly as a closet may ask for more than its floor area earns
 FAR_TRIANGLES = getattr(R, "FAR_TRIANGLES", int(min(8000, max(1200, 18 * SQUARE_FEET))))
 TALL = R.TALL

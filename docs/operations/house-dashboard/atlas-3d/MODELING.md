@@ -61,6 +61,7 @@ Repeat an entry with another `x` and `y` for each further fixture on the same sw
 
 - In `rooms/ROOM.mjs`, `plan()` adds an entry to `floor.gables`: the room's rectangle, its ridge, the ceiling's height at the side walls (`foot`), its `slope`, and in `fronts` the wall shapes that close its ends. The rest of the house, the sun's shadows and the raised walls follow it. A window's fifth and sixth numbers are its sill and head; 999 leaves the wall above it to the gable.
 - In `model/ROOM.py`, `ROOF` takes the ridge as a fifth number, `top(x, z)` gives the wall's height at a spot, `BENDS` lists where along x and z a wall's top turns, and `walls()` returns wall faces the plan cannot describe. A ceiling in the `vault` material shows only from below.
+- **Sloped glass**: `rooms/kitchen.mjs` adds an entry to `floor.wells` where part of a flat ceiling climbs to a peak and down again round glass: its rectangle, the ceiling's `line` as three (x, height) corners, where along x the glass starts (`from`) and its panes along z. The bake, the sun and the raised walls follow it.
 
 ## Two storeys, front doors and robots
 
@@ -81,6 +82,7 @@ Repeat an entry with another `x` and `y` for each further fixture on the same sw
 - Where two rooms are open to each other with no wall, the border is the line between their slabs in `dist/house.json`.
 - Floor boards are drawn from house coordinates, so the same `floor` material runs on through every room without a seam.
 - A door between two rooms belongs to the room it swings into.
+- An opening may lie within reach of a room whose own wall there does not rise. `floor.heads[[x, z]] = "ROOM"`, with the door's first two numbers, lets only that room raise what is over it.
 
 Report every border you were unsure about, with its coordinates.
 
@@ -90,7 +92,7 @@ Report every border you were unsure about, with its coordinates.
 
 ## Budget
 
-An open room, everything around it included, stays under 140,000 triangles and 13 MB. Aim for about 40,000 triangles of your own in a large room, 20,000 in a small one, and spend them where the eye goes. The light version for floor views is sized automatically.
+An open room, everything around it included, stays under 140,000 triangles and 13 MB. Aim for about 40,000 triangles of your own in a large room, 20,000 in a small one, and spend them where the eye goes. The light version for floor views is sized automatically. `FAR_TRIANGLES` and `FAR`, the side of its light map in pixels, override that in `model/ROOM.py`.
 
 ## Finishing
 

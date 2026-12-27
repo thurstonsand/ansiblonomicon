@@ -7,6 +7,8 @@ scan.py ROOM ceiling [FROM]              looks up at everything above FROM inche
 scan.py ROOM wall north|south|east|west [NEAR] [X0 X1 Z0 Z1]   looks square at a wall from inside, dropping what is more than NEAR inches in front of it (default 60)
 scan.py ROOM heights X Z [R]             lists the level surfaces within R inches of a spot (default 4), lowest first
 
+A closet scanned on its own goes in a folder inside its room's: scan.py kitchen/pantry plan.
+
 Pictures go in shots/scan-*.png with a grid every 10 inches, heavier every 50. Scans live in scan/ROOM/."""
 
 import glob
@@ -25,7 +27,9 @@ IN = 0.0254
 ROOM, WHAT, *REST = sys.argv[1:]
 FIT = f"scan/{ROOM}/fit.json"
 house = json.load(open("dist/house.json"))
-floor = next(f for f in house["floors"] if f["id"] == house["rooms"][ROOM]["floor"])
+floor = next(
+    f for f in house["floors"] if f["id"] == house["rooms"][ROOM.split("/")[0]]["floor"]
+)
 
 if WHAT == "fit":
     yaw, x, z, *y = map(float, REST)
@@ -106,7 +110,7 @@ def picture(name, eye, look, up, width, height, near, far, label, over=()):
     S.view_settings.view_transform = "Standard"
     S.render.resolution_x, S.render.resolution_y = round(width * k), round(height * k)
     os.makedirs("shots", exist_ok=True)
-    path = f"shots/scan-{ROOM}-{name}.png"
+    path = f"shots/scan-{ROOM.replace('/', '-')}-{name}.png"
     S.render.filepath = os.path.abspath(path)
     bpy.ops.render.render(write_still=True)
     im = Image.open(path).convert("RGB")
@@ -204,7 +208,7 @@ place(
     Matrix.Translation((fit["x"] * IN, -fit["z"] * IN, fit["y"] * IN))
     @ Matrix.Rotation(math.radians(fit["yaw"]), 4, "Z")
 )
-rects = [s["rect"] for s in floor["slabs"] if s["room"] == ROOM]
+rects = [s["rect"] for s in floor["slabs"] if s["room"] == ROOM.split("/")[0]]
 box = [
     min(r[0] for r in rects) - 15,
     max(r[0] + r[2] for r in rects) + 15,
