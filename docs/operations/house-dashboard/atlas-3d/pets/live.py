@@ -1,18 +1,19 @@
 """The light version for the page: a few thousand opaque triangles wearing the picture texture.py baked from the full groom.
 
-The skin stands at the middle of the coat. A tuft is one triangle for a wisp of hair; it takes its place, lie and length from the same groom, wears the picture under it, and breaks up the outline. Colors at the corners carry only the shade an animal casts on itself, which changes with the pose.
+The skin stands at the middle of the coat. A tuft is one triangle for a wisp of hair, which the page cuts into strands; it takes its place, lie and length from the same groom, wears the picture under it, and breaks up the outline. Colors at the corners carry only the shade an animal casts on itself, which changes with the pose. Each corner also has a finish: which way the hair lies there, or nothing where there is none, and how wet or polished it is.
 """
 
 import numpy as np
+import body as B
+import sculpt
 from coat import Place, normals
-from eyes import iris
-from groom import grow
+from eyes import LOOK, gaze, iris
+from groom import carried, flow, grow
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
-from scipy.spatial import cKDTree
 from shape import ramp
 from shape import settle as smoothed
-from texture import BLANK, LIVE
+from texture import BLANK, LIVE, grouped, neighbors
 
 
 def shade(points, n, tree, reach, rays=40):
@@ -32,8 +33,11 @@ def shade(points, n, tree, reach, rays=40):
     return open_
 
 
+WET, HORN, STRAP = 1.0, 0.35, 0.25  # how polished eyes, claws and collars are
+
+
 def live(animal, body, planes, tufts=6000):
-    """(vertices, triangles, normals, colors, texture coordinates) of the whole animal."""
+    """The whole animal, full and light, each as (vertices, triangles, normals, colors, texture coordinates, finish)."""
     kept = np.load(f"{LIVE}/{animal.who}.npz")
     k, w, t, uv, lift = (kept[n] for n in ("near", "weight", "triangles", "uv", "lift"))
     posed, f, size = body["skin"][0], animal.f, body["frames"][2]
@@ -42,7 +46,7 @@ def live(animal, body, planes, tufts=6000):
     p = np.einsum("ij,ijk->ik", w, posed[k]) + n * (lift * size)[:, None]
     long = lambda q: np.linalg.norm(q[t] - q[np.roll(t, 1, 1)], axis=2)
     flat = np.einsum("ij,ijk->ik", w, animal.v[k])
-    pulled = (long(p) / long(flat) / size).max(1)
+    pulled = (long(p) / np.maximum(long(flat), 1e-9) / size).max(1)
     tight = np.zeros(len(p))
     np.maximum.at(tight, t.ravel(), np.repeat(pulled, 3))
     tail = Place(animal).fields["tail"][k[:, 0]]  # too thin to smooth without losing it
@@ -83,29 +87,86 @@ def live(animal, body, planes, tufts=6000):
     n = normals(p, t)
     light = 0.3 + 0.7 * ramp(0.0, 0.95, shade(p, n, tree, 0.11 * animal.scale))
     corner = t.ravel()
-    out = [
-        (
-            p[corner],
-            np.arange(len(corner)).reshape(-1, 3),
-            n[corner],
-            np.repeat(light[corner, None], 3, 1),
-            uv.reshape(-1, 2),
-        )
-    ]
+    skin = (
+        p[corner],
+        np.arange(len(corner)).reshape(-1, 3),
+        n[corner],
+        np.repeat(light[corner, None], 3, 1),
+        uv.reshape(-1, 2),
+        lie(animal, posed, k, w, n)[corner],
+    )
+    out, slight = [skin], [far(p, t, skin)]
     out.append(wisps(animal, body, planes, tufts, p, t, uv, light))
     for s in "LR":
         if body["look"].get("eyes", 0) < 0.7:
             out.append(eye(animal, body, s))
+            slight.append(eye(animal, body, s, 6))
         else:
             v, f, c = lashes(animal, body, s)
-            out.append((v, f, normals(v, f), c))
+            out.append((v, f, normals(v, f), c, HORN))
         if animal.who == "chance":  # a cat's stay hidden
             v, f = body["claws"][s]
-            out.append((v, f, normals(v, f), np.full((len(v), 3), 0.022)))
+            out.append((v, f, normals(v, f), np.full((len(v), 3), 0.022), HORN))
     if animal.who == "mochi":
         out.append(whiskers(animal, body))
-    out += [(a, b, normals(a, b), c) for a, b, c, _ in worn.parts(36, 5)]
-    return joined(out)
+    for parts, around, fine in ((out, 36, 5), (slight, 14, 3)):
+        parts += [
+            (a, b, normals(a, b), c, STRAP) for a, b, c, _ in worn.parts(around, fine)
+        ]
+    return joined(out), joined(slight)
+
+
+def far(p, t, skin, count=2600):
+    """The light skin again with about `count` triangles, for when he is a few dozen pixels tall. Each keeps to one patch of the picture, the one under its middle, so none is smeared across a seam."""
+    v, f = B.thinned(p, t, count / 2)
+    uv = skin[4]
+    _, own = np.unique(np.round(uv, 6), axis=0, return_inverse=True)
+    patch = grouped(neighbors(own.reshape(-1, 3)), len(t))
+    middle, corners = v[f].mean(1), v[f]
+    near = BVHTree.FromPolygons(p.tolist(), t.tolist())
+    under = patch[[near.find_nearest(q)[2] for q in middle]]
+    tri, share = np.empty(f.shape, int), np.empty((*f.shape, 3))
+    for k in np.unique(under):
+        mine = np.flatnonzero(patch == k)
+        tree = BVHTree.FromPolygons(p.tolist(), t[mine].tolist())
+        for i in np.flatnonzero(under == k):
+            for j, q in enumerate(corners[i]):
+                at, _, hit, _ = tree.find_nearest(q)
+                tri[i, j] = mine[hit]
+                share[i, j] = weights(np.array(at), p[t[mine[hit]]])
+    of = tri.ravel()[:, None] * 3 + np.arange(3)
+    blend = lambda a: np.einsum("nk,nkj->nj", share.reshape(-1, 3), a[of])
+    return (
+        corners.reshape(-1, 3),
+        np.arange(f.size).reshape(-1, 3),
+        normals(v, f)[f.ravel()],
+        *(blend(a) for a in skin[3:]),
+    )
+
+
+def weights(q, corners):
+    """How much of each corner of a triangle there is in a point on it."""
+    a, b, c = corners
+    return np.linalg.lstsq(
+        np.vstack([np.stack([a, b, c], 1) * 100, np.ones(3)]),
+        np.append(q * 100, 1),
+        rcond=None,
+    )[0].clip(0, 1)
+
+
+def lie(animal, posed, k, w, n):
+    """Which way the hair lies at each light vertex, and how wet the bare spots are."""
+    f, place = animal.f, Place(animal).fields
+    own = np.zeros(len(animal.v), int)
+    own[f.ravel()] = np.repeat(np.arange(len(f)), 3)  # a triangle each vertex is in
+    way = carried(flow(animal), animal.v, posed, f[own])
+    way = np.einsum("ij,ijk->ik", w, way[k])
+    way -= n * np.einsum("ij,ij->i", way, n)[:, None]
+    way /= np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None]
+    bare = np.maximum(place["nose"], place["pad"])[k]
+    wet = np.maximum(0.55 * place["nose"], 0.1 * place["pad"])[k]
+    blend = lambda a: np.einsum("ij,ij->i", w, a)[:, None]
+    return np.hstack([way * (1 - blend(bare)), blend(wet)])
 
 
 def ground(animal, v, f, planes, cells=44):
@@ -146,6 +207,10 @@ def ground(animal, v, f, planes, cells=44):
     return p[used], t.reshape(-1, 3), dark[used]
 
 
+# across, up and an alpha of 0: how the page tells a tuft's two roots and its tip
+STRANDS = np.array([[0, 1, 0.5], [0, 0, 1], [0, 0, 0]])
+
+
 def wisps(animal, body, planes, count, p, t, uv, light):
     g = grow(animal, body, count, points=3, seed=9, planes=planes, wisp=5, weigh=0.75)
     hair, long = g["hair"], g["length"]
@@ -174,7 +239,7 @@ def wisps(animal, body, planes, count, p, t, uv, light):
     )
     width = (
         np.sqrt(area / count)
-        * 0.38
+        * 0.95
         * np.clip(long / (0.020 * animal.scale**0.3), 0.3, 1.1)
     )
     wide = across * (width * rng.uniform(0.7, 1.3, count))[:, None]
@@ -219,16 +284,16 @@ def wisps(animal, body, planes, count, p, t, uv, light):
         corners.reshape(-1, 3),
         np.arange(count * 3).reshape(-1, 3),
         np.repeat(n, 3, 0),
-        np.repeat(dim.reshape(-1, 1), 3, 1),
+        np.stack([dim.ravel(), *np.tile(STRANDS, count)], 1),
         look.reshape(-1, 2),
+        np.repeat(np.hstack([lean, np.zeros((count, 1))]), 3, 0),
     )
 
 
-def eye(animal, body, s, across=12, rings=6):
+def eye(animal, body, s, across=16):
     """The front of the eyeball only, with a painted glint."""
     v, _f = body["eyes"][s]
     rest = animal.eyes[s][0]
-    color = iris(animal, s)
     middle, radius = (
         v.mean(0),
         np.ptp(rest[:, 0])
@@ -243,17 +308,21 @@ def eye(animal, body, s, across=12, rings=6):
         ),
     )
     r = body["frames"][0][animal.rig.index["head"]]
-    side = -1 if s == "L" else 1
-    fore = np.array(
-        (0.36 * side, 1, -0.62) if animal.who == "mochi" else (0.35 * side, 1, 0), float
-    )
-    fore /= np.linalg.norm(fore)
+    fore, look = gaze(animal.who, s), LOOK[animal.who]
     u = np.cross(fore, [0, 0, 1])
     u /= np.linalg.norm(u)
     w = np.cross(u, fore)
     dirs, tri = [fore], []
-    for a in range(1, rings + 1):
-        t = np.radians(a * 75 / rings)
+    # rings where its color changes, so the edges are crisp
+    turns = [
+        look.pupil - 1.5,
+        look.pupil + 1.5,
+        look.iris - 7,
+        look.iris,
+        look.iris + 3,
+    ]
+    rings = len(turns) + 1
+    for t in np.radians([*turns, 86]):
         dirs += [
             fore * np.cos(t) + (u * np.cos(q) + w * np.sin(q)) * np.sin(t)
             for q in np.arange(across) * 2 * np.pi / across
@@ -265,9 +334,7 @@ def eye(animal, body, s, across=12, rings=6):
             x, y = 1 + a * across, 1 + (a + 1) * across
             tri += [(x + i, y + i, y + j), (x + i, y + j, x + j)]
     dirs = np.array(dirs)
-    d = rest - rest.mean(0)
-    d /= np.linalg.norm(d, axis=1)[:, None]
-    c = color[cKDTree(d).query(dirs)[1]]
+    c = iris(animal.who, s, dirs)
     spark = fore * 0.86 + w * 0.42 + u * 0.18
     c = np.where((dirs @ (spark / np.linalg.norm(spark)) > 0.965)[:, None], 0.9, c)
     p, n = middle + dirs @ r.T * radius, dirs @ r.T
@@ -285,7 +352,7 @@ def eye(animal, body, s, across=12, rings=6):
     p, tri = np.vstack([p, back]), np.vstack([tri, lining])
     n = np.vstack([n, np.tile(r @ fore, (len(back), 1))])
     c = np.vstack([c, np.full((len(back), 3), 0.004)])
-    return p, tri, n, c
+    return p, tri, n, c, WET
 
 
 def lashes(animal, body, s, steps=9):
@@ -295,7 +362,7 @@ def lashes(animal, body, s, steps=9):
     fore, crown = (
         ((0.35 * side, 1, -0.1), (0, 0.2, 1))
         if animal.who == "mochi"
-        else ((0.52 * side, 1, 0.12), (0, -0.2, 1))
+        else (sculpt.GAZE * [side, 1, 1], (-0.18 * side, -0.2, 1))
     )
     fore = np.array(fore) / np.linalg.norm(fore)
     across = np.cross(fore, crown)
@@ -335,17 +402,20 @@ def whiskers(animal, body):
                 f.append((k, k + 1, k + 2))
                 n += [[0, 0.6, 0.8]] * 3
     p, n = np.array(p) @ r[h].T * size + t[h], np.array(n) @ r[h].T
-    return p, np.array(f), n, np.full((len(p), 3), 0.72)
+    return p, np.array(f), n, np.full((len(p), 3), 0.72), HORN
 
 
 def joined(parts):
-    """One mesh of all the parts. Those without texture coordinates get the white strip, so they show their own colors."""
-    v, f, n, c, uv, k = [], [], [], [], [], 0
-    for a, b, m, d, *at in parts:
+    """One mesh of all the parts. Those that only say how polished they are get the white strip of the picture, so they show their own colors."""
+    v, f, n, c, uv, finish, k = [], [], [], [], [], [], 0
+    for a, b, m, d, *look in parts:
         v.append(a)
         f.append(b + k)
         n.append(m)
-        c.append(np.clip(d, 0, 1))
-        uv.append(at[0] if at else np.tile(BLANK, (len(a), 1)))
+        c.append(np.clip(np.hstack([d, np.ones((len(d), 4 - d.shape[1]))]), 0, 1))
+        uv.append(look[0] if len(look) == 2 else np.tile(BLANK, (len(a), 1)))
+        finish.append(
+            look[1] if len(look) == 2 else np.tile([0, 0, 0, look[0]], (len(a), 1))
+        )
         k += len(a)
-    return tuple(np.vstack(x) for x in (v, f, n, c, uv))
+    return tuple(np.vstack(x) for x in (v, f, n, c, uv, finish))

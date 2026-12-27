@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadPet, petCoat } from "./pets.js";
+import { FUR, kindle, loadPet, petCoat } from "./pets.js";
 import { TREE, evergreen } from "./tree.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -145,12 +145,6 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
 
-/** The house's own material, wearing a pet's baked coat. The colors its vertices carry are the shade the animal casts on itself. */
-const FURRY = {
-  vertexShader: vertexShader.replace("void main() {", "varying vec2 vCoat;\nvoid main() {\n  vCoat = uv;"),
-  fragmentShader: fragmentShader.replace("void main() {", "uniform sampler2D coat; varying vec2 vCoat;\nvoid main() {").replace("vec3 albedo = vColor;", "vec3 albedo = vColor * pow(texture(coat, vCoat).rgb, vec3(2.2));"),
-};
-
 const EVERGREEN = evergreen({ vertexShader, fragmentShader });
 
 /** The shadow a pet leaves on what it lies on, baked into the alpha of its corners. */
@@ -240,6 +234,7 @@ export class Floor {
     };
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true });
     this.glows = [];
+    this.furred = [];
     this.lamps = [];
     this.updates = [];
     this.time = 0;
@@ -477,29 +472,37 @@ export class Floor {
     this.updates.push(() => { strung.value.set(glow.color.r, glow.color.g, glow.color.b).multiplyScalar(glow.level * 1.5); });
   }
 
-  /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now; its model is fetched the first time it is, and `loaded` told. */
+  /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now. Like its room, a pet has a light version and a full one for when the room is open; each is fetched the first time it is wanted, and `loaded` told. */
   pets(haunts, showing, loaded) {
     for (const [name, room] of Object.entries(haunts)) {
-      if (!this.modeled.has(room)) continue;
-      const opacity = { value: 0 }, [who, where] = name.split("-");
-      let pet, fetching, there;
+      const inside = this.modeled.get(room);
+      if (!inside) continue;
+      const opacity = { value: 0 }, [who, where] = name.split("-"), versions = {};
+      const version = (file) => {
+        const own = (versions[file] ??= {});
+        own.coming ??= Promise.all([loadPet(name, file), petCoat(who)]).then(([{ body, shade }, { coat, relief }]) => {
+          const { uniforms, relight } = kindle(inside, body);
+          const pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...inside.uniforms, ...uniforms, opacity, coat: { value: coat }, relief: { value: relief } }, vertexShader: FUR.vertexShader, fragmentShader: FUR.fragmentShader.replace("SUNLIGHT", SUNLIGHT), transparent: true, side: THREE.DoubleSide, forceSinglePass: true }));
+          pet.add(new THREE.Mesh(shade, new THREE.ShaderMaterial({ uniforms: { opacity }, ...PET_SHADE, transparent: true, depthWrite: false })));
+          pet.name = `pet-${file}`;
+          pet.renderOrder = pet.children[0].renderOrder = 1; // over the room, which is see-through too while it fades
+          this.furred.push(() => { if (pet.visible) relight(); });
+          this.group.add(pet);
+          own.pet = pet;
+          loaded();
+        });
+        return own.pet;
+      };
+      let there;
       this.updates.push((states, time, dt) => {
         const goal = showing(who, where) ? 1 : 0;
-        if (goal && !pet) {
-          fetching ??= Promise.all([loadPet(name), petCoat(who)]).then(([{ body, shade }, coat]) => {
-            pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, opacity, coat: { value: coat } }, ...FURRY, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }));
-            pet.add(new THREE.Mesh(shade, new THREE.ShaderMaterial({ uniforms: { opacity }, ...PET_SHADE, transparent: true, depthWrite: false })));
-            pet.name = `pet-${name}`;
-            pet.renderOrder = pet.children[0].renderOrder = 1; // over the room, which is see-through too while it fades
-            this.group.add(pet);
-            loaded();
-          });
-          return { live: true };
-        }
+        if (!goal && !there) { there = 0; return { live: false }; }
+        const light = version(`${name}.far`), full = inside.shown !== inside.far && version(name), pet = full || light;
+        if (!pet) return { live: true };
         there = there === undefined || dt >= 1 ? goal : there + Math.sign(goal - there) * Math.min(Math.abs(goal - there), dt * 0.8);
         opacity.value = there * this.uniforms.opacity.value;
-        if (pet) pet.visible = there > 0;
-        return { live: there !== goal };
+        for (const own of Object.values(versions)) if (own.pet) own.pet.visible = own.pet === pet && there > 0;
+        return { live: there !== goal || full === undefined };
       });
     }
   }
@@ -807,6 +810,7 @@ export class Floor {
       r.fill.value = THREE.MathUtils.lerp(1 / (1 + 5 * lamplight), 1, Math.min(1, (u.indoors.value - 1) / 2.2));
     }
     for (const g of this.glows) if (g.paper) this.surround(g, count);
+    for (const relight of this.furred) relight();
     return { moving, live };
   }
 }

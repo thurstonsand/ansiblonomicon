@@ -163,6 +163,7 @@ class Collar:
             (half * 0.86, k),
             (half, k * 0.7),
             (half, 0),
+            (0, 0),  # or its underside would cut through where the neck dips
         ]
         v = np.vstack([self.on(turn, h, o) for h, o in ring])
         f = []

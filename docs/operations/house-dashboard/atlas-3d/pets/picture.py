@@ -97,7 +97,7 @@ def dressed(animal, body, layer, planes, hairs):
         studio.painted("collar", *part)
     claw = plain("claw", CLAW[animal.who], 0.3)
     for s in "LR":
-        studio.painted("eye", *body["eyes"][s], eyes.iris(animal, s), 0.15, 1.0)
+        studio.painted("eye", *body["eyes"][s], eyes.painted(animal, s), 0.15, 1.0)
         if body["look"].get("eyes", 0) >= 0.7:
             studio.painted("lashes", *lashes(animal, body, s), 0.8)
         A.mesh("claw", *body["claws"][s], [claw])

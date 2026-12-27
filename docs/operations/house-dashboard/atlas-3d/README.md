@@ -102,7 +102,7 @@ The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade 
 
 ## Pets
 
-Mochi the cat and Chance the dog turn up in the places they like. `pets/` holds a rig for each, and its README says how to pose one for a new spot. Its shipped files go in `dist/pets/`: `pets.json` gives the room each pose is in, and the page fetches a pose the first time the pet is there, so a new spot needs neither a page change nor a room bake. `pets.js` draws each pet's day from the date: one to three hours in a spot, then either another spot or 20 to 50 minutes out of sight. Every screen in the house agrees on it. Add `?pets` to show every spot at once. The pets are lit live.
+Mochi the cat and Chance the dog turn up in the places they like. `pets/` holds a rig for each, and its README says how to pose one for a new spot. Its shipped files go in `dist/pets/`: `pets.json` gives the room each pose is in, and the page fetches a pose's light version the first time the pet is there and its full one the first time that room is open, so a new spot needs neither a page change nor a room bake. `pets.js` draws each pet's day from the date: one to three hours in a spot, then either another spot or 20 to 50 minutes out of sight. Every screen in the house agrees on it. Add `?pets` to show every spot at once. The pets are lit live, from the light baked onto the furniture round them.
 
 ## The Christmas tree
 

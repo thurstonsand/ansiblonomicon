@@ -58,7 +58,7 @@ if __name__ == "__main__":
     _, balls = standing(animal)
     for s in "LR":
         studio.painted(
-            f"eye_{s}", balls[s], animal.eyes[s][1], eyes.iris(animal, s), 0.15, 1.0
+            f"eye_{s}", balls[s], animal.eyes[s][1], eyes.painted(animal, s), 0.15, 1.0
         )
         A.mesh(f"claws_{s}", *animal.claws[s])
     for n, (p, f) in animal.bones.items():
