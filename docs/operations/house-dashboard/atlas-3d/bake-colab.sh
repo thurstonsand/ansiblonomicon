@@ -7,7 +7,7 @@ jq "{lat}" site/home.json > "$T/home.json"  # the sun needs the latitude; the re
 tar czf "$T/in" --transform "s,.*home.json,site/home.json," model/*.py dist/house.json dist/yard.json -C "$T" home.json
 JOB=$(curl -sS --fail-with-body --retry 5 -H "$TOKEN" --data-binary "@$T/in" "$WORKER/$(echo "$*" | tr ' ' /)")
 while :; do
-  GOT=$(curl -sS --connect-timeout 10 --max-time 120 --retry 8 --retry-all-errors -H "$TOKEN" -o "$T/out" -w '%{http_code}' "$WORKER/$JOB")
+  GOT=$(curl -sS --connect-timeout 10 --speed-limit 1000 --speed-time 60 --retry 8 --retry-all-errors -H "$TOKEN" -o "$T/out" -w '%{http_code}' "$WORKER/$JOB")
   [ "$GOT" = 202 ] || break
   sleep 5
 done

@@ -101,6 +101,8 @@ tunnel = subprocess.Popen(
         ROOT / "cloudflared",
         "tunnel",
         "--no-autoupdate",
+        "--protocol",
+        "http2",  # the default, QUIC, moved 100 KB/s out of Colab; this moves 20 MB/s
         "--url",
         "http://127.0.0.1:8790",
     ],
