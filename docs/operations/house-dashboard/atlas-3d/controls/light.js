@@ -22,16 +22,23 @@ void main() {
   vec2 n = facing(p, pane[mine], corner[mine]), rim = facing(p, pane[0], corner[0]);
   vec3 floor_ = vec3(0.0), arriving = vec3(0.0), leaving = vec3(0.0), escaping = vec3(0.0);
   for (int i = 0; i < sources; i++) {
-    vec2 to = clamp(p, box[i].xy - box[i].zw, box[i].xy + box[i].zw) - p;
-    float away = length(to), lift = fract(glow[i].w) * 64.0, open = lift * lift / (away * away + lift * lift);
-    bool home = int(glow[i].w) == mine;
-    // a source inside this pane lights it sideways: glass traps the light, so it thins with distance and not its square
-    float e = home && d < 0.0 ? max(open, 0.55 * lift / (lift + away) * exp(-away / 150.0)) : open;
-    vec2 way = to / max(away, 0.001); float facingIt = dot(n, way);
-    floor_ += glow[i].rgb * e * (home && d < 0.0 ? 1.0 : lift / sqrt(away * away + lift * lift));
-    arriving += glow[i].rgb * e * max(facingIt, 0.0);
-    leaving += glow[i].rgb * e * max(-facingIt, 0.0);
-    escaping += glow[i].rgb * open * max(-dot(rim, way), 0.0);
+    // each source is a strip of light: these are exact integrals along its width, so strips laid end to end glow as one
+    vec2 c_ = box[i].xy - p; float half_ = max(box[i].z, 0.5), u0 = c_.x - half_, u1 = c_.x + half_, wide = 2.0 * half_;
+    float dy = sign(c_.y) * max(abs(c_.y) - box[i].w, 0.0), lift = fract(glow[i].w) * 64.0, D = sqrt(dy * dy + lift * lift);
+    float s0 = max(length(vec2(u0, dy)), 0.001), s1 = max(length(vec2(u1, dy)), 0.001), a0 = lift * u0 / (D * s0), a1 = lift * u1 / (D * s1);
+    float open = lift * lift / D * atan(D * wide, D * D + u0 * u1) / wide;
+    vec2 flow = lift / wide * vec2(atan(lift * (s1 - s0), lift * lift + s0 * s1), dy / D * atan(a1 - a0, 1.0 + a0 * a1));
+    float onto = lift * lift * lift / (D * D) * (u1 / length(vec2(u1, D)) - u0 / length(vec2(u0, D))) / wide;
+    escaping += glow[i].rgb * max(-dot(rim, flow), 0.0);
+    if (int(glow[i].w) == mine && d < 0.0) {
+      // a source inside this pane lights it sideways: glass traps the light, so it thins with distance and not its square
+      float reach = lift + abs(dy), away = length(vec2(max(abs(c_.x) - half_, 0.0), dy));
+      float e = max(open, 0.55 * lift * (sign(u1) * log(1.0 + abs(u1) / reach) - sign(u0) * log(1.0 + abs(u0) / reach)) / wide * exp(-away / 150.0));
+      flow *= e / open; onto = e;
+    }
+    floor_ += glow[i].rgb * onto;
+    arriving += glow[i].rgb * max(dot(n, flow), 0.0);
+    leaving += glow[i].rgb * max(-dot(n, flow), 0.0);
   }
   bool in_ = d < 0.0;
   // frosted panel scatters what lands on it; a clear pane scatters less and keeps the rest for its edges

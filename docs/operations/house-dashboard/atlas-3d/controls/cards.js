@@ -105,7 +105,7 @@ function card(item, act) {
     light.source(() => {
       const { x, y, w, h } = light.place(bar), at = was / 100, length = at * w, piece = length / PIECES, on = Math.min(1, was / 3), tip = color.at(at);
       if (on < 0.01) return [];
-      const body = Array.from({ length: PIECES }, (_, i) => ({ x: x + (i + 0.5) * piece, y: y + h / 2, w: piece / 2, h: h / 2, rgb: color.at((at * (i + 0.5)) / PIECES), power: on * (0.14 + 0.5 * at) * (1 + 0.35 * press) * share(piece), home }));
+      const body = Array.from({ length: PIECES }, (_, i) => ({ x: x + (i + 0.5) * piece, y: y + h / 2, w: piece / 2, h: h / 2, rgb: color.at((at * (i + 0.5)) / PIECES), power: on * (0.22 + 0.8 * at) * (1 + 0.35 * press) * share(piece), home }));
       return [...body, { x: x + Math.max(2, length - 7), y: y + h / 2, w: 1.5, h: h * 0.3, rgb: tip.map((v) => v * 0.8 + 51), power: on * (0.12 + 1.6 * press), lift: LIFT * 1.4, home }];
     });
   }
