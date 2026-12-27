@@ -238,12 +238,12 @@ def dome(f, ceiling, watts=2 * WATTS):
     ]
     bowl = [
         (4.8 * math.cos(a), c - 1.4 - 3.2 * math.sin(a))
-        for a in (math.pi / 2 * i / 6 * 0.98 for i in range(7))
+        for a in (math.pi / 2 * i / 14 * 0.98 for i in range(15))
     ]
     return [
-        lathe("pan", x, z, pan, "bronze", 28),
-        lathe("finial", x, z, tip, "bronze", 10),
-    ], [lathe("glow:" + e, x, z, bowl, "shade", 28)]
+        lathe("pan", x, z, pan, "bronze", 56),
+        lathe("finial", x, z, tip, "bronze", 20),
+    ], [lathe("glow:" + e, x, z, bowl, "shade", 56)]
 
 
 def measured(f):
@@ -270,9 +270,9 @@ def disc(f, ceiling, watts=2 * WATTS):
     ring = [(6.5, c), (6.5, c - 1.3), (6.3, c - 1.5), (6, c - 1.5), (5.9, c - 1.2)]
     face = [
         (6 * math.cos(a), 6 * math.sin(a))
-        for a in (math.tau * i / 36 for i in range(36))
+        for a in (math.tau * i / 64 for i in range(64))
     ]
-    return [lathe("ring", x, z, ring, "bronze", 36)], [
+    return [lathe("ring", x, z, ring, "bronze", 64)], [
         quad(
             "glow:" + e,
             [(x + a, z + b, c - 1.3) for a, b in face],
