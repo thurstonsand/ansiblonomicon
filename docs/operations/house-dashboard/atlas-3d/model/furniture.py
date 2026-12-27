@@ -792,6 +792,68 @@ def drum_fan():
     ]
 
 
+def chains_fan():
+    """The same parts for a small black fan whose drum holds a light and two pull chains, hung 11 inches under a flat ceiling."""
+    bm = bmesh.new()
+    shape = [(4.2, -1.6), (29.6, -2.5), (30, -2.2), (30, 2.2), (29.6, 2.5), (4.2, 1.6)]
+    hi, lo = [
+        [bm.verts.new(at(r, w, 0.2 + w * 0.2 + h)) for r, w in shape]
+        for h in (0.13, -0.13)
+    ]
+    bm.faces.new(hi)
+    bm.faces.new(lo)
+    for k in range(len(shape)):
+        bm.faces.new((hi[k], hi[(k + 1) % len(shape)], lo[(k + 1) % len(shape)], lo[k]))
+    chains = []
+    for x, z, foot in ((1.4, 3.7, -12.5), (0.6, -3.7, -12)):
+        chains += [
+            strut("chain", (x, z, -3.4), (x, z, foot + 1.5), 0.07, 0.07, "chrome", 5),
+            strut("pull", (x, z, foot + 1.5), (x, z, foot), 0.2, 0.26, "chrome", 8),
+        ]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in chains:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = chains[0]
+    bpy.ops.object.join()
+    return [
+        lathe(
+            "motor",
+            0,
+            0,
+            [
+                (3.5, -4.4),
+                (3.7, -4),
+                (3.7, -0.7),
+                (3.55, -0.6),
+                (3.55, -0.3),
+                (3.7, -0.2),
+                (3.7, 2.4),
+                (3.2, 3),
+                (0.8, 3.1),
+                (0.8, 7.3),
+                (1.8, 7.5),
+                (2.8, 8.9),
+                (3.1, 10.2),
+                (3.1, 11),
+            ],
+            "metal",
+            32,
+        ),
+        lathe(
+            "lamp",
+            0,
+            0,
+            [(0.2, -5.5), (2.9, -5.4), (3.4, -4.9), (3.5, -4.4)],
+            "white",
+            32,
+        ),
+        finish(bm, "blade", "metal"),
+        strut("iron", (3.2, 0, 0.2), (6, 0, 0.2), 0.45, 0.45, "metal", 8),
+        strut("rod", (0, 0, 0), (0, 0, 1), 0.5, 0.5, "metal", 12),
+        chains[0],
+    ]
+
+
 def placemats(x, z, h=30):
     return [
         box("mat", x + s * 12, z + a, 11.6, 17, h + 0.02, h + 0.24, "denim")

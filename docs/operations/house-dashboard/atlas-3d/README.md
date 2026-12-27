@@ -98,7 +98,7 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 
 ## Fans
 
-The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's and `drum` the main bedroom's. Both offices and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.
+The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's, `drum` the main bedroom's and `chains` Thurston's office's, which hangs 11 inches under a flat ceiling. Yanie's office and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.
 
 ## Pets
 
