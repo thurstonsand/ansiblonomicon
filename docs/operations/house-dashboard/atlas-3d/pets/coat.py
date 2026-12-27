@@ -21,7 +21,7 @@ def cloud(p, size, seed=0, stretch=(1, 1, 1)):
 # the nose leather: its middle, from the tip of the muzzle, and its size
 NOSES = {
     "mochi": (np.array([0, -0.001, 0.002]), np.array([0.0056, 0.0065, 0.0046])),
-    "chance": (np.array([0, -0.010, -0.001]), np.array([0.0225, 0.0165, 0.0165])),
+    "chance": (np.array([0, -0.010, -0.001]), np.array([0.0225, 0.0165, 0.0185])),
 }
 
 
@@ -371,11 +371,12 @@ class Mochi:
 # ---- Chance: black, ticked with silver, brown legs, white feet, chest and tail tip ----
 
 BLACK, SILVER, BROWN, SNOW = (
-    srgb(9, 9, 10),
+    srgb(11, 10, 9),
     srgb(186, 174, 156),
     srgb(36, 28, 23),
     srgb(236, 230, 220),
 )
+BROW = np.array([0.031, 0.369, 0.607])  # the dark spot over each eye
 
 
 class Chance:
@@ -393,35 +394,44 @@ class Chance:
         patch = (
             cloud(p, 0.075, 3) + 0.7 * cloud(p, 0.028, 4) + 0.35 * cloud(p, 0.012, 5)
         )
-        chance = np.clip(0.31 + 0.85 * patch, 0.04, 0.68)
+        chance = np.clip(0.25 + 1.05 * patch, 0.04, 0.55)
         head = at["head"] > 0.5
-        chance = np.where(head, np.clip(0.48 + 0.7 * patch, 0.12, 0.78), chance)
-        # black round the eyes and down the middle of his forehead and nose
+        # and in smaller, sharper ones on his face
+        fleck = 0.5 * patch + cloud(p, 0.017, 6) + 0.6 * cloud(p, 0.008, 7)
+        chance = np.where(head, np.clip(0.70 + 1.15 * fleck, 0.08, 0.90), chance)
+        # black round the eyes, a spot over each, and some down the middle of his forehead
+        side = np.stack([np.abs(x), y, z], 1)
+        spot = np.linalg.norm((side - BROW) / (0.014, 0.014, 0.012), axis=1)
         mask = np.maximum(
-            ramp(0.022, 0.009, at["eye"] + 0.008 * rag),
-            0.8 * ramp(0.015, 0.006, np.abs(x) + 0.008 * rag) * (z > 0.565),
+            ramp(0.008, 0.003, at["eye"] + 0.004 * rag),
+            ramp(1.15, 0.75, spot + 0.45 * rag),
         )
-        chance = np.where(head, chance * (1 - 0.85 * mask), chance)
+        mask = np.maximum(
+            mask, 0.55 * ramp(0.012, 0.004, np.abs(x) + 0.010 * rag) * (z > 0.57)
+        )
+        chance = np.where(head, chance * (1 - 0.82 * mask), chance)
         muzzle = ramp(0.40, 0.45, y) * head
         lips = ramp(0.548, 0.530, z + 0.006 * rag) * ramp(0.405, 0.445, y) * head
-        chance = np.maximum(chance, 0.6 * lips)
+        chance = np.maximum(chance, 0.85 * lips)
         patch_ear = ramp(-0.05, 0.25, cloud(p, 0.022, 14) + 0.5 * cloud(p, 0.009, 15))
-        chance = np.where(at["ear"] > 0.28, 0.05 + 0.34 * patch_ear, chance)
+        chance = np.where(at["ear"] > 0.28, 0.04 + 0.62 * patch_ear, chance)
         silver = rng.random(n) < chance
-        tone = rng.uniform(0.55, 1.15, n)[:, None]
+        tone = (rng.uniform(0.55, 1.15, n) + 0.1 * head)[:, None]
         coat = np.where(
             silver[:, None], SILVER * tone, BLACK * rng.uniform(0.8, 1.6, n)[:, None]
         )
         legs = np.clip(at["arm"] + at["hand"] + at["shin"] + at["foot"], 0, 1)
         brown = ramp(0.35, 0.75, legs + 0.3 * rag)
-        brown = np.maximum(brown, 0.4 * muzzle)
+        brown = np.maximum(brown, 0.22 * muzzle)
         coat = mix(coat, BROWN[None] * rng.uniform(0.6, 1.5, n)[:, None], brown * 0.88)
         # white: front feet, freckled; the chest; the end of the tail; a patch under the belly
         sock = ramp(0.35, 0.6, at["hand"] + 0.35 * rag)
         freckle = ramp(0.02, 0.16, cloud(p, 0.011, 12) + 0.5 * cloud(p, 0.005, 13)) * (
             0.55 + 0.45 * at["toe"]
         )
-        coat = mix(coat, (BLACK * 0.5)[None], ramp(0.007, 0.0035, at["eye"]))
+        coat = mix(
+            coat, (BLACK * 0.5)[None], ramp(0.0115, 0.0045, at["eye"] + 0.003 * rag)
+        )
         white = sock * (1 - 0.92 * freckle)
         bib = (
             ramp(0.085, 0.055, np.abs(x) + 0.05 * rag)
@@ -439,7 +449,7 @@ class Chance:
             * ramp(0.29, 0.27, z)
         )
         white = np.maximum(white, 0.9 * groin)
-        white = np.maximum(white, 0.36 * lips * ramp(0.541, 0.526, z))
+        white = np.maximum(white, 0.42 * lips * ramp(0.541, 0.526, z))
         coat = np.where(
             (white > rng.uniform(0.2, 0.8, n))[:, None],
             SNOW * rng.uniform(0.85, 1.03, n)[:, None],
@@ -467,8 +477,9 @@ class Chance:
             ),
             skin,
         )
+        skin = mix(skin, srgb(50, 38, 34)[None], ramp(0.006, 0.003, at["eye"]))
         skin = np.where(
-            ((at["nose"] > 0.5) | (at["pad"] > 0.5) | (at["eye"] < 0.002))[:, None],
+            ((at["nose"] > 0.5) | (at["pad"] > 0.5) | (at["eye"] < 0.0008))[:, None],
             srgb(14, 13, 14),
             skin,
         )
@@ -476,7 +487,7 @@ class Chance:
 
     def length(self, p, at):
         _x, y, _z = p.T
-        l = np.full(len(p), 0.0165)
+        l = 0.0165 + 0.0085 * ramp(0.4, 0.8, at["thigh"])
         l = np.where((y > 0.12) & (at["head"] < 0.5), 0.021, l)
         l = (
             l
@@ -496,7 +507,7 @@ class Chance:
             l,
         )
         l = np.where(at["ear"] > 0.1, np.where(at["inner"] > 0.5, 0.008, 0.009), l)
-        l = np.where(at["eye"] < 0.0025, 0, l)
+        l = np.where(at["eye"] < 0.0032, 0, l)
         return np.where((at["pad"] > 0.5) | (at["nose"] > 0.5), 0, l)
 
     def thickness(self, p, at):
