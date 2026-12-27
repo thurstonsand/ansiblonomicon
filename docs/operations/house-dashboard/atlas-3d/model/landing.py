@@ -42,10 +42,8 @@ CANVAS = None
 FAR_TRIANGLES = 4500
 WHITE = W.WHITE
 AMBER = (1, 0.68, 0.27)
-BARE, GLASS = (
-    0.03,
-    1.7,
-)  # shares of the sconce's light that leave through its open top and through its bell
+# shares of the sconce's light that leave through its open top and through its bell
+BARE, GLASS = 0.02, 1.7
 
 PALETTE.update(
     {

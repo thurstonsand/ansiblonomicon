@@ -18,7 +18,7 @@ export default {
   },
   lights: [
     ...[[704.4, 461.8], [660, 461.8]].map(([x, y]) => ({ entity: "light.landing_lights", name: "Landing lights", icon: "mdi:light-recessed", x, y, rgb: [255, 240, 196], bulb: { high: 96, watts: 8, size: 2.4, down: true }, through: "foyer" })),
-    { entity: "light.landing_hall_sconce", name: "Hall sconce", icon: "mdi:wall-sconce", x: 598, y: 510.9, rgb: [255, 238, 222], bulb: { high: 83, watts: 6.5, size: 1 } },
+    { entity: "light.landing_hall_sconce", name: "Hall sconce", icon: "mdi:wall-sconce", x: 598, y: 510.9, rgb: [255, 238, 222], bulb: { high: 83, watts: 11, size: 1 } },
   ],
   at: { "climate.landing_second_floor_thermostat": [664, 438, 55, 1], "vacuum.second_floor_matic": [738, 510] },
   robots: { "vacuum.second_floor_matic": { lane: [[722, 510], [722, 448], [660, 452], [660, 468], [722, 500]], parked: Math.PI / 2 } },
