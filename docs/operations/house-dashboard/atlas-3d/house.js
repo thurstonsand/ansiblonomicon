@@ -713,15 +713,15 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : bands ? new THREE.ShaderMaterial({ ...(strung ? { ...STRING, premultipliedAlpha: true, depthWrite: false } : BANDS), transparent: true, side: THREE.DoubleSide, uniforms: { level: { value: 0 }, bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
     if (strung) mesh.renderOrder = 2; // after the tree
     this.group.add(mesh);
-    if (paper) {
+    // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
+    const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
+    const hung = room && (picture || low > 71 * FT) && { room, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
+    if (paper && !hung) {
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2((max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65) } } }));
       halo.position.set(f.x * FT, (low + high) / 2, f.y * FT);
       halo.renderOrder = 5;
       this.group.add(halo);
     }
-    // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
-    const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
-    const hung = room && (picture || low > 75 * FT) && { room, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
     this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, strung, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 

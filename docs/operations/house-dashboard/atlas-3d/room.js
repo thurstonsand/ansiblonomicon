@@ -13,7 +13,7 @@ const HUNG = ["south", "north", "west", "east"];
 const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp, strong] = FINISH[like] ?? [0, 1, 0]; return [wall ? (kind === 8 ? 8.1 + 0.1 * HUNG.indexOf(wall) : 0.27 + 0.007 * HUNG.indexOf(wall)) : kind, sharp, strong]; };
 
 // How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture.
-const GLASS = { pane: 0.1, globe: 0.18, crystal: 0.42, stain: 2 };
+const GLASS = { pane: 0.1, globe: 0.18, lantern: 0.18, crystal: 0.42, stain: 2 };
 
 const vertexShader = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
@@ -240,13 +240,13 @@ vec3 crystal(vec3 n, vec3 eye) {
 void main() {
   vec3 at = vPos * 12.0;
   if (vPos.y > topAt(at, false)) discard;
-  vec3 n = normalize(vNormal), eye = normalize(vEye), lamp = vec3(0.0), spark = vec3(0.0);
+  vec3 n = normalize(vNormal), eye = normalize(vEye), lamp = vec3(0.0), spark = vec3(0.0), within = vec3(0.0);
   if (dot(n, eye) < 0.0) n = -n;
   float rim = pow(1.0 - dot(n, eye), 3.0);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= count) break;
     if (baked[i] < 0) continue;
-    vec3 d = lightPos[i] - vPos; lamp += lightColor[i] * 5.0 / (dot(d, d) + 5.0);
+    vec3 d = lightPos[i] - vPos; lamp += lightColor[i] * 5.0 / (dot(d, d) + 5.0); within += lightColor[i] * step(dot(d.xz, d.xz), 10.5);
     spark += lightColor[i] * pow(max(dot(n, normalize(normalize(d) + eye)), 0.0), 60.0) * 4.0 / (dot(d, d) + 5.0);
   }
   vec3 air = vec3(0.034, 0.038, 0.045) * fill + skyColor * indoors * fill * 0.4, c; float a;
@@ -257,7 +257,7 @@ void main() {
     float near = clamp(1.5 - 1.2 * fwidth(at.y), 0.0, 1.0), wave = mix(0.5, 0.6 * ripple(run * vec2(3.2, 4.4) + across) + 0.4 * ripple(run * 8.1), near), trees = ripple(q * vec2(7.0, 5.0) + 3.0) * 0.7 + ripple(q * 17.0) * 0.3;
     vec3 behind = skyColor * indoors * fill * mix(vec3(0.19, 0.215, 0.205) * (0.6 + trees), vec3(1.25, 1.36, 1.5), smoothstep(0.52, 0.9, q.y + 0.22 * (trees - 0.5)));
     behind += sunColor * 0.10 * smoothstep(-0.2, 0.8, abs(stainPlane.x < 0.5 ? sunDir.x : sunDir.z)); // sun caught in the ripples
-    c = t.rgb * (behind * mix(0.55 + 0.9 * wave, 0.9, t.a) + (air * 0.35 + lamp * 0.9) * mix(0.12, 0.7, t.a)) + spark * 0.25 + 0.02 * air;
+    c = t.rgb * (behind * mix(0.55 + 0.9 * wave, 0.9, t.a) + (air * 0.35 + lamp * 0.9) * mix(0.015, 0.7, t.a)) + spark * 0.25 + 0.02 * air;
     a = 1.0;
   } else if (finish.y > 0.5) {
     c = crystal(n, eye);
@@ -266,6 +266,7 @@ void main() {
     a = mix(finish.x, 0.85, rim);
     c = albedo * (air * mix(0.75, 1.5, rim) + lamp * (0.35 + 2.0 * finish.x)) + spark * 1.5;
     a = clamp(a + 0.5 * max(spark.r, spark.g) , 0.0, 0.95);
+    if (finish.z > 0.5) { float core = pow(dot(n, eye), 7.0); c += within * mix(albedo * vec3(1.7, 1.2, 0.95), vec3(1.5), core); a = max(a, min(1.0, within.r) * mix(0.55, 0.05, core)); } // a globe glows with the bulb inside it, in its own color toward the rim
   }
   c = 1.0 - exp(-c * mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y) * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
@@ -362,7 +363,7 @@ async function loadDetail(meta, name, size, zonesSize, suns, tree) {
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color, glass = GLASS[o.material.name];
-      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, +(o.material.name === "crystal"), 0] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
+      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, +(o.material.name === "crystal"), +(o.material.name === "lantern")] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
       if (o.material.name === "stain") panes.unshift(geometry); // glass writes no depth, so the opaque window goes first or it would cover the crystals in front of it
       else (glass ? panes : surfaces).push(geometry);
     }
