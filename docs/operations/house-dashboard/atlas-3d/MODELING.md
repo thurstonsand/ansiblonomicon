@@ -37,12 +37,14 @@ Most lights in the house are not connected yet. Model their fixtures as they loo
 
 A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
 
+`whites` in the room file gives the white each lamp shines, `{ entity: [r, g, b] }`, read from a night photo of that light alone. Lamps without one shine a warm white.
+
 ## Mirrors, glass and tile
 
 `model/main_bath.py` uses all of these.
 
 - **Mirrors**: set `MIRRORS` to the way the mirrors' wall faces (`normal`), where their glass stands on that axis (`at`), and up to four `panes` as (middle, half width, foot, top). The top is a half circle as wide as the mirror, unless `corner` gives a radius for the corners of a rectangular one. Model the frame, and a plain `mirror` surface half an inch or more behind `at`. The page draws the room's light version a second time, reflected and only inside the panes, and only while that wall is standing.
-- **Clear glass**: return pieces named `glass:…` from `panes()`, in a material listed in `GLASS` in `room.js`: `pane` for shower doors, `globe` for lamp shades, `crystal` for drops. They are not baked and do not block lamps. Model polished edges, hinges and handles as ordinary pieces.
+- **Clear glass**: return pieces named `glass:…` from `panes()`, in a material listed in `GLASS` in `room.js`: `pane` for shower doors, `globe` for lamp shades, `lantern` for shades that glow in their own color with the bulb inside, `crystal` for drops. They are not baked and do not block lamps. Model polished edges, hinges and handles as ordinary pieces.
 - **Stained glass**: `STAIN` and `picture()` give the window's place and its picture; alpha is how milky the glass is. It colors the daylight in the bake and the live sunlight.
 - **Tile**: give a rectangle in `FLOORS` a fifth value to name its material. `marble`, `penny`, `ribs` and `courses` are drawn by the page from house coordinates; their colors come from `PALETTE`.
 

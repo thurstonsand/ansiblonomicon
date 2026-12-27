@@ -44,6 +44,7 @@ for (const { id, room } of rooms) {
     house.entities[entity] = { name, state: "off" };
     house.rooms[id].lights.push(entity);
   }
+  for (const [entity, rgb] of Object.entries(room.whites ?? {})) house.entities[entity].rgb = rgb;
   for (const [entity, path] of Object.entries(room.robots ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), path);
   // Home Assistant has no fans yet, so these entities stand in until the Bond bridge brings them
   for (const { name, ...fan } of room.fans ?? []) {

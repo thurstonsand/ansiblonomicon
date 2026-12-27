@@ -8,6 +8,9 @@
   "light.living_room_floor_lamps": [
     "onoff"
   ],
+  "light.main_bath_toilet_light": [
+    "onoff"
+  ],
   "light.main_bath_vanity_lights": [
     "brightness"
   ],

@@ -20,7 +20,11 @@ export default {
     ]);
   },
   at: { "light.main_bath_vanity_lights": [465.4, 486], "light.main_bath_tub_light": [378, 445.4] },
-  lights: [{ entity: "light.main_bath_shower_light", name: "Shower Light", icon: "mdi:ceiling-light", x: 448.5, y: 371.5 }],
+  lights: [{ entity: "light.main_bath_shower_light", name: "Shower Light", icon: "mdi:ceiling-light", x: 448.5, y: 371.5 },
+    // Home Assistant has no entity yet for the light in the toilet room's fan, so this one stands in
+    { entity: "light.main_bath_toilet_light", name: "Toilet Light", icon: "mdi:ceiling-light", x: 393, y: 375 }],
+  /** What white each light gives, from photos of it alone. */
+  whites: { "light.main_bath_vanity_lights": [255, 240, 226], "light.main_bath_tub_light": [255, 251, 243], "light.main_bath_shower_light": [255, 234, 184], "light.main_bath_toilet_light": [250, 255, 250] },
   views: {
     open: [14, "none"], night: [20, "main_bath"], morning: [9, "none"], evening: [16.5, "none"],
     south: [14, "none", { look: [420, 25, 440, 0.8, 1.57, 24] }], east: [14, "none", { look: [440, 25, 440, 0.85, 3.14, 24] }], west: [14, "none", { look: [430, 25, 410, 0.8, 0, 26] }], north: [14, "none", { look: [440, 25, 430, 0.8, -1.57, 24] }],
@@ -28,7 +32,9 @@ export default {
     "p-tub": [15, "main_bath", { stand: [[474, 62, 447], [366, 50, 442], 62] }], "p-nook": [15, "main_bath", { stand: [[447, 62, 462], [376, 48, 398], 66] }],
     "p-shower": [15, "main_bath", { stand: [[449, 58, 444], [449, 46, 352], 66] }], "p-toilet": [15, "main_bath", { stand: [[399, 60, 392], [368, 22, 366], 78] }],
     "p-closet": [15, "main_bath", { stand: [[432, 60, 462], [509, 44, 418], 66] }], "p-hall": [15, "main_bath", { stand: [[482, 60, 432], [496, 40, 350], 66] }], "p-window": [15, "main_bath", { stand: [[425, 56, 446], [354, 54, 446], 58] }],
-    "n-vanity": [21, "vanity", { stand: [[424, 64, 436], [474, 50, 493], 66] }], "n-tub": [21, "tub", { stand: [[474, 62, 447], [366, 50, 442], 62] }],
+    // where the night photos were taken, each with its one light on
+    "n-vanity": [22, "main_bath_vanity", { stand: [[497.6, 61, 386.4], [479.2, 54, 443.1], 53] }], "n-tub": [22, "main_bath_tub", { stand: [[483.2, 50.9, 442.8], [423.4, 56.1, 441], 53] }],
+    "n-shower": [22, "main_bath_shower", { stand: [[448.5, 64.7, 456.4], [447.6, 59.2, 396.7], 67.3] }], "n-toilet": [22, "main_bath_toilet", { stand: [[414.6, 60.1, 406.6], [391.4, 48.6, 363.8], 67.3] }],
     mirror: [14, "none", { look: [465, 45, 480, 1.1, 2.6, 9] }], glass: [14, "none", { look: [356, 50, 446, 1.15, 1.7, 9] }], shower: [14, "none", { look: [449, 35, 380, 1.0, 0.3, 10] }], light: [21, "main_bath", { stand: [[410, 70, 430], [378, 91, 445], 26] }],
   },
 };
