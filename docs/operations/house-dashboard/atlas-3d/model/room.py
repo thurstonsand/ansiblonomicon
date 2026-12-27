@@ -231,7 +231,13 @@ def cull(o):
         _, normal, _, _ = tree.ray_cast(p, d)
         return normal is None or normal.dot(d) < 0
 
+    # pieces a room wants kept though a wall seals them, because they show once that wall goes down
+    spared = {
+        i for i, m in enumerate(o.data.materials) if m.name in getattr(R, "SPARED", ())
+    }
     for f in bm.faces:
+        if f.material_index in spared:
+            continue
         c, n = f.calc_center_median(), f.normal
         free = tried = 0
         for p in [c] + [c.lerp(v.co, k) for v in f.verts for k in (0.4, 0.85)]:

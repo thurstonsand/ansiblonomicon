@@ -5,9 +5,9 @@ import { PLANKS, SUNLIGHT, paint } from "./house.js";
 
 const MAX = 24, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels.
-// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it; 0.27 marks a pier that goes down with the wall on the low-x side.
-const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels; 16 the powder room's granite; 17 a plaid towel.
+// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side.
+const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], granite: [16, 70, 0.4], "cherry end": [8, 1, 0], "granite end": [8, 1, 0], plaid: [17, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 
 // How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture.
 const GLASS = { pane: 0.1, globe: 0.18, crystal: 0.42, stain: 2 };
@@ -84,6 +84,24 @@ vec3 marble(vec3 c, vec2 p) {
   c *= 0.97 + 0.05 * h; c = mix(c, c * vec3(0.86, 0.84, 0.815), here * smoothstep(0.30, 0.0, v)); c = mix(c, c * vec3(0.76, 0.735, 0.70), here * smoothstep(0.035, 0.0, v)); c = mix(c, c * vec3(0.88, 0.865, 0.84), 0.7 * (1.0 - here) * smoothstep(0.03, 0.0, fine));
   float line = 1.0 - smoothstep(0.09, 0.09 + s, min(e.x, e.y)); return c * (1.0 - 0.4 * line * min(1.0, 0.18 / s + 0.25));
 }
+/** Cream granite, drawn through the slab so its edges and splashes match its top: fine wavering lines, grey and wine clouds, and black flecks gathered in drifts. */
+vec3 granite(vec3 c, vec3 p) {
+  vec2 q = p.xz + p.y * vec2(0.73, 0.91); float s = fwidth(q.x) + fwidth(q.y), near = clamp(1.4 - 1.6 * s, 0.0, 1.0);
+  float drift = smoothNoise(q * 0.21 + 3.0) * 0.65 + smoothNoise(q * 0.5 + 9.0) * 0.35, line = abs(fract(q.y * 1.1 + 0.5 * q.x + 1.9 * smoothNoise(q * vec2(0.6, 1.0)) + 0.5 * smoothNoise(q * 2.3)) - 0.5);
+  c *= 0.88 + 0.22 * smoothNoise(q * 0.8 + 21.0); c = mix(c, c * vec3(0.66, 0.60, 0.53), 0.9 * near * smoothstep(0.13, 0.0, line) * smoothstep(0.25, 0.55, smoothNoise(q * 1.3 + 40.0)));
+  c = mix(c, vec3(0.20, 0.135, 0.13), 0.75 * smoothstep(0.56, 0.72, drift) * smoothstep(0.42, 0.66, cloudy(q * 0.9 + 14.0)));
+  float fleck = cloudy(q * vec2(2.1, 1.5) + 60.0); return mix(c, vec3(0.03, 0.028, 0.03), smoothstep(0.655, 0.70 + 0.1 * s, fleck + 0.42 * (drift - 0.5)) * 0.92);
+}
+/** A Christmas tartan: red crossed by broad green bands edged in cream, with thin yellow lines. Where two bands cross, both show. */
+vec3 plaid(vec3 c, vec3 p) {
+  vec2 q = vec2(p.x, p.z + p.y) / 3.3; float s = 3.3 * fwidth(q.x) + 3.3 * fwidth(q.y); vec3 sum = vec3(0.0);
+  for (int i = 0; i < 2; i++) {
+    float t = abs(fract(i == 0 ? q.x : q.y) - 0.5) * 3.3, soft = 0.03 + 0.5 * s; vec3 yarn = c;
+    yarn = mix(yarn, vec3(0.012, 0.075, 0.045), smoothstep(0.62 + soft, 0.62 - soft, t)); yarn = mix(yarn, vec3(0.66, 0.62, 0.52), smoothstep(0.1 + soft, 0.1 - soft, abs(t - 0.30)));
+    yarn = mix(yarn, vec3(0.62, 0.42, 0.05), smoothstep(0.05 + soft, 0.05 - soft, abs(t - 1.05))); sum += yarn * 0.5;
+  }
+  return sum;
+}
 /** Fluted porcelain made to look like oak: ribs an inch wide with grain down their length, in tiles high inches tall with a seam at from. */
 vec3 fluted(vec3 c, vec2 q, float wide, float high, float from) {
   float r = q.x / wide, s = fwidth(r), id = floor(r), groove = smoothstep(0.7, 0.98, abs(fract(r) - 0.5) * 2.0), clear = clamp(1.3 - 1.6 * s, 0.0, 1.0), level = (q.y - from) / high;
@@ -133,7 +151,9 @@ void main() {
   if (finish.x > 0.2 && finish.x < 0.3 && dot(n, eye) < 0.0) discard;
   if (finish.x > 0.26 && finish.x < 0.3 && vPos.y > mix(roof.x / 12.0, 1.6, (1.0 - sides.x) * focus * inFocus)) discard;
   vec2 face = abs(n.x) > 0.5 ? at.zy : at.xy;
-  if (finish.x > 13.5) base = drilled(albedo, at, n);
+  if (finish.x > 16.5) base = plaid(albedo, at);
+  else if (finish.x > 15.5) base = granite(albedo, at);
+  else if (finish.x > 13.5) base = drilled(albedo, at, n);
   else if (finish.x > 12.5) { vec4 c = cane(albedo, abs(n.y) > 0.6 ? at.xz : face); if (c.a > 0.5) discard; base = c.rgb; }
   else if (finish.x > 11.5) base = penny(albedo, abs(n.y) > 0.6 ? at.xz : face);
   else if (finish.x > 10.5) base = fluted(albedo, face, 0.88, 5.85, 0.3);
@@ -214,12 +234,12 @@ const REFLECTED = {
   q.xz -= 2.0 * (dot(mirror.xy, q.xz) - mirror.z) * mirror.xy;
   vSeen = q; vEye = cameraPosition - place - q; vEye.xz -= 2.0 * dot(mirror.xy, vEye.xz) * mirror.xy;
   gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
-  fragmentShader: fragmentShader.replace("void main() {", `uniform vec3 mirror, place; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
+  fragmentShader: fragmentShader.replace("void main() {", `uniform vec3 mirror, place; uniform float corner; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
 void main() {
   vec3 from = cameraPosition - place, way = vSeen - from; float along = dot(mirror.xy, way.xz), t = (mirror.z - dot(mirror.xy, from.xz)) / along;
   if (along >= 0.0 || t <= 0.0 || t >= 1.0) discard;
   vec3 hit = (from + way * t) * 12.0; bool shows = false;
-  for (int i = 0; i < ${MIRRORS}; i++) { float side = abs((abs(mirror.x) > 0.5 ? hit.z : hit.x) - panes[i].x), r = panes[i].y; if (side < r && hit.y > panes[i].z && hit.y < panes[i].w - r + sqrt(r * r - side * side)) shows = true; }
+  for (int i = 0; i < ${MIRRORS}; i++) { float side = abs((abs(mirror.x) > 0.5 ? hit.z : hit.x) - panes[i].x), r = panes[i].y; if (corner > 0.0) { vec2 d = max(vec2(side - r, abs(hit.y - (panes[i].z + panes[i].w) * 0.5) - (panes[i].w - panes[i].z) * 0.5) + corner, 0.0); if (length(d) < corner) shows = true; } else if (side < r && hit.y > panes[i].z && hit.y < panes[i].w - r + sqrt(r * r - side * side)) shows = true; }
   if (!shows) discard;
   float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`)
     .replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
@@ -333,8 +353,8 @@ export async function loadRoom(json, id) {
       this.panes.renderOrder = 4;
       mesh.add(this.panes);
       if (meta.mirrors) {
-        const { normal: [x, z], at, panes } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, opacity = { value: 0 };
-        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector3(x, z, (at * (x + z)) / 12) }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
+        const { normal: [x, z], at, corner = 0, panes } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, opacity = { value: 0 };
+        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector3(x, z, (at * (x + z)) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
         reflection.renderOrder = 2;
         reflection.frustumCulled = false; // it is drawn far from where its corners are
         mesh.add(reflection);
