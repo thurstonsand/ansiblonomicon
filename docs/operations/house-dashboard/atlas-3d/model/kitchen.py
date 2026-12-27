@@ -76,7 +76,6 @@ LAMPS = {
     "pendants": ((879.7, 510, 69), (934.7, 509.3, 69)),
     "ceiling panel": (893.5, 561.5, 93.2),
     "sink light": (963.2, 563.3, 81.8),
-    "cabinet light": (795, 568, 53),
 }
 
 PALETTE.update(
@@ -1120,17 +1119,6 @@ def sink_light():
     return (
         hung("north", o),
         hung("north", [box("lens", x, z, 4, 22, y, y + 0.3, "opal")]),
-        [],
-    )
-
-
-def cabinet_light():
-    """A white bar under the cabinets between the kettle and the toaster oven."""
-    x, z, y = LAMPS["cabinet light"]
-    o = [box("case", x, z, 3.4, 24, y + 0.5, 54.9, "white")]
-    return (
-        hung("south", o),
-        hung("south", [box("lens", x, z, 2.4, 22.5, y + 0.2, y + 0.5, "opal")]),
         [],
     )
 
@@ -2592,7 +2580,7 @@ SHELVES = (15.4, 28.4, 40.4, 53, 65.6)
 
 
 def pantry():
-    """Five wire shelves across a closet two feet deep, tidied to plain tins, a basket and two bottles, with its door standing open."""
+    """Five wire shelves across a closet two feet deep, tidied to plain tins, a basket and two bottles, with its door ajar."""
     x0, x1, z0, z1 = 750.6, 786.4, 519.8, 535.4
     o = []
     for y in SHELVES:
@@ -2711,7 +2699,7 @@ def pantry():
             )
         )
     a, w = PANTRY[0], PANTRY[2]
-    o += F.six_panel(a + 1.3, 507.3, w - 0.8, 79.6, -96)
+    o += F.six_panel(a + 1.3, 507.3, w - 0.8, 79.6, -15)
     return (
         o
         + doorway(a, a + w, 508.9, 513.1, 80, -1, 3.2)
@@ -2802,7 +2790,6 @@ def furnish(main):
         *(pendant(x, z) for x, z, _ in LAMPS["pendants"]),
         ceiling_panel(),
         sink_light(),
-        cabinet_light(),
     ):
         keep += held + glowing
         CLEAR.extend(clear)
