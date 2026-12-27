@@ -635,8 +635,10 @@ export class Floor {
       halo.renderOrder = 5;
       this.group.add(halo);
     }
-    // a picture goes when its wall is lowered
-    this.glows.push({ hung: f.icon === "mdi:image-frame" && this.modeled.get(f.room), fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
+    // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
+    const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
+    const hung = room && (picture || low > 75 * FT) && { room, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
+    this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
   /** Point on the floor plan, in world feet wherever the floor currently sits. */
@@ -765,7 +767,7 @@ export class Floor {
         lamplit(g.mesh.material.color, g.color);
         g.mesh.material.opacity = u.opacity.value;
       }
-      if (g.hung) g.mesh.visible = u.focus.value * g.hung.uniforms.inFocus.value * u.sides.value.w > 0.5;
+      if (g.hung) g.mesh.visible = u.focus.value * g.hung.room.uniforms.inFocus.value * (g.hung.wall < 0 ? 1 : u.sides.value.getComponent(g.hung.wall)) > 0.5;
       if (g.level === 0) continue;
       u.lightPos.value[count].set(g.fixture.x * FT, g.fixture.height * FT, g.fixture.y * FT);
       const power = g.level * (g.fixture.icon === "mdi:light-recessed" ? 0.7 : g.paper ? 2.2 : 1);
