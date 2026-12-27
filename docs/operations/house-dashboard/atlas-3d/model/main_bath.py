@@ -26,7 +26,7 @@ PALETTE.update(
         "mirror": ((0.62, 0.61, 0.58), 0.9),
         "edge": ((0.03, 0.075, 0.062), 0.2),
         "pane": ((0.62, 0.72, 0.68), 0.1),
-        "globe": ((0.95, 0.66, 0.42), 0.1),
+        "lantern": ((0.95, 0.66, 0.42), 0.1),
         "crystal": ((0.94, 0.95, 0.93), 0.1),
         "stain": ((1, 1, 1), 0.3),
     }
@@ -287,7 +287,7 @@ def globe(name, x, z, y, r):
     for a, b in zip(rows, rows[1:]):
         for k in range(sides):
             bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
-    return finish(bm, name, "globe", True)
+    return finish(bm, name, "lantern", True)
 
 
 def crystals(x, z):
@@ -723,30 +723,101 @@ def facing(o, x, z, y):
     return o
 
 
+def scattered(o):
+    """Breaks a bulb's light into the soft rays that hanging crystals throw: strong and weak by compass direction, wavering a little with height."""
+    o.data.use_nodes = True
+    t = o.data.node_tree
+    add = lambda kind, **kw: [
+        n := t.nodes.new("ShaderNode" + kind),
+        [setattr(n, k, v) for k, v in kw.items()],
+    ][0]
+    away, flat, unit, lean, ray, noise, level = (
+        add("NewGeometry"),
+        add("VectorMath", operation="MULTIPLY"),
+        add("VectorMath", operation="NORMALIZE"),
+        add("VectorMath", operation="MULTIPLY"),
+        add("VectorMath", operation="ADD"),
+        add("TexNoise"),
+        add("MapRange", interpolation_type="SMOOTHSTEP"),
+    )
+    link = t.links.new
+    link(away.outputs["Incoming"], flat.inputs[0])
+    flat.inputs[1].default_value = (1, 1, 0)
+    link(flat.outputs[0], unit.inputs[0])
+    link(away.outputs["Incoming"], lean.inputs[0])
+    lean.inputs[1].default_value = (0, 0, 0.22)
+    link(unit.outputs[0], ray.inputs[0])
+    link(lean.outputs[0], ray.inputs[1])
+    link(ray.outputs[0], noise.inputs["Vector"])
+    noise.inputs["Scale"].default_value = 5.5
+    noise.inputs["Detail"].default_value = 3
+    link(noise.outputs[0], level.inputs[0])
+    for n, v in (
+        ("From Min", 0.36),
+        ("From Max", 0.66),
+        ("To Min", 0.3),
+        ("To Max", 1.85),
+    ):
+        level.inputs[n].default_value = v
+    link(level.outputs[0], t.nodes["Emission"].inputs["Strength"])
+    return o
+
+
+def downlight(f, y, wide, watts, **kw):
+    """A flat diffuser under a ceiling."""
+    return L.emitter(
+        "AREA", f, y, size=wide * IN, energy=watts, **{"shape": "DISK", **kw}
+    )
+
+
+# watts at full, matched to photos of each light alone: vanity bulbs, chandelier, shower disc and its rim, toilet room
+VANITY, TUB, DISC, RIM, FAN = 4.49, 15.8, 18.3, 2.14, 7.2
+
+
+def filament(x, z):
+    """What burns inside a clear bulb: a cage of upright strands."""
+    turns = [math.tau * i / 5 for i in range(5)]
+    return [
+        strut(
+            "strand",
+            (x + 0.42 * math.cos(t), z + 0.42 * math.sin(t), 78.4),
+            (x + 0.3 * math.cos(t), z + 0.3 * math.sin(t), 81.4),
+            0.16,
+            0.16,
+            "shade",
+            4,
+        )
+        for t in turns
+    ]
+
+
 def lamps(light):
     f = light("vanity_lights")
     e = f["entity"]
     spots = [(c + u, OUT) for c in SCONCES for u in REACH]
     L.lamps[e] = [
         L.emitter(
-            "POINT", {**f, "x": x, "y": z}, 80.4, shadow_soft_size=1 * IN, energy=3.2
+            "POINT",
+            {**f, "x": x, "y": z},
+            80.4,
+            shadow_soft_size=1 * IN,
+            energy=VANITY,
         )
         for x, z in spots
     ]
-    glows = lit(e, [bulb(x, z, 78.7, 83, 1.05) for x, z in spots])
+    glows = lit(e, [s for spot in spots for s in filament(*spot)])
     f = light("tub_light")
     e, x, z = f["entity"], f["x"], f["y"]
-    spots = [
-        (x + 2.3 * math.cos(t), z + 2.3 * math.sin(t))
-        for t in (0.5, 0.5 + math.tau / 3, 0.5 + 2 * math.tau / 3)
-    ]
     L.lamps[e] = [
-        L.emitter(
-            "POINT", {**f, "x": a, "y": b}, 90.6, shadow_soft_size=0.7 * IN, energy=3.6
-        )
-        for a, b in spots
+        scattered(L.emitter("POINT", f, 90.6, shadow_soft_size=0.5 * IN, energy=TUB))
     ]
-    glows += lit(e, [bulb(a, b, 89.4, 92.4, 0.6) for a, b in spots])
+    glows += lit(
+        e,
+        [
+            bulb(x + 2.3 * math.cos(t), z + 2.3 * math.sin(t), 89.4, 92.4, 0.6)
+            for t in (0.5, 0.5 + math.tau / 3, 0.5 + 2 * math.tau / 3)
+        ],
+    )
     keep = [
         lathe(
             "canopy",
@@ -757,42 +828,21 @@ def lamps(light):
             40,
         ),
     ]
+    # a frosted drum that shines all over, its rim included
     f = light("shower_light")
     e, x, z = f["entity"], f["x"], f["y"]
-    o = L.emitter("POINT", f, 90.4, energy=9, shadow_soft_size=4 * IN)
-    L.lamps[e] = [o]
-    glows += lit(
-        e,
-        [
-            lathe(
-                "dome",
-                x,
-                z,
-                [(0.05, 92.6), (2.6, 92.7), (4.6, 93.1), (5.5, 93.8)],
-                "shade",
-                36,
-            )
-        ],
-    )
-    keep += [
-        lathe(
-            "rim",
-            x,
-            z,
-            [
-                (5.4, 93.9),
-                (6.3, 93.5),
-                (6.6, 94),
-                (6.6, 94.8),
-                (5.8, 95.2),
-                (5.8, 95.7),
-            ],
-            "white",
-            40,
-        ),
-        lathe("top", x, z, [(5.8, 95.7), (0.2, 95.75)], "cut", 40),
+    L.lamps[e] = [
+        downlight(f, 92.3, 11, DISC),
+        L.emitter("POINT", f, 90.4, energy=RIM, shadow_soft_size=4 * IN),
     ]
-    return keep, glows
+    drum = [(0.05, 92.6), (4.6, 92.8), (5.9, 93.2), (6.5, 93.8), (6.5, 94.7)]
+    glows += lit(e, [lathe("dome", x, z, drum, "shade", 36)])
+    rim = [(6.5, 94.7), (5.9, 95.1), (5.9, 95.7)]
+    keep += [lathe("rim", x, z, rim, "white", 40)]
+    f = light("toilet_light")
+    grille, panel = F.bath_fan(f["x"], f["y"], 95.9, light=True)
+    L.lamps[f["entity"]] = [downlight(f, 94.2, 4.5, FAN, shape="SQUARE")]
+    return keep + grille, glows + lit(f["entity"], [panel])
 
 
 def tub(x, z):
@@ -1475,5 +1525,4 @@ def furnish(main):
         ]
         + shed
     )
-    grille, panel = F.bath_fan(393, 375, 95.9, light=True)
-    return [*keep, *grille, panel], glows, [], {}
+    return keep, glows, [], {}
