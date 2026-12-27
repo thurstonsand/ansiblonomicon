@@ -37,6 +37,8 @@ Most lights in the house are not connected yet. Model their fixtures as they loo
 
 A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
 
+To match a light to its photos, list it in the room file's `lamps`: `curve` pairs brightness settings with the watts the light draws there, for a switch that does not dim evenly, and `segments` gives each of its color zones its own white. `rooms/main_floor_w_i_c.mjs` has both, for a switch that runs two different fixtures.
+
 ## Mirrors, glass and tile
 
 `model/main_bath.py` uses all of these.
