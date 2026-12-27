@@ -651,8 +651,8 @@ def basket(x, z):
         for a in (0.3, 0.55, 0.8, 1.05, 1.3, 1.5)
     ]:
         ring_ = []
-        for i in range(40):
-            t = math.tau * i / 40
+        for i in range(56):
+            t = math.tau * i / 56
             p = Vector((math.cos(t) * r * 0.16, math.sin(t) * r * 0.16, y * 0.13))
             crease = abs(noise.noise(p * 1.1 + Vector((3, 1, 0))))
             deep = min(1, crease * 2.4)
@@ -670,8 +670,8 @@ def basket(x, z):
             )
         rings.append(ring_)
     for a, b in zip(rings, rings[1:]):
-        for i in range(40):
-            bm.faces.new((a[i], a[(i + 1) % 40], b[(i + 1) % 40], b[i]))
+        for i in range(56):
+            bm.faces.new((a[i], a[(i + 1) % 56], b[(i + 1) % 56], b[i]))
     bm.faces.new(rings[-1])
     o.append(finish(bm, "blankets", "cream", True))
     folds = (

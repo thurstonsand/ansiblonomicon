@@ -1091,8 +1091,8 @@ def cone_lamp(entity, x, z):
     rim = ((8, 10), (7.55, 18), (6.9, 29), (6, 41), (5, 53), (4.5, 59))
     bm = bmesh.new()
     rings, level = [], []
-    for k in range(26):
-        y = 10 + 49 * k / 25
+    for k in range(50):
+        y = 10 + k
         (r0, y0), (r1, y1) = next((p, q) for p, q in zip(rim, rim[1:]) if y <= q[1])
         r = r0 + (r1 - r0) * (y - y0) / (y1 - y0)
         ring = []

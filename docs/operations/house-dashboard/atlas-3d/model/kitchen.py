@@ -63,7 +63,6 @@ ROOF = [TALL, TALL, 0, 0]
 CANVAS = None
 CROWN = 0
 SKIRT = 0.3
-FAR = 384  # keeps the page's first download under its limit
 A, PEAK, B = (913.5, FLAT), (937.2, TALL), (969.3, 94.6)  # the well's ceiling, along x
 WELL_EAST = 491.2
 LIP = 943.5  # where along x its glass begins

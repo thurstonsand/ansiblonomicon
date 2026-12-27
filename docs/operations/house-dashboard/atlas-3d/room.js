@@ -367,6 +367,11 @@ void main() {
   if (finish.y < -0.5 && vPos.y > mix(roof.x / 12.0, ${OUTLINE}, (1.0 - sides[int(-finish.y - 0.5)]) * focus * inFocus)) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), lamp = vec3(0.0), spark = vec3(0.0), within = vec3(0.0);
   if (dot(n, eye) < 0.0) n = -n;
+  float feather = 1.0;
+  if (finish.z > 0.5) { // a lantern is a ball pressed in ten lobes, with fine ribs slanting up one and down the next, and a bright seam between them
+    float lobe = abs(fract(atan(n.x, n.z) * 5.0 / 6.28318) - 0.5) * 2.0, line = acos(clamp(n.y, -1.0, 1.0)) / 0.062 + 3.4 * lobe, seam = smoothstep(0.07, 0.02, min(lobe, 1.0 - lobe));
+    feather = 1.0 + (0.42 * cos(6.28318 * line) * (1.0 - seam) + 0.4 * seam) * clamp(1.5 - 2.2 * fwidth(acos(clamp(n.y, -1.0, 1.0)) / 0.062), 0.0, 1.0);
+  }
   float rim = pow(1.0 - dot(n, eye), 3.0);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= count) break;
@@ -396,27 +401,29 @@ void main() {
     a = mix(finish.x, 0.85, rim);
     c = albedo * (air * mix(0.75, 1.5, rim) + lamp * (0.35 + 2.0 * finish.x)) + spark * 1.5;
     a = clamp(a + 0.5 * max(spark.r, spark.g) , 0.0, 0.95);
-    if (finish.z > 0.5) { float core = pow(dot(n, eye), 7.0); c += within * mix(albedo * vec3(1.7, 1.2, 0.95), vec3(1.5), core); a = max(a, min(1.0, within.r) * mix(0.55, 0.05, core)); } // a globe glows with the bulb inside it, in its own color toward the rim
+    if (finish.z > 0.5) { float core = pow(dot(n, eye), 7.0); c += within * mix(albedo * vec3(1.7, 1.2, 0.95), vec3(1.5), core); a = max(a, min(1.0, within.r) * mix(0.55, 0.05, core)); a = min(0.95, a * feather); c *= feather; } // a globe glows with the bulb inside it, in its own color toward the rim
   }
   c = 1.0 - exp(-c * mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y) * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
 }`;
 
-/** The room again, as its mirrors show it: the light version drawn where its reflection stands, kept only where the line from the eye crosses a mirror, and pressed flat against the glass in depth so faucets and towels in front still cover it. */
-const REFLECTED = {
-  vertexShader: vertexShader.replace("void main() {", "uniform vec4 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
-  q -= 2.0 * (dot(mirror.xyz, q) - mirror.w) * mirror.xyz;
-  vSeen = q; vEye = cameraPosition - place - q; vEye -= 2.0 * dot(mirror.xyz, vEye) * mirror.xyz;
-  gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
-  fragmentShader: fragmentShader.replace("void main() {", `uniform vec4 mirror; uniform vec3 place; uniform float corner; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
+/** Keeps what the line from the eye to a reflection meets through a mirror, and presses it flat against the glass in depth so faucets and towels in front still cover it. */
+const throughMirror = (shader) => shader.replace("void main() {", `uniform vec4 mirror; uniform vec3 place; uniform float corner; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
 void main() {
   vec3 from = cameraPosition - place, way = vSeen - from; float along = dot(mirror.xyz, way), t = (mirror.w - dot(mirror.xyz, from)) / along;
   if (along >= 0.0 || t <= 0.0 || t >= 1.0) discard;
   vec3 hit = (from + way * t) * 12.0; hit.y /= length(mirror.xz); bool shows = false; // up the glass, which may lean
   for (int i = 0; i < ${MIRRORS}; i++) { float side = abs((abs(mirror.x) > 0.5 ? hit.z : hit.x) - panes[i].x), r = panes[i].y; if (corner > 0.0) { vec2 d = max(vec2(side - r, abs(hit.y - (panes[i].z + panes[i].w) * 0.5) - (panes[i].w - panes[i].z) * 0.5) + corner, 0.0); if (length(d) < corner) shows = true; } else if (side < r && hit.y > panes[i].z && hit.y < panes[i].w - r + sqrt(r * r - side * side)) shows = true; }
   if (!shows) discard;
-  float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`)
-    .replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
+  float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`);
+/** The room again, as its mirrors show it: drawn where its reflection stands. */
+const REFLECTED = {
+  vertexShader: vertexShader.replace("void main() {", "uniform vec4 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
+  q -= 2.0 * (dot(mirror.xyz, q) - mirror.w) * mirror.xyz;
+  vSeen = q; vEye = cameraPosition - place - q; vEye -= 2.0 * dot(mirror.xyz, vEye) * mirror.xyz;
+  gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
+  fragmentShader: throughMirror(fragmentShader).replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
+  glassFragment: throughMirror(glassFragment),
 };
 
 /** Sunlight after its first hit, traced for a grid of sun positions through the year. The live position blends the four around it into one texture, redone only when the sun moves; cloud then just scales it with the direct sun. */
@@ -516,7 +523,7 @@ export async function loadRoom(json, id, room, tree) {
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   let full;
   return {
-    id, room, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, mirrored: !!meta.mirrors, shown: far,
+    id, room, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, shown: far,
     full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`, tree?.("full")).catch((error) => { full = undefined; throw error; })),
     build(floorUniforms, inFocus, slabs) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
@@ -541,10 +548,14 @@ export async function loadRoom(json, id, room, tree) {
       }
       if (meta.mirrors) {
         const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
-        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
+        const { vertexShader, fragmentShader, glassFragment } = REFLECTED, reflected = { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } };
+        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ uniforms: reflected, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
+        const glass = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ uniforms: reflected, vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
         reflection.renderOrder = 2;
-        reflection.frustumCulled = false; // it is drawn far from where its corners are
-        mesh.add(reflection);
+        glass.renderOrder = 3;
+        reflection.frustumCulled = glass.frustumCulled = false; // they are drawn far from where their corners are
+        mesh.add(reflection.add(glass));
+        this.reflect = (detail) => { reflection.geometry = detail.surface; glass.geometry = detail.panes; reflected.light.value = detail.light; reflected.shares.value = detail.shares; reflected.bounce.value = detail.bounce.target.texture; };
         const { tend } = this;
         this.tend = () => { tend(); opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (lean || uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
       }
