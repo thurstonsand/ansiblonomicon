@@ -41,6 +41,8 @@ The two floor lights, the wall washer and the strip behind the cloud painting ar
 
 While a dynamic scene plays, the Hue bridge reports its palette and speed but not the colors the lamps have reached, so neither the bridge nor Home Assistant can say what a lamp shows right now. `scenes.js` holds the palettes as the bridge stores them and walks each light through its scene's colors. The palette is right; the moment is a guess, and so is the pace, which was judged from two photos. A light's `scene` state turns this on, and choosing a color turns it off.
 
+A room is offered its own scenes if `scenes.js` gives it any, as the breakfast nook has; other rooms share Tokyo and Pensive. A scene can also hold some of a room's lamps at one color, or keep them off, while the rest drift.
+
 ## Styles of controls
 
 The panel for an open room can be drawn in several styles, picked from the menu in its header and remembered on that device. Each style is one module in `controls/` with its own stylesheet; `controls/index.js` lists them and says what a module must export. `app.js` hands every style the same room, made of lights, fans, thermostats and scenes, and the same set of actions, so a new style only decides how things look and feel. Dropping one is deleting its files and its line in the list.
@@ -111,4 +113,6 @@ Mochi the cat and Chance the dog turn up in the places they like. `pets/` holds 
 
 It stands in the breakfast nook from the day after Thanksgiving through January 6; `treeStands` in `tree.js` is the only place that says so. `?date=12-26` or `?date=7-1` shows either season. A page left open reloads itself when the tree goes up or comes down.
 
-The tree is not in the nook's bake. `model/tree.py` writes it as `dist/tree/full.glb` for the open room and `far.glb` for floor views, and the page lights it live and gives it its own shadows. Only the glow of its lights on the room is baked, as a layer like any other lamp's, traced with a stand-in tree that no other layer sees. Out of season the page drops its fixture, light and control before anything is built, and never downloads it.
+The tree is not in the nook's bake. `model/tree.py` writes it as `dist/tree/full.glb` for the open room and `far.glb` for floor views, and the page lights it live and gives it its own shadows. Only the glow of its lights on the room is baked, as a layer like any other lamp's, traced with a stand-in tree that no other layer sees. Out of season the page drops its fixture, light, control and scene before anything is built, and never downloads it.
+
+Hue scatters a scene's five colors over the string at random, so each bulb in `model/tree.py` has one of the five places in the light's `segments`, and the branches take color from the bulbs beside them. The room gets one color from all of them, weighted toward blue because that is how it looks in a photo with only the tree on.

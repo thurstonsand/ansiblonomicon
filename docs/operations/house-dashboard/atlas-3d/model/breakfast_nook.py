@@ -12,6 +12,7 @@ import tree
 PALETTE.update(
     {
         "vault": PALETTE["ceiling"],
+        "cut trim": PALETTE["trim"],
         "cobalt": ((0.006, 0.05, 0.27), 0.4),
         "lime": ((0.50, 0.58, 0.20), 0.4),
         "azure": ((0.03, 0.22, 0.46), 0.5),
@@ -39,6 +40,7 @@ WINDOW, KITCHEN = [798, FRONT, 73.5, 6.5], [817, 634.5, 33.1, 2]
 FOYER = [WEST - 0.04, 640, 0.04, 61.2]
 OPENINGS = [(WINDOW, 9, 999), (KITCHEN, 0, 81), (FOYER, 0, 81)]
 EDGES = [752.8, 918.8, 638.9, 778.6]
+OPEN_BACKS = 3  # reaches the chair rails' cut ends, just inside EDGES
 ROOF = [TALL, FOOT, SLOPE, HALF, RIDGE]
 SKIRT = 0.3
 CANVAS = None
@@ -102,7 +104,7 @@ SIDES = {
 
 
 def run(side, t0, t1, shape, corner0, corner1):
-    """Molding along a wall, its (out, height) outline mitred where it meets a corner and capped where it stops."""
+    """Molding along a wall, its (out, height) outline mitred where it meets a corner and closed where it stops. At a corner it is also closed inside, where the page slices it when the wall round the corner is lowered."""
     place, n = SIDES[side]
     P = lambda t, o, y: (*place(t, o), y)
     out = []
@@ -122,11 +124,15 @@ def run(side, t0, t1, shape, corner0, corner1):
                 "trim",
             )
         )
-    for t, corner in ((t0, corner0), (t1, corner1)):
-        if not corner:
-            bm = bmesh.new()
-            bm.faces.new([bm.verts.new(at(*P(t, a, y))) for a, y in shape])
-            out.append(finish(bm, "molding", "trim"))
+    along = place(1, 0)[0] - place(0, 0)[0], place(1, 0)[1] - place(0, 0)[1]
+    near, far = EDGES[:2] if along[0] else EDGES[2:]
+    for corner, stop, cut, way in (
+        (corner0, t0, near + 0.05, -1),
+        (corner1, t1, far - 0.05, 1),
+    ):
+        end = [P(cut if corner else stop, a, y) for a, y in shape]
+        face = (along[0] * way, along[1] * way, 0)
+        out.append(quad("molding", end, face, "cut trim" if corner else "trim"))
     return out
 
 
@@ -152,7 +158,7 @@ def framed(side, t0, t1, y0=5.6, y1=30.2):
     return out
 
 
-CAP = [(0.3, 37), (1.4, 36.5), (1.4, 35.7), (0.7, 35.1), (0.3, 34.5)]
+CAP = [(0, 37), (1.4, 36.5), (1.4, 35.7), (0.7, 35.1), (0.3, 34.5)]
 RAIL = [(0.3, 33.9), (1, 33.4), (2.1, 32.7), (2.1, 32), (1.1, 31.3), (0.3, 30.9)]
 
 
@@ -175,13 +181,11 @@ def wainscot():
         ("front", 874.8, EAST, 0, 1, ((878, 917.6),)),
     ):
         place, n = SIDES[side]
+        l, r = t0 + 0.3 * a, t1 - 0.3 * b  # the panels meet at a corner, not in it
         o.append(
             quad(
                 "wainscot",
-                [
-                    (*place(t, 0.3), y)
-                    for t, y in ((t0, 5), (t1, 5), (t1, 37), (t0, 37))
-                ],
+                [(*place(t, 0.3), y) for t, y in ((l, 5), (r, 5), (r, 37), (l, 37))],
                 (*n, 0),
                 "trim",
             )
@@ -469,7 +473,7 @@ def uplighter(f, joint, way, mat):
         math.degrees(math.atan2(way[1], way[0])),
         math.degrees(math.asin(way[2] / l)),
     )
-    # a GU10 reflector throws most of its light down a narrow beam; the shade cuts the rest off in a clean edge
+    # a GU10 reflector throws most of its light down a narrow beam and fades from there; the edge on the wall is the shade's own rim
     L.lamps[e] = [
         L.aim(
             L.emitter(
@@ -478,14 +482,14 @@ def uplighter(f, joint, way, mat):
                 joint - 0.4,
                 energy=power * L.WATTS,
                 spot_size=math.radians(wide),
-                spot_blend=soft,
-                shadow_soft_size=0.7 * IN,
+                spot_blend=1,
+                shadow_soft_size=0.55 * IN,
             ),
             angle,
             up,
-            3.6,
+            4.6,
         )
-        for power, wide, soft in ((1.1, 104, 0.12), (3.2, 62, 1))
+        for power, wide in ((2.5, 170), (1.3, 66))
     ]
     return parts, [inner]
 
@@ -817,8 +821,8 @@ def furnish(main):
     ]
     glows = []
     for parts, lit in (
-        uplighter(light("blue_lamp"), 66.2, (-0.3, 0.42, 1), "cobalt"),
-        uplighter(light("yellow_lamp"), 67.8, (0.45, 0.62, 1), "lime"),
+        uplighter(light("blue_lamp"), 65.8, (-0.39, 0.18, 0.9), "cobalt"),
+        uplighter(light("yellow_lamp"), 67, (0.5, 0.55, 0.68), "lime"),
     ):
         keep += parts
         glows += lit
@@ -830,7 +834,7 @@ def furnish(main):
             {**f, "x": x, "y": z},
             y,
             shadow_soft_size=1 * IN,
-            energy=2.6 * L.WATTS / 48,
+            energy=0.45 * L.WATTS / 48,
         )
         for x, z, y in tree.sparks(f["x"], f["y"], 48, 1.06)
     ]

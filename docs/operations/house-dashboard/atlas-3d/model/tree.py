@@ -595,35 +595,21 @@ def stand(m):
     m.cone((0, 0, 1), (0, 0, 16), 0.9, 0.9, (0.03, 0.03, 0.025), 8)
 
 
-def bulbs(n, r):
-    m = Mesh()
-    for p in sparks(0, 0, n, 1.05):
-        d = np.array(p)
+def bulbs(n):
+    """The string winds in and out of the boughs, so no two bulbs sit at quite the same depth. Each is one spot four times over, which the page spreads into a card of light. Which of the scene's five colors it shows is kept where the other parts keep their finish."""
+    m, rng = Mesh(), np.random.default_rng(5)
+    for x, z, y in sparks(0, 0, n):
+        out = rng.uniform(0.82, 1.08)
+        spot = np.array((x * out, z * out, y)) + rng.uniform(-1.5, 1.5, 3)
+        start = len(m.s)
         m.add(
-            [
-                d + np.array(o) * r
-                for o in (
-                    (1, 0, 0),
-                    (-1, 0, 0),
-                    (0, 1, 0),
-                    (0, -1, 0),
-                    (0, 0, 1.7),
-                    (0, 0, -1.7),
-                )
-            ],
-            [(0, 0, 1)] * 6,
+            [spot] * 4,
+            [(0, 0, 1)] * 4,
             WHITE,
-            [
-                (0, 2, 4),
-                (2, 1, 4),
-                (1, 3, 4),
-                (3, 0, 4),
-                (2, 0, 5),
-                (1, 2, 5),
-                (3, 1, 5),
-                (0, 3, 5),
-            ],
+            [(0, 1, 2), (0, 2, 3)],
+            [(0, 0), (1, 0), (1, 1), (0, 1)],
         )
+        m.s[start:] = [int(rng.integers(5))] * 4
     return m
 
 
@@ -640,7 +626,7 @@ def build(full):
     if full:
         charms(m)
         stand(m)
-    return {"tree": m, "lights": bulbs(120 if full else 60, 0.25 if full else 0.45)}
+    return {"tree": m, "lights": bulbs(400 if full else 160)}
 
 
 def write(path, parts):

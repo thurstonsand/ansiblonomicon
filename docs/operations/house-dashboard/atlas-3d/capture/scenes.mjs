@@ -2,7 +2,7 @@
 export default async ({ open, run, tap, settle, sleep, expect }) => {
   const L = "light.living_room_floor_light_left", rgb = () => run(`atlas.states["${L}"].rgb.map(Math.round).join()`), draws = () => run("atlas.draws");
   const press = (text) => run(`[...document.querySelectorAll(".scenes button")].find((b) => b.textContent === "${text}").click()`);
-  await open("view=main&room=living_room&hour=20", 1280, 800); await run(`atlas.toggleRoom("main_bedroom")`); await sleep(1500); // it would drift on next door
+  await open("view=main&room=living_room&hour=20", 1280, 800); await run(`atlas.toggleRoom("main_bedroom"); atlas.toggleRoom("breakfast_nook")`); await sleep(1500); // they would drift on next door
   const a = await rgb(), fill = await run(`document.querySelector(".row.on").style.getPropertyValue("--c0")`), n = await draws(); await sleep(5000);
   expect("Tokyo drifts", (await rgb()) !== a, true);
   expect("the card follows the lamps", (await run(`document.querySelector(".row.on").style.getPropertyValue("--c0")`)) !== fill, true);

@@ -416,7 +416,7 @@ def store(name, a):
     # what falls on each paper shade, read from the surfaces around it
     near = {e: round(float(a[beside[e]].mean()), 5) for e in papers}
     # square root keeps the dark steps fine enough for 8 bits
-    top = float(np.percentile(a[a > 0], 99.8))
+    top = float(np.percentile(a[a > 0], 99.98))
     layers.append({"id": name, "scale": round(top, 5), "near": near})
     pack = lambda a: np.round(255 * np.sqrt(np.clip(a / top, 0, 1))).astype(np.uint8)
     blob.append(pack(a))
@@ -430,7 +430,7 @@ world.light_settings.distance = getattr(R, "NEAR", 36) * IN
 a, s = bake("AO")
 # texels buried where two pieces meet carry no light and would bleed out as dark dashes; a narrow gap is only dim, and its light is real
 seen = covered & (near > 0.04)
-# what faces a wall an inch away shows once that wall is lowered, so it gets the light an upright surface out in the room has
+# what faces a wall within OPEN_BACKS inches shows once that wall is lowered, so it gets the light an upright surface out in the room has
 against = np.zeros_like(covered)
 if getattr(R, "OPEN_BACKS", False):
     px, pz = position[..., 0] / IN, -position[..., 1] / IN
@@ -441,7 +441,7 @@ if getattr(R, "OPEN_BACKS", False):
             (normal[..., 1], pz - z),
             (-normal[..., 1], z + d - pz),
         ):
-            against |= covered & (side > 0.9) & (gap > 0) & (gap < 1.5)
+            against |= covered & (side > 0.9) & (gap > 0) & (gap < R.OPEN_BACKS)
     # so do the side walls behind a cabinet that goes down with its wall: (x, z, width, depth, foot)
     for x, z, w, d, foot in getattr(R, "BEHIND", ()):
         against |= (

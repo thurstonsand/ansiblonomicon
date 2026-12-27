@@ -6,10 +6,10 @@ import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
 import { whereabouts } from "./pets.js";
 import { Porch } from "./porch.js";
-import { TREE, loadTree, putAway, treeStands } from "./tree.js";
+import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
-import { SCENES, drift, swatch, tint as hue } from "./scenes.js";
+import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue } from "./scenes.js";
 import { REACH, Yard } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
@@ -37,13 +37,11 @@ const set = (id, patch) => Object.assign(states[id], patch);
 const light = (id, rgb, brightness = 200) => set(id, { state: "on", rgb, brightness });
 /** Puts a room's color lights in a Hue scene. */
 function play(id, scene) {
-  for (const l of house.rooms[id].lights) if (house.entities[l].colors) set(l, { state: "on", brightness: SCENES[scene].brightness, scene });
+  for (const l of house.rooms[id].lights) if (house.entities[l].colors) join(states[l], l, scene);
 }
 play("living_room", "tokyo");
 play("main_bedroom", "pensive");
-if (festive) light(TREE, [255, 176, 92], 170);
-light("light.breakfast_nook_yellow_lamp", [255, 196, 120], 190);
-light("light.breakfast_nook_blue_lamp", [255, 196, 120], 190);
+play("breakfast_nook", "evening");
 light("light.screened_porch_string_lights", [255, 184, 104], 200);
 light("light.thurston_office_wall_wash_left", [90, 150, 255]);
 light("light.thurston_office_wall_wash_right", [255, 90, 170]);
@@ -479,7 +477,7 @@ function offers(id) {
   if (picked && !names.has(picked)) items.unshift(lamp(picked, states[picked].name));
   return {
     items: [...THERMOSTATS.filter((t) => anchors.find((a) => a.key === t).room === id).map(climate), ...items],
-    scenes: tuned.length ? Object.entries(SCENES).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), tint: hue(s), on: tuned.every((l) => states[l].state === "on" && states[l].scene === key) })) : [],
+    scenes: tuned.length ? scenesOf(id).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), tint: hue(s), on: tuned.every((l) => plays(states[l], l, key)) })) : [],
   };
 }
 /** Everything a control can do. `dim` and `aim` follow a finger; `commit` sends what they settled on. */
@@ -709,7 +707,7 @@ function draw(time, dt) {
   let drifting = false;
   scened.forEach((id, place) => {
     const s = states[id];
-    if (!s.scene || s.state !== "on") return;
+    if (!drifts(s, id)) return;
     drift(s, place, STILL ? posed : reduced.matches ? 0 : time);
     drifting ||= !!floors[house.rooms[roomOf[id]].floor]?.group.visible;
   });
