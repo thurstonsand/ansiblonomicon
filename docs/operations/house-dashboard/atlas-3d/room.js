@@ -1,13 +1,14 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { TREE } from "./tree.js";
 import { PLANKS, SUNLIGHT, hinged, paint } from "./house.js";
 
 const MAX = 24, ZONED = 3, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
 // 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 what glows on its own.
 // 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it; 0.27 marks a pier that goes down with the wall on the low-x side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away.
-const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 40, 0.8], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [16, 1, 0], "blue litter": [16, 1, 0], slate: [15, 40, 0.15], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+const FINISH = { wall: [0.25, 1, 0], vault: [0.25, 1, 0], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [16, 1, 0], "blue litter": [16, 1, 0], slate: [15, 40, 0.15], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 const HUNG = ["south", "north", "west", "east"];
 const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp, strong] = FINISH[like] ?? [0, 1, 0]; return [wall ? (kind === 8 ? 8.1 + 0.1 * HUNG.indexOf(wall) : 0.27 + 0.007 * HUNG.indexOf(wall)) : kind, sharp, strong]; };
 
@@ -299,14 +300,14 @@ export async function loadFans() {
 }
 
 /** One version of a modeled room: its mesh, its traced light and the sun's bounce. */
-async function loadDetail(meta, name, size, zonesSize, suns) {
+async function loadDetail(meta, name, size, zonesSize, suns, tree) {
   const stack = async (file, size, depth, format) => {
     const r = await fetch(file);
     if (!r.ok) throw new Error(`${file}: ${r.status}`);
     const t = new THREE.DataArrayTexture(new Uint8Array(await r.arrayBuffer()), size, size, depth);
     return Object.assign(t, { format, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
   };
-  const [gltf, light, shares] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, Math.max(1, meta.layers.filter((l) => l.zones).length), THREE.RGBAFormat)]);
+  const [gltf, light, shares, standing] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, Math.max(1, meta.layers.filter((l) => l.zones).length), THREE.RGBAFormat), tree]);
   gltf.scene.updateMatrixWorld(true);
   const surfaces = [], panes = [], shades = {}, loose = {};
   gltf.scene.traverse((o) => {
@@ -325,18 +326,19 @@ async function loadDetail(meta, name, size, zonesSize, suns) {
     for (const g of parts) for (const name of Object.keys(g.attributes)) if (!["position", "normal", ...(paper ? ["color"] : [])].includes(name)) g.deleteAttribute(name);
     shades[key] = Object.assign(mergeGeometries(parts), { userData: { paper } });
   }
-  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), panes: panes.length ? mergeGeometries(panes.map((g) => { for (const name of Object.keys(g.attributes)) if (!["position", "normal", "tint", "gloss"].includes(name)) g.deleteAttribute(name); return g; })) : new THREE.BufferGeometry(), loose: Object.fromEntries(Object.entries(loose).map(([name, parts]) => [name, mergeGeometries(parts)])), shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
+  if (standing) shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${TREE}`)] = standing.bulbs;
+  return { light, shares, bounce: new Bounce(meta.sun, suns, size), surface: mergeGeometries(surfaces), panes: panes.length ? mergeGeometries(panes.map((g) => { for (const name of Object.keys(g.attributes)) if (!["position", "normal", "tint", "gloss"].includes(name)) g.deleteAttribute(name); return g; })) : new THREE.BufferGeometry(), loose: { ...Object.fromEntries(Object.entries(loose).map(([name, parts]) => [name, mergeGeometries(parts)])), ...(standing && { tree: standing.body }) }, shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
 }
 
-/** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when the room is first opened. */
-export async function loadRoom(json, id) {
-  const meta = await json(`${id}/room.json`), far = await loadDetail(meta, `${id}/far`, meta.far, meta.far, `${id}/sun/far/`);
+/** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when the room is first opened. `tree` fetches the Christmas tree for a room that has it up. */
+export async function loadRoom(json, id, tree) {
+  const meta = await json(`${id}/room.json`), far = await loadDetail(meta, `${id}/far`, meta.far, meta.far, `${id}/sun/far/`, tree?.("far"));
   const stain = meta.stain && Object.assign(await new THREE.TextureLoader().loadAsync(`${id}/${meta.stain.image}`), { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true });
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   let full;
   return {
     id, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, mirrored: !!meta.mirrors, shown: far,
-    full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`).catch((error) => { full = undefined; throw error; })),
+    full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`, tree?.("full")).catch((error) => { full = undefined; throw error; })),
     build(floorUniforms, inFocus) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
       const uniforms = this.uniforms = {

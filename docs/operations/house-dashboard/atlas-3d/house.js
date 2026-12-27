@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { loadPet, petCoat } from "./pets.js";
+import { TREE, evergreen } from "./tree.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const FT = 1 / 12;
@@ -54,7 +55,7 @@ const vault = (z) => Math.min(204, 96 + 0.83 * (z - 190));
 const TALL = { "dining table": 30, "couch chaise": 17, couch: 30, tv: 48, bed: 24, "LC4 Chaise": 20, table: 30, "cooktop counter": 36, "sink counter": 36, "fridge counter": 36, fridge: CUT + 14, cooktop: 37, sink: 36.5, "full height cabinet": CUT + 14, oven: CUT + 14 };
 const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1b1e20, "dining table": 0x7a5a40, table: 0x7a5a40, "LC4 Chaise": 0x3a3d3f, cooktop: 0x202325, sink: 0x8f979b, oven: 0x3b4043, fridge: 0xa9b0b3 };
 // Inches off the floor for the bulb, by fixture symbol.
-const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 34, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
+const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 46, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
 
 const vertexShader = `
 attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec4 sides; uniform vec3 place;
@@ -149,6 +150,8 @@ const FURRY = {
   vertexShader: vertexShader.replace("void main() {", "varying vec2 vCoat;\nvoid main() {\n  vCoat = uv;"),
   fragmentShader: fragmentShader.replace("void main() {", "uniform sampler2D coat; varying vec2 vCoat;\nvoid main() {").replace("vec3 albedo = vColor;", "vec3 albedo = vColor * pow(texture(coat, vCoat).rgb, vec3(2.2));"),
 };
+
+const EVERGREEN = evergreen({ vertexShader, fragmentShader });
 
 /** The shadow a pet leaves on what it lies on, baked into the alpha of its corners. */
 const PET_SHADE = {
@@ -333,6 +336,7 @@ export class Floor {
     this.group.add(this.targets);
 
     this.devices(fixtures);
+    for (const m of this.modeled.values()) if (m.far.loose.tree) this.tree(m);
   }
 
   emissive(geometry, color) {
@@ -513,6 +517,17 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     });
   }
 
+  /** The Christmas tree. It is only here in season, so the room's bake knows nothing of it but the light it throws. */
+  tree(room) {
+    const strung = { value: new THREE.Vector3() }, { x, y } = this.data.fixtures.find((f) => f.entity === TREE), glow = this.glows.find((g) => g.fixture.entity === TREE);
+    const tree = new THREE.Mesh(room.far.loose.tree, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, strung }, ...EVERGREEN, transparent: true, side: THREE.DoubleSide, forceSinglePass: true })), shade = shadow(66, 66, this.uniforms.opacity);
+    tree.name = "tree";
+    tree.renderOrder = shade.renderOrder = 1;
+    shade.position.set(x * FT, 0.6 * FT, y * FT);
+    this.group.add(shade, tree);
+    this.updates.push(() => { strung.value.set(glow.color.r, glow.color.g, glow.color.b).multiplyScalar(glow.level * 1.5); });
+  }
+
   /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now; its model is fetched the first time it is, and `loaded` told. */
   pets(haunts, showing, loaded) {
     for (const [name, room] of Object.entries(haunts)) {
@@ -610,7 +625,12 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       // its leaves shade what their glass does not light
       if (high) for (const [name, x] of [["leaf", x2 - 1.7], ["leaf_fixed", x1 + 1.7]]) { const leaf = paint(this.modeled.get("foyer").far.loose[name].clone(), 0).translate(x * FT, 0, z1 * FT); for (const extra of ["roof", "walls"]) leaf.deleteAttribute(extra); parts.push(leaf); }
     }
-    const grow = ([x, z, w, d]) => slab([x - 9, z - 9, w + 18, d + 18], FULL, FULL + 9, 0);
+    // a ceiling reaches over its walls, but not out the far side into a gabled room
+    const grow = ([x, z, w, d]) => {
+      let [right, end] = [x + w + 9, z + d + 9];
+      for (const { rect: [a, b, c, e] } of gables) if (x - 9 < a + c && right > a && z - 9 < b + e && end > b) { if (z < b) end = b; else if (x < a) right = a; }
+      return slab([x - 9, z - 9, right - x + 9, end - z + 9], FULL, FULL + 9, 0);
+    };
     for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow));
     for (const v of voids) if (v[0] !== 630.9) parts.push(grow(v));
     return mergeGeometries(parts);
@@ -642,14 +662,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     if (f.icon === "hue:floor-spot") add(rod(f.x, f.y, 3.5, 0, 9, 0xffffff));
     else if (f.icon === "hue:signe-gradient-floor") { parts.push(rod(f.x, f.y, 5, 0, 1.5, metal)); add(rod(f.x, f.y, 1.4, 1.5, 58, 0xffffff)); }
     else if (f.icon === "hue:signe-gradient-table") { parts.push(box(f.x, f.y, 16, 16, 0, 28, 0x7a5a40)); add(rod(f.x, f.y, 1.4, 28, 50, 0xffffff)); }
-    else if (f.icon === "mdi:pine-tree") {
-      parts.push(rod(f.x, f.y, 3, 0, 8, 0x5c4331));
-      for (const [r, y0, y1] of [[25, 8, 34], [20, 26, 52], [14, 44, 68]]) parts.push(rod(f.x, f.y, r, y0, y1, 0x35573f, 2));
-      for (let i = 0; i < 46; i++) {
-        const t = i / 46, a = i * 2.4, r = 24 * (1 - t) + 2;
-        add(paint(new THREE.SphereGeometry(1.1 * FT, 6, 5).translate((f.x + Math.cos(a) * r) * FT, (11 + t * 54) * FT, (f.y + Math.sin(a) * r) * FT), 0xffffff));
-      }
-    } else if (f.icon === "mdi:string-lights") {
+    else if (f.icon === "mdi:string-lights") {
       for (let i = 0; i <= 26; i++) {
         const t = i / 26, sag = 8 * Math.sin(((i % 9) / 8.67) * Math.PI);
         add(paint(new THREE.SphereGeometry(1.7 * FT, 8, 6).translate((362 + t * 388) * FT, (72 - sag) * FT, 106 * FT), 0xffffff));

@@ -7,9 +7,9 @@ export default async ({ open, run }) => {
   const check = (view, what, got) => { const ok = got <= LIMITS[what]; over ||= !ok; console.log(ok ? "ok  " : "OVER", view.padEnd(28), what.padEnd(14), got, "of", LIMITS[what]); };
   const { modeled, rooms } = JSON.parse(fs.readFileSync("dist/house.json")), ROOMS = Object.keys(modeled);
   const views = [...ROOMS.map((r) => [r, `view=${rooms[r].floor}&room=${r}`]), ["main floor", "view=main"], ["whole house", "view=all"], ["yard", "view=yard"]];
-  // an upright phone takes in more of the house round a room; ?pets because a pet may be in any of its spots
+  // December 26, so the Christmas tree counts; an upright phone takes in more of the house round a room; ?pets because a pet may be in any of its spots
   for (const [name, query, w, h, phone] of [...views.map((v) => [...v, 1280, 800, false]), ...views.slice(0, ROOMS.length).map(([n, q]) => [`${n}, phone`, q, 402, 874, true])]) {
-    await open(`still=1&hour=19&pets&${query}`, w, h, phone);
+    await open(`still=1&hour=19&date=12-26&pets&${query}`, w, h, phone);
     check(name, "triangles", await run("atlas.info.render.triangles")); check(name, "draws", await run("atlas.info.render.calls"));
   }
   
@@ -21,8 +21,8 @@ export default async ({ open, run }) => {
   };
   // the page opens with the main floor; pets and the other floors' rooms follow
   const MAIN = ROOMS.filter((r) => rooms[r].floor === "main"), REST = ROOMS.filter((r) => !MAIN.includes(r)), light = (list) => list.flatMap((r) => ["room.json", "far.glb", "far.light", "far.zones"].map((f) => `${r}/${f}`));
-  download("page", "first load MB", ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "house.json", "yard.json", "light.bin", "fan.glb", "pets/pets.json", ...light(MAIN)], MAIN, "sun/far");
+  download("page", "first load MB", ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "house.json", "yard.json", "light.bin", "fan.glb", "pets/pets.json", "tree/far.glb", ...light(MAIN)], MAIN, "sun/far");
   download("page", "afterwards MB", [...fs.readdirSync("dist/pets").filter((f) => f !== "pets.json").map((f) => `pets/${f}`), ...light(REST)], REST, "sun/far");
-  for (const r of ROOMS) download(r, "open room MB", ["full.glb", "full.light", "full.zones"].map((f) => `${r}/${f}`), [r], "sun");
+  for (const r of ROOMS) download(r, "open room MB", [...["full.glb", "full.light", "full.zones"].map((f) => `${r}/${f}`), ...(r === "breakfast_nook" ? ["tree/full.glb"] : [])], [r], "sun");
   if (over) process.exitCode = 1;
 };
