@@ -29,6 +29,7 @@ for (const { id, room } of rooms) {
   const floor = house.floors.find((f) => f.id === room.floor);
   house.modeled[id] = room.angle;
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
+  if (room.within) house.rooms[id].within = room.within;
   if (room.boards) house.rooms[id].boards = room.boards;
   room.plan?.({ floor, slab, walls: redraw(floor.walls), windows: redraw(floor.windows), doors: redraw(floor.doors), slabs: redraw(floor.slabs, (s) => s.rect) });
   // an entity with several fixtures lists a spot for each, in the plan's order
