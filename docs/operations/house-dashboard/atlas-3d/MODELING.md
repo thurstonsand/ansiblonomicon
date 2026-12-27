@@ -57,6 +57,7 @@ A light added to Home Assistant after the plan was measured goes in the room fil
 
 `model/foyer.py`, `rooms/foyer.mjs` and `rooms/landing.mjs` use all of these.
 
+- **A closet that belongs to another room**: name that room as `within` in the closet's room file. It keeps its own model and bake, but has no name, panel or view of its own: it opens and is lit with that room, and any lights in it belong in that room's file.
 - **A room open to the floor above**: set `RISE` to the upper floor's height and `CLOSE` to keep the corners of its light version. The lower room draws everything in the open well; the upper one draws only what stands on its own floor. The second floor's view then shows the lower room as high as its own walls.
 - **A step in the ceiling**: a `ROOF` whose slope is 1000 is a step at its start. List each step in `BENDS`. Where a wall ends below the ceiling, as at an alcove, add `[x, z, width, depth, height]` to the plan's `stops`.
 - **Front doors**: a fifth value on a plan door is its head height and lets daylight in through its glass. Return its leaves as `leaf`, which swings, and `leaf_fixed`, each hung at the origin and running toward -x.

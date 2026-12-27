@@ -25,7 +25,7 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 [MODELING.md](MODELING.md) is the guide, and `sh new-room.sh ROOM` makes a checkout to work in, so several rooms can be modeled at once. A room is `model/ROOM.py`, which returns its surfaces, furniture and lamps, and `rooms/ROOM.mjs`, which tells the plan and the page about it. `house.py` builds the rest of the house around a room being baked so light enters and escapes correctly.
 
-Its walls rise to its own ceiling when it opens. Each wall's height then follows the view: full while the viewer faces it, down to a low outline once they look over it, and a picture hung on a dropped wall goes with it. The rest of the floor sinks to its plan, so nothing stands between the viewer and the room. `WALLS` in `app.js` holds two other styles to compare, picked in the testing drawer or with `?walls=`.
+Its walls rise to its own ceiling when it opens. Each wall's height then follows the view: full while the viewer faces it, down to a low outline once they look over it, and a picture hung on a dropped wall goes with it. The rest of the floor sinks to its plan, so nothing stands between the viewer and the room.
 
 ## Two versions of a modeled room
 
