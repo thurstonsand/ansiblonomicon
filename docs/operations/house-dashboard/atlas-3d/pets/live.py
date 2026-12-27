@@ -33,7 +33,12 @@ def shade(points, n, tree, reach, rays=40):
     return open_
 
 
-WET, HORN, STRAP = 1.0, 0.35, 0.25  # how polished eyes, claws and collars are
+WET, BRASS, HORN, STRAP = (
+    1.0,
+    0.6,
+    0.35,
+    0.25,
+)  # how polished eyes, buckles, claws and collars are
 
 
 def live(animal, body, planes, tufts=6000):
@@ -111,7 +116,18 @@ def live(animal, body, planes, tufts=6000):
         out.append(whiskers(animal, body))
     for parts, around, fine in ((out, 36, 5), (slight, 14, 3)):
         parts += [
-            (a, b, normals(a, b), c, STRAP) for a, b, c, _ in worn.parts(around, fine)
+            (
+                a,
+                b,
+                normals(a, b),
+                c,
+                *(
+                    (look[0], np.tile([0, 0, 0, STRAP], (len(a), 1)))
+                    if look
+                    else (BRASS if rough < 0.3 else STRAP,)
+                ),
+            )
+            for a, b, c, rough, *look in worn.parts(around, fine)
         ]
     return joined(out), joined(slight)
 

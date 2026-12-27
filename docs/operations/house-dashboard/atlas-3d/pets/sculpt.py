@@ -4,6 +4,7 @@ The head is a distance field: rounded solids for skull, brow, cheeks, muzzle, li
 """
 
 import numpy as np
+from anatomy import NAPE, NECK, UP, unstretched
 from scipy.interpolate import CubicSpline
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
@@ -11,9 +12,9 @@ from scipy.spatial import cKDTree
 
 unit = lambda a: np.asarray(a, float) / np.linalg.norm(a)
 EYE = np.array([0.0320, 0.3505, 0.5828])
-EYE_SIZE = 0.0118
+EYE_SIZE = 0.0120
 GAZE = np.array([0.52, 1, 0.28])  # which way his left eye's opening faces
-NOSE = np.array([0, 0.4490, 0.5600])
+NOSE = np.array([0, 0.4510, 0.5570])
 
 
 def oval(p, c, r):
@@ -46,6 +47,14 @@ def carve(k, a, b):
     return -melt(k, -a, b)
 
 
+def nostril(p):
+    """Distance to the hole in his nose, on the side where x is positive."""
+    return np.minimum(
+        oval(p, NOSE + [0.0068, 0.0040, -0.0020], (0.0040, 0.0060, 0.0044)),
+        oval(p, NOSE + [0.0104, 0.0010, -0.0046], (0.0032, 0.0060, 0.0024)),
+    )
+
+
 def head(p):
     """Distance to the head and upper neck; both halves alike."""
     p = p * [1, 1, 1]
@@ -56,40 +65,49 @@ def head(p):
         oval(p, (0, 0.330, 0.5895), (0.041, 0.035, 0.0255)),
         oval(p, (0.036, 0.308, 0.562), (0.028, 0.052, 0.032)),
         oval(p, (0.032, 0.294, 0.539), (0.035, 0.050, 0.036)),
-        limb(p, (0, 0.280, 0.555), (0, 0.205, 0.500), 0.053, 0.071),
+        limb(p, (0, 0.280, 0.555), NAPE - UP * NECK, 0.053, 0.076),
     )
-    brow = oval(p, (0.0265, 0.3395, 0.5955), (0.0150, 0.0125, 0.0090))
+    skull = skull + 0.0018 * np.clip((p[..., 1] - 0.24) / 0.03, 0, 1)
+    brow = oval(p, (0.0260, 0.3425, 0.5965), (0.0155, 0.0125, 0.0085))
     under = oval(p, (0.0310, 0.3620, 0.5640), (0.0130, 0.0220, 0.0110))
     muzzle = melt(
         0.012,
-        limb(p, (0, 0.345, 0.568), (0, 0.432, 0.5585), 0.0235, 0.0170),
-        limb(p, (0.0165, 0.342, 0.550), (0.0125, 0.4270, 0.5430), 0.0265, 0.0195),
-        limb(p, (0.0240, 0.345, 0.533), (0.0190, 0.4200, 0.5285), 0.0200, 0.0155),
+        limb(p, (0, 0.345, 0.568), (0, 0.434, 0.5555), 0.0220, 0.0152),
+        limb(p, (0.0140, 0.342, 0.550), (0.0092, 0.4290, 0.5415), 0.0250, 0.0174),
+        limb(p, (0.0215, 0.345, 0.534), (0.0165, 0.4220, 0.5290), 0.0185, 0.0142),
     )
     jaw = melt(
         0.012,
-        limb(p, (0.0140, 0.320, 0.530), (0.0055, 0.4060, 0.5160), 0.0190, 0.0105),
-        limb(p, (0, 0.320, 0.528), (0, 0.4060, 0.5145), 0.0200, 0.0110),
+        limb(p, (0.0130, 0.320, 0.530), (0.0045, 0.4080, 0.5180), 0.0190, 0.0095),
+        limb(p, (0, 0.320, 0.528), (0, 0.4080, 0.5165), 0.0200, 0.0100),
     )
     face = melt(0.020, skull, melt(0.010, muzzle, under))
     face = melt(0.010, face, brow)
     face = melt(0.004, face, jaw)
     face = melt(
-        0.0035, face, oval(p, NOSE - [0, 0.0045, 0.0005], (0.0180, 0.0130, 0.0165))
+        0.0035,
+        face,
+        melt(
+            0.004,
+            oval(p, NOSE + [0, -0.0060, 0.0020], (0.0118, 0.0120, 0.0115)),
+            oval(p, NOSE + [0.0074, -0.0060, -0.0035], (0.0084, 0.0110, 0.0098)),
+        ),
     )
-    # nostrils: a round hole that runs out to the side as a slit
-    hole = np.minimum(
-        oval(p, NOSE + [0.0072, 0.0060, 0.0000], (0.0040, 0.0050, 0.0042)),
-        oval(p, NOSE + [0.0135, 0.0010, -0.0035], (0.0040, 0.0055, 0.0015)),
+    # nostrils: a round hole that runs out and back to the side as a slit, like a comma
+    face = carve(0.0012, face, nostril(p))
+    # the groove down the front of the nose and on through the lip
+    face = carve(
+        0.0008,
+        face,
+        limb(p, NOSE + [0, 0.0065, 0.001], (0, 0.444, 0.531), 0.0011, 0.0013),
     )
-    face = carve(0.0015, face, hole)
     # lids over the eyeball, then the opening between them
     gaze, across = unit(GAZE), unit((1, -0.52, 0.06))
     high = np.cross(across, gaze)
     d = p - EYE
     a, b, c = d @ across, d @ high, d @ gaze
     face = melt(0.008, face, np.linalg.norm(d, axis=-1) - EYE_SIZE * 1.09)
-    tall = np.where(b > 0, 0.62, 0.47)  # the upper lid arches more than the lower
+    tall = np.where(b > 0, 0.62, 0.50)  # the upper lid arches more than the lower
     almond = np.hypot(a / (EYE_SIZE * 0.88), b / (EYE_SIZE * tall)) - 1
     face = carve(0.0015, face, np.maximum(almond * EYE_SIZE * 0.6, -c))
     return face
@@ -207,15 +225,17 @@ def dog(v, f, paws):
     )
     n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
     up = unit((0, 0.080, 0.065))
-    along = lambda p: (p - np.array([0, 0.205, 0.500])) @ up
+    along = lambda p: (p - NAPE) @ up + NECK
     trunk = body(v, n)
 
     low = min(q.ball[2] for q, _, _ in paws)
+    was = low + NECK * UP[2]
     bell = lambda x, middle, wide: np.exp(-(((x - middle) / wide) ** 2))
 
     def field(p):
         s = along(p)
-        x, y, z = p[..., 0], p[..., 1], p[..., 2]
+        old = unstretched(p)
+        x, y, z = old[..., 0], old[..., 1], old[..., 2]
         # a greyhound is narrow, tucked up behind the ribs and thin in the rump; he is none of those
         trunk_ = bell(z, 0.41, 0.115) * np.clip((0.24 - y) / 0.05, 0, 1)
         wider = 1 + trunk_ * (0.20 * bell(y, 0.06, 0.13) + 0.36 * bell(y, -0.10, 0.10))
@@ -226,7 +246,7 @@ def dog(v, f, paws):
             * np.clip((0.085 - np.abs(x)) / 0.03, 0, 1)
         )
         up_leg = np.clip((0.37 - z) / 0.08, 0, 1) * np.clip(
-            (z - low - 0.02) / 0.03, 0, 1
+            (z - was - 0.02) / 0.03, 0, 1
         )
         thigh = (
             bell(y, -0.20, 0.07) * bell(z, 0.33, 0.06) * np.clip(np.abs(x) / 0.04, 0, 1)
@@ -240,8 +260,8 @@ def dog(v, f, paws):
         rest = melt(
             0.025,
             rest,
-            oval(p, (0, -0.232, 0.325), (0.048, 0.038, 0.055)),
-            oval(p, (0, -0.212, 0.420), (0.040, 0.036, 0.055)),
+            oval(old, (0, -0.232, 0.325), (0.048, 0.038, 0.055)),
+            oval(old, (0, -0.212, 0.420), (0.040, 0.036, 0.055)),
         )  # the scan is hollow between the thighs
         for paw, turn, shift in paws:
             stood = (p - shift) @ turn
@@ -264,8 +284,18 @@ def dog(v, f, paws):
     )
     return surface(
         field,
-        steps((-wide, -0.045, 0.0020), (-0.045, 0.045, 0.0027), (0.045, wide, 0.0020)),
-        steps((v[:, 1].min() - 0.02, 0.31, 0.0027), (0.31, 0.475, 0.0020)),
+        steps(
+            (-wide, -0.045, 0.0020),
+            (-0.045, -0.018, 0.0027),
+            (-0.018, 0.018, 0.0012),
+            (0.018, 0.045, 0.0027),
+            (0.045, wide, 0.0020),
+        ),
+        steps(
+            (v[:, 1].min() - 0.02, 0.31, 0.0027),
+            (0.31, 0.43, 0.0020),
+            (0.43, 0.46, 0.0013),
+        ),
         steps(
             (low - 0.02, low + 0.06, 0.0018),
             (low + 0.06, 0.49, 0.0032),
@@ -423,15 +453,15 @@ def ear(side, spread=0.0):
         u,
         [0, 0.12, 0.3, 0.55, 0.72, 0.81, 0.857, 0.905, 0.952, 1],
         [
-            0.0205,
-            0.0250,
-            0.0300,
+            0.0290,
+            0.0325,
+            0.0345,
             0.0335,
-            0.0330,
-            0.0300,
-            0.0275,
-            0.0235,
-            0.0170,
+            0.0290,
+            0.0245,
+            0.0215,
+            0.0180,
+            0.0130,
             0.0050,
         ],
     )
