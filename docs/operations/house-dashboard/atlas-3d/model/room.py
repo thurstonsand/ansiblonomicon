@@ -416,7 +416,7 @@ def store(name, a):
     # what falls on each paper shade, read from the surfaces around it
     near = {e: round(float(a[beside[e]].mean()), 5) for e in papers}
     # square root keeps the dark steps fine enough for 8 bits
-    top = float(np.percentile(a[a > 0], 99.8))
+    top = float(np.percentile(a[a > 0], 99.98))
     layers.append({"id": name, "scale": round(top, 5), "near": near})
     pack = lambda a: np.round(255 * np.sqrt(np.clip(a / top, 0, 1))).astype(np.uint8)
     blob.append(pack(a))

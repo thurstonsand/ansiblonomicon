@@ -255,7 +255,7 @@ void main() {
     vec4 t = texture2D(stain, vec2(q.x, 1.0 - q.y)); t.rgb = pow(t.rgb, vec3(2.2));
     vec2 run = stainPlane.x < 0.5 ? at.zy : at.xy; float across = stainPlane.x < 0.5 ? at.x : at.z;
     float near = clamp(1.5 - 1.2 * fwidth(at.y), 0.0, 1.0), wave = mix(0.5, 0.6 * ripple(run * vec2(3.2, 4.4) + across) + 0.4 * ripple(run * 8.1), near), trees = ripple(q * vec2(7.0, 5.0) + 3.0) * 0.7 + ripple(q * 17.0) * 0.3;
-    vec3 behind = skyColor * indoors * mix(vec3(0.19, 0.215, 0.205) * (0.6 + trees), vec3(1.25, 1.36, 1.5), smoothstep(0.52, 0.9, q.y + 0.22 * (trees - 0.5)));
+    vec3 behind = skyColor * indoors * fill * mix(vec3(0.19, 0.215, 0.205) * (0.6 + trees), vec3(1.25, 1.36, 1.5), smoothstep(0.52, 0.9, q.y + 0.22 * (trees - 0.5)));
     behind += sunColor * 0.10 * smoothstep(-0.2, 0.8, abs(stainPlane.x < 0.5 ? sunDir.x : sunDir.z)); // sun caught in the ripples
     c = t.rgb * (behind * mix(0.55 + 0.9 * wave, 0.9, t.a) + (air * 0.35 + lamp * 0.9) * mix(0.12, 0.7, t.a)) + spark * 0.25 + 0.02 * air;
     a = 1.0;

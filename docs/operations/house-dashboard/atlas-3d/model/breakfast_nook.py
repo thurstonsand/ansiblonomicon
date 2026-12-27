@@ -469,7 +469,7 @@ def uplighter(f, joint, way, mat):
         math.degrees(math.atan2(way[1], way[0])),
         math.degrees(math.asin(way[2] / l)),
     )
-    # a GU10 reflector throws most of its light down a narrow beam; the shade cuts the rest off in a clean edge
+    # a GU10 reflector throws most of its light down a narrow beam and fades from there; the edge on the wall is the shade's own rim
     L.lamps[e] = [
         L.aim(
             L.emitter(
@@ -478,14 +478,14 @@ def uplighter(f, joint, way, mat):
                 joint - 0.4,
                 energy=power * L.WATTS,
                 spot_size=math.radians(wide),
-                spot_blend=soft,
-                shadow_soft_size=0.7 * IN,
+                spot_blend=1,
+                shadow_soft_size=0.55 * IN,
             ),
             angle,
             up,
-            3.6,
+            4.6,
         )
-        for power, wide, soft in ((1.1, 104, 0.12), (3.2, 62, 1))
+        for power, wide in ((2.5, 170), (1.3, 66))
     ]
     return parts, [inner]
 
@@ -817,8 +817,8 @@ def furnish(main):
     ]
     glows = []
     for parts, lit in (
-        uplighter(light("blue_lamp"), 66.2, (-0.3, 0.42, 1), "cobalt"),
-        uplighter(light("yellow_lamp"), 67.8, (0.45, 0.62, 1), "lime"),
+        uplighter(light("blue_lamp"), 65.8, (-0.39, 0.18, 0.9), "cobalt"),
+        uplighter(light("yellow_lamp"), 67, (0.5, 0.55, 0.68), "lime"),
     ):
         keep += parts
         glows += lit
@@ -830,7 +830,7 @@ def furnish(main):
             {**f, "x": x, "y": z},
             y,
             shadow_soft_size=1 * IN,
-            energy=2.6 * L.WATTS / 48,
+            energy=0.45 * L.WATTS / 48,
         )
         for x, z, y in tree.sparks(f["x"], f["y"], 48, 1.06)
     ]

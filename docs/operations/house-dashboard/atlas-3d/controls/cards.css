@@ -29,7 +29,7 @@
   .switch i { position:absolute; left:14px; top:14px; width:24px; height:3px; border-radius:2px; background:var(--muted); opacity:.45; transition:.4s; } .switch.on i { background:color-mix(in srgb,var(--glow) 25%,#fff); opacity:1; box-shadow:0 0 6px var(--glow); }
   .switch b,.switch span { position:relative; } .switch b { order:1; font-size:13px; font-weight:400; } .switch span { font-size:15px; font-weight:500; }
 
-  .scenes { display:flex; gap:8px; } .scenes button { flex:1; display:flex; align-items:center; gap:9px; min-height:44px; padding:0 14px; border-radius:22px; background:var(--well); box-shadow:var(--edge); transition:box-shadow .4s; } .scenes i { width:26px; height:12px; border-radius:6px; transition:box-shadow .4s; } .scenes [aria-pressed=true] { font-weight:600; box-shadow:inset 0 0 0 1.5px var(--fg); } .scenes [aria-pressed=true] i { box-shadow:0 0 12px 1px var(--tint); }
+  .scenes { display:flex; flex-wrap:wrap; gap:8px; } .scenes button { flex:1; min-width:max-content; display:flex; align-items:center; gap:9px; min-height:44px; padding:0 14px; border-radius:22px; background:var(--well); box-shadow:var(--edge); transition:box-shadow .4s; } .scenes i { width:26px; height:12px; border-radius:6px; transition:box-shadow .4s; } .scenes [aria-pressed=true] { font-weight:600; box-shadow:inset 0 0 0 1.5px var(--fg); } .scenes [aria-pressed=true] i { box-shadow:0 0 12px 1px var(--tint); }
   .scenes button:active,.steps button:active,.power:active { box-shadow:var(--edge),inset 0 0 0 1.5px var(--shine),0 0 18px var(--shine); transition-duration:.08s; }
   .swatches { display:flex; justify-content:space-between; padding:10px 2px 2px; } .swatches button { width:28px; height:28px; border-radius:50%; }
 

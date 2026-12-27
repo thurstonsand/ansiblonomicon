@@ -28,6 +28,11 @@ const BANDS = {
   vertexShader: "uniform vec2 span; varying float along; void main() { along = clamp((position.y - span.x) / (span.y - span.x), 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
   fragmentShader: "uniform vec3 bands[5]; uniform float opacity; varying float along; void main() { float t = along * 4.0; int i = int(min(floor(t), 3.0)); gl_FragColor = vec4(mix(bands[i], bands[i + 1], t - float(i)), opacity); }",
 };
+/** The Christmas tree's bulbs. Each is a card that faces the viewer: a white heart in a glow of one of the string's five colors. */
+const STRING = {
+  vertexShader: "attribute float which; uniform vec3 bands[5]; varying vec3 vColor; varying vec2 q; void main() { vColor = bands[int(which + 0.5)]; q = uv * 2.0 - 1.0; vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - 0.06 / length(p.xyz); p.xy += q * 0.11; gl_Position = projectionMatrix * p; }",
+  fragmentShader: "uniform float opacity, level; varying vec3 vColor; varying vec2 q; void main() { float d = length(q), blur = fwidth(d), heart = 1.0 - smoothstep(0.17 - blur * 0.5, 0.17 + blur, d); gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.2 * level) * heart + vColor * (level * 0.75 * pow(max(0.0, 1.0 - d), 2.5)) * (1.0 - heart), heart) * opacity; }",
+};
 /** The bloom an eye sees round a bright lamp: a soft card that faces the viewer, pulled forward so the wall and floor behind do not slice it. */
 const HALO = {
   vertexShader: `uniform vec2 size; varying vec2 q;
@@ -527,13 +532,13 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
 
   /** The Christmas tree. It is only here in season, so the room's bake knows nothing of it but the light it throws. */
   tree(room) {
-    const strung = { value: new THREE.Vector3() }, { x, y } = this.data.fixtures.find((f) => f.entity === TREE), glow = this.glows.find((g) => g.fixture.entity === TREE);
-    const tree = new THREE.Mesh(room.far.loose.tree, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, strung }, ...EVERGREEN, transparent: true, side: THREE.DoubleSide, forceSinglePass: true })), shade = shadow(66, 66, this.uniforms.opacity);
+    const strung = { value: Array.from({ length: 5 }, () => new THREE.Vector3()) }, { x, y } = this.data.fixtures.find((f) => f.entity === TREE), glow = this.glows.find((g) => g.fixture.entity === TREE);
+    const tree = new THREE.Mesh(room.far.loose.tree, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, strung, fill: room.uniforms.fill, foot: { value: new THREE.Vector2(x * FT, y * FT) } }, ...EVERGREEN, transparent: true, side: THREE.DoubleSide, forceSinglePass: true })), shade = shadow(66, 66, this.uniforms.opacity);
     tree.name = "tree";
     tree.renderOrder = shade.renderOrder = 1;
     shade.position.set(x * FT, 0.6 * FT, y * FT);
     this.group.add(shade, tree);
-    this.updates.push(() => { strung.value.set(glow.color.r, glow.color.g, glow.color.b).multiplyScalar(glow.level * 1.5); });
+    this.updates.push(() => { strung.value.forEach((v, i) => v.set(...glow.bands[i].toArray()).multiplyScalar(glow.level * 9)); });
   }
 
   /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now. Like its room, a pet has a light version and a full one for when the room is open; each is fetched the first time it is wanted, and `loaded` told. */
@@ -693,10 +698,11 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
 
   lightUp(f, geometry) {
     const { paper } = geometry.userData, glow = { value: new THREE.Color() }, around = { value: new THREE.Color() }, { opacity } = this.uniforms;
-    const zones = this.modeled.get(f.room)?.layers.get(f.entity)?.zones, bands = zones && Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1));
+    const zones = this.modeled.get(f.room)?.layers.get(f.entity)?.zones, strung = !!geometry.attributes.which, bands = zones || strung ? Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1)) : undefined;
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox, { y: low } = min, { y: high } = max;
-    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : zones ? new THREE.ShaderMaterial({ ...BANDS, transparent: true, side: THREE.DoubleSide, uniforms: { bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
+    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : bands ? new THREE.ShaderMaterial({ ...(strung ? { ...STRING, premultipliedAlpha: true, depthWrite: false } : BANDS), transparent: true, side: THREE.DoubleSide, uniforms: { level: { value: 0 }, bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: THREE.DoubleSide }));
+    if (strung) mesh.renderOrder = 2; // after the tree
     this.group.add(mesh);
     if (paper) {
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2((max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65) } } }));
@@ -707,7 +713,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
     const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
     const hung = room && (picture || low > 75 * FT) && { room, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
-    this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, level: 0, color: new THREE.Color(1, 1, 1) });
+    this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, strung, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
   /** Point on the floor plan, in world feet wherever the floor currently sits. */
@@ -849,10 +855,13 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
         if (target && !s.scene && Math.hypot(c.r - goal.r, c.g - goal.g, c.b - goal.b) > 0.01) moving = true;
         c.lerp(goal, k);
       });
-      const lamplit = (out, c) => out.copy(unlit).lerp(new THREE.Color(1, 1, 1).lerp(c, 0.55).convertLinearToSRGB(), Math.min(1, 1.4 * g.level ** 0.3));
+      const lamplit = (out, c) => out.copy(unlit).lerp(new THREE.Color(1, 1, 1).lerp(c, g.strung ? 0.95 : 0.55).convertLinearToSRGB(), Math.min(1, 1.4 * g.level ** 0.3));
       if (g.paper) {
         g.paper.glow.value.copy(g.color).multiplyScalar(g.level);
-      } else if (g.bands) g.mesh.material.uniforms.bands.value.forEach((c, i) => lamplit(c, g.bands[i]));
+      } else if (g.bands) {
+        g.mesh.material.uniforms.bands.value.forEach((c, i) => lamplit(c, g.bands[i]));
+        g.mesh.material.uniforms.level.value = g.level;
+      }
       else {
         lamplit(g.mesh.material.color, g.color);
         g.mesh.material.opacity = u.opacity.value;
@@ -866,7 +875,11 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       u.beam.value[count].set(Math.cos(a), Math.sin(a), b ? Math.max(0.02, Math.cos((b.spread * Math.PI) / 360)) : 0, 0);
       u.layer.value[count] = g.fixture.layer;
       this.pour(count, g.fixture.entity, used, g.bands, power);
-      if (g.bands) { const mean = u.lightColor.value[count].set(0, 0, 0); for (const c of g.bands) mean.addScaledVector(new THREE.Vector3(c.r, c.g, c.b), power / g.bands.length); }
+      if (g.bands) {
+        const mean = u.lightColor.value[count].set(0, 0, 0);
+        for (const c of g.bands) mean.addScaledVector(new THREE.Vector3(c.r, c.g, c.b), g.strung ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) ** -4 : power / g.bands.length);
+        if (g.strung) mean.multiplyScalar(power / Math.max(...mean.toArray())); // a blue bulb as bright to the eye as a yellow one gives off far more light, so in the photo the room is blue
+      }
       homes[count++] = g.fixture.room;
     }
     for (const f of this.data.fixtures) {
