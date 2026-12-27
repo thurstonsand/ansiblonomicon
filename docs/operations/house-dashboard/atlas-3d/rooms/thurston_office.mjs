@@ -27,7 +27,7 @@ export default {
     });
   },
   at: {
-    "light.thurston_office_floor_lamp": [533.5, 577], "light.thurston_office_desk_lamp_right": [525, 598.2], "light.thurston_office_iris": [468.3, 605.5], "light.thurston_office_desk_lamp_left": [413.4, 556.8],
+    "light.thurston_office_floor_lamp": [530.5, 585.1], "light.thurston_office_desk_lamp_right": [525, 598.2], "light.thurston_office_iris": [468.3, 605.5], "light.thurston_office_desk_lamp_left": [413.4, 556.8],
     "light.thurston_office_wall_wash_left": [429.8, 739.2], "light.thurston_office_wall_wash_right": [524.5, 744], "media_player.thurston_office_nest_hub": [467.6, 612],
   },
   fans: [{ entity: "fan.thurston_office_ceiling_fan", name: "Ceiling fan", x: 470, z: 571, y: 84.4, blades: 5, span: 44, ceiling: 95.4, style: "chains" }],

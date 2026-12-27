@@ -24,12 +24,13 @@ class Band:
     wide: float
     thick: float
     snug: float  # the pressed coat under it
+    sits: float  # how far up the neck, 0 at his shoulders
     color: np.ndarray
 
 
 BANDS = {
-    "chance": Band(0.0276, 0.0030, 0.0036, srgb(30, 25, 22)),
-    "mochi": Band(0.012, 0.0018, 0.0024, ORANGE),
+    "chance": Band(0.0276, 0.0030, 0.0036, 0.52, srgb(30, 25, 22)),
+    "mochi": Band(0.012, 0.0018, 0.0024, 0.25, ORANGE),
 }
 
 
@@ -68,7 +69,7 @@ class Collar:
                 cost = (
                     np.linalg.norm(loop - np.roll(loop, 1, 0), axis=1).sum()
                     + 0.0003 * abs(tilt)
-                    + 0.10 * abs(along - 0.25)
+                    + 0.10 * abs(along - self.strap.sits)
                 )
                 if best is None or cost < best[0]:
                     c = loop.mean(0)

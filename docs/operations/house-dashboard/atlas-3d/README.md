@@ -1,6 +1,6 @@
 # House Atlas 3D
 
-A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. Rooms with a file in `rooms/` are modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Only the weather is live. Adding `?test` to the address brings back a drawer that pretends another hour, another sky, or an event such as an open garage.
+A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. Rooms with a file in `rooms/` are modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Two things are live: the weather, and whether the doorbell has just seen someone, which brings Chance to the front door for ten minutes. `?caller` pretends it has. Adding `?test` to the address brings back a drawer that pretends another hour, another sky, or an event such as an open garage.
 
 ## Private inputs
 

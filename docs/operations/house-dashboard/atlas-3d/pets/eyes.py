@@ -13,6 +13,7 @@ class Look:
     pale: np.ndarray
     deep: np.ndarray
     white: np.ndarray  # what shows past the iris
+    corner: np.ndarray  # and in the corner by his nose
     pupil: float  # degrees from the middle of the eye
     iris: float
     gaze: np.ndarray  # which way his left eye points, on the standing animal
@@ -23,6 +24,7 @@ LOOK = {
         srgb(204, 196, 132),
         srgb(150, 146, 84),
         srgb(14, 11, 11),
+        srgb(14, 11, 11),
         24,
         59,
         np.array([0.34, 1, -0.50]),
@@ -32,9 +34,10 @@ LOOK = {
         srgb(46, 29, 18),
         srgb(20, 13, 10),
         srgb(176, 142, 128),
-        22,
-        52,
-        sculpt.GAZE * [0.72, 1, 0.4],
+        srgb(150, 84, 76),
+        21,
+        47,
+        sculpt.GAZE * [0.72, 1, 0.45],
     ),
 }
 
@@ -54,9 +57,15 @@ def iris(who, side, directions):
     )
     c = mix(c, srgb(12, 10, 10)[None], ramp(look.pupil + 1.5, look.pupil - 1.5, away))
     c = mix(c, srgb(9, 7, 7)[None], ramp(look.iris - 7, look.iris - 2, away))
+    inward = unit(np.cross([0, 0, -1 if side == "L" else 1], gaze(who, side)))
+    white = mix(
+        np.tile(look.white, (len(away), 1)),
+        look.corner[None],
+        ramp(0.55, 0.75, directions @ inward),
+    )
     return mix(
         c,
-        look.white * (1 - 0.6 * ramp(look.iris + 8, look.iris + 45, away))[:, None],
+        white * (1 - 0.6 * ramp(look.iris + 8, look.iris + 45, away))[:, None],
         ramp(look.iris, look.iris + 3, away),
     )
 

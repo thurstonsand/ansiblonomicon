@@ -91,9 +91,10 @@ def arc(r, a0, a1, n):
 def walls():
     """The wall across the room over the slopes, the slopes, and the corners the round window leaves."""
     z = FRONT - 0.12
-    peak = (RIDGE, top(RIDGE, FAR))
+    drop = 0.12  # clear of the roof slab, which would shadow the slopes
+    low, peak = FOOT - drop, (RIDGE, top(RIDGE, FAR) - drop)
     o = [
-        facet("wall", [(x, FOOT), peak, (RIDGE, TALL), (x, TALL)], z, "wall")
+        facet("wall", [(x, low), peak, (RIDGE, TALL), (x, TALL)], z, "wall")
         for x in (WEST, NORTH)
     ]
     o += [
@@ -126,10 +127,10 @@ def walls():
         quad(
             "vault",
             [
-                (x, FRONT, FOOT),
-                (x, FAR, FOOT),
-                (RIDGE, FAR, peak[1]),
-                (RIDGE, FRONT, peak[1]),
+                (x + s * 0.12, z, low + SLOPE * 0.12),
+                (x + s * 0.12, FAR - 0.12, low + SLOPE * 0.12),
+                (RIDGE, FAR - 0.12, peak[1]),
+                (RIDGE, z, peak[1]),
             ],
             (s * SLOPE, 0, -1),
             "vault",
@@ -1522,87 +1523,68 @@ def vent(z0, z1, y0, y1):
 
 # ---- lamps
 def floor_lamp(f):
-    """A graphite lamp whose open bowl is turned to the wall beside the desk."""
+    """A graphite lamp whose bell looks along the wall beside the desk and a little up, washing that wall, the ceiling and the front of the ridge."""
     e, x, z = f["entity"], f["x"], f["y"]
-    # its housing sits low in the dish as seen from the door, so it looks along the wall and up
-    turn, rise = math.radians(76), math.radians(32)
+    turn, rise = math.radians(95), math.radians(17.5)
     way = (
         math.cos(turn) * math.cos(rise),
         math.sin(turn) * math.cos(rise),
         math.sin(rise),
     )
-    head = (x, z, 72)
+    head = (x, z, 69.1)
     P = lambda out: tuple(h + out * w for h, w in zip(head, way))
-    dish = [
-        (3.1, -1.8),
-        (4.4, -1.3),
-        (5.7, 0),
-        (6.4, 1.5),
-        (6.7, 2.6),
-        (6.5, 2.6),
-        (6.2, 1.6),
-        (5.4, 0.2),
-        (4.2, -1),
-        (0.05, -1.5),
-    ]
-    drum = [(0.05, -5.2), (2.75, -5.2), (3, -4.95), (3.1, -1.8)]
+    pivot = lambda out: tuple(
+        a + out * b for a, b in zip(P(-3), (-math.sin(turn), math.cos(turn), 0))
+    )
+    bell = [(2.5, -2.6), (3.7, -2.2), (4.7, -1.1), (5.3, 0.6), (5.55, 2.2), (5.65, 3.6)]
+    lining = [(5.45, 3.6), (5.3, 2.2), (5, 0.7), (4.4, -0.8), (3.4, -1.8), (0.05, -2.2)]
+    drum = [(0.05, -6.4), (2.25, -6.4), (2.45, -6.2), (2.5, -2.6)]
     parts = posed(
-        [lathe("dish", 0, 0, dish, "bowl", 40), lathe("drum", 0, 0, drum, "bowl", 32)],
+        [
+            lathe("bell", 0, 0, bell + lining[:1], "bowl", 40),
+            lathe("lining", 0, 0, lining, "white", 40),
+            lathe("drum", 0, 0, drum, "bowl", 32),
+        ],
         *head[:2],
         head[2],
         way,
     )
+    foot = [(7, 0.3), (7.1, 0.7), (6.9, 1.3), (6.3, 1.5), (0.05, 1.5)]
     parts += [
-        lathe(
-            "base",
-            531.4,
-            580.4,
-            [(7, 0.3), (7.1, 0.7), (6.9, 1.3), (6.3, 1.5), (0.05, 1.5)],
+        lathe("base", 531.4, 580.4, foot, "bowl", 40),
+        *tube(
+            "pole",
+            [
+                (531.9, 577.6, 1.4),
+                (531.9, 577.6, 58),
+                (531.8, 577.7, 62),
+                (531.3, 578.4, 64.2),
+                (531, 579.6, 65.4),
+            ],
+            0.62,
             "bowl",
-            40,
+            12,
         ),
-        strut("pole", (532.9, 577.6, 1.4), P(-4), 0.62, 0.62, "bowl", 12),
         *(
-            strut(
-                "pivot",
-                tuple(
-                    a + s * 2.9 * b
-                    for a, b in zip(P(-2.8), (-math.sin(turn), math.cos(turn), 0))
-                ),
-                tuple(
-                    a + s * 3.7 * b
-                    for a, b in zip(P(-2.8), (-math.sin(turn), math.cos(turn), 0))
-                ),
-                0.4,
-                0.4,
-                "dark",
-                10,
-            )
+            strut("pivot", pivot(2.3 * s), pivot(3 * s), 0.4, 0.4, "dark", 10)
             for s in (-1, 1)
         ),
     ]
     bulb = [(0.05, 1.6), (0.8, 1.4), (1.2, 0.5), (1, -0.6), (0.55, -1.6)]
     glow = posed([lathe("glow:" + e, 0, 0, bulb, "shade", 16)], *head[:2], head[2], way)
-    bx, bz, by = P(0.4)
     L.lamps[e] = [
-        L.emitter(
-            "POINT",
-            {**f, "x": bx, "y": bz},
-            by,
-            shadow_soft_size=1.2 * IN,
-            energy=FLOOR,
-        )
+        L.emitter("POINT", f, head[2], shadow_soft_size=1.2 * IN, energy=FLOOR)
     ]
     return parts, glow
 
 
-# watts: a color bulb each in the floor and IKEA lamps, the other two by their published lumens against one
-FLOOR, TABLE, IRIS, MUSHROOM = L.WATTS, 10, 8, L.WATTS
+# watts, matched to his photos of each lamp alone at night
+FLOOR, TABLE, IRIS, MUSHROOM, WASH = 100, 6, 14, 6, 5
 
 
 def signe_table(f):
-    """Hue's table Signe, 21.8 in tall: a white bar on a pale wooden puck, lit toward the wall in five zones from the foot up."""
-    e, x, z, a = f["entity"], f["x"], f["y"], f["beam"]["angle"]
+    """Hue's table Signe, 21.8 in tall: a white bar on a pale wooden puck, lit in five zones from the foot up, and turned from the wall partly toward the door."""
+    e, x, z, a = f["entity"], f["x"], f["y"], -50
     c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
     y0, y1 = TOP + 2, TOP + 21.8
     long = (y1 - y0 - 0.4) / 5
@@ -1657,7 +1639,7 @@ def signe_table(f):
     ]
 
 
-TILT = (0, 0.42, 0.91)  # the way the Iris looks: up, and toward the chair
+TILT = (0.23, 0.33, 0.915)  # the way the Iris looks: up, and over the monitor
 
 
 def iris(f):
@@ -1799,8 +1781,8 @@ def furnish(main):
         signe_table(light("desk_lamp_right")),
         iris(light("iris")),
         mushroom(light("desk_lamp_left")),
-        L.wall_wash(light("wall_wash_left")),
-        L.wall_wash(light("wall_wash_right")),
+        L.wall_wash(light("wall_wash_left"), WASH),
+        L.wall_wash(light("wall_wash_right"), WASH),
     ):
         keep += parts
         glows += lit
