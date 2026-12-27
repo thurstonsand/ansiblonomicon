@@ -6,7 +6,7 @@ Everything runs in Blender as a Python module, on pod153's GPU. `sh fetch.sh` ge
 
 ## Masters
 
-A master is one animal at full resolution: `WHO.pickle` (his skin, rig, bones and muscles), `WHO-hair.npz` (all 1,200,000 hairs, combed and colored), `WHO-coat.png` (the groom painted into one picture, 4096 pixels wide) and `WHO.blend`, which opens in Blender with the hair on and the bones and muscles hidden. Edit the scripts, not the `.blend`; it is written fresh every time.
+A master is one animal at full resolution: `WHO.pickle` (his skin, rig, bones and muscles), `WHO-hair.npz` (all 1,200,000 hairs, combed and colored), `WHO-coat.png` and `WHO-relief.png` (the groom painted into two pictures, its color at 4096 pixels wide and how high it stands at 2048) and `WHO.blend`, which opens in Blender with the hair on and the bones and muscles hidden. Edit the scripts, not the `.blend`; it is written fresh every time.
 
 They are too large for git. They live beside the photos, in `.amp/in/atlas3d/pets/` of the main checkout on pod042, and `/master/` is git-ignored here. To rebuild everything from nothing:
 
@@ -18,7 +18,7 @@ sh remote.sh ship.py                              # every pose that has a room, 
 sh remote.sh masters ~/code/ansiblonomicon/.amp/in/atlas3d/pets
 ```
 
-Run `master.py` and `texture.py` again after any change to shape or coat. A new pose needs only `ship.py`. For a heavier or lighter page version, pass `texture.py` another `--skin` (triangles) or `--size` (pixels), or change `tufts` or, for the far version, `far`'s `count` in `live.py`; the masters stay as they are.
+Run `master.py` and `texture.py` again after any change to shape or coat. A new pose needs only `ship.py`. For a heavier or lighter page version, pass `texture.py` another `--skin` (triangles), `--size` or `--relief` (pixels), or change `TUFTS` or, for the far version, `far`'s `count` in `live.py`; the masters stay as they are.
 
 ## Posing one for a new spot
 
@@ -59,13 +59,13 @@ His eyes are cut by `lids` in `sculpt.py`: a hollow under the brow, a rolled rim
 | `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                                                                                                                                                                  |
 | `eyes.py`, `collar.py`    | Eyes; their collars, fitted to the neck in each pose, with the coat pressed flat under them. Chance's is tooled leather, painted by `leather` into the top strip of his pictures. Mochi's tag hangs as low as his chest and what he lies on allow |
 | `master.py`               | The full-resolution master                                                                                                                                                                                                                        |
-| `texture.py`              | Derives the page's animal from the master: a light skin, a 2048-pixel picture of the groom's color and a 1024-pixel one of how high the hair stands                                                                                               |
+| `texture.py`              | Derives the page's animal from the master: a light skin, a 4096-pixel picture of the groom's color and a 2048-pixel one of how high the hair stands                                                                                               |
 | `live.py`, `ship.py`      | The page's versions of a pose, full with loose tufts of hair and far without, and the files the page loads                                                                                                                                        |
 | `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                                                                                                                                                                 |
 
 ## What the page loads
 
-`pets.json` maps each pose to its room. A pose has two files, both already in place in the house, in metres: `NAME.glb` for when its room is open, and `NAME.far.glb`, a sixth of the triangles, for when he is a few dozen pixels tall. Each holds two meshes. `pet-NAME` wears `WHO.webp`, shared by every pose of that animal. `shade-NAME` is the shadow under it, black with its strength in the alpha of the vertex colors. No skeleton reaches the browser: the pets hold still, and skinning on the phone could not settle flesh against a cushion.
+`pets.json` maps each pose to its room. A pose has two files, both already in place in the house, in metres: `NAME.glb` for when its room is open, and `NAME.far.glb`, about one fiftieth of the triangles, for when he is a few dozen pixels tall. Each holds two meshes. `pet-NAME` wears `WHO.webp`, shared by every pose of that animal. `shade-NAME` is the shadow under it, black with its strength in the alpha of the vertex colors. No skeleton reaches the browser: the pets hold still, and skinning on the phone could not settle flesh against a cushion.
 
 `pets.js` draws a pet with its own shader, `FUR`, from what the mesh and pictures carry:
 
@@ -76,18 +76,22 @@ His eyes are cut by `lids` in `sculpt.py`: a hollow under the brow, a rolled rim
 
 The room lights him. `kindle` reads the light the bake traced onto the furniture within 2.5 feet of him, lamp by lamp, and works out how much arrives from each side; the page mixes those by the lamps that are on. Baking a room again needs nothing done here.
 
-| File                     | Animal, triangles | Shadow, triangles | Size   |
-| ------------------------ | ----------------- | ----------------- | ------ |
-| `chance-couch.glb`       | 17,352            | 1,827             | 844 KB |
-| `chance-couch.far.glb`   | 3,142             | 214               | 92 KB  |
-| `chance-door.glb`        | 17,704            | 890               | 834 KB |
-| `chance-door.far.glb`    | 3,286             | 119               | 94 KB  |
-| `mochi-armchair.glb`     | 16,595            | 1,897             | 817 KB |
-| `mochi-armchair.far.glb` | 3,396             | 223               | 103 KB |
+| File                     | Animal, triangles | Shadow, triangles | Size    |
+| ------------------------ | ----------------- | ----------------- | ------- |
+| `chance-couch.glb`       | 186,384           | 16,371            | 8.5 MB  |
+| `chance-couch.far.glb`   | 3,068             | 214               | 99 KB   |
+| `chance-door.glb`        | 189,328           | 8,029             | 8.4 MB  |
+| `chance-door.far.glb`    | 3,212             | 123               | 101 KB  |
+| `mochi-armchair.glb`     | 139,772           | 16,686            | 10.0 MB |
+| `mochi-armchair.far.glb` | 3,405             | 223               | 122 KB  |
 
-The pictures are 862 KB and 204 KB for Chance, 457 KB and 140 KB for Mochi.
+The pictures are 3.2 MB and 620 KB for Chance, 1.6 MB and 414 KB for Mochi. They are downloaded once per animal, and an animal's two take about 110 MB of graphics memory with their smaller copies.
 
-A coat's two pictures are downloaded once per animal and take about 27 MB of graphics memory with their smaller copies.
+These sizes were chosen by looks alone, about 5 feet away on a 2x screen, before any limit on the whole house. Doubling the triangles or tufts showed nothing more, and the coat is as fine as the master's. To make them lighter, cut in this order:
+
+1. `--size 2048`, which frees about 67 MB of graphics memory per animal. On Mochi it does not show; on Chance single hairs on his cheeks and ears soften.
+2. `TUFTS`, about 108 bytes and one triangle each. With half as many, Mochi's long coat starts to look like shingles.
+3. `--skin 60000` for Chance, which shows in his nostrils.
 
 ## Credits
 

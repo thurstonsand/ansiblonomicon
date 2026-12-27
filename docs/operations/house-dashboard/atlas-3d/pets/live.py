@@ -11,9 +11,10 @@ from eyes import LOOK, gaze, iris
 from groom import carried, flow, grow
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from scipy.ndimage import gaussian_filter
 from shape import ramp
 from shape import settle as smoothed
-from texture import BLANK, LIVE, grouped, neighbors
+from texture import BLANK, LIVE, grouped, neighbors, stood
 
 
 def shade(points, n, tree, reach, rays=40):
@@ -41,14 +42,18 @@ WET, BRASS, HORN, STRAP = (
 )  # how polished eyes, buckles, claws and collars are
 
 
-def live(animal, body, planes, tufts=6000):
+# past these the next doubling shows nothing, as near as the page lets anyone get
+TUFTS = {"mochi": 72000, "chance": 36000}
+
+
+def live(animal, body, planes):
     """The whole animal, full and light, each as (vertices, triangles, normals, colors, texture coordinates, finish)."""
     kept = np.load(f"{LIVE}/{animal.who}.npz")
     k, w, t, uv, lift = (kept[n] for n in ("near", "weight", "triangles", "uv", "lift"))
     posed, f, size = body["skin"][0], animal.f, body["frames"][2]
     n = np.einsum("ij,ijk->ik", w, normals(posed, f)[k])
     n /= np.linalg.norm(n, axis=1)[:, None]
-    p = np.einsum("ij,ijk->ik", w, posed[k]) + n * (lift * size)[:, None]
+    p = np.einsum("ij,ijk->ik", w, posed[k]) + stood(n, t, lift * size)
     long = lambda q: np.linalg.norm(q[t] - q[np.roll(t, 1, 1)], axis=2)
     flat = np.einsum("ij,ijk->ik", w, animal.v[k])
     pulled = (long(p) / np.maximum(long(flat), 1e-9) / size).max(1)
@@ -101,7 +106,7 @@ def live(animal, body, planes, tufts=6000):
         lie(animal, posed, k, w, n)[corner],
     )
     out, slight = [skin], [far(p, t, skin)]
-    out.append(wisps(animal, body, planes, tufts, p, t, uv, light))
+    out.append(wisps(animal, body, planes, TUFTS[animal.who], p, t, uv, light))
     for s in "LR":
         if body["look"].get("eyes", 0) < 0.7:
             out.append(eye(animal, body, s))
@@ -114,7 +119,7 @@ def live(animal, body, planes, tufts=6000):
             out.append((v, f, normals(v, f), np.full((len(v), 3), 0.022), HORN))
     if animal.who == "mochi":
         out.append(whiskers(animal, body))
-    for parts, around, fine in ((out, 36, 5), (slight, 14, 3)):
+    for parts, around, fine in ((out, 144, 16), (slight, 14, 3)):
         parts += [
             (
                 a,
@@ -185,7 +190,7 @@ def lie(animal, posed, k, w, n):
     return np.hstack([way * (1 - blend(bare)), blend(wet)])
 
 
-def ground(animal, v, f, planes, cells=44):
+def ground(animal, v, f, planes, cells=132):
     """The shadow an animal leaves on what it lies on, as (vertices, triangles, how dark each corner is)."""
     point, normal = planes[0]
     side = np.cross([0, 1, 0], normal)
@@ -209,7 +214,9 @@ def ground(animal, v, f, planes, cells=44):
         _, out, _, far = hide.ray_cast(Vector(q), Vector(normal))
         if out and (out @ Vector(normal) > 0 or far < 0.012):
             open_[i] = 0
-    dark = 0.8 * ramp(0.97, 0.35, open_)
+    dark = 0.8 * ramp(0.97, 0.35, open_).reshape(cells + 1, cells + 1)
+    # or the step to what lies under him shows as teeth along his edge
+    dark = gaussian_filter(dark, cells / 88).ravel()
     i, j = (q.ravel() for q in np.meshgrid(*[np.arange(cells)] * 2, indexing="ij"))
     q = i * (cells + 1) + j
     t = np.concatenate(
@@ -306,7 +313,7 @@ def wisps(animal, body, planes, count, p, t, uv, light):
     )
 
 
-def eye(animal, body, s, across=16):
+def eye(animal, body, s, across=48):
     """The front of the eyeball only."""
     v, _f = body["eyes"][s]
     rest = animal.eyes[s][0]
@@ -337,6 +344,9 @@ def eye(animal, body, s, across=16):
         look.iris,
         look.iris + 3,
     ]
+    if across > 16:  # near enough to see the iris darken outward and the ball's outline
+        turns[2:2] = np.linspace(turns[1], turns[2], 8)[1:-1]
+        turns += np.linspace(turns[-1], 86, 6)[1:-1].tolist()
     rings = len(turns) + 1
     for t in np.radians([*turns, 86]):
         dirs += [
@@ -369,7 +379,7 @@ def eye(animal, body, s, across=16):
     return p, tri, n, c, WET
 
 
-def lashes(animal, body, s, steps=9):
+def lashes(animal, body, s, steps=33):
     """The dark line where shut lids meet."""
     v, _ = body["eyes"][s]
     radius, side = np.ptp(v, axis=0).max() / 2, -1 if s == "L" else 1
@@ -401,22 +411,34 @@ def lashes(animal, body, s, steps=9):
     return p, f, np.full((len(p), 3), 0.004)
 
 
-def whiskers(animal, body):
+def whiskers(animal, body, steps=12):
+    """Three-sided hairs that sag toward the tip."""
     r, t, size = body["frames"]
     h = animal.rig.index["head"]
     tip = Place(animal).tip
-    p, f, n = [], [], []
+    p, f = [], []
+    along = np.linspace(0, 1, steps)[:, None]
     for s in (-1, 1):
         for i in range(5):
-            a = tip + np.array([s * 0.010, -0.006, -0.003 - 0.0016 * i])
-            b = a + np.array([s * 0.040, 0.002 - 0.004 * i, 0.012 - 0.007 * i])
-            for q in ([0, 0, 0.0005], [0, 0, -0.0005]):
-                k = len(p)
-                p += [a + q, a - np.array(q), b]
-                f.append((k, k + 1, k + 2))
-                n += [[0, 0.6, 0.8]] * 3
-    p, n = np.array(p) @ r[h].T * size + t[h], np.array(n) @ r[h].T
-    return p, np.array(f), n, np.full((len(p), 3), 0.72), HORN
+            root = tip + np.array([s * 0.010, -0.006, -0.003 - 0.0016 * i])
+            way = np.array([s * 0.040, 0.002 - 0.004 * i, 0.012 - 0.007 * i])
+            line = root + way * along + np.array([0, -0.006, -0.007]) * along**2
+            line += np.array([0, 0, 0.004]) * along
+            thick = 0.0003 * (1 - 0.65 * along)
+            ring = [
+                line + thick * np.array([0, np.cos(q), np.sin(q)])
+                for q in np.radians([90, 210, 330])
+            ]
+            first = len(p) * 3 * steps
+            p.append(np.vstack(ring))
+            k = np.arange(steps - 1)
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                a, b = first + a * steps + k, first + b * steps + k
+                f += [np.stack([a, b, b + 1], 1), np.stack([a, b + 1, a + 1], 1)]
+    p, f = np.vstack(p), np.vstack(f)
+    f[f[:, 0] < len(p) // 2] = f[f[:, 0] < len(p) // 2][:, ::-1]  # mirrored
+    v = p @ r[h].T * size + t[h]
+    return v, f, normals(v, f), np.full((len(p), 3), 0.72), HORN
 
 
 def joined(parts):

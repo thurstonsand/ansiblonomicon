@@ -1,6 +1,6 @@
 """Derives the page's animal from its master: a light skin, and two pictures of the whole groom that every pose shares.
 
-texture.py WHO [--skin 9000] [--size 2048] writes live/WHO.npz, the light skin, live/WHO.webp, the picture it wears, live/WHO-relief.webp, how high the hair stands across it, and master/WHO-coat.png, that picture as it was baked, 4096 pixels wide.
+texture.py WHO [--skin 60000] [--size 4096] [--relief 2048] writes live/WHO.npz, the light skin, live/WHO.webp, the picture it wears, live/WHO-relief.webp, how high the hair stands across it, and master/WHO-coat.png and WHO-relief.png, those pictures without loss.
 """
 
 import argparse
@@ -19,7 +19,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
-from shape import ramp
+from shape import ramp, settle
 from studio import nodes
 
 LIVE = f"{A.HERE}/live"
@@ -33,27 +33,47 @@ BRIGHT = {
 }  # light bounces from hair to hair, which plain color lacks; matched by eye to the full render
 
 
-def coarse(animal, count):
-    """light(), with a dog's ears taken row by row from the full ones: loose sheets this thin do not survive being decimated."""
+def between(count, steps):
+    """`count` places spread along a row of `steps` points, each as the four points round it and their shares on a smooth curve through them."""
+    x = np.linspace(0, steps - 1, count)
+    i = np.minimum(x.astype(int), steps - 2)
+    t = (x - i)[:, None]
+    share = np.hstack(
+        [
+            -t + 2 * t**2 - t**3,
+            2 - 5 * t**2 + 3 * t**3,
+            t + 4 * t**2 - 3 * t**3,
+            -(t**2) + t**3,
+        ]
+    )
+    return np.clip(i[:, None] + np.arange(-1, 3), 0, steps - 1), share / 2
+
+
+def coarse(animal, count, fine=3):
+    """light(), with a dog's ears woven anew from the full ones, `fine` times as close: loose sheets this thin do not survive being decimated."""
     near, w, f, grown = light(animal, count)
     if animal.species == "cat":
         return near, w, f, grown
-    rows, columns = (
-        [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 21],
-        [0, 2, 4, 6, 8, 10, 12, 14, 16],
-    )
-    grid = (np.array(rows)[:, None] * sculpt.WIDE + columns).ravel()
+    rows, columns = (n * fine - fine + 1 for n in (sculpt.LONG, sculpt.WIDE))
+    (i, a), (j, b) = between(rows, sculpt.LONG), between(columns, sculpt.WIDE)
+    grid = (i[:, None, :, None] * sculpt.WIDE + j[None, :, None]).reshape(-1, 16)
+    share = (a[:, None, :, None] * b[None, :, None]).reshape(-1, 16)
+    order = np.argsort(-share, axis=1)
+    grid, share = (np.take_along_axis(x, order, 1) for x in (grid, share))
     sheet = sculpt.LONG * sculpt.WIDE
     flat = normals(animal.v, animal.f)
+    pad = ((0, 0), (0, 16 - near.shape[1]))
+    near, w = np.pad(near, pad), np.pad(w, pad)
     for first in (len(animal.v) - 4 * sheet, len(animal.v) - 2 * sheet):
         own = first + np.concatenate([grid, grid + sheet])
-        t = sculpt.woven(len(rows), len(columns))
-        if np.sum(normals(animal.v[own], t) * flat[own]) < 0:
+        shares = np.vstack([share, share])
+        at = np.einsum("ij,ijk->ik", shares, animal.v[own])
+        t = sculpt.woven(rows, columns)
+        if np.sum(normals(at, t) * flat[own[:, 0]]) < 0:
             t = t[:, ::-1]
         f = np.vstack([f, t + len(near)])
-        near = np.vstack([near, np.repeat(own[:, None], near.shape[1], 1)])
-        w = np.vstack([w, np.tile(np.eye(w.shape[1])[0], (len(own), 1))])
-        grown = np.vstack([grown, animal.v[own]])
+        near, w = np.vstack([near, own]), np.vstack([w, shares])
+        grown = np.vstack([grown, at])
     return near, w, f, grown
 
 
@@ -61,13 +81,15 @@ def light(animal, count):
     """A light skin: for each of its vertices, which full vertices it follows and how much. Decimated with the head blown up, so the face keeps more than its share."""
     face = ramp(0.16, 0.05, Place(animal).fields["muzzle"] / animal.scale**0.7)
     grown = animal.v + (animal.v - Place(animal).tip) * (0.9 * face)[:, None]
-    if animal.species == "dog":  # and most of all his lids and nostrils, then his toes
-        spots = [(v.mean(0), np.ptp(v[:, 0]) / 2, 1.2) for v, _ in animal.eyes.values()]
-        spots.append((Place(animal).tip, 0.014 * animal.scale, 0.8))
-        for middle, size, more in spots:
-            out = animal.v - middle
-            close = ramp(5.5, 1.0, np.linalg.norm(out, axis=1) / size)
-            grown = grown + out * (more * close)[:, None]
+    # and most of all his lids and nostrils, then a dog's toes
+    eyes = animal.shaped({})[1].values()
+    spots = [(v.mean(0), np.ptp(v[:, 0]) / 2, 1.2) for v in eyes]
+    spots.append((Place(animal).tip, 0.014 * animal.scale, 0.8))
+    for middle, size, more in spots:
+        out = animal.v - middle
+        close = ramp(5.5, 1.0, np.linalg.norm(out, axis=1) / size)
+        grown = grown + out * (more * close)[:, None]
+    if animal.species == "dog":
         for n in ("fingers", "toes"):
             for s, side in (("L", -1), ("R", 1)):
                 own = (
@@ -78,7 +100,8 @@ def light(animal, count):
                 ball = animal.rig.pivot[animal.rig.index[f"{n}_{s}"]]
                 grown = grown + (animal.v - ball) * (0.8 * own)[:, None]
     # a flat back would be cut to a few long triangles; a little roughness makes every part cost the same
-    rough = np.random.default_rng(1).normal(0, 0.0011 * animal.scale, len(grown))
+    bumps = 0.0011 * animal.scale * np.sqrt(9000 / count)
+    rough = np.random.default_rng(1).normal(0, bumps, len(grown))
     skin, flat = animal.f, normals(animal.v, animal.f)
     if animal.species == "dog":  # the ears are the last vertices
         body = np.count_nonzero(animal.pinna == 0)
@@ -112,6 +135,14 @@ def lifts(animal, near, w):
     return coat.length(v, at) * np.sin(np.radians(coat.lift)) * 0.62 * ~(sparse | flap)
 
 
+def stood(n, f, lift):
+    """The step from skin to the middle of the coat. Following every dent in the skin would crumple it, so the way out is evened over about as far as the hair is long."""
+    rounds = len(n) // 600
+    way = settle(n, f, np.ones(len(n)), rounds)
+    way /= np.maximum(np.linalg.norm(way, axis=1), 0.5)[:, None]
+    return way * settle(lift[:, None], f, np.ones(len(n)), rounds)
+
+
 def neighbors(f):
     """Pairs of triangles that share an edge with nobody else."""
     ends = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1)
@@ -127,7 +158,7 @@ def grouped(pairs, count):
     )[1]
 
 
-def charts(v, f, least=24):
+def charts(v, f):
     """Splits the skin into a few dozen patches that each face mostly one way, so each lies flat with little stretch."""
     n = normals(v, f)
     pairs = neighbors(f)
@@ -135,7 +166,7 @@ def charts(v, f, least=24):
     link = link + link.T
     ways = np.vstack([np.eye(3), -np.eye(3)])
     likes = n[f].mean(1) @ ways.T
-    label = likes.argmax(1)
+    label, least = likes.argmax(1), max(24, len(f) // 400)
     for _ in range(40):
         votes = link @ np.eye(6)[label]
         label = (likes + 0.6 * votes).argmax(1)
@@ -210,7 +241,7 @@ def flattened(v, f, chart):
     bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(
-        rotate=True, margin_method="FRACTION", margin=0.006, shape_method="CONCAVE"
+        rotate=True, margin_method="FRACTION", margin=0.003, shape_method="CONCAVE"
     )
     bpy.ops.object.mode_set(mode="OBJECT")
     uv = np.empty(len(f) * 6)
@@ -274,25 +305,35 @@ BAKED = 4096
 
 
 HIGHEST = 0.05  # metres
+# triangles; twice as many show nothing more, as near as the page lets anyone get
+SKIN = {"mochi": 60000, "chance": 120000}
 
 
-def baked(slot, size):
-    """What the target sees of the coat over it, as rows from the top."""
+def baked(slot, target, uv):
+    """What the target sees of the coat over it, as rows from the top. Blender looks only at the middle of a pixel, where a hair can slip between two, so this is the mean of four looks spread over each."""
     slot.image = im = bpy.data.images.new(
-        "coat", size, size, float_buffer=True, alpha=False
+        "coat", BAKED, BAKED, float_buffer=True, alpha=False
     )
     im.colorspace_settings.name = "Non-Color"
-    bpy.ops.object.bake(
-        type="EMIT",
-        use_selected_to_active=True,
-        use_cage=True,
-        cage_object="cage",
-        margin=24,
-        margin_type="EXTEND",
-    )
-    a = np.empty(size**2 * 4, np.float32)
-    im.pixels.foreach_get(a)
-    return a.reshape(size, size, 4)[::-1, :, :3]
+    total, looks = np.zeros((BAKED, BAKED, 3), np.float32), 1e-6
+    for shift in ((-1, -3), (3, -1), (1, 3), (-3, 1)):
+        target.data.uv_layers["uv"].uv.foreach_set(
+            "vector", (uv + np.array(shift) / 8 / BAKED).astype(np.float32).ravel()
+        )
+        bpy.ops.object.bake(
+            type="EMIT",
+            use_selected_to_active=True,
+            use_cage=True,
+            cage_object="cage",
+            margin=24,
+            margin_type="EXTEND",
+        )
+        a = np.empty(BAKED**2 * 4, np.float32)
+        im.pixels.foreach_get(a)
+        a = a.reshape(BAKED, BAKED, 4)[::-1, :, :3]
+        total += a
+        looks = looks + (a.sum(2, keepdims=True) > 0)
+    return total / looks
 
 
 def clumps(high, size):
@@ -303,12 +344,12 @@ def clumps(high, size):
     around = lambda a, r: (
         gaussian_filter(a * seen, r) / np.maximum(gaussian_filter(seen, r), 1e-3)
     )
-    level = around(high, 14)
+    level = around(high, 14 * size / 1024)
     against = (around(high, 0.6) - level) / np.maximum(level, 0.02 * level.max())
     return (np.clip(0.5 + 0.55 * against * (seen > 0), 0, 1) * 255).astype(np.uint8)
 
 
-def bake(who, skin, size):
+def bake(who, skin, size, relief):
     animal = B.animal(who)
     near, w, f, grown = coarse(animal, skin)
     uv = unwrap(grown, f)
@@ -316,17 +357,16 @@ def bake(who, skin, size):
     v = np.einsum("ij,ijk->ik", w, full[near])
     lift = lifts(animal, near, w)
     n = normals(v, f)
+    out = stood(n, f, lift)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     v2, f2, colors, high = ribbons(g, 0.00011 * animal.scale**0.5)
     fur = glowing("fur", v2, f2, colors, hidden=0.003 * animal.scale)
     bare = glowing("skin", full, animal.f, skin_colors(animal) * 0.8, hidden=0.004)
     target, cage = (
-        A.mesh("target", v + n * lift[:, None], f),
-        A.mesh("cage", v + n * (lift * 2.2 + 0.003 * animal.scale)[:, None], f),
+        A.mesh("target", v + out, f),
+        A.mesh("cage", v + out * 2.2 + n * 0.003 * animal.scale, f),
     )
-    target.data.uv_layers.new(name="uv").uv.foreach_set(
-        "vector", uv.astype(np.float32).ravel()
-    )
+    target.data.uv_layers.new(name="uv")
     m, nd, _ = nodes("target")
     slot = nd.new("ShaderNodeTexImage")
     nd.active = slot
@@ -344,7 +384,7 @@ def bake(who, skin, size):
         bpy.data.objects[name].select_set(True)
     bpy.context.view_layer.objects.active = target
     cage.hide_render = True
-    a = baked(slot, BAKED)
+    a = baked(slot, target, uv)
     a = a[
         tuple(
             distance_transform_edt(
@@ -353,7 +393,10 @@ def bake(who, skin, size):
         )
     ]  # a few rays find nothing
     top = int(BAKED * (1 - ROOM)) - 4
-    a[:top] = tooled(BAKED, top)[0] if who == "chance" else 1
+    if who == "chance":
+        a[:top], strap = tooled(BAKED, top)
+    else:
+        a[:top], strap = 1, np.full((top, BAKED), 0.5)
     from PIL import Image
 
     os.makedirs(LIVE, exist_ok=True)
@@ -368,10 +411,11 @@ def bake(who, skin, size):
     for o, h in ((fur, high), (bare, np.zeros(len(full)))):
         tinted(o, np.repeat(h[:, None] / HIGHEST, 3, 1))
         o.data.materials[0].node_tree.nodes["Mix"].inputs[0].default_value = 0
-    grey = clumps(baked(slot, BAKED // 2)[..., 0], size // 2)
-    if who == "chance":
-        top = int(size // 2 * (1 - ROOM)) - 1
-        grey[:top] = tooled(size // 2, top)[1] * 255
+    grey = clumps(baked(slot, target, uv)[..., 0], relief)
+    fine = BAKED // relief
+    strap = strap[: top // fine * fine].reshape(-1, fine, relief, fine).mean((1, 3))
+    grey[: len(strap)] = strap * 255
+    Image.fromarray(grey).save(f"{A.MASTER}/{who}-relief.png")
     Image.fromarray(grey).save(f"{LIVE}/{who}-relief.webp", quality=72, method=6)
     np.savez_compressed(
         f"{LIVE}/{who}.npz",
@@ -394,7 +438,8 @@ def bake(who, skin, size):
 if __name__ == "__main__":
     ask = argparse.ArgumentParser()
     ask.add_argument("who")
-    ask.add_argument("--skin", type=int, default=9000)
-    ask.add_argument("--size", type=int, default=2048)
+    ask.add_argument("--skin", type=int)
+    ask.add_argument("--size", type=int, default=4096)
+    ask.add_argument("--relief", type=int, default=2048)
     ask = ask.parse_args()
-    bake(ask.who, ask.skin, ask.size)
+    bake(ask.who, ask.skin or SKIN[ask.who], ask.size, ask.relief)
