@@ -233,7 +233,7 @@ def jawline(v, f):
 
 # what each animal's ears do unless a pose says otherwise, and how far its eyes are shut
 MOCHI = {"ear_L": {}, "ear_R": {}, "eyes": 0.0}
-CHANCE = {"spread": 0.0, "eyes": 0.2}
+CHANCE = {"spread": 0.0, "eyes": 0.0}
 
 
 def mochi(v, f, eyes, pose):

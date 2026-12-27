@@ -38,7 +38,7 @@ def layer(species, name):
 
 
 def built(species, name, v):
-    """The dog scans are a greyhound's. Chance stands on short, thick legs, so every layer gives up the same height between paw and elbow; his feet, not his back, move."""
+    """The dog scans are a greyhound's. Chance stands on short, thick legs under a long back, so every layer gives up the same height between paw and elbow and is stretched alike along the back, neck and tail."""
     if species != "dog":
         return v
     if name == "mandible":  # scanned with the mouth open
@@ -49,8 +49,51 @@ def built(species, name, v):
     z = np.array([-0.05, 0.05, 0.10, 0.27, 0.33, 1.0])
     slope = np.array([1.0, 0.85, 0.56, 0.84, 1.0])
     down = np.concatenate([[0], np.cumsum(np.diff(z) * slope)])
+    return lengthened(
+        np.stack([v[:, 0], v[:, 1], np.interp(v[:, 2], z, down - down[-1] + z[-1])], 1)
+    )
+
+
+# metres the dog gains along his back, neck and tail; his head stays where it was and the rest makes room
+BACK, NECK, TAIL = 0.12, 0.065, 0.135
+# the middle of the scanned tail, back and up
+HANGS = np.array(
+    [
+        (-0.262, 0.432),
+        (-0.287, 0.418),
+        (-0.321, 0.383),
+        (-0.340, 0.339),
+        (-0.354, 0.284),
+        (-0.372, 0.234),
+        (-0.380, 0.215),
+    ]
+)
+NAPE, UP = np.array([0, 0.205, 0.500]), np.array([0, 0.776, 0.631])
+SPAN = np.linspace(-1, 1, 2001)
+ease = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+behind = lambda y: y - BACK * (1 - ease(-0.15, 0.11, y))
+below = lambda s: s - NECK * (1 - ease(-0.03, 0.05, s))
+
+
+def lengthened(v):
+    y, z = v[:, 1], v[:, 2]
+    line = np.linspace(HANGS[:-1], HANGS[1:], 9, axis=1).reshape(-1, 2)
+    far = cKDTree(np.insert(line, 0, 0, axis=1)).query(v)[0]
+    tail = far < np.interp(z, [0.38, 0.42], [0.018, 0.021])
+    down = np.array([-0.49, -0.87])
+    along = np.clip((v[:, 1:] - [-0.262, 0.430]) @ down, 0, None) * tail
+    y, z = y + along * TAIL / 0.226 * down[0], z + along * TAIL / 0.226 * down[1]
+    v = np.stack([v[:, 0], behind(y), z], 1)
+    s = (v - NAPE) @ UP
+    return v + np.outer(below(s) - s, UP)
+
+
+def unstretched(p):
+    """Where a point of the standing dog was before his back and neck were lengthened."""
+    s = (p - NAPE) @ UP
+    p = p + (np.interp(s, below(SPAN), SPAN) - s)[..., None] * UP
     return np.stack(
-        [v[:, 0], v[:, 1], np.interp(v[:, 2], z, down - down[-1] + z[-1])], 1
+        [p[..., 0], np.interp(p[..., 1], behind(SPAN), SPAN), p[..., 2]], -1
     )
 
 

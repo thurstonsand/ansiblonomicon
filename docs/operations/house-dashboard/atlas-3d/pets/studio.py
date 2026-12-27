@@ -55,7 +55,38 @@ def fur(grown, thickness=0.00006):
     return o
 
 
-def painted(name, v, f, colors, rough=0.5, gloss=0.0, scatter=0.0):
+def printed(name, v, f, uv, colors, heights, rough):
+    """A surface that wears the top strip of a picture, with its relief. `heights` run 0 to 1."""
+    o = A.mesh(name, v, f)
+    tall, wide = heights.shape
+    o.data.uv_layers.new(name="uv").uv.foreach_set(
+        "vector",
+        ((uv - [0, 1]) * [1, wide / tall] + [0, 1])[f.ravel()]
+        .astype(np.float32)
+        .ravel(),
+    )
+    m, nd, ln = nodes(name)
+    b, bump = nd["Principled BSDF"], nd.new("ShaderNodeBump")
+    for a, to in (
+        (colors, b.inputs["Base Color"]),
+        (np.repeat(heights[..., None], 3, 2), bump.inputs["Height"]),
+    ):
+        im = bpy.data.images.new(name, wide, tall, float_buffer=True)
+        im.colorspace_settings.name = "Non-Color"
+        im.pixels.foreach_set(
+            np.dstack([a, np.ones((tall, wide))])[::-1].astype(np.float32).ravel()
+        )
+        t = nd.new("ShaderNodeTexImage")
+        t.image = im
+        ln.new(t.outputs["Color"], to)
+    bump.inputs["Distance"].default_value = 0.0006
+    ln.new(bump.outputs[0], b.inputs["Normal"])
+    b.inputs["Roughness"].default_value = rough
+    o.data.materials.append(m)
+    return o
+
+
+def painted(name, v, f, colors, rough=0.5, gloss=0.0, scatter=0.0, metal=0.0):
     o = A.mesh(name, v, f)
     c = o.data.color_attributes.new("tint", "FLOAT_COLOR", "POINT")
     c.data.foreach_set(
@@ -68,6 +99,7 @@ def painted(name, v, f, colors, rough=0.5, gloss=0.0, scatter=0.0):
     t.attribute_name = "tint"
     ln.new(t.outputs["Color"], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = rough
+    b.inputs["Metallic"].default_value = metal
     b.inputs["Coat Weight"].default_value = gloss
     b.inputs["Coat Roughness"].default_value = 0.03
     b.inputs["Subsurface Weight"].default_value = scatter
