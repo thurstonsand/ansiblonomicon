@@ -837,10 +837,8 @@ def lamps(light):
     ]
     drum = [(0.05, 92.6), (4.6, 92.8), (5.9, 93.2), (6.5, 93.8), (6.5, 94.7)]
     glows += lit(e, [lathe("dome", x, z, drum, "shade", 36)])
-    keep += [
-        lathe("rim", x, z, [(6.5, 94.7), (5.9, 95.1), (5.9, 95.7)], "white", 40),
-        lathe("top", x, z, [(5.9, 95.7), (0.2, 95.75)], "cut", 40),
-    ]
+    rim = [(6.5, 94.7), (5.9, 95.1), (5.9, 95.7)]
+    keep += [lathe("rim", x, z, rim, "white", 40)]
     f = light("toilet_light")
     grille, panel = F.bath_fan(f["x"], f["y"], 95.9, light=True)
     L.lamps[f["entity"]] = [downlight(f, 94.2, 4.5, FAN, shape="SQUARE")]
