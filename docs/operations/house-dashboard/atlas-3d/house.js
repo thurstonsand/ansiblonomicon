@@ -776,6 +776,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     room.shown = detail;
     this.group.getObjectByName(room.id).geometry = detail.surface;
     room.panes.geometry = detail.panes;
+    room.reflect?.(detail);
     for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture]]) room.uniforms[name].value = value;
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
