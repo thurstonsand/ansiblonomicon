@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, "model")
 import bpy  # first: it puts addon_utils and mathutils on the path
@@ -607,6 +608,9 @@ a = smooth(a)
 store("sky", a)
 sky.inputs[1].default_value = 0
 print("sky", round(s, 1), a.mean())
+# cleaning up takes one core far longer than the bake takes the GPU, so the other cores do it while the next light bakes
+cores = ThreadPoolExecutor(min(8, os.cpu_count() or 1))
+lit_by = []
 for e in lamps:
     for k, o in only.items():
         o.hide_render = e != k
@@ -622,8 +626,12 @@ for e in lamps:
         for o in lamps[e]:
             o.hide_render = o not in part
         a, t = bake()
-        parts.append(smooth(a))
+        parts.append(cores.submit(smooth, a))
         s += t
+    lit_by.append((e, s, parts))
+    switch(e, False)
+for e, s, parts in lit_by:
+    parts = [p.result() for p in parts]
     a = sum(parts)
     level = float(a.mean())
     print(e, round(s, 1), "mean", round(level, 5))
@@ -631,7 +639,6 @@ for e in lamps:
         store(e, a)
         if e in zones:
             divide(parts)
-    switch(e, False)
 
 
 # ---- the sun, bounced: direct sunlight is drawn live, so only what it does after its first hit is stored, once per sun position
@@ -659,8 +666,32 @@ shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT + "/sun/far")
 if hasattr(R, "STAIN"):
     R.picture().save(f"{OUT}/{R.STAIN['image']}", quality=92, method=6)
-suns = []
 S.cycles.samples = max(64, SAMPLES // 2)
+
+
+def keep_sun(r, dec, c, hour, a, s):
+    """Cleans up and saves one sun position."""
+    a = smooth(a * math.pi, True)
+    top = max(1e-4, float(np.percentile(a[seen], 99.8)))
+    name = f"{r}-{c}.webp"
+    for folder, light in (
+        (OUT + "/sun/", a),
+        (OUT + "/sun/far/", np.stack([thin(a[..., i]) for i in range(3)], -1)),
+    ):
+        Image.fromarray(
+            np.round(255 * np.sqrt(np.clip(light / top, 0, 1))).astype(np.uint8)
+        ).save(folder + name, quality=88, method=4)
+    print("sun", dec, hour, round(s, 1), "mean", a[seen].mean(0).round(4))
+    return {
+        "row": r,
+        "column": c,
+        "file": name,
+        "scale": round(top, 5),
+        "near": {e: [round(float(x), 5) for x in a[beside[e]].mean(0)] for e in papers},
+    }
+
+
+suns = []
 for r, dec in enumerate(DECS):
     for c, hour in enumerate(HOURS):
         v = heading(dec, hour, lat)
@@ -669,30 +700,8 @@ for r, dec in enumerate(DECS):
         sun.rotation_euler = (
             Vector((v[0], -v[1], v[2])).to_track_quat("Z", "Y").to_euler()
         )
-        a, s = bake("BOUNCE")
-        a = smooth(a * math.pi, True)
-        top = max(1e-4, float(np.percentile(a[seen], 99.8)))
-        name = f"{r}-{c}.webp"
-        for folder, light in (
-            (OUT + "/sun/", a),
-            (OUT + "/sun/far/", np.stack([thin(a[..., i]) for i in range(3)], -1)),
-        ):
-            Image.fromarray(
-                np.round(255 * np.sqrt(np.clip(light / top, 0, 1))).astype(np.uint8)
-            ).save(folder + name, quality=88, method=4)
-        suns.append(
-            {
-                "row": r,
-                "column": c,
-                "file": name,
-                "scale": round(top, 5),
-                "near": {
-                    e: [round(float(x), 5) for x in a[beside[e]].mean(0)]
-                    for e in papers
-                },
-            }
-        )
-        print("sun", dec, hour, round(s, 1), "mean", a[seen].mean(0).round(4))
+        suns.append(cores.submit(keep_sun, r, dec, c, hour, *bake("BOUNCE")))
+suns = [s.result() for s in suns]
 if (
     not shares
 ):  # no gradient light reaches this room; the page still wants a layer to read
