@@ -483,19 +483,80 @@ def knob(run, u, y):
 
 
 def pull(run, u, y, long=6.2):
-    """A knurled brass bar on two posts."""
-    ends = [run.at(u + s * long / 2, 2, y) for s in (-1, 1)]
-    return [strut("pull", *ends, 0.26, 0.26, "honey", 8)] + [
-        strut(
-            "post",
-            run.at(u + s * (long / 2 - 0.7), 0.8, y),
-            run.at(u + s * (long / 2 - 0.7), 2.35, y),
-            0.34,
-            0.34,
-            "honey",
-            8,
+    """A brass bar on two posts: its grip is knurled in diamonds, between grooved collars and plain ends."""
+    n, pitch, deep = 16, 0.12, 0.05
+    half = 0.31 * long
+    rows = 2 * round(half / pitch)
+    ends = [
+        (0.05, 0),
+        (0.29, 0),
+        (0.32, 0.04),
+        (0.32, 0.13 * long),
+        (0.25, 0.135 * long),
+        (0.25, 0.145 * long),
+        (0.31, 0.15 * long),
+        (0.31, 0.17 * long),
+        (0.25, 0.175 * long),
+        (0.25, 0.185 * long),
+    ]
+    bm = bmesh.new()
+
+    def ring(t, radii):
+        k = len(radii)
+        return [
+            bm.verts.new(
+                at(
+                    *run.at(
+                        u + t,
+                        2 + r * math.cos(math.tau * i / k),
+                        y + r * math.sin(math.tau * i / k),
+                    )
+                )
+            )
+            for i, r in enumerate(radii)
+        ]
+
+    # each diamond is a point ringed by the grooves that cross either side of it
+    grip = [
+        ring(
+            2 * half * j / rows - half,
+            [0.3 if 0 < j < rows and (i + j) % 2 else 0.3 - deep for i in range(2 * n)],
         )
-        for s in (-1, 1)
+        for j in range(rows + 1)
+    ]
+    cut = []
+    for j, (a, b) in enumerate(zip(grip, grip[1:])):
+        for i in range(2 * n):
+            k = (i + 1) % (2 * n)
+            # split along the groove, never across a point
+            cut += (
+                [(a[i], a[k], b[i]), (a[k], b[k], b[i])]
+                if (i + j) % 2
+                else [(a[i], a[k], b[k]), (a[i], b[k], b[i])]
+            )
+    facets = [bm.faces.new(f) for f in cut]
+    for s, edge in ((-1, grip[0]), (1, grip[-1])):
+        rings = [ring(s * (long / 2 - d), [r] * (2 * n)) for r, d in ends] + [edge]
+        bm.faces.new(rings[0])
+        for a, b in zip(rings, rings[1:]):
+            for i in range(2 * n):
+                k = (i + 1) % (2 * n)
+                bm.faces.new((a[i], a[k], b[k], b[i]))
+    knurled = len(facets)
+    bar = finish(bm, "pull", "honey", True)
+    for f in bar.data.polygons[:knurled]:
+        f.use_smooth = False
+    bar.data.set_sharp_from_angle(angle=math.radians(35))
+    foot = [
+        (0.32, 0),
+        (0.32, 0.2),
+        (0.25, 0.24),
+        (0.25, 0.3),
+        (0.21, 0.32),
+        (0.21, 1.2),
+    ]
+    return [bar] + [
+        run.spin("post", u + s * 0.4 * long, 0.8, y, foot, "honey", 20) for s in (-1, 1)
     ]
 
 
@@ -518,9 +579,10 @@ def cap(run, u0, u1, deep, wall=None):
     return hung(wall, o) if wall else o
 
 
-def base(run, u0, u1, units, ends=(0, 0), sunk=None):
-    """Floor cabinets under a counter: the carcass, its foot molding, and for each unit (from, to, doors, drawer) its fronts. A drawer of None is a blank panel, as over a sink, whose bowl hangs in the stretch `sunk`."""
+def base(run, u0, u1, units, ends=(0, 0), sunk=None, vent=None):
+    """Floor cabinets under a counter: the carcass, its foot molding, and for each unit (from, to, doors, drawer) its fronts. A drawer of None is a blank panel, as over a sink, whose bowl hangs in the stretch `sunk`. The foot is left open along `vent` for a floor register."""
     deep = abs(run.back - run.face)
+    foot = (u0 - ends[0] * 0.5, u1 + ends[1] * 0.5)
     o = [
         *(
             run.box("carcass", a, b, 0.1 - deep, 0, 0.3, y, "joinery")
@@ -530,8 +592,9 @@ def base(run, u0, u1, units, ends=(0, 0), sunk=None):
                 else [(u0, u1, 34.7)]
             )
         ),
-        run.box(
-            "foot", u0 - ends[0] * 0.5, u1 + ends[1] * 0.5, 0, 0.55, 0.3, 3.1, "joinery"
+        *(
+            run.box("foot", a, b, 0, 0.55, 0.3, 3.1, "joinery")
+            for a, b in ([(foot[0], vent[0]), (vent[1], foot[1])] if vent else [foot])
         ),
     ]
     for a, b, doors, drawer in units:
@@ -820,6 +883,7 @@ def cabinets():
         579.6,
         ((525.4, 546.8, 2, 1), (548, 577.8, 2, None)),
         sunk=(547.6, 578.8),
+        vent=(551.5, 566),
     )
     o.append(n.box("carcass", 547.6, 578.8, -1.2, 0, 26, 34.7, "joinery"))
     o += [
@@ -903,14 +967,18 @@ def cabinets():
 
 
 def n_vent(run, u0, u1):
-    """The floor register in the foot of the sink cabinet."""
-    o = [run.box("register", u0, u1, 0.55, 0.75, 0.6, 2.9, "bronze")]
-    n = 14
-    for i in range(n):
-        u = u0 + 0.8 + (u1 - u0 - 1.6) * (i + 0.5) / n
-        if i != n // 2:
-            o.append(run.flat("slot", u - 0.24, u + 0.24, 0.78, 0.9, 2.6, "dark"))
-    return o
+    """The floor register in the foot of the sink cabinet, painted to match: thirteen slots and fourteen, either side of a bar."""
+    pitch = (u1 - u0 - 0.9) / 27.5
+    slot = 0.55 * pitch
+    first = u0 + 0.45 + (pitch - slot) / 2
+    slots = [first + pitch * (i + 0.5 * (i > 12)) for i in range(27)]
+    fins = zip([u0, *(a + slot for a in slots)], [*slots, u1])
+    return [
+        run.flat("duct", u0, u1, 0.02, 0.8, 2.7, "dark"),
+        run.box("register", u0, u1, 0, 0.72, 0.3, 0.9, "joinery"),
+        run.box("register", u0, u1, 0, 0.72, 2.6, 3.1, "joinery"),
+        *(run.box("fin", a, b, 0.05, 0.72, 0.9, 2.6, "joinery") for a, b in fins),
+    ]
 
 
 # ---- the lights, which are not in Home Assistant yet: each returns what holds it, what will glow, and its glass
@@ -1288,16 +1356,35 @@ def trash_can():
     ]
 
 
+def hollowed(o, cutter):
+    """Cuts `cutter` out of a piece, which keeps the cutter's material on the faces it leaves."""
+    m = o.modifiers.new("cut", "BOOLEAN")
+    m.object, m.operation, m.solver, m.material_mode = (
+        cutter,
+        "DIFFERENCE",
+        "EXACT",
+        "TRANSFER",
+    )
+    with bpy.context.temp_override(object=o, active_object=o):
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    return o
+
+
 def toaster_oven():
-    """Cuisinart's Chef's Convection, its controls at the right."""
+    """Cuisinart's Chef's Convection, its controls at the right and one rack behind the glass."""
     run = Run(807.6, (1, 0), 793)
     a, b, y = 539.9, 560.4, 36
+    cavity = run.box("cavity", a + 6, b - 0.9, -11.5, 1, y + 2.7, y + 10.2, "dark")
+    window = run.box("window", a + 6.6, b - 1.5, -1, 2, y + 3.2, y + 9.3, "dark")
     o = [
-        run.box("case", a, b, -14.2, 0, y + 0.9, y + 11.8, "dim steel", 0.6),
-        run.box("door", a + 5.2, b, 0, 0.9, y + 1.9, y + 11.6, "steel"),
+        hollowed(
+            run.box("case", a, b, -14.2, 0, y + 0.9, y + 11.8, "dim steel", 0.6), cavity
+        ),
+        hollowed(
+            run.box("door", a + 5.2, b, 0, 0.9, y + 1.9, y + 11.6, "steel"), window
+        ),
         run.box("panel", a, a + 4.9, 0, 0.8, y + 0.9, y + 11.6, "steel"),
         run.box("crumb tray", a + 5.2, b, 0, 0.7, y + 0.9, y + 1.7, "steel"),
-        run.flat("glass", a + 6.6, b - 1.5, 0.96, y + 3.2, y + 9.3, "black glass"),
         run.box("handle", a + 5.6, b - 0.4, 1.6, 2.4, y + 9.8, y + 11, "polished"),
         run.flat("display", a + 1, a + 4, 0.86, y + 8, y + 10.8, "tin"),
         run.spin(
@@ -1320,13 +1407,33 @@ def toaster_oven():
         for u in (a + 1.6, a + 3.4)
         for h in (y + 3.7, y + 4.7)
     ]
-    # its rack, seen through the glass, and its feet
-    o += [
-        run.flat("rack", a + 7, b - 2, 1, y + h, y + h + 0.12, "tin")
-        for h in (4.4, 6.4)
+    for cutter in (cavity, window):
+        bpy.data.objects.remove(cutter)
+    CLEAR.append(
+        run.flat("glass:pane", a + 6.6, b - 1.5, 0.7, y + 3.2, y + 9.3, "pane")
+    )
+    # sixteen wires run front to back over a rail at each end, inside a heavier frame
+    near, far, h = -0.5, -11, y + 4.4
+    c, d = a + 6.4, b - 1.3
+    corner = lambda u, out, s, t: [(u + s * 0.5, out, h), (u, out + t * 0.5, h)]
+    path = [
+        *corner(c, near, 1, -1)[::-1],
+        *corner(d, near, -1, -1),
+        *corner(d, far, -1, 1)[::-1],
+        *corner(c, far, 1, 1),
     ]
+    o += run.tube("rack", [*path, path[0]], 0.11, "polished", 10)
+    for i in range(16):
+        u = c + 0.42 + (d - c - 0.84) * i / 15
+        o += run.tube(
+            "rack",
+            [(u, near + 0.1, h + 0.14), (u, far - 0.1, h + 0.14)],
+            0.07,
+            "polished",
+            8,
+        )
     o += [
-        lathe("foot", 793 + dx, z, [(0.7, y), (0.7, y + 0.9)], "dark", 8)
+        lathe("foot", 793 + dx, z, [(0.7, y), (0.7, y + 0.9)], "dark", 18)
         for dx in (1.6, 13)
         for z in (a + 1.6, b - 1.6)
     ]
