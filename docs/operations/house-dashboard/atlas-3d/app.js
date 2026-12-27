@@ -60,6 +60,12 @@ set(TV, { state: "off" });
 set("binary_sensor.basement_door_contact", { state: "off" });
 
 const renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, alpha: true });
+// some devices drop the 3D view, one of them when the doorbell's video starts, and the browser may refuse a new one for a while; the page starts over as soon as it can have one
+renderer.domElement.addEventListener("webglcontextlost", () => {
+  if (porch.stop) sessionStorage.setItem("stills", "1");
+  porch.still();
+  const again = setInterval(() => { if (document.createElement("canvas").getContext("webgl2")) { clearInterval(again); location.reload(); } }, 2000);
+}, { once: true });
 const SHARP = Math.min(devicePixelRatio, 2);
 renderer.setPixelRatio(SHARP);
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -137,7 +143,7 @@ const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 36000
 // the spots each pet has, as { "mochi-armchair": room }; ?pets shows them all at once
 const haunts = await json("pets/pets.json"), spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
 // when someone was last at the front door and when a package came, for the real time or as pretended; ?caller puts someone there
-const porch = new Porch($("#porch")), pretend = { seen: params.has("caller") ? Date.now() : 0, parcel: 0 };
+const porch = new Porch($("#porch"), !!sessionStorage.getItem("stills")), pretend = { seen: params.has("caller") ? Date.now() : 0, parcel: 0 };
 let door = { seen: 0, parcel: 0 };
 const since = (what, ms) => { const at = pretend[what] || (preview.live ? door[what] : 0); return Date.now() - at < ms ? at : 0; };
 const parcelled = () => since("parcel", 7200000), visited = () => since("seen", 120000);

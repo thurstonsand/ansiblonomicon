@@ -36,10 +36,11 @@ function watch(video, lost) {
 /**
  * A card with what the doorbell sees. A visitor brings it up with live video, a package with its photo, and it leaves when they do.
  * Closed by hand, it stays away until something new happens; `look` opens it on the live video at any time.
+ * With `stills` a visitor brings up a photo too, for a device whose 3D view did not survive the video.
  */
 export class Porch {
-  constructor(el) {
-    this.el = el;
+  constructor(el, stills) {
+    Object.assign(this, { el, stills });
     el.innerHTML = `<header><span></span><h2></h2><time></time><button aria-label="Close">${svg("close")}</button></header><button class="view" aria-label="Enlarge"><img alt=""><video muted autoplay playsinline></video><i>Live</i></button><button class="go">${svg("camera")}Watch live</button>`;
     this.video = el.querySelector("video");
     this.image = el.querySelector("img");
@@ -57,8 +58,10 @@ export class Porch {
     this.draw();
   }
   look() { this.asked = true; this.draw(); }
+  /** Ends the live video and keeps to photos. */
+  still() { this.stills = true; this.asked = false; this.draw(); }
   draw() {
-    const { el, kind, at } = this, open = this.asked || (!!kind && this.closed !== this.event), live = open && !document.hidden && (this.asked || kind === "person");
+    const { el, kind, at } = this, open = this.asked || (!!kind && this.closed !== this.event), live = open && !document.hidden && (this.asked || (kind === "person" && !this.stills));
     if (open && el.hidden) { el.hidden = false; appear(el, { opacity: 0, translate: "0 18px" }, { duration: 420 }); }
     if (!open) { el.hidden = true; el.classList.remove("large"); }
     if (open) {
