@@ -18,7 +18,7 @@ sh remote.sh ship.py                              # every pose that has a room, 
 sh remote.sh masters ~/code/ansiblonomicon/.amp/in/atlas3d/pets
 ```
 
-Run `master.py` and `texture.py` again after any change to shape or coat. A new pose needs only `ship.py`. For a heavier or lighter page version, pass `texture.py` another `--skin` (triangles) or `--size` (pixels), or change `tufts` in `live.py`; the masters stay as they are.
+Run `master.py` and `texture.py` again after any change to shape or coat. A new pose needs only `ship.py`. For a heavier or lighter page version, pass `texture.py` another `--skin` (triangles) or `--size` (pixels), or change `tufts` or, for the far version, `far`'s `count` in `live.py`; the masters stay as they are.
 
 ## Posing one for a new spot
 
@@ -53,20 +53,33 @@ A `fits` file holds what was measured in a photo: known corners of the furniture
 | `coat.py`, `groom.py`     | Color, length and lie of the hair at every point, then the hairs                                                                                             |
 | `eyes.py`, `collar.py`    | Eyes; their collars, fitted to the neck in each pose, with the coat pressed flat under them. Mochi's tag hangs as low as his chest and what he lies on allow |
 | `master.py`               | The full-resolution master                                                                                                                                   |
-| `texture.py`              | Derives the page's animal from the master: a light skin and one 2048-pixel picture of the groom                                                              |
-| `live.py`, `ship.py`      | The light version of a pose with loose tufts along its outline, and the files the page loads                                                                 |
+| `texture.py`              | Derives the page's animal from the master: a light skin, a 2048-pixel picture of the groom's color and a 1024-pixel one of how high the hair stands          |
+| `live.py`, `ship.py`      | The page's versions of a pose, full with loose tufts of hair and far without, and the files the page loads                                                   |
 | `picture.py`, `studio.py` | Renders of any pose as bones, muscle, skin or fur                                                                                                            |
 
 ## What the page loads
 
-`pets.json` maps each pose to its room. `NAME.glb` is already in place in the house, in metres, and holds two meshes. `pet-NAME` wears `WHO.webp`, shared by every pose of that animal, multiplied by its vertex colors, which hold only the shade it casts on itself. `shade-NAME` is the shadow under it, black with its strength in the alpha of the vertex colors. No skeleton reaches the browser: the pets hold still, and skinning on the phone could not settle flesh against a cushion.
+`pets.json` maps each pose to its room. A pose has two files, both already in place in the house, in metres: `NAME.glb` for when its room is open, and `NAME.far.glb`, a sixth of the triangles, for when he is a few dozen pixels tall. Each holds two meshes. `pet-NAME` wears `WHO.webp`, shared by every pose of that animal. `shade-NAME` is the shadow under it, black with its strength in the alpha of the vertex colors. No skeleton reaches the browser: the pets hold still, and skinning on the phone could not settle flesh against a cushion.
 
-| Pose             | Animal, triangles | Shadow, triangles | `.glb` | Coat   |
-| ---------------- | ----------------- | ----------------- | ------ | ------ |
-| `chance-couch`   | 17,016            | 1,780             | 728 KB | 838 KB |
-| `mochi-armchair` | 16,427            | 1,888             | 713 KB | 466 KB |
+`pets.js` draws a pet with its own shader, `FUR`, from what the mesh and pictures carry:
 
-A coat is downloaded once per animal and takes about 21 MB of graphics memory with its smaller copies.
+- `WHO-relief.webp` is how high the hair stands against the hair around it, grey where it is level. It bends the light over each wisp and darkens the partings.
+- `_FLOW` is which way the hair lies at a vertex, so sheen runs across the strands. Its length is 0 on bare skin, and its fourth number is how wet or polished that is: 1 for eyes, less for nose, claws and collar.
+- `COLOR_0` holds the shade the animal casts on itself. Eyes, claws, whiskers and collar carry their own color there and read a white strip of the picture.
+- A tuft is one triangle that the shader cuts into strands. An alpha of 0 marks it, with how far across it a point is in green and how far up in blue.
+
+The room lights him. `kindle` reads the light the bake traced onto the furniture within 2.5 feet of him, lamp by lamp, and works out how much arrives from each side; the page mixes those by the lamps that are on. Baking a room again needs nothing done here.
+
+| File                     | Animal, triangles | Shadow, triangles | Size   |
+| ------------------------ | ----------------- | ----------------- | ------ |
+| `chance-couch.glb`       | 17,096            | 1,693             | 830 KB |
+| `chance-couch.far.glb`   | 2,998             | 207               | 87 KB  |
+| `mochi-armchair.glb`     | 16,595            | 1,897             | 817 KB |
+| `mochi-armchair.far.glb` | 3,396             | 223               | 103 KB |
+
+The pictures are 832 KB and 191 KB for Chance, 466 KB and 144 KB for Mochi.
+
+A coat's two pictures are downloaded once per animal and take about 27 MB of graphics memory with their smaller copies.
 
 ## Credits
 

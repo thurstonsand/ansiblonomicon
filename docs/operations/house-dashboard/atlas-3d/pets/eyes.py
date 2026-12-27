@@ -1,29 +1,68 @@
-"""Mochi's amber-green eyes and Chance's brown ones, painted on the modeled eyeballs. The third number is how wide the pupil is, degrees from its middle."""
+"""Mochi's amber-green eyes and Chance's near-black ones, painted on the modeled eyeballs."""
+
+from dataclasses import dataclass
 
 import numpy as np
+import sculpt
 from coat import mix, srgb
 from shape import ramp, unit
 
+
+@dataclass
+class Look:
+    pale: np.ndarray
+    deep: np.ndarray
+    white: np.ndarray  # what shows past the iris
+    pupil: float  # degrees from the middle of the eye
+    iris: float
+    gaze: np.ndarray  # which way his left eye points, on the standing animal
+
+
 LOOK = {
-    "mochi": (srgb(204, 196, 132), srgb(150, 146, 84), 24),
-    "chance": (srgb(92, 54, 26), srgb(40, 22, 12), 32),
+    "mochi": Look(
+        srgb(204, 196, 132),
+        srgb(150, 146, 84),
+        srgb(14, 11, 11),
+        24,
+        59,
+        np.array([0.34, 1, -0.50]),
+    ),
+    # a little forward of where his lids open, so a crescent of white shows at the outer corner
+    "chance": Look(
+        srgb(38, 25, 17),
+        srgb(19, 13, 10),
+        srgb(184, 146, 130),
+        21,
+        51,
+        sculpt.GAZE * [0.72, 1, 0.4],
+    ),
 }
 
 
-def iris(animal, side, gaze=None):
-    v = animal.eyes[side][0]
-    middle = v.mean(0)
-    s = -1 if side == "L" else 1
-    fore = unit(
-        gaze
-        if gaze is not None
-        else ((0.34 * s, 1, -0.50) if animal.who == "mochi" else (0.45 * s, 1, 0.08))
+def gaze(who, side):
+    return unit(LOOK[who].gaze * [-1 if side == "L" else 1, 1, 1])
+
+
+def iris(who, side, directions):
+    """The color of the eye in each unit direction from its middle."""
+    look = LOOK[who]
+    away = np.degrees(np.arccos(np.clip(directions @ gaze(who, side), -1, 1)))
+    c = mix(
+        np.tile(look.pale, (len(away), 1)),
+        look.deep[None],
+        ramp(look.pupil, look.iris - 8, away),
     )
-    d = v - middle
-    d /= np.linalg.norm(d, axis=1)[:, None]
-    away = np.degrees(np.arccos(np.clip(d @ fore, -1, 1)))
-    pale, deep, pupil = LOOK[animal.who]
-    c = mix(np.tile(pale, (len(v), 1)), deep[None], ramp(20, 50, away))
-    c = mix(c, srgb(12, 10, 10)[None], ramp(pupil + 1.5, pupil - 1.5, away))
-    c = mix(c, srgb(14, 11, 11)[None], ramp(56, 62, away))
-    return c
+    c = mix(c, srgb(12, 10, 10)[None], ramp(look.pupil + 1.5, look.pupil - 1.5, away))
+    c = mix(c, srgb(9, 7, 7)[None], ramp(look.iris - 7, look.iris - 2, away))
+    return mix(
+        c,
+        look.white * (1 - 0.6 * ramp(look.iris + 8, look.iris + 45, away))[:, None],
+        ramp(look.iris, look.iris + 3, away),
+    )
+
+
+def painted(animal, side):
+    """The color of each vertex of the modeled eyeball."""
+    v = animal.eyes[side][0]
+    d = v - v.mean(0)
+    return iris(animal.who, side, d / np.linalg.norm(d, axis=1)[:, None])

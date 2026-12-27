@@ -10,8 +10,9 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 unit = lambda a: np.asarray(a, float) / np.linalg.norm(a)
-EYE = np.array([0.0318, 0.3480, 0.5815])
+EYE = np.array([0.0320, 0.3505, 0.5828])
 EYE_SIZE = 0.0118
+GAZE = np.array([0.52, 1, 0.28])  # which way his left eye's opening faces
 NOSE = np.array([0, 0.4490, 0.5600])
 
 
@@ -51,30 +52,30 @@ def head(p):
     p[..., 0] = np.abs(p[..., 0])
     skull = melt(
         0.018,
-        oval(p, (0, 0.298, 0.596), (0.053, 0.064, 0.040)),
-        oval(p, (0, 0.332, 0.597), (0.042, 0.040, 0.027)),
-        oval(p, (0.036, 0.312, 0.566), (0.026, 0.050, 0.031)),
-        oval(p, (0.026, 0.290, 0.545), (0.030, 0.044, 0.034)),
-        limb(p, (0, 0.285, 0.565), (0, 0.205, 0.500), 0.053, 0.071),
+        oval(p, (0, 0.292, 0.5815), (0.053, 0.064, 0.0345)),
+        oval(p, (0, 0.330, 0.5895), (0.041, 0.035, 0.0255)),
+        oval(p, (0.036, 0.308, 0.562), (0.028, 0.052, 0.032)),
+        oval(p, (0.032, 0.294, 0.539), (0.035, 0.050, 0.036)),
+        limb(p, (0, 0.280, 0.555), (0, 0.205, 0.500), 0.053, 0.071),
     )
-    brow = oval(p, (0.0275, 0.3440, 0.5985), (0.0155, 0.0150, 0.0110))
-    under = oval(p, (0.0310, 0.3580, 0.5670), (0.0130, 0.0200, 0.0110))
+    brow = oval(p, (0.0265, 0.3395, 0.5955), (0.0150, 0.0125, 0.0090))
+    under = oval(p, (0.0310, 0.3620, 0.5640), (0.0130, 0.0220, 0.0110))
     muzzle = melt(
         0.012,
-        limb(p, (0, 0.345, 0.578), (0, 0.434, 0.5600), 0.0225, 0.0165),
-        limb(p, (0.0165, 0.342, 0.554), (0.0105, 0.426, 0.5450), 0.0255, 0.0180),
-        limb(p, (0.0240, 0.345, 0.535), (0.0120, 0.420, 0.5320), 0.0190, 0.0130),
+        limb(p, (0, 0.345, 0.568), (0, 0.432, 0.5585), 0.0235, 0.0170),
+        limb(p, (0.0165, 0.342, 0.550), (0.0125, 0.4270, 0.5430), 0.0265, 0.0195),
+        limb(p, (0.0240, 0.345, 0.533), (0.0190, 0.4200, 0.5285), 0.0200, 0.0155),
     )
     jaw = melt(
         0.012,
-        limb(p, (0.0140, 0.320, 0.532), (0.0055, 0.4120, 0.5190), 0.0190, 0.0100),
-        limb(p, (0, 0.320, 0.530), (0, 0.4120, 0.5175), 0.0200, 0.0105),
+        limb(p, (0.0140, 0.320, 0.530), (0.0055, 0.4060, 0.5160), 0.0190, 0.0105),
+        limb(p, (0, 0.320, 0.528), (0, 0.4060, 0.5145), 0.0200, 0.0110),
     )
     face = melt(0.020, skull, melt(0.010, muzzle, under))
     face = melt(0.010, face, brow)
     face = melt(0.004, face, jaw)
     face = melt(
-        0.0035, face, oval(p, NOSE - [0, 0.0045, 0.0005], (0.0175, 0.0130, 0.0135))
+        0.0035, face, oval(p, NOSE - [0, 0.0045, 0.0005], (0.0180, 0.0130, 0.0165))
     )
     # nostrils: a round hole that runs out to the side as a slit
     hole = np.minimum(
@@ -83,12 +84,13 @@ def head(p):
     )
     face = carve(0.0015, face, hole)
     # lids over the eyeball, then the opening between them
-    gaze, across = unit((0.52, 1, 0.12)), unit((1, -0.52, -0.10))
+    gaze, across = unit(GAZE), unit((1, -0.52, 0.06))
     high = np.cross(across, gaze)
     d = p - EYE
     a, b, c = d @ across, d @ high, d @ gaze
     face = melt(0.008, face, np.linalg.norm(d, axis=-1) - EYE_SIZE * 1.09)
-    almond = np.hypot(a / (EYE_SIZE * 0.80), (b + 0.12 * a) / (EYE_SIZE * 0.60)) - 1
+    tall = np.where(b > 0, 0.62, 0.47)  # the upper lid arches more than the lower
+    almond = np.hypot(a / (EYE_SIZE * 0.88), b / (EYE_SIZE * tall)) - 1
     face = carve(0.0015, face, np.maximum(almond * EYE_SIZE * 0.6, -c))
     return face
 
@@ -272,7 +274,7 @@ def dog(v, f, paws):
     )
 
 
-def ball(center, r, across=40, rings=24):
+def ball(center, r, across=64, rings=48):
     t, q = np.linspace(0, np.pi, rings + 1), np.arange(across) * 2 * np.pi / across
     v = np.stack(
         [
@@ -356,25 +358,25 @@ def surface(field, xs, ys, zs):
 EARS = {
     "hanging": (
         [
-            (0.0400, 0.284, 0.6100),
-            (0.0540, 0.287, 0.6120),
-            (0.0650, 0.292, 0.5910),
-            (0.0690, 0.297, 0.5550),
-            (0.0690, 0.301, 0.5140),
-            (0.0670, 0.304, 0.4710),
+            (0.0380, 0.280, 0.5960),
+            (0.0600, 0.278, 0.6050),
+            (0.0790, 0.284, 0.5910),
+            (0.0850, 0.292, 0.5640),
+            (0.0850, 0.298, 0.5330),
+            (0.0820, 0.303, 0.5010),
         ],
         [
-            (-0.05, 1, 0.12),
-            (-0.05, 1, 0.08),
-            (0, 1, 0),
-            (0, 1, 0),
-            (0, 1, 0.05),
-            (0, 1, 0.1),
+            (-0.25, 1, 0.10),
+            (-0.35, 1, 0.08),
+            (-0.5, 1, 0),
+            (-0.6, 1, 0),
+            (-0.6, 1, 0),
+            (-0.6, 1, 0),
         ],
     ),
     # held straight out, for painting both of its faces
     "spread": (
-        [(0.0400 + 0.0296 * i, 0.284 + 0.002 * i, 0.6100) for i in range(6)],
+        [(0.0380 + 0.0262 * i, 0.280 + 0.002 * i, 0.5960) for i in range(6)],
         [(-0.05, 1, 0)] * 6,
     ),
 }
@@ -419,8 +421,19 @@ def ear(side, spread=0.0):
     way /= np.linalg.norm(way, axis=1)[:, None]
     half = np.interp(
         u,
-        [0, 0.12, 0.3, 0.55, 0.75, 0.85, 0.905, 0.952, 1],
-        [0.0210, 0.0290, 0.0370, 0.0450, 0.0455, 0.0415, 0.0365, 0.0285, 0.0130],
+        [0, 0.12, 0.3, 0.55, 0.72, 0.81, 0.857, 0.905, 0.952, 1],
+        [
+            0.0205,
+            0.0250,
+            0.0300,
+            0.0335,
+            0.0330,
+            0.0300,
+            0.0275,
+            0.0235,
+            0.0170,
+            0.0050,
+        ],
     )
     t = np.linspace(-1, 1, WIDE)
     sheet = mid[:, None] + way[:, None] * (t[None] * half[:, None])[..., None]
@@ -478,7 +491,9 @@ def draped(v, side, solid, planes, size, rounds=500, near=0.0060):
                 stiff,
             )
         )
-    held = 2 * WIDE  # the root is gristle
+    # gristle stands an ear out from his skull before it falls, but cannot hold it up when he lies on his side
+    stands = unit(sheet[at[3, WIDE // 2]] - sheet[at[0, WIDE // 2]])[2]
+    held = (2 if stands > 0.5 else 4) * WIDE
     p, before, home = sheet.copy(), sheet.copy(), sheet[:held].copy()
     # a soft fold runs down the middle from the root, and what lies under it holds it up
     fold = np.exp(-(((across - 0.15) / 0.38) ** 2)) * np.sin(

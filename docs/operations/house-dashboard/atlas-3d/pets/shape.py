@@ -307,8 +307,8 @@ def chance(v, f, eyes, pose):
                 eyes[s].mean(0),
                 sculpt.EYE_SIZE,
                 look["eyes"],
-                (0.52 * side, 1, 0.12),
-                (0, -0.2, 1),
+                sculpt.GAZE * [side, 1, 1],
+                (-0.18 * side, -0.2, 1),
             )
     return v
 

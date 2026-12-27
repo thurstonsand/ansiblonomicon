@@ -1,6 +1,6 @@
-"""Derives the page's animal from its master: a light skin, and one picture of the whole groom that every pose shares.
+"""Derives the page's animal from its master: a light skin, and two pictures of the whole groom that every pose shares.
 
-texture.py WHO [--skin 9000] [--size 2048] writes live/WHO.npz, the light skin, live/WHO.webp, the picture it wears, and master/WHO-coat.png, that picture as it was baked, 4096 pixels wide.
+texture.py WHO [--skin 9000] [--size 2048] writes live/WHO.npz, the light skin, live/WHO.webp, the picture it wears, live/WHO-relief.webp, how high the hair stands across it, and master/WHO-coat.png, that picture as it was baked, 4096 pixels wide.
 """
 
 import argparse
@@ -14,7 +14,7 @@ import sculpt
 from coat import COATS, Place, normals
 from groom import skin_colors
 from master import groomed
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
@@ -213,7 +213,7 @@ def flattened(v, f, chart):
 
 
 def ribbons(g, width):
-    """Every hair as a flat strip facing out, with its color at each corner."""
+    """Every hair as a flat strip facing out, with its color at each corner and how far off the skin that is."""
     hair = g["hair"]
     n, k = hair.shape[:2]
     way = np.gradient(hair, axis=1)
@@ -229,16 +229,21 @@ def ribbons(g, width):
     c = np.stack([g["root"], g["middle"], g["tip"]], 1)
     c = c[:, j] * (1 - (s - j))[None, :, None] + c[:, j + 1] * (s - j)[None, :, None]
     c = c * (0.8 + 0.3 * t)[None, :, None]  # light thins out toward the root
-    return v, f, np.repeat(c, 2, 1).reshape(-1, 3)
+    high = np.einsum("nkj,nj->nk", hair - hair[:, :1], g["normal"])
+    return v, f, np.repeat(c, 2, 1).reshape(-1, 3), np.repeat(high, 2, 1).ravel()
+
+
+def tinted(o, c):
+    o.data.color_attributes["tint"].data.foreach_set(
+        "color", np.concatenate([c, np.ones((len(c), 1))], 1).astype(np.float32).ravel()
+    )
 
 
 def glowing(name, v, f, c, hidden=0.0):
     """A mesh that shows exactly its own color, darkened where other hairs crowd it."""
     o = A.mesh(name, v, f)
-    a = o.data.color_attributes.new("tint", "FLOAT_COLOR", "POINT")
-    a.data.foreach_set(
-        "color", np.concatenate([c, np.ones((len(c), 1))], 1).astype(np.float32).ravel()
-    )
+    o.data.color_attributes.new("tint", "FLOAT_COLOR", "POINT")
+    tinted(o, c)
     m, nd, ln = nodes(name)
     nd.clear()
     out, glow, tint, near, dim = (
@@ -261,6 +266,41 @@ def glowing(name, v, f, c, hidden=0.0):
 BAKED = 4096
 
 
+HIGHEST = 0.05  # metres
+
+
+def baked(slot, size):
+    """What the target sees of the coat over it, as rows from the top."""
+    slot.image = im = bpy.data.images.new(
+        "coat", size, size, float_buffer=True, alpha=False
+    )
+    im.colorspace_settings.name = "Non-Color"
+    bpy.ops.object.bake(
+        type="EMIT",
+        use_selected_to_active=True,
+        use_cage=True,
+        cage_object="cage",
+        margin=24,
+        margin_type="EXTEND",
+    )
+    a = np.empty(size**2 * 4, np.float32)
+    im.pixels.foreach_get(a)
+    return a.reshape(size, size, 4)[::-1, :, :3]
+
+
+def clumps(high, size):
+    """How each spot of the coat stands against the hair around it, as an even grey where it is level: what stays is wisps and partings, on long hair and short alike."""
+    fine = len(high) // size
+    high = high.reshape(size, fine, size, fine).mean((1, 3))
+    seen = (high > 0).astype(float)
+    around = lambda a, r: (
+        gaussian_filter(a * seen, r) / np.maximum(gaussian_filter(seen, r), 1e-3)
+    )
+    level = around(high, 14)
+    against = (around(high, 0.6) - level) / np.maximum(level, 0.02 * level.max())
+    return (np.clip(0.5 + 0.55 * against * (seen > 0), 0, 1) * 255).astype(np.uint8)
+
+
 def bake(who, skin, size):
     animal = B.animal(who)
     near, w, f, grown = coarse(animal, skin)
@@ -270,10 +310,9 @@ def bake(who, skin, size):
     lift = lifts(animal, near, w)
     n = normals(v, f)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    glowing(
-        "fur", *ribbons(g, 0.00011 * animal.scale**0.5), hidden=0.003 * animal.scale
-    )
-    glowing("skin", full, animal.f, skin_colors(animal) * 0.8, hidden=0.004)
+    v2, f2, colors, high = ribbons(g, 0.00011 * animal.scale**0.5)
+    fur = glowing("fur", v2, f2, colors, hidden=0.003 * animal.scale)
+    bare = glowing("skin", full, animal.f, skin_colors(animal) * 0.8, hidden=0.004)
     target, cage = (
         A.mesh("target", v + n * lift[:, None], f),
         A.mesh("cage", v + n * (lift * 2.2 + 0.003 * animal.scale)[:, None], f),
@@ -281,11 +320,9 @@ def bake(who, skin, size):
     target.data.uv_layers.new(name="uv").uv.foreach_set(
         "vector", uv.astype(np.float32).ravel()
     )
-    im = bpy.data.images.new("coat", BAKED, BAKED, float_buffer=True, alpha=False)
     m, nd, _ = nodes("target")
-    t = nd.new("ShaderNodeTexImage")
-    t.image = im
-    nd.active = t
+    slot = nd.new("ShaderNodeTexImage")
+    nd.active = slot
     target.data.materials.append(m)
     s = bpy.context.scene
     s.render.engine = "CYCLES"
@@ -300,25 +337,14 @@ def bake(who, skin, size):
         bpy.data.objects[name].select_set(True)
     bpy.context.view_layer.objects.active = target
     cage.hide_render = True
-    bpy.ops.object.bake(
-        type="EMIT",
-        use_selected_to_active=True,
-        use_cage=True,
-        cage_object="cage",
-        margin=24,
-        margin_type="EXTEND",
-    )
-    a = np.empty(BAKED**2 * 4, np.float32)
-    im.pixels.foreach_get(a)
-    a = a.reshape(BAKED, BAKED, 4)
+    a = baked(slot, BAKED)
     a = a[
         tuple(
             distance_transform_edt(
-                a[..., :3].sum(2) == 0, return_distances=False, return_indices=True
+                a.sum(2) == 0, return_distances=False, return_indices=True
             )
         )
     ]  # a few rays find nothing
-    a = a[::-1, :, :3]
     a[: int(BAKED * (1 - ROOM)) - 4] = 1
     from PIL import Image
 
@@ -330,6 +356,12 @@ def bake(who, skin, size):
     fine = BAKED // size
     picture(a.reshape(size, fine, size, fine, 3).mean((1, 3))).save(
         f"{LIVE}/{who}.webp", quality=82, method=6
+    )
+    for o, h in ((fur, high), (bare, np.zeros(len(full)))):
+        tinted(o, np.repeat(h[:, None] / HIGHEST, 3, 1))
+        o.data.materials[0].node_tree.nodes["Mix"].inputs[0].default_value = 0
+    Image.fromarray(clumps(baked(slot, BAKED // 2)[..., 0], size // 2)).save(
+        f"{LIVE}/{who}-relief.webp", quality=72, method=6
     )
     np.savez_compressed(
         f"{LIVE}/{who}.npz",

@@ -29,14 +29,15 @@ def housed(place, v, n):
     return v @ swap.T, n @ swap.T
 
 
-def packed(v, f, n, c, uv):
+def packed(v, f, n, c, uv, finish):
     """A mesh with its corners merged and packed small: {attribute: (type, array)} and its triangles."""
-    n8 = np.pad(np.clip(np.round(n * 127), -127, 127).astype("i1"), ((0, 0), (0, 1)))
+    small = lambda a: np.clip(np.round(a * 127), -127, 127).astype("i1")
+    n8 = np.pad(small(n), ((0, 0), (0, 1)))
     c8 = np.round(c * 255).astype("u1")
     uv16 = np.round(np.clip(uv * [1, -1] + [0, 1], 0, 1) * 65535).astype("u2")
     raw = [
         np.ascontiguousarray(a).view("u1").reshape(len(v), -1)
-        for a in (v.astype("f4"), n8, c8, uv16)
+        for a in (v.astype("f4"), n8, c8, uv16, small(finish))
     ]
     rows, index = np.unique(
         np.ascontiguousarray(np.hstack(raw)), axis=0, return_inverse=True
@@ -52,6 +53,7 @@ def packed(v, f, n, c, uv):
         "NORMAL": ("VEC3", cut(12, 16, "i1")),
         "COLOR_0": ("VEC4", cut(16, 20, "u1")),
         "TEXCOORD_0": ("VEC2", cut(20, 24, "u2")),
+        "_FLOW": ("VEC4", cut(24, 28, "i1")),
     }, f.astype("u2")
 
 
@@ -125,25 +127,39 @@ def ship(name):
     pose = B.pose(name)
     animal = B.animal(name.split("-")[0])
     body = animal.posed(pose)
-    v, f, n, c, uv = live(animal, body, B.surfaces(pose))
-    p, t, dark = ground(animal, v, f, B.surfaces(pose))
+    full, light = live(animal, body, B.surfaces(pose))
+    under = ground(animal, *full[:2], B.surfaces(pose))
+    slight = ground(animal, *full[:2], B.surfaces(pose), 14)
+    for file, pet, shadow in ((name, full, under), (f"{name}.far", light, slight)):
+        write(file, name, pose, pet, shadow)
+
+
+def write(file, name, pose, pet, shadow):
+    v, f, n, c, uv, finish = pet
+    p, t, dark = shadow
     opaque = lambda c, a: np.column_stack([c, np.broadcast_to(a, len(c))])
     place = pose["place"]
     pv, pn = housed(place, p, np.tile(B.surfaces(pose)[0][1], (len(p), 1)))
     v, n = housed(place, v, n)
-    path = f"{A.HERE}/live/{name}.glb"
+    _, way = housed(place, finish[:, :3], finish[:, :3])
+    path = f"{A.HERE}/live/{file}.glb"
     glb(
         path,
         {
-            f"pet-{name}": packed(v, f, n, opaque(c, 1), uv),
+            f"pet-{name}": packed(v, f, n, c, uv, np.column_stack([way, finish[:, 3]])),
             f"shade-{name}": packed(
-                pv, t, pn, opaque(np.zeros((len(p), 3)), dark), np.zeros((len(p), 2))
+                pv,
+                t,
+                pn,
+                opaque(np.zeros((len(p), 3)), dark),
+                np.zeros((len(p), 2)),
+                np.zeros((len(p), 4)),
             ),
         },
     )
     print(
         "line",
-        name,
+        file,
         len(f),
         "+",
         len(t),
