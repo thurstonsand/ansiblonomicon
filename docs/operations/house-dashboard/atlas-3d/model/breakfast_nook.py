@@ -40,11 +40,7 @@ WINDOW, KITCHEN = [798, FRONT, 73.5, 6.5], [817, 634.5, 33.1, 2]
 FOYER = [WEST - 0.04, 640, 0.04, 61.2]
 OPENINGS = [(WINDOW, 9, 999), (KITCHEN, 0, 81), (FOYER, 0, 81)]
 EDGES = [752.8, 918.8, 638.9, 778.6]
-# where the page slices the chair rails at the corners once a wall is lowered
-BEHIND = [
-    *((x, z, 2.2, 0.06, 30) for x in (WEST, EAST - 2.2) for z in (638.92, 778.52)),
-    *((x, z, 0.06, 2.2, 30) for x in (752.82, 918.72) for z in (NORTH, FRONT - 2.2)),
-]
+OPEN_BACKS = 3  # reaches the chair rails' cut ends, just inside EDGES
 ROOF = [TALL, FOOT, SLOPE, HALF, RIDGE]
 SKIRT = 0.3
 CANVAS = None
@@ -185,13 +181,11 @@ def wainscot():
         ("front", 874.8, EAST, 0, 1, ((878, 917.6),)),
     ):
         place, n = SIDES[side]
+        l, r = t0 + 0.3 * a, t1 - 0.3 * b  # the panels meet at a corner, not in it
         o.append(
             quad(
                 "wainscot",
-                [
-                    (*place(t, 0.3), y)
-                    for t, y in ((t0, 5), (t1, 5), (t1, 37), (t0, 37))
-                ],
+                [(*place(t, 0.3), y) for t, y in ((l, 5), (r, 5), (r, 37), (l, 37))],
                 (*n, 0),
                 "trim",
             )

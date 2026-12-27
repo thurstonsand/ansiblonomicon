@@ -18,7 +18,7 @@ ROOF = [TALL, TALL, 0, 0]
 CANVAS = None
 NEAR = 14
 CROWN = 0
-OPEN_BACKS = True
+OPEN_BACKS = 1.5
 BEHIND = [(x, WEST - 0.5, 0.6, 13.6, 54.6) for x in (SOUTH - 0.4, NORTH - 0.2)]
 
 PALETTE.update(
