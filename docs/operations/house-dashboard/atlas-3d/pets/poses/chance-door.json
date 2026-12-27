@@ -2,6 +2,7 @@
   "room": "foyer",
   "place": {"x": 669, "z": 654, "up": 0.3, "turn": 190, "tilt": 0},
   "size": 0.92,
+  "look": {"ears": 0.65},
   "rests_on": [[[0, 0, 0], [0, 0, 1]]],
   "lands": ["pelvis", "tarsus", "toes", "fingers"],
   "at": [0.0, 0.0, 0.0732],

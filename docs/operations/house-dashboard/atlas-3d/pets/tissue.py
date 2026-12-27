@@ -115,6 +115,9 @@ class Tissue:
             within = (deep < 0.002) & (
                 deep > -0.012
             )  # deeper than this is the far side of a thigh, not a touch
+            # past the edge of a part, skin can be level with it and still be nowhere near
+            over = np.zeros(len(others), bool)
+            over[hit] = (d[hit] / self.scale) ** 2 - deep[hit] ** 2 < 0.025**2
             apart = np.zeros(len(others))
             apart[hit] = np.linalg.norm(
                 rest[others[hit]] - rest[self.f[mine][face[hit], 0]], axis=1
@@ -123,7 +126,7 @@ class Tissue:
             facing = np.einsum("ij,ij->i", outward[others], n) < -0.35 * np.linalg.norm(
                 outward[others], axis=1
             )
-            i = hit & within & facing & (apart > 0.055 * self.scale)
+            i = over & within & facing & (apart > 0.055 * self.scale)
             # both sides give way, so each goes half the distance
             half = (c[i] + p[others[i]]) / 2 + n[i] * 0.001 * self.scale
             out[f"part{part}"] = others[i], half, n[i]

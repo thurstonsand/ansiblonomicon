@@ -233,7 +233,7 @@ def jawline(v, f):
 
 # what each animal's ears do unless a pose says otherwise, and how far its eyes are shut
 MOCHI = {"ear_L": {}, "ear_R": {}, "eyes": 0.0}
-CHANCE = {"spread": 0.0, "eyes": 0.0}
+CHANCE = {"spread": 0.0, "ears": 0.0, "eyes": 0.0}
 
 
 def mochi(v, f, eyes, pose):
@@ -295,12 +295,12 @@ def mochi(v, f, eyes, pose):
 
 
 def chance(v, f, eyes, pose):
-    """sculpt.py made him; what is left to do here is what he can move, his lids. His ears move only when his head does."""
+    """sculpt.py made him; what is left to do here is what he can move: his lids, and the roots of his ears."""
     look = {**CHANCE, **pose}
     n = 2 * sculpt.LONG * sculpt.WIDE
     for s, at in (("L", len(v) - 2 * n), ("R", len(v) - n)):
         side = -1 if s == "L" else 1
-        v[at : at + n] = sculpt.ear(side, look["spread"])[0]
+        v[at : at + n] = sculpt.ear(side, look["spread"], look["ears"])[0]
         if look["eyes"]:
             v[: -2 * n] = shut(
                 v[: -2 * n],

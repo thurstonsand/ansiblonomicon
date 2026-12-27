@@ -452,6 +452,25 @@ EARS = {
             (-0.6, 1, 0),
         ],
     ),
+    # pricked: he lifts the root and turns the flap to the front, and the rest falls from there
+    "pricked": (
+        [
+            (0.0360, 0.282, 0.5980),
+            (0.0540, 0.285, 0.6165),
+            (0.0765, 0.292, 0.6150),
+            (0.0885, 0.301, 0.5910),
+            (0.0900, 0.308, 0.5600),
+            (0.0870, 0.313, 0.5280),
+        ],
+        [
+            (-0.35, 1, 0.10),
+            (-0.55, 1, 0.08),
+            (-0.8, 1, 0),
+            (-0.9, 1, 0),
+            (-0.9, 1, 0),
+            (-0.9, 1, 0),
+        ],
+    ),
     # held straight out, for painting both of its faces
     "spread": (
         [(0.0380 + 0.0262 * i, 0.280 + 0.002 * i, 0.5960) for i in range(6)],
@@ -485,11 +504,12 @@ def woven(long, wide):
     return np.array(f)
 
 
-def ear(side, spread=0.0):
+def ear(side, spread=0.0, pricked=0.0):
     """One ear as (vertices, triangles, how far up, how far inside)."""
-    (a, wa), (b, wb) = EARS["hanging"], EARS["spread"]
-    line = np.array(a) * (1 - spread) + np.array(b) * spread
-    ways = np.array(wa, float) * (1 - spread) + np.array(wb) * spread
+    shares = {"hanging": 1 - spread - pricked, "spread": spread, "pricked": pricked}
+    line, ways = (
+        sum(k * np.array(EARS[n][i], float) for n, k in shares.items()) for i in (0, 1)
+    )
     u = np.linspace(0, 1, LONG)
     knots = np.linspace(0, 1, len(line))
     mid, way = CubicSpline(knots, line)(u), CubicSpline(knots, ways)(u)
@@ -539,7 +559,7 @@ def thick(sheet, side=1):
     )
 
 
-def draped(v, side, solid, planes, size, rounds=500, near=0.0060):
+def draped(v, side, solid, planes, size, pricked=0.0, rounds=500, near=0.0060):
     """An ear let go: it hangs from its root like heavy felt, over whatever it touches. `v` is the ear as his head carries it, `solid` a tree of what it may fall on."""
     n = LONG * WIDE
     sheet = (v[:n] + v[n:]) / 2
@@ -571,7 +591,7 @@ def draped(v, side, solid, planes, size, rounds=500, near=0.0060):
         )
     # gristle stands an ear out from his skull before it falls, but cannot hold it up when he lies on his side
     stands = unit(sheet[at[3, WIDE // 2]] - sheet[at[0, WIDE // 2]])[2]
-    held = (2 if stands > 0.5 else 4) * WIDE
+    held = ((2 if stands > 0.5 else 4) + round(4 * pricked)) * WIDE
     p, before, home = sheet.copy(), sheet.copy(), sheet[:held].copy()
     # a soft fold runs down the middle from the root, and what lies under it holds it up
     fold = np.exp(-(((across - 0.15) / 0.38) ** 2)) * np.sin(

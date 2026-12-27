@@ -29,14 +29,14 @@ Run `master.py` and `texture.py` again after any change to shape or coat. A new 
 
 Joint angles are degrees from standing, three to a joint; the top of `pose.py` says what each one does. At the joints of a leg, a positive bend swings what is below the joint forward, so an elbow folds with + and a knee with −. For the tail, − lifts. Every joint stops where a real one would.
 
-| Key                           | Meaning                                                                                                                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `room`, `place`               | The room's id, and the spot in plan inches: `x`, `z`, `up` (height of the surface at that point), `turn` and `tilt` in degrees                    |
-| `rests_on`                    | Surfaces as [point, normal] in metres, in the spot's own frame: right, back, up. The body flattens against them. The first one catches the shadow |
-| `sink`                        | How far the body presses into something soft, in metres                                                                                           |
-| `lying`, `turn`, `at`, `size` | Which side it lies on, how the whole body is turned, where the pelvis is, and its scale                                                           |
-| `look`                        | `eyes` 0 open to 1 shut. Mochi: `ear_L`, `ear_R`. Chance's ears take no orders; they hang and fold over whatever is under them in each pose       |
-| `lands`                       | For `land.py`: the joints whose parts must touch the first surface; feet land flat. Without a side, `femur` means both                            |
+| Key                           | Meaning                                                                                                                                                                                            |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `room`, `place`               | The room's id, and the spot in plan inches: `x`, `z`, `up` (height of the surface at that point), `turn` and `tilt` in degrees                                                                     |
+| `rests_on`                    | Surfaces as [point, normal] in metres, in the spot's own frame: right, back, up. The body flattens against them. The first one catches the shadow                                                  |
+| `sink`                        | How far the body presses into something soft, in metres                                                                                                                                            |
+| `lying`, `turn`, `at`, `size` | Which side it lies on, how the whole body is turned, where the pelvis is, and its scale                                                                                                            |
+| `look`                        | `eyes` 0 open to 1 shut. Mochi: `ear_L`, `ear_R`. Chance: `ears` 0 hanging to 1 pricked, which lifts their roots and turns them forward; the flaps still hang and fold over whatever is under them |
+| `lands`                       | For `land.py`: the joints whose parts must touch the first surface; feet land flat. Without a side, `femur` means both                                                                             |
 
 `up` has to clear the highest part of the cushion the animal covers, not the seam beside it, or the animal and its shadow sink out of sight.
 

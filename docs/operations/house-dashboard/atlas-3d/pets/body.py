@@ -174,14 +174,14 @@ class Animal:
             look,
         )
 
-    def ears_down(self, skin, worn, planes, size):
-        """His ears are all flap and no muscle: they hang wherever his head leaves them."""
+    def ears_down(self, skin, worn, planes, size, pricked):
+        """His ears are nearly all flap: he can lift the root, and the rest hangs wherever that leaves it."""
         bare = (self.pinna[self.f] == 0).all(1)
         ground = solid([(skin, self.f[bare]), worn.band(36)[:2]])
         skin, n = skin.copy(), 2 * sculpt.LONG * sculpt.WIDE
         for i, side in ((2, -1), (1, 1)):
             own = slice(len(skin) - i * n, len(skin) - (i - 1) * n)
-            skin[own] = sculpt.draped(skin[own], side, ground, planes, size)
+            skin[own] = sculpt.draped(skin[own], side, ground, planes, size, pricked)
         return skin
 
     def parted(self):
@@ -236,7 +236,9 @@ class Animal:
                     skin -= np.outer(low, normal)
         worn = Collar(self, skin, frames, planes)
         if self.who == "chance":
-            skin = self.ears_down(skin, worn, planes, size)
+            skin = self.ears_down(
+                skin, worn, planes, size, pose.get("look", {}).get("ears", 0.0)
+            )
         claws = {}
         for s, (v, f) in self.claws.items():
             _, near = cKDTree(self.v).query(v, 60)
