@@ -12,6 +12,7 @@ import tree
 PALETTE.update(
     {
         "vault": PALETTE["ceiling"],
+        "cut trim": PALETTE["trim"],
         "cobalt": ((0.006, 0.05, 0.27), 0.4),
         "lime": ((0.50, 0.58, 0.20), 0.4),
         "azure": ((0.03, 0.22, 0.46), 0.5),
@@ -39,6 +40,11 @@ WINDOW, KITCHEN = [798, FRONT, 73.5, 6.5], [817, 634.5, 33.1, 2]
 FOYER = [WEST - 0.04, 640, 0.04, 61.2]
 OPENINGS = [(WINDOW, 9, 999), (KITCHEN, 0, 81), (FOYER, 0, 81)]
 EDGES = [752.8, 918.8, 638.9, 778.6]
+# where the page slices the chair rails at the corners once a wall is lowered
+BEHIND = [
+    *((x, z, 2.2, 0.06, 30) for x in (WEST, EAST - 2.2) for z in (638.92, 778.52)),
+    *((x, z, 0.06, 2.2, 30) for x in (752.82, 918.72) for z in (NORTH, FRONT - 2.2)),
+]
 ROOF = [TALL, FOOT, SLOPE, HALF, RIDGE]
 SKIRT = 0.3
 CANVAS = None
@@ -102,7 +108,7 @@ SIDES = {
 
 
 def run(side, t0, t1, shape, corner0, corner1):
-    """Molding along a wall, its (out, height) outline mitred where it meets a corner and capped where it stops."""
+    """Molding along a wall, its (out, height) outline mitred where it meets a corner and closed where it stops. At a corner it is also closed inside, where the page slices it when the wall round the corner is lowered."""
     place, n = SIDES[side]
     P = lambda t, o, y: (*place(t, o), y)
     out = []
@@ -122,11 +128,15 @@ def run(side, t0, t1, shape, corner0, corner1):
                 "trim",
             )
         )
-    for t, corner in ((t0, corner0), (t1, corner1)):
-        if not corner:
-            bm = bmesh.new()
-            bm.faces.new([bm.verts.new(at(*P(t, a, y))) for a, y in shape])
-            out.append(finish(bm, "molding", "trim"))
+    along = place(1, 0)[0] - place(0, 0)[0], place(1, 0)[1] - place(0, 0)[1]
+    near, far = EDGES[:2] if along[0] else EDGES[2:]
+    for corner, stop, cut, way in (
+        (corner0, t0, near + 0.05, -1),
+        (corner1, t1, far - 0.05, 1),
+    ):
+        end = [P(cut if corner else stop, a, y) for a, y in shape]
+        face = (along[0] * way, along[1] * way, 0)
+        out.append(quad("molding", end, face, "cut trim" if corner else "trim"))
     return out
 
 
@@ -152,7 +162,7 @@ def framed(side, t0, t1, y0=5.6, y1=30.2):
     return out
 
 
-CAP = [(0.3, 37), (1.4, 36.5), (1.4, 35.7), (0.7, 35.1), (0.3, 34.5)]
+CAP = [(0, 37), (1.4, 36.5), (1.4, 35.7), (0.7, 35.1), (0.3, 34.5)]
 RAIL = [(0.3, 33.9), (1, 33.4), (2.1, 32.7), (2.1, 32), (1.1, 31.3), (0.3, 30.9)]
 
 

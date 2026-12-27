@@ -432,8 +432,8 @@ a, s = bake("AO")
 seen = covered & (near > 0.04)
 # what faces a wall an inch away shows once that wall is lowered, so it gets the light an upright surface out in the room has
 against = np.zeros_like(covered)
+px, pz = position[..., 0] / IN, -position[..., 1] / IN
 if getattr(R, "OPEN_BACKS", False):
-    px, pz = position[..., 0] / IN, -position[..., 1] / IN
     for x, z, w, d in R.ROOM:
         for side, gap in (
             (-normal[..., 0], px - x),
@@ -442,16 +442,16 @@ if getattr(R, "OPEN_BACKS", False):
             (-normal[..., 1], z + d - pz),
         ):
             against |= covered & (side > 0.9) & (gap > 0) & (gap < 1.5)
-    # so do the side walls behind a cabinet that goes down with its wall: (x, z, width, depth, foot)
-    for x, z, w, d, foot in getattr(R, "BEHIND", ()):
-        against |= (
-            covered
-            & (px > x)
-            & (px < x + w)
-            & (pz > z)
-            & (pz < z + d)
-            & (position[..., 2] / IN > foot)
-        )
+# so do the side walls behind a cabinet that goes down with its wall: (x, z, width, depth, foot)
+for x, z, w, d, foot in getattr(R, "BEHIND", ()):
+    against |= (
+        covered
+        & (px > x)
+        & (px < x + w)
+        & (pz > z)
+        & (pz < z + d)
+        & (position[..., 2] / IN > foot)
+    )
 seen &= ~against
 exposed = seen & (a.mean(-1) > 0.5) & (np.abs(normal[..., 2]) < 0.3)
 print("buried", round(float((covered & ~seen).sum() / covered.sum()), 3))
