@@ -37,7 +37,7 @@ Most lights in the house are not connected yet. Model their fixtures as they loo
 
 A light added to Home Assistant after the plan was measured goes in the room file's `lights`: `{ entity, name, icon, x, y }`. Add its entry to `model/modes.json` if it is missing, and build its lamp like any other.
 
-`whites` in the room file gives the white each lamp shines, `{ entity: [r, g, b] }`, read from a night photo of that light alone. Lamps without one shine a warm white.
+To match a light to its photos, list it in the room file's `lamps`: `curve` pairs brightness settings with the watts the light draws there, for a switch that does not dim evenly, `segments` gives each of its color zones its own white, and `rgb` the white of a light without zones. A light in `lights` takes its `rgb` there. `rooms/main_floor_w_i_c.mjs` has the first two, for a switch that runs two different fixtures.
 
 ## Mirrors, glass and tile
 
@@ -59,6 +59,7 @@ A light added to Home Assistant after the plan was measured goes in the room fil
 
 `model/foyer.py`, `rooms/foyer.mjs` and `rooms/landing.mjs` use all of these.
 
+- **A closet that belongs to another room**: name that room as `within` in the closet's room file. It keeps its own model and bake, but has no name, panel or view of its own: it opens and is lit with that room, and any lights in it belong in that room's file.
 - **A room open to the floor above**: set `RISE` to the upper floor's height and `CLOSE` to keep the corners of its light version. The lower room draws everything in the open well; the upper one draws only what stands on its own floor. The second floor's view then shows the lower room as high as its own walls.
 - **A step in the ceiling**: a `ROOF` whose slope is 1000 is a step at its start. List each step in `BENDS`. Where a wall ends below the ceiling, as at an alcove, add `[x, z, width, depth, height]` to the plan's `stops`.
 - **Front doors**: a fifth value on a plan door is its head height and lets daylight in through its glass. Return its leaves as `leaf`, which swings, and `leaf_fixed`, each hung at the origin and running toward -x.

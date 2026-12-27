@@ -771,7 +771,7 @@ def downlight(f, y, wide, watts, **kw):
 
 
 # watts at full, matched to photos of each light alone: vanity bulbs, chandelier, shower disc and its rim, toilet room
-VANITY, TUB, DISC, RIM, FAN = 4.0, 15.8, 12, 1.4, 7.2
+VANITY, TUB, DISC, RIM, FAN = 4.49, 15.8, 18.3, 2.14, 7.2
 
 
 def filament(x, z):

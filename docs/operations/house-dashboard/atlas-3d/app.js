@@ -19,7 +19,11 @@ const params = new URLSearchParams(location.search);
 const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
 const midnight = new Date(today.getFullYear(), month - 1, day).getTime(), festive = treeStands(new Date(midnight));
 if (!festive) putAway(house);
-const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[id].floor === floor).map((id) => loadRoom(json, id, festive && id === "breakfast_nook" ? (version) => loadTree(house, version) : undefined)));
+// a closet that is only a view into its room has a bake of its own, and is otherwise part of that room
+const within = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => (r.within ? [[id, r.within]] : []))), home = (id) => within[id] ?? id;
+for (const { slabs } of house.floors) for (const s of slabs) s.room = home(s.room);
+for (const id of Object.keys(within)) delete house.rooms[id];
+const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(json, id, home(id), festive && id === "breakfast_nook" ? (version) => loadTree(house, version) : undefined)));
 // the page opens on the main floor; `finish` adds each other floor once its rooms arrive
 const [buildFan, modeled] = await Promise.all([loadFans(), roomsOn("main")]);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -76,7 +80,6 @@ const shadow = depthMap(3072), roomShadow = depthMap(3072);
 const shared = {
   shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
-  low: { value: new THREE.Vector3() }, // how high, in feet, an open room leaves: a wall the viewer looks over, the other rooms' walls, and what stands in them
   sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
 const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
@@ -111,7 +114,7 @@ function cast(target, scene, matrix, center, half, direction) {
 function castShadow(direction) {
   cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(55, 4, 38), 62, direction);
   if (dressed) {
-    const { floor } = house.rooms[dressed.id], box = floors[floor].roomBox(dressed.id), size = box.getSize(new THREE.Vector3());
+    const { floor } = house.rooms[dressed.room], box = floors[floor].roomBox(dressed.room), size = box.getSize(new THREE.Vector3());
     roomCaster.geometry = dressed.shown.surface;
     treeCaster.visible = !!dressed.shown.loose.tree;
     if (treeCaster.visible) treeCaster.geometry = dressed.shown.loose.tree;
@@ -176,19 +179,19 @@ function applySky() {
 }
 /** Draws one modeled room in full and the rest light, each once that version has the current sun on it. */
 async function dress(id) {
-  const turn = (dress.turn = (dress.turn ?? 0) + 1), next = modeled.find((m) => m.id === id) ?? null;
-  if (next) do await new Promise(requestAnimationFrame); while (tween); // unpacking the full room would stall the camera on its way in
+  const turn = (dress.turn = (dress.turn ?? 0) + 1), next = [false, true].flatMap((itself) => modeled.filter((m) => m.room === id && (m.id === id) === itself)); // the room itself after its closet, since the last one dressed gets the fine shadows
+  if (next.length) do await new Promise(requestAnimationFrame); while (tween); // unpacking the full room would stall the camera on its way in
   if (turn !== dress.turn) return;
   const wear = async (m, detail) => {
     for (let aimed; turn === dress.turn && m.shown !== detail && aimed !== now;) { aimed = now; await detail.bounce.aim(renderer, aimed); }
     if (turn !== dress.turn || m.shown === detail) return;
-    floors[house.rooms[m.id].floor].show(m, detail);
+    floors[house.rooms[m.room].floor].show(m, detail);
     dressed = detail === m.far ? null : m;
     castShadow(now.direction);
     dirty = true;
   };
-  for (const m of modeled) if (m !== next) await wear(m, m.far);
-  if (next) await wear(next, await next.full());
+  for (const m of modeled) if (!next.includes(m)) await wear(m, m.far);
+  for (const m of next) await wear(m, await m.full());
 }
 
 /** Adds a floor to the house once its rooms, their light and this sun's bounce are ready. */
@@ -560,15 +563,6 @@ const override = (patch) => { if (preview.live) Object.assign(preview, real, { h
 $("#hour").oninput = () => override({ hour: +$("#hour").value });
 for (const b of document.querySelectorAll("[data-sky]")) b.onclick = () => { const [condition, cloud] = SKIES[b.dataset.sky]; override({ condition, cloud }); };
 $("#live").onclick = () => { preview.live = true; showPreview(); };
-const WALLS = {
-  Now: { low: [1.6, CUT / 12, CUT / 12] },
-  Follow: { low: [0.35, CUT / 12, CUT / 12], follows: true },
-  Stage: { low: [0.15, 0.15, 0.04], follows: true },
-};
-let walls = params.get("walls") ?? "Stage";
-$("#walls").innerHTML = Object.keys(WALLS).map((n) => `<button data-walls="${n}">${n}</button>`).join("");
-const showWalls = () => { for (const b of document.querySelectorAll("[data-walls]")) b.setAttribute("aria-pressed", b.dataset.walls === walls); };
-for (const b of document.querySelectorAll("[data-walls]")) b.onclick = () => { walls = b.dataset.walls; showWalls(); dirty = true; };
 $("#tune").hidden = !params.has("test"); // the real page only ever shows the real time and weather
 $("#tune").onclick = () => $("#preview").classList.toggle("open");
 setInterval(() => {
@@ -658,7 +652,7 @@ function tick(t0) {
     if (t >= 1) { tween = null; controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
   }
   if (controls.enabled) controls.update();
-  if (room && face(dt)) dirty = true;
+  if (room && face()) dirty = true;
   if (t0 < easing) dirty = true;
   const alive = live && !STILL && !reduced.matches;
   if (!dirty && !(alive && t0 - painted > (calm ? 90 : 40))) {
@@ -678,19 +672,11 @@ function tick(t0) {
   draw(time, Math.min(0.25, (t0 - painted) / 1000) || dt);
   painted = t0;
 }
-/** Lowers whichever walls of the open room stand between it and the viewer, and raises the rest. Returns whether any is still moving. */
-let up = [1, 1, 1, 1], inside = false;
-function face(dt) {
-  const { follows, low } = WALLS[walls], sides = shared.sides.value, at = sides.toArray(), { x, z } = tween && !follows ? tween.to.position.clone().sub(tween.to.target) : camera.position.clone().sub(controls.target), far = Math.hypot(x, z) || 1;
-  shared.low.value.set(...low);
-  if (follows) {
-    sides.fromArray([-x, x, -z, z].map((d) => (inside ? 1 : 1 - THREE.MathUtils.smoothstep(d / far, 0.25, 0.5))));
-    return sides.toArray().some((v, i) => v !== at[i]);
-  }
-  // a wall changes a little later than it would change back, so none flickers at the edge
-  up = [-x, x, -z, z].map((d, i) => (inside || d / far < (up[i] ? 0.3 : 0.2) ? 1 : 0));
-  const step = STILL || reduced.matches || floors[view].uniforms.focus.value < 0.02 ? 1 : dt * 4;
-  sides.fromArray(at.map((v, i) => v + Math.sign(up[i] - v) * Math.min(Math.abs(up[i] - v), step)));
+/** Folds down whichever walls of the open room the viewer looks over, by how far over they look. Returns whether any moved. */
+let inside = false;
+function face() {
+  const sides = shared.sides.value, at = sides.toArray(), { x, z } = camera.position.clone().sub(controls.target), far = Math.hypot(x, z) || 1;
+  sides.fromArray([-x, x, -z, z].map((d) => (inside ? 1 : 1 - THREE.MathUtils.smoothstep(d / far, 0.25, 0.5))));
   return sides.toArray().some((v, i) => v !== at[i]);
 }
 function draw(time, dt) {
@@ -715,7 +701,7 @@ function draw(time, dt) {
     f.uniforms.base.value = anim.yard.opacity > 0.5 ? -3.4 : -0.5;
     if (!f.group.visible) continue;
     // the second floor's view shows the well open to it, up to where its own walls are cut
-    for (const m of modeled) if (m.rise && floors[house.rooms[m.id].floor] === f) { const { opacity, y, dim } = anim.second, up = floors.second?.uniforms.focus.value ?? 0, near = floors.second?.modeled.get("landing").uniforms.inFocus.value ?? 0; m.uniforms.well.value.set(m.rise / 12, (opacity * y) / STOREY.second, up * near, dim * lerp(1, lerp(0.3, 1, near), up)); }
+    for (const m of modeled) if (m.rise && floors[house.rooms[m.room].floor] === f) { const { opacity, y, dim } = anim.second, up = floors.second?.uniforms.focus.value ?? 0, near = floors.second?.modeled.get("landing").uniforms.inFocus.value ?? 0; m.uniforms.well.value.set(m.rise / 12, (opacity * y) / STOREY.second, up * near, dim * lerp(1, lerp(0.3, 1, near), up)); }
     const s = f.step(states, reduced.matches || STILL ? 1 : dt, unlit, time);
     if (s.moving) dirty = true;
     live ||= s.live;
@@ -744,7 +730,6 @@ function resize() {
 }
 new ResizeObserver(resize).observe($("#stage"));
 for (const n of params.getAll("sim")) SIMS[n].go();
-showWalls();
 showPreview();
 refresh();
 const coming = Object.fromEntries(ORDER.filter((id) => id !== "main").map((id) => [id, finish(id)])), finished = Promise.all(Object.values(coming));

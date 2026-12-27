@@ -15,6 +15,7 @@ import eyes
 import groom
 import numpy as np
 import studio
+from collar import tooled
 from live import lashes
 from mathutils import Matrix, Vector
 
@@ -93,8 +94,13 @@ def dressed(animal, body, layer, planes, hairs):
         )
         grown = groom.grow(animal, body, hairs, planes=planes)
         studio.fur(grown, 0.00006 if animal.who == "mochi" else 0.00008)
-    for part in body["collar"].parts():
-        studio.painted("collar", *part)
+    for *part, rough, uv in (
+        (*p, None) if len(p) == 4 else p for p in body["collar"].parts()
+    ):
+        if uv is None:
+            studio.painted("collar", *part, rough, metal=rough < 0.3)
+        else:
+            studio.printed("collar", *part[:2], uv, *tooled(4096, 118), rough)
     claw = plain("claw", CLAW[animal.who], 0.3)
     for s in "LR":
         studio.painted("eye", *body["eyes"][s], eyes.painted(animal, s), 0.15, 1.0)
@@ -169,7 +175,11 @@ def camera(animal, body, view, name):
         lens.angle = math.radians(26)
         return aimed(o, middle + Vector(way) * big, middle), (900, 720)
     lens.angle = math.radians(26)
-    return aimed(o, middle + Vector(VIEWS[view]) * big * 0.72, middle), (900, 720)
+    return aimed(
+        o,
+        middle + Vector(VIEWS[view]) * np.ptp(body["skin"][0], axis=0).max() * 1.5,
+        middle,
+    ), (900, 720)
 
 
 def shoot(path, eye, size, samples=64):

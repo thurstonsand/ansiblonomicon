@@ -29,6 +29,7 @@ for (const { id, room } of rooms) {
   const floor = house.floors.find((f) => f.id === room.floor);
   house.modeled[id] = room.angle;
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
+  if (room.within) house.rooms[id].within = room.within;
   if (room.boards) house.rooms[id].boards = room.boards;
   room.plan?.({ floor, slab, walls: redraw(floor.walls), windows: redraw(floor.windows), doors: redraw(floor.doors), slabs: redraw(floor.slabs, (s) => s.rect) });
   // an entity with several fixtures lists a spot for each, in the plan's order
@@ -38,13 +39,17 @@ for (const { id, room } of rooms) {
     // what hangs on a wall also says how high, and which way along z it faces
     fixtures.forEach((f, i) => { const [x, y, high, facing] = spots[i]; Object.assign(f, { x, y }, facing && { high, facing }); });
   }
+  // what a light's fixtures are really like: how brightly it burns at each setting, and the white of each color zone
+  for (const [entity, { rgb, ...look }] of Object.entries(room.lamps ?? {})) {
+    if (rgb) house.entities[entity].rgb = rgb;
+    for (const f of floor.fixtures) if (f.entity === entity) Object.assign(f, look);
+  }
   // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
-  for (const { entity, name, icon, x, y } of room.lights ?? []) {
+  for (const { entity, name, icon, x, y, rgb } of room.lights ?? []) {
     floor.fixtures.push({ entity, room: id, icon, x, y, extra: false, layer: -1 });
-    house.entities[entity] = { name, state: "off" };
+    house.entities[entity] = { name, state: "off", rgb };
     house.rooms[id].lights.push(entity);
   }
-  for (const [entity, rgb] of Object.entries(room.whites ?? {})) house.entities[entity].rgb = rgb;
   for (const [entity, path] of Object.entries(room.robots ?? {})) Object.assign(floor.fixtures.find((f) => f.entity === entity), path);
   // Home Assistant has no fans yet, so these entities stand in until the Bond bridge brings them
   for (const { name, ...fan } of room.fans ?? []) {

@@ -4,9 +4,11 @@ Colors are linear. What a photo does not show, mostly the far side of each, mirr
 """
 
 import numpy as np
+import sculpt
+from anatomy import unstretched
 from mathutils import Vector, noise
 from scipy.spatial import cKDTree
-from shape import ramp, unit
+from shape import HEADS, ramp, unit
 
 srgb = lambda *c: (np.array(c) / 255) ** 2.2
 mix = lambda a, b, t: a + (b - a) * np.clip(t, 0, 1)[:, None]
@@ -21,7 +23,7 @@ def cloud(p, size, seed=0, stretch=(1, 1, 1)):
 # the nose leather: its middle, from the tip of the muzzle, and its size
 NOSES = {
     "mochi": (np.array([0, -0.001, 0.002]), np.array([0.0056, 0.0065, 0.0046])),
-    "chance": (np.array([0, -0.010, -0.001]), np.array([0.0225, 0.0165, 0.0185])),
+    "chance": (np.array([0, -0.010, -0.001]), np.array([0.0182, 0.0165, 0.0165])),
 }
 
 
@@ -376,7 +378,15 @@ BLACK, SILVER, BROWN, SNOW = (
     srgb(36, 28, 23),
     srgb(236, 230, 220),
 )
-BROW = np.array([0.031, 0.369, 0.607])  # the dark spot over each eye
+BROW = np.array([0.031, 0.369, 0.602])  # the dark tuft over each eye
+
+
+def tuft(p):
+    """How far a point is from the middle of the dark brow over his eye, 1 at its edge. Each runs from high beside his forehead down to the outer corner, which is what makes him look worried."""
+    d = p - BROW
+    along = unit((0.80, -0.15, -0.58))
+    a = d @ along
+    return np.hypot(a / 0.0205, np.linalg.norm(d - np.outer(a, along), axis=1) / 0.0115)
 
 
 class Chance:
@@ -385,6 +395,7 @@ class Chance:
     def color(self, p, at, rng):
         x, y, z = p.T
         n = len(p)
+        *_, by, bz = unstretched(p).T
         rag = (
             0.6 * cloud(p, 0.03, 1)
             + 0.45 * cloud(p, 0.012, 2)
@@ -394,25 +405,25 @@ class Chance:
         patch = (
             cloud(p, 0.075, 3) + 0.7 * cloud(p, 0.028, 4) + 0.35 * cloud(p, 0.012, 5)
         )
-        chance = np.clip(0.25 + 1.05 * patch, 0.04, 0.55)
+        chance = np.clip(0.25 + 1.05 * patch, 0.05, 0.55)
         head = at["head"] > 0.5
         # and in smaller, sharper ones on his face
         fleck = 0.5 * patch + cloud(p, 0.017, 6) + 0.6 * cloud(p, 0.008, 7)
-        chance = np.where(head, np.clip(0.70 + 1.15 * fleck, 0.08, 0.90), chance)
+        chance = np.where(head, np.clip(0.76 + 1.20 * fleck, 0.10, 0.90), chance)
         # black round the eyes, a spot over each, and some down the middle of his forehead
         side = np.stack([np.abs(x), y, z], 1)
-        spot = np.linalg.norm((side - BROW) / (0.014, 0.014, 0.012), axis=1)
+        spot = tuft(side)
         mask = np.maximum(
             ramp(0.008, 0.003, at["eye"] + 0.004 * rag),
-            ramp(1.15, 0.75, spot + 0.45 * rag),
+            ramp(1.15, 0.90, spot + 0.30 * rag),
         )
         mask = np.maximum(
             mask, 0.55 * ramp(0.012, 0.004, np.abs(x) + 0.010 * rag) * (z > 0.57)
         )
-        chance = np.where(head, chance * (1 - 0.82 * mask), chance)
+        chance = np.where(head, chance * (1 - 0.97 * mask), chance)
         muzzle = ramp(0.40, 0.45, y) * head
-        lips = ramp(0.548, 0.530, z + 0.006 * rag) * ramp(0.405, 0.445, y) * head
-        chance = np.maximum(chance, 0.85 * lips)
+        lips = ramp(0.530, 0.514, z + 0.010 * rag) * ramp(0.428, 0.458, y) * head
+        chance = np.maximum(chance, 0.95 * lips)
         patch_ear = ramp(-0.05, 0.25, cloud(p, 0.022, 14) + 0.5 * cloud(p, 0.009, 15))
         chance = np.where(at["ear"] > 0.28, 0.04 + 0.62 * patch_ear, chance)
         silver = rng.random(n) < chance
@@ -435,21 +446,21 @@ class Chance:
         white = sock * (1 - 0.92 * freckle)
         bib = (
             ramp(0.085, 0.055, np.abs(x) + 0.05 * rag)
-            * ramp(0.18, 0.21, y)
-            * ramp(0.42, 0.38, z)
-            * ramp(0.24, 0.27, z)
+            * ramp(0.18, 0.21, by)
+            * ramp(0.42, 0.38, bz)
+            * ramp(0.24, 0.27, bz)
             * (at["head"] < 0.3)
         )
         white = np.maximum(white, bib)
         white = np.maximum(white, ramp(0.72, 0.78, at["along"] + 0.05 * rag))
         groin = (
             ramp(0.05, 0.03, np.abs(x))
-            * ramp(-0.10, -0.12, y)
-            * ramp(-0.20, -0.17, y)
-            * ramp(0.29, 0.27, z)
+            * ramp(-0.10, -0.12, by)
+            * ramp(-0.20, -0.17, by)
+            * ramp(0.29, 0.27, bz)
         )
         white = np.maximum(white, 0.9 * groin)
-        white = np.maximum(white, 0.42 * lips * ramp(0.541, 0.526, z))
+        white = np.maximum(white, 0.70 * lips)
         coat = np.where(
             (white > rng.uniform(0.2, 0.8, n))[:, None],
             SNOW * rng.uniform(0.85, 1.03, n)[:, None],
@@ -477,16 +488,23 @@ class Chance:
             ),
             skin,
         )
-        skin = mix(skin, srgb(50, 38, 34)[None], ramp(0.006, 0.003, at["eye"]))
+        skin = mix(skin, srgb(15, 12, 12)[None], ramp(0.009, 0.004, at["eye"]))
         skin = np.where(
             ((at["nose"] > 0.5) | (at["pad"] > 0.5) | (at["eye"] < 0.0008))[:, None],
-            srgb(14, 13, 14),
+            srgb(24, 21, 22),
             skin,
         )
+        # the dark of his nostrils and of the groove between them
+        joint, k = HEADS["chance"][:2]
+        q = joint + (np.stack([np.abs(x), y, z], 1) - joint) / k
+        deep = ramp(0.0008, -0.0004, sculpt.nostril(q))
+        crease = ramp(0.0016, 0.0006, q[:, 0]) * (q[:, 2] < sculpt.NOSE[2])
+        deep = np.maximum(deep, 0.8 * crease) * at["nose"]
+        skin = mix(skin, srgb(3, 3, 3)[None], deep)
         return root, coat, tip, skin
 
     def length(self, p, at):
-        _x, y, _z = p.T
+        _x, y, _z = unstretched(p).T
         l = 0.0165 + 0.0085 * ramp(0.4, 0.8, at["thigh"])
         l = np.where((y > 0.12) & (at["head"] < 0.5), 0.021, l)
         l = (
@@ -503,7 +521,8 @@ class Chance:
                 d,
                 [0.015, 0.04, 0.1, 0.16, 0.22],
                 [0.003, 0.0045, 0.0055, 0.0075, 0.015],
-            ),
+            )
+            + 0.0045 * ramp(1.1, 0.6, tuft(np.abs(p * [1, 0, 0]) + p * [0, 1, 1])),
             l,
         )
         l = np.where(at["ear"] > 0.1, np.where(at["inner"] > 0.5, 0.008, 0.009), l)

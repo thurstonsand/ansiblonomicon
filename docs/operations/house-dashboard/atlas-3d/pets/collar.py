@@ -1,4 +1,4 @@
-"""Their collars, buckled round the neck after it has taken its pose, with the coat pressed flat under them: Chance's brown webbing with a brass buckle, and Mochi's orange band with a round charm and a tag."""
+"""Their collars, buckled round the neck after it has taken its pose, with the coat pressed flat under them: Chance's black leather strap with a brass buckle and leash ring, and Mochi's orange band with a round charm and a tag."""
 
 from dataclasses import dataclass
 
@@ -6,11 +6,14 @@ import numpy as np
 from coat import srgb
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
+from scipy.ndimage import gaussian_filter
 from scipy.spatial import ConvexHull
 from shape import about, unit
 
 RAYS = 72
-BRASS, STEEL = srgb(212, 172, 84), srgb(150, 146, 136)
+# where the strap and its loose end lie in the strip above an animal's coat picture: (left, right, bottom, top)
+STRAP, TONGUE = (0.33, 0.80, 0.9735, 0.9985), (0.82, 0.995, 0.9735, 0.9985)
+BRASS, STEEL = srgb(206, 178, 112), srgb(150, 146, 136)
 ORANGE, AMBER, WHITE = srgb(226, 104, 22), srgb(246, 158, 62), srgb(240, 236, 228)
 
 
@@ -25,7 +28,7 @@ class Band:
 
 
 BANDS = {
-    "chance": Band(0.023, 0.0026, 0.0036, srgb(58, 46, 36)),
+    "chance": Band(0.0276, 0.0030, 0.0036, srgb(30, 25, 22)),
     "mochi": Band(0.012, 0.0018, 0.0024, ORANGE),
 }
 
@@ -153,8 +156,9 @@ class Collar:
         return p - self.spokes(angle) * np.where(hit, r - most, 0)[:, None]
 
     def band(self, around=RAYS):
+        """The strap as (vertices, triangles, texture coordinates). Its ends meet under the buckle."""
         half, k = self.strap.wide / 2 * self.size, self.strap.thick * self.size
-        turn = np.arange(around) * 2 * np.pi / around
+        turn = np.radians(325) + np.linspace(0, 2 * np.pi, around + 1)
         ring = [
             (-half, 0),
             (-half * 1.0, k * 0.7),
@@ -166,49 +170,84 @@ class Collar:
             (0, 0),  # or its underside would cut through where the neck dips
         ]
         v = np.vstack([self.on(turn, h, o) for h, o in ring])
-        f = []
-        for a in range(len(ring)):
-            b = (a + 1) % len(ring)
-            for i in range(around):
-                j = (i + 1) % around
-                f += [
-                    (a * around + i, a * around + j, b * around + j),
-                    (a * around + i, b * around + j, b * around + i),
-                ]
-        return outward(v, np.array(f), self.strap.color)
+        f = strip(len(ring), around + 1, closed=True)
+        u = np.linspace(0, 1, around + 1)
+        uv = np.vstack(
+            [np.stack([u, np.full(around + 1, 0.5 + h / half / 2)], 1) for h, _ in ring]
+        )
+        return v, outward(v, f, BRASS)[1], patch(uv, STRAP)
 
     def parts(self, around=RAYS, fine=8):
-        """Everything he wears, as (vertices, triangles, colors, roughness)."""
-        worn = [(*self.band(around), 0.7)]
+        """Everything he wears, as (vertices, triangles, colors, roughness), and for leather its texture coordinates."""
+        v, f, uv = self.band(around)
         if self.who == "chance":
-            worn += [(*self.buckle(fine), 0.3)]
+            white = lambda v: np.ones((len(v), 3))
+            end, g, at = self.strap_end(3 * fine)
+            worn = [
+                (v, f, white(v), 0.55, uv),
+                (end, g, white(end), 0.55, at),
+                (*self.buckle(fine), 0.25),
+                (*self.ring(fine), 0.25),
+            ]
         else:
+            worn = [(v, f, np.broadcast_to(self.strap.color, (len(v), 3)), 0.7)]
             worn += [
                 (*self.charm(4 * fine), 0.45),
                 *((*p, 0.35) for p in self.tag(fine)),
             ]
         return worn
 
+    def strap_end(self, around, first=325, last=392, out=1.0):
+        """The end of the strap, through the buckle and lying on the band beyond it, cut to a round tip."""
+        turn = np.radians(np.linspace(first, last, around))
+        k = self.strap.thick * self.size
+        far = (turn[-1] - turn) * self.under(turn, 0)  # metres to the tip
+        half = self.strap.wide / 2 * self.size * 0.94
+        cut = half * np.sqrt(np.clip(1 - (1 - np.minimum(far / half, 1)) ** 2, 0.02, 1))
+        ring = [(-1, 0), (-1, 0.7), (-0.88, 1), (0, 1.05), (0.88, 1), (1, 0.7), (1, 0)]
+        v = np.vstack([self.on(turn, h * cut, k * (out + o)) for h, o in ring])
+        f = strip(len(ring), around)
+        u = np.linspace(0, 1, around)
+        uv = np.vstack([np.stack([u, 0.5 + h * cut / half / 2], 1) for h, _ in ring])
+        return v, facing(v, f, self.middle), patch(uv, TONGUE)
+
     def buckle(self, fine, angle=325):
-        """A brass frame with rounded corners that follows the band, and its pin."""
-        angle = np.radians(angle)
-        reach = self.under(angle, 0)
-        thick = self.strap.thick * self.size
-        r = 0.0021 * self.size
-        long, tall = 0.0165 * self.size, (self.strap.wide / 2 + 0.0035) * self.size
-        t = np.linspace(0, 2 * np.pi, 21)[:-1]
-        bend = lambda x: np.sign(x) * np.abs(x) ** 0.35
-        frame = self.on(
-            angle + bend(np.cos(t)) * long / reach, bend(np.sin(t)) * tall, thick + r
+        """A thin rectangular brass frame, taller than the strap, and its pin."""
+        angle, reach, k = (
+            np.radians(angle),
+            self.under(np.radians(angle), 0),
+            self.strap.thick * self.size,
         )
+        r = 0.0014 * self.size
+        long, tall = 0.0085 * self.size, (self.strap.wide / 2 + 0.0055) * self.size
+        x = np.array([-1, -1, -1, -0.75, 0.75, 1, 1, 1, 0.75, -0.75])
+        y = np.array([-0.88, 0, 0.88, 1, 1, 0.88, 0, -0.88, -1, -1])
+        frame = self.on(angle + x * long / reach, y * tall, 2 * k + r)
         pin = self.on(
-            angle + np.linspace(-1, 1.05, 5) * long / reach,
+            angle + np.linspace(-1, 1.1, 5) * long / reach,
             np.zeros(5),
-            thick + r * 2.2,
+            k * 2 + r * np.array([1.0, 1.9, 2.2, 2.2, 2.2]),
         )
         a, f = wire(frame, r, fine, True, self.middle)
-        b, g = wire(pin, r * 0.75, fine, False, self.middle)
+        b, g = wire(pin, r * 0.8, fine, False, self.middle)
         return outward(np.vstack([a, b]), np.vstack([f, g + len(a)]), BRASS)
+
+    def ring(self, fine, angle=349):
+        """The brass D his leash clips to, lying against the strap."""
+        angle, k = np.radians(angle), self.strap.thick * self.size
+        reach, r = self.under(angle, 0), 0.0019 * self.size
+        q = np.linspace(-0.5, 0.5, 2 * fine + 1) * np.pi
+        x = np.append(np.cos(q) * 0.0155, [0.0, 0.0, 0.0]) * self.size
+        y = np.append(np.sin(q) * 0.0150, [0.0075, 0.0, -0.0075]) * self.size
+        lift = np.append(np.cos(q) * 0.0025, [0.0] * 3) * self.size
+        line = np.vstack(
+            [
+                self.on(angle + a / reach, b, 2.1 * k + r + c)
+                for a, b, c in zip(x, y, lift)
+            ]
+        )
+        v, f = wire(line, r, fine, True, self.middle)
+        return outward(v, f, BRASS)
 
     def charm(self, around, angle=150):
         """An orange disc with a scalloped edge and a white middle, flat against the band."""
@@ -274,6 +313,80 @@ class Collar:
             (3.0, 1.2, 0, STEEL * 0.8),
         )
         return [*parts, lathe(top + way * 19 * mm, face, way, rings, 3 * fine, mm)]
+
+
+def patch(uv, where):
+    """Texture coordinates from 0 to 1, moved into one part of the picture."""
+    a, b, c, d = where
+    return np.array([a, c]) + uv * [b - a, d - c]
+
+
+def strip(rows, long, closed=False):
+    """Triangles between rows of `long` points."""
+    f = []
+    for a in range(rows if closed else rows - 1):
+        b = (a + 1) % rows
+        i = np.arange(long - 1)
+        p, q = a * long + i, b * long + i
+        f += [np.stack([p, p + 1, q + 1], 1), np.stack([p, q + 1, q], 1)]
+    return np.vstack(f)
+
+
+def facing(v, f, middle):
+    """Turns an open sheet to face away from a point."""
+    n = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    return f if np.einsum("ij,ij->", n, v[f].mean(1) - middle) > 0 else f[:, ::-1]
+
+
+def leather(wide, tall, holes=(), seed=5):
+    """A strip of worn black leather as (linear colors, heights from 0 to 1): pebbled grain, creases across it, a pressed line and a rubbed edge along each side."""
+    rng = np.random.default_rng(seed)
+    noise = lambda *r: (lambda a: (a - a.mean()) / a.std())(
+        gaussian_filter(rng.normal(size=(tall, wide)), r)
+    )
+    fine = tall / 100
+    pebble = np.abs(noise(1.6 * fine, 1.9 * fine)) ** 0.6
+    crease = np.clip(-noise(9 * fine, 1.3 * fine) - 1.5, 0, 1)
+    worn = noise(12 * fine, 30 * fine)
+    y = np.abs(np.linspace(-1, 1, tall))[:, None]
+    line = np.exp(-(((y - 0.78) / 0.035) ** 2))
+    edge = np.clip((y - 0.90) / 0.08, 0, 1)
+    high = 0.55 + 0.20 * (pebble - 0.8) - 0.30 * crease - 0.35 * line - 0.3 * edge
+    tone = 1 + 0.40 * (pebble - 0.8) - 0.5 * crease - 0.45 * line + 0.18 * worn
+    color = BANDS["chance"].color * np.clip(tone, 0.25, 2.2)[..., None]
+    rubbed = np.clip(edge * (0.7 + 0.4 * worn), 0, 1)[..., None]
+    color = color * (1 - rubbed) + srgb(84, 66, 50) * rubbed
+    x, z = np.meshgrid(np.arange(wide), np.arange(tall) - (tall - 1) / 2)
+    for at in holes:
+        far = np.hypot((x - at * wide) * HOLE, z) / tall
+        inside = np.clip((0.085 - far) / 0.02, 0, 1)
+        rim = np.exp(-(((far - 0.115) / 0.022) ** 2))
+        high = high * (1 - inside) + 0.12 * rim
+        color = (color + 0.02 * rim[..., None]) * (1 - 0.95 * inside)[..., None]
+    return color, np.clip(high, 0, 1)
+
+
+HOLE = 0.63  # the loose end's pixels are this much narrower than tall
+HOLES = (0.20, 0.42, 0.64, 0.84)
+
+
+def tooled(size, top):
+    """The strip above Chance's coat, as wide as his picture and `top` pixels high: white on the left, then his strap and its end, as (linear colors, heights)."""
+    color, high = np.ones((top, size, 3)), np.full((top, size), 0.5)
+    for where, holes in ((STRAP, ()), (TONGUE, HOLES)):
+        a, b = (round(q * size) for q in where[:2])
+        row = round((1 - where[3]) * size), round((1 - where[2]) * size)
+        c, h = leather(b - a, row[1] - row[0], holes)
+        # carried on past its edges, so that no white creeps in from beside it
+        grown = np.clip(np.arange(top) - row[0], 0, len(c) - 1)
+        edge = np.clip(np.arange(b - a + size // 50) - size // 100, 0, b - a - 1)
+        span = slice(a - size // 100, a - size // 100 + len(edge))
+        keep = color[:, span].shape[1]
+        color[:, span], high[:, span] = (
+            c[grown][:, edge[:keep]],
+            h[grown][:, edge[:keep]],
+        )
+    return color, high
 
 
 def wire(line, thick, around, closed, middle):

@@ -20,11 +20,14 @@ export default {
     ]);
   },
   at: { "light.main_bath_vanity_lights": [465.4, 486], "light.main_bath_tub_light": [378, 445.4] },
-  lights: [{ entity: "light.main_bath_shower_light", name: "Shower Light", icon: "mdi:ceiling-light", x: 448.5, y: 371.5 },
+  lights: [{ entity: "light.main_bath_shower_light", name: "Shower Light", icon: "mdi:ceiling-light", x: 448.5, y: 371.5, rgb: [255, 234, 184] },
     // Home Assistant has no entity yet for the light in the toilet room's fan, so this one stands in
-    { entity: "light.main_bath_toilet_light", name: "Toilet Light", icon: "mdi:ceiling-light", x: 393, y: 375 }],
-  /** What white each light gives, from photos of it alone. */
-  whites: { "light.main_bath_vanity_lights": [255, 240, 226], "light.main_bath_tub_light": [255, 251, 243], "light.main_bath_shower_light": [255, 234, 184], "light.main_bath_toilet_light": [250, 255, 250] },
+    { entity: "light.main_bath_toilet_light", name: "Toilet Light", icon: "mdi:ceiling-light", x: 393, y: 375, rgb: [250, 255, 250] }],
+  /** Whites from photos of each light alone; watts from its switch, whose highest steady reading stands for full. */
+  lamps: {
+    "light.main_bath_vanity_lights": { rgb: [255, 240, 226], curve: [[1, 2.74], [10, 3.32], [22, 4.18], [33, 4.95], [63, 5.66], [90, 10.56], [128, 20.08], [180, 28.1], [255, 28.1]] },
+    "light.main_bath_tub_light": { rgb: [255, 251, 243], curve: [[1, 1.99], [10, 2.41], [22, 2.97], [33, 3.53], [40, 3.97], [63, 4.6], [90, 8.46], [128, 15.33], [255, 19.8]] },
+  },
   views: {
     open: [14, "none"], night: [20, "main_bath"], morning: [9, "none"], evening: [16.5, "none"],
     south: [14, "none", { look: [420, 25, 440, 0.8, 1.57, 24] }], east: [14, "none", { look: [440, 25, 440, 0.85, 3.14, 24] }], west: [14, "none", { look: [430, 25, 410, 0.8, 0, 26] }], north: [14, "none", { look: [440, 25, 430, 0.8, -1.57, 24] }],

@@ -213,29 +213,57 @@ def backlit(f, x0, x1, y0, y1, wall):
     return parts, [rim[0]]
 
 
-def dome(f, ceiling):
+def dome(f, ceiling, watts=2 * WATTS):
     """A bronze flush mount with a frosted bowl, 12 inches across. Fixtures on one switch share an entity, and so a bake layer."""
     e, x, z = f["entity"], f["x"], f["y"]
-    lamps.setdefault(e, []).append(
-        emitter("POINT", f, ceiling - 4, shadow_soft_size=2.5 * IN, energy=2 * WATTS)
+    # the foot of the bowl shines hardest; its sides send a little over the rim, onto the ceiling
+    lamps.setdefault(e, []).extend(
+        (
+            emitter(
+                "POINT", f, ceiling - 3.6, energy=watts / 2, shadow_soft_size=2 * IN
+            ),
+            emitter(
+                "AREA", f, ceiling - 4.7, energy=watts / 2, shape="DISK", size=8 * IN
+            ),
+        )
     )
     c = ceiling
-    pan = [(4.6, c), (6, c - 0.3), (6, c - 0.9), (5.4, c - 1.5), (4.9, c - 1.9)]
+    pan = [(5.6, c), (6.2, c - 0.3), (6.1, c - 0.7), (5.3, c - 1.3), (4.7, c - 1.6)]
     tip = [
-        (0.9, c - 5.4),
-        (0.9, c - 5.8),
-        (0.35, c - 6.1),
-        (0.5, c - 6.5),
-        (0.05, c - 6.8),
+        (0.9, c - 4.4),
+        (0.8, c - 4.7),
+        (0.35, c - 4.9),
+        (0.45, c - 5.2),
+        (0.05, c - 5.5),
     ]
     bowl = [
-        (5 * math.cos(a), c - 1.7 - 3.9 * math.sin(a))
+        (4.8 * math.cos(a), c - 1.4 - 3.2 * math.sin(a))
         for a in (math.pi / 2 * i / 6 * 0.98 for i in range(7))
     ]
     return [
         lathe("pan", x, z, pan, "bronze", 28),
         lathe("finial", x, z, tip, "bronze", 10),
     ], [lathe("glow:" + e, x, z, bowl, "shade", 28)]
+
+
+def disc(f, ceiling, watts=2 * WATTS):
+    """A flat round LED panel in a thin dark ring, 13 inches across. It shines only down, which leaves the ceiling round it darker."""
+    e, x, z, c = f["entity"], f["x"], f["y"], ceiling
+    panel = emitter("AREA", f, c - 1.7, energy=watts, shape="DISK", size=11.8 * IN)
+    lamps.setdefault(e, []).append(panel)
+    ring = [(6.5, c), (6.5, c - 1.3), (6.3, c - 1.5), (6, c - 1.5), (5.9, c - 1.2)]
+    face = [
+        (6 * math.cos(a), 6 * math.sin(a))
+        for a in (math.tau * i / 36 for i in range(36))
+    ]
+    return [lathe("ring", x, z, ring, "bronze", 36)], [
+        quad(
+            "glow:" + e,
+            [(x + a, z + b, c - 1.3) for a, b in face],
+            (0, 0, -1),
+            "shade",
+        )
+    ]
 
 
 def elsewhere(main):

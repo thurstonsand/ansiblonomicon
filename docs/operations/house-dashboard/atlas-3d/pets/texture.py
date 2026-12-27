@@ -12,6 +12,7 @@ import bpy
 import numpy as np
 import sculpt
 from coat import COATS, Place, normals
+from collar import tooled
 from groom import skin_colors
 from master import groomed
 from scipy.ndimage import distance_transform_edt, gaussian_filter
@@ -25,7 +26,7 @@ LIVE = f"{A.HERE}/live"
 ROOM = (
     0.97  # the strip above is white, for eyes and whiskers that carry their own color
 )
-BLANK = (0.5, 0.99)
+BLANK = (0.15, 0.985)
 BRIGHT = {
     "mochi": 0.76,
     "chance": 1.0,
@@ -345,7 +346,8 @@ def bake(who, skin, size):
             )
         )
     ]  # a few rays find nothing
-    a[: int(BAKED * (1 - ROOM)) - 4] = 1
+    top = int(BAKED * (1 - ROOM)) - 4
+    a[:top] = tooled(BAKED, top)[0] if who == "chance" else 1
     from PIL import Image
 
     os.makedirs(LIVE, exist_ok=True)
@@ -360,9 +362,11 @@ def bake(who, skin, size):
     for o, h in ((fur, high), (bare, np.zeros(len(full)))):
         tinted(o, np.repeat(h[:, None] / HIGHEST, 3, 1))
         o.data.materials[0].node_tree.nodes["Mix"].inputs[0].default_value = 0
-    Image.fromarray(clumps(baked(slot, BAKED // 2)[..., 0], size // 2)).save(
-        f"{LIVE}/{who}-relief.webp", quality=72, method=6
-    )
+    grey = clumps(baked(slot, BAKED // 2)[..., 0], size // 2)
+    if who == "chance":
+        top = int(size // 2 * (1 - ROOM)) - 1
+        grey[:top] = tooled(size // 2, top)[1] * 255
+    Image.fromarray(grey).save(f"{LIVE}/{who}-relief.webp", quality=72, method=6)
     np.savez_compressed(
         f"{LIVE}/{who}.npz",
         near=near.astype(np.int32),

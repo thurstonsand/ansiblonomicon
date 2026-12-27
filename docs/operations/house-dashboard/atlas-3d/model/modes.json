@@ -355,5 +355,8 @@
   ],
   "light.garage_door_light": [
     "onoff"
+  ],
+  "light.laundry_ceiling_light": [
+    "onoff"
   ]
 }
