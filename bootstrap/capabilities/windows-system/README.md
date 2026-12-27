@@ -18,4 +18,6 @@ Display declarations use `[displays.<monitor hardware ID>]`, with required `widt
 
 Eve also declares the Magic Trackpad driver's USB and Bluetooth settings: one-finger click-and-drag and Light haptic feedback. Changes to those registry values take effect when the driver reloads its settings or the device reconnects; the driver's control panel Apply button reloads them without reconnecting.
 
+Eve pins BitLocker's native UEFI TPM validation profile (`OSPlatformValidation_UEFI`) to PCRs 0, 4, and 11, excluding PCR 2 (Option ROMs) and PCR 7 (Secure Boot authority chain) so the eGPU's Option ROM does not alternate BitLocker into recovery prompts across boots. When those policy values change, the elevated pass replaces the system drive's TPM key protector so the new profile applies immediately (requiring an existing recovery password protector first).
+
 Hibernation and Fast Startup settings take effect at the next restart.

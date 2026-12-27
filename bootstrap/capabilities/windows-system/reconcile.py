@@ -8,6 +8,7 @@ from dataclasses import dataclass
 import io
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ else:
 HIVES = {"HKLM": winreg.HKEY_LOCAL_MACHINE, "HKCU": winreg.HKEY_CURRENT_USER}
 TYPES = {int: winreg.REG_DWORD, str: winreg.REG_SZ}
 KEYBOARD_RESPONSE = r"Control Panel\Accessibility\Keyboard Response"
+BITLOCKER_UEFI_PCRS = r"SOFTWARE\Policies\Microsoft\FVE\OSPlatformValidation_UEFI"
 ELEVATE = """
 $process = Start-Process -FilePath $env:WINDOWS_SYSTEM_PYTHON `
   -ArgumentList $env:WINDOWS_SYSTEM_ARGUMENTS -Verb RunAs -WindowStyle Hidden `
@@ -281,6 +283,71 @@ def reconcile_wifi(declared: Path, *, check: bool) -> None:
             raise RuntimeError(f"Wi-Fi profile {name!r} still differs")
 
 
+def tpm_pcr_profile(drive: str) -> list[int] | None:
+    result = subprocess.run(
+        ["manage-bde", "-protectors", "-get", drive, "-type", "tpm"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        if "No key protectors found" in result.stdout:
+            return None
+        detail = (result.stdout + result.stderr).strip()
+        raise RuntimeError(f"manage-bde -protectors -get {drive} failed: {detail}")
+    match = re.search(
+        r"PCR Validation Profile:[ \t]*\r?\n[ \t]*([0-9, ]+)", result.stdout
+    )
+    if match is None:
+        raise RuntimeError(f"could not parse PCR Validation Profile for {drive}")
+    return sorted(int(part) for part in match.group(1).split(",") if part.strip())
+
+
+def has_recovery_password(drive: str) -> bool:
+    result = subprocess.run(
+        ["manage-bde", "-protectors", "-get", drive, "-type", "recoverypassword"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result.returncode == 0 and "Numerical Password:" in result.stdout
+
+
+def reconcile_bitlocker_tpm(values: list[Value]) -> None:
+    policy = {
+        value.name: value.data
+        for value in values
+        if value.hive == "HKLM"
+        and value.key.casefold() == BITLOCKER_UEFI_PCRS.casefold()
+    }
+    if policy.get("Enabled") != 1:
+        return
+    expected = sorted(
+        int(name) for name, data in policy.items() if name.isdigit() and data == 1
+    )
+    drive = os.environ.get("SYSTEMDRIVE", "C:")
+    current_pcrs = tpm_pcr_profile(drive)
+    if current_pcrs is None or current_pcrs == expected:
+        return
+    if not has_recovery_password(drive):
+        raise RuntimeError(
+            f"refusing to replace {drive} TPM protector without a recovery password"
+        )
+    subprocess.run(
+        ["manage-bde", "-protectors", "-delete", drive, "-type", "tpm"],
+        check=True,
+    )
+    subprocess.run(
+        ["manage-bde", "-protectors", "-add", drive, "-tpm"],
+        check=True,
+    )
+    after = tpm_pcr_profile(drive)
+    if after != expected:
+        raise RuntimeError(
+            f"BitLocker TPM PCR profile is {after!r}, expected {expected!r}"
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--declarations", type=Path, required=True)
@@ -319,6 +386,12 @@ def main() -> None:
     else:
         for value in pending:
             write(value)
+        if any(
+            value.hive == "HKLM"
+            and value.key.casefold() == BITLOCKER_UEFI_PCRS.casefold()
+            for value in pending
+        ):
+            reconcile_bitlocker_tpm(values)
     if any(
         value.hive == "HKCU" and value.key.casefold() == KEYBOARD_RESPONSE.casefold()
         for value in pending
