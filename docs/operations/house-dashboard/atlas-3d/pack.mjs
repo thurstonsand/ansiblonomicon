@@ -36,45 +36,6 @@ const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp
 const CAR = ["tint", "car dusk", "car lens"];
 // How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture. Netting is a window screen's; scrim is the same where the room behind it draws it too, and is left out of floor views, and glazed is a window seen from the bright side. Glass goes down with a wall it is named after, like any other piece.
 const GLASS = { tint: 0.32, "car dusk": 0.86, "car lens": 0.1, netting: 0.34, scrim: 0.34, glazed: 0.42, pane: 0.1, globe: 0.18, lantern: 0.18, crystal: 0.42, stain: 2 };
-const FLOORS = ["floor", "marble", "slate", "carpet", "epoxy", "decking"].map((name) => FINISH[name][0]);
-/** The floor a room covers, given in four-sided pieces, in six-inch squares. Each corner lists the nearest open floor on four sides of it, by place in the light map and weight. */
-const bareFloor = ({ surface, light }, floor, layers, sunk) => {
-  const { position, normal, uv, tint, gloss } = surface.attributes, index = surface.index.array, { data, width } = light.image, open = [];
-  const traced = [...layers].filter(([id]) => id !== "sky").map(([, l]) => l), read = (u, v) => { const texel = Math.min(width - 1, Math.floor(v * width)) * width + Math.min(width - 1, Math.floor(u * width)); return traced.map(({ index, scale }) => (data[index * width * width + texel] / 255) ** 2 * scale); };
-  for (let t = 0; t < index.length; t += 3) {
-    const [a, b, c] = index.subarray(t, t + 3);
-    if (!FLOORS.includes(gloss.getX(a)) || normal.getY(a) < 0.95 || Math.abs(position.getY(a) + sunk) > 0.04) continue;
-    const [ax, az, bx, bz, cx, cz] = [a, b, c].flatMap((i) => [position.getX(i), position.getZ(i)]), whole = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), step = 1 / 3;
-    if (!whole) continue;
-    for (let x = Math.ceil(Math.min(ax, bx, cx) / step) * step; x <= Math.max(ax, bx, cx); x += step) for (let z = Math.ceil(Math.min(az, bz, cz) / step) * step; z <= Math.max(az, bz, cz); z += step) {
-      const q = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / whole, r = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / whole;
-      if (q < 0 || r < 0 || q + r > 1) continue;
-      const at = [uv.getX(a), uv.getY(a)].map((from, k) => from + q * (uv.getComponent(b, k) - from) + r * (uv.getComponent(c, k) - from));
-      open.push({ x, z, at, a, seen: read(...at) });
-    }
-  }
-  const most = traced.map((_, k) => open.map((o) => o.seen[k]).sort((a, b) => a - b)[Math.floor(open.length * 0.9)]), lamps = traced.map((_, k) => k).filter((k) => k && most[k] > 0.03);
-  // open to the room above, and not in a shadow some lamp casts: half as bright as the floor within a yard of it
-  const lit = open.filter((o) => o.seen[0] > 0.85 * most[0]).filter((o, _, clear) => lamps.every((k) => !clear.some((p) => p.seen[k] * 0.5 > o.seen[k] && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 9)));
-  if (!lit.length) throw new Error("a modeled room has no open floor");
-  const parts = floor.map((points) => {
-    const [a, b, c, d] = points.map(([x, z]) => new THREE.Vector2(x / 12, z / 12)), long = (p, q, r, s) => Math.ceil(2 * Math.max(p.distanceTo(q), r.distanceTo(s))), g = new THREE.PlaneGeometry(1, 1, long(a, b, d, c), long(a, d, b, c)).rotateX(-Math.PI / 2).translate(0.5, 0, 0.5), at = g.attributes.position, n = at.count, near = new THREE.Vector2(), far = new THREE.Vector2();
-    for (let i = 0; i < n; i++) { const [u, v] = [at.getX(i), at.getZ(i)]; near.lerpVectors(a, b, u).lerp(far.lerpVectors(d, c, u), v); at.setXYZ(i, near.x, -sunk, near.y); }
-    const lists = { near: [4, []], far: [4, []], share: [4, []], tint: [3, []], gloss: [3, []] };
-    for (let i = 0; i < n; i++) {
-      const x = g.attributes.position.getX(i), z = g.attributes.position.getZ(i), sides = Array(4).fill({ away: 1e6, of: lit[0] });
-      for (const of of lit) { const dx = of.x - x, dz = of.z - z, side = (dx + dz > 0) * 2 + (dx - dz > 0), away = dx * dx + dz * dz; if (away < sides[side].away) sides[side] = { away, of }; }
-      const shares = sides.map(({ away }) => 1 / (away + 0.05)), all = shares.reduce((a, b) => a + b), { a } = sides.reduce((a, b) => (b.away < a.away ? b : a)).of;
-      lists.near[1].push(...sides[0].of.at, ...sides[1].of.at);
-      lists.far[1].push(...sides[2].of.at, ...sides[3].of.at);
-      lists.share[1].push(...shares.map((v) => v / all));
-      for (const [name, from] of [["tint", tint], ["gloss", gloss]]) lists[name][1].push(from.getX(a), from.getY(a), from.getZ(a));
-    }
-    for (const [name, [size, list]] of Object.entries(lists)) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-    return g;
-  });
-  return mergeGeometries(parts);
-};
 
 /** The place in the light map of the surface found at a spot, in plan inches, that faces `way`. */
 function probe(surfaces, [x, y, z, ...way]) {
@@ -229,14 +190,13 @@ for (const who of new Set(Object.keys(haunts).map((n) => n.split("-")[0]))) {
   coats[who] = { full: [await picture(`dist/pets/${who}.webp`), await picture(`dist/pets/${who}-relief.webp`)], far: [await small(who), await small(`${who}-relief`)] };
 }
 await Promise.all(Object.keys(house.modeled).map(async (id) => {
-  const meta = JSON.parse(fs.readFileSync(`dist/${id}/room.json`)), home = house.rooms[id].within ?? id, depth = meta.layers.length, zones = meta.layers.filter((l) => l.zones).length, versions = {}, near = {};
+  const meta = JSON.parse(fs.readFileSync(`dist/${id}/room.json`)), depth = meta.layers.length, zones = meta.layers.filter((l) => l.zones).length, versions = {}, near = {};
   for (const [version, size, zoned] of [["far", meta.far, meta.far], ["full", meta.size, meta.size / 2]]) {
-    const parts = await pieces(`dist/${id}/${version}.glb`), light = stack(`dist/${id}/${version}.light`, size, depth, 1), shares = stack(`dist/${id}/${version}.zones`, zoned, Math.max(1, zones), 4), bare = {};
-    if (version === "far" && id === home) bare.bare = bareFloor({ ...parts, light: { image: { data: light, width: size } } }, house.floors.flatMap((f) => f.decks?.find((d) => d.room === home)?.parts ?? f.slabs.filter((s) => (house.rooms[s.room].within ?? s.room) === home).map(({ rect: [x, z, w, d] }) => [[x - 3.5, z - 3.5], [x + w + 3.5, z - 3.5], [x + w + 3.5, z + d + 3.5], [x - 3.5, z + d + 3.5]])), new Map(meta.layers.map((l, index) => [l.id, { index, scale: l.scale }])), (meta.sunk ?? 0) / 12);
+    const parts = await pieces(`dist/${id}/${version}.glb`), light = stack(`dist/${id}/${version}.light`, size, depth, 1), shares = stack(`dist/${id}/${version}.zones`, zoned, Math.max(1, zones), 4);
     for (const [name, room] of Object.entries(haunts)) if (room === id) (near[name] ??= {})[version] = surroundings({ surface: parts.surface, light: { image: { data: light, width: size, depth } }, shares: { image: { data: shares, width: zoned, depth: Math.max(1, zones) } } }, posed[name]);
     const probes = meta.motion?.probes.map((p) => probe([parts.surface, ...Object.values(parts.moves).map((m) => m.surface)], p).toArray());
     const moves = Object.fromEntries(Object.entries(parts.moves).flatMap(([name, m]) => [[`move ${name}`, m.surface], [`glass ${name}`, m.panes]]));
-    versions[version] = { size, zoned, probes, mesh: await put(pack({ surface: parts.surface, panes: parts.panes, ...moves, ...named("loose", parts.loose), ...named("shade", parts.shades), ...bare }), "mesh"), layers: await split(light, size, depth, 1), zones: zones ? await split(shares, zoned, zones, 4) : [] };
+    versions[version] = { size, zoned, probes, mesh: await put(pack({ surface: parts.surface, panes: parts.panes, ...moves, ...named("loose", parts.loose), ...named("shade", parts.shades) }), "mesh"), layers: await split(light, size, depth, 1), zones: zones ? await split(shares, zoned, zones, 4) : [] };
   }
   const suns = async (grid) => grid && { ...grid, at: await Promise.all(grid.at.map(async ({ file, ...at }) => ({ ...at, far: await put(fs.readFileSync(`dist/${id}/sun/far/${file}`), "webp"), full: await put(fs.readFileSync(`dist/${id}/sun/${file}`), "webp") }))) };
   rooms[id] = { ...meta, ...versions, sun: await suns(meta.sun), sunOpen: await suns(meta.sunOpen), near, ...(meta.stain && { stain: { ...meta.stain, image: await put(fs.readFileSync(`dist/${id}/${meta.stain.image}`), "webp") } }) };

@@ -1,6 +1,8 @@
 import { paint } from "../motion.js";
 
 const SOURCES = 96, PANES = 24;
+// Light is worked out in tiles, each counting only what can reach it: past REACH a source has faded to nothing, except inside its own pane.
+const TILE = 128, REACH = 160, ELSEWHERE = 63;
 /** How high a source floats above the frosted panel, in pixels. It sets how far light reaches before inverse-square falloff takes over. */
 export const LIFT = 16;
 
@@ -29,13 +31,15 @@ void main() {
     float open = lift * lift / D * atan(D * wide, D * D + u0 * u1) / wide;
     vec2 flow = lift / wide * vec2(atan(lift * (s1 - s0), lift * lift + s0 * s1), dy / D * atan(a1 - a0, 1.0 + a0 * a1));
     float onto = lift * lift * lift / (D * D) * (u1 / length(vec2(u1, D)) - u0 / length(vec2(u0, D))) / wide;
-    escaping += glow[i].rgb * max(-dot(rim, flow), 0.0);
+    float gone = max(abs(c_.x) - half_, 0.0), fade = max(0.0, 1.0 - (dy * dy + gone * gone) / ${(REACH ** 2).toFixed(1)});
+    fade *= fade;
+    escaping += glow[i].rgb * max(-dot(rim, flow), 0.0) * fade;
     if (int(glow[i].w) == mine && d < 0.0) {
       // a source inside this pane lights it sideways: glass traps the light, so it thins with distance and not its square
-      float reach = lift + abs(dy), away = length(vec2(max(abs(c_.x) - half_, 0.0), dy));
+      float reach = lift + abs(dy), away = length(vec2(gone, dy));
       float e = max(open, 0.55 * lift * (sign(u1) * log(1.0 + abs(u1) / reach) - sign(u0) * log(1.0 + abs(u0) / reach)) / wide * exp(-away / 150.0));
       flow *= e / open; onto = e;
-    }
+    } else { flow *= fade; onto *= fade; }
     floor_ += glow[i].rgb * onto;
     arriving += glow[i].rgb * max(dot(n, flow), 0.0);
     leaving += glow[i].rgb * max(-dot(n, flow), 0.0);
@@ -66,6 +70,23 @@ function prepare() {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(gl.getAttribLocation(program, "at"), 2, gl.FLOAT, false, 0, 0);
   at = Object.fromEntries(["size", "dpr", "day", "sources", "panes", "box", "glow", "pane", "corner"].map((n) => [n, gl.getUniformLocation(program, n)]));
+}
+/** Lights one tile of the panel, from `x, y` to `x2, y2`. */
+function tile(x, y, x2, y2, all, glass, dpr, H) {
+  const gap = (l, t, r, b) => Math.hypot(Math.max(0, l - x2, x - r), Math.max(0, t - y2, y - b)), close = glass.map((g, i) => (i && gap(g.x, g.y, g.x + g.w, g.y + g.h) < 16 ? i : 0)).filter(Boolean), panes = [glass[0], ...close.map((i) => glass[i])];
+  let lit = all.map((s) => ({ s, home: close.indexOf(s.home) + 1, away: gap(s.x - (s.w ?? 0), s.y - (s.h ?? 0), s.x + (s.w ?? 0), s.y + (s.h ?? 0)) })).filter(({ home, away }) => home || away < REACH);
+  if (!lit.length) return;
+  if (panes.length > PANES) throw new Error(`${panes.length} panes in one place`);
+  if (lit.length > SOURCES) lit = lit.sort((a, b) => a.away - b.away).slice(0, SOURCES);
+  const left = Math.round(x * dpr), top = Math.round(y * dpr), right = Math.round(x2 * dpr), bottom = Math.round(y2 * dpr);
+  gl.scissor(left, H - bottom, right - left, bottom - top);
+  gl.uniform1i(at.sources, lit.length);
+  gl.uniform1i(at.panes, panes.length);
+  gl.uniform4fv(at.pane, panes.flatMap((g) => [g.x + g.w / 2, g.y + g.h / 2, g.w / 2, g.h / 2]));
+  gl.uniform1fv(at.corner, panes.map((g) => g.r));
+  gl.uniform4fv(at.box, lit.flatMap(({ s }) => [s.x, s.y, s.w ?? 0, s.h ?? 0]));
+  gl.uniform4fv(at.glow, lit.flatMap(({ s, home }) => [...s.rgb.map((v) => (v / 255) ** 2.2 * s.power), (home || ELSEWHERE) + (s.lift ?? LIFT) / 64]));
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 let current;
 const redraw = () => current?.draw();
@@ -104,28 +125,21 @@ export function lighting(host) {
         canvas.style.cssText = `left:${-x}px;top:${-y}px;width:${w}px;height:${h}px`;
       }
       const all = sources.flatMap((s) => s()).filter((s) => s.power > 0.004), glass = [{ x: 0, y: 0, w, h, r: parseFloat(getComputedStyle(panel).borderTopLeftRadius) }, ...panes.map((g) => { if (typeof g !== "function") return place(g); const { x, y, r } = g(); return { x: x - r, y: y - r, w: 2 * r, h: 2 * r, r }; })];
-      if (all.length > SOURCES || glass.length > PANES) throw new Error(`too much light: ${all.length} sources, ${glass.length} panes`);
       gl.viewport(0, 0, W, H);
       gl.uniform2f(at.size, W, H);
       gl.uniform1f(at.dpr, dpr);
       gl.uniform1f(at.day, document.documentElement.dataset.theme === "light" ? 1 : 0);
-      gl.uniform1i(at.sources, all.length);
-      gl.uniform1i(at.panes, glass.length);
-      gl.uniform4fv(at.pane, glass.flatMap((g) => [g.x + g.w / 2, g.y + g.h / 2, g.w / 2, g.h / 2]));
-      gl.uniform1fv(at.corner, glass.map((g) => g.r));
-      if (all.length) {
-        gl.uniform4fv(at.box, all.flatMap((s) => [s.x, s.y, s.w ?? 0, s.h ?? 0]));
-        gl.uniform4fv(at.glow, all.flatMap((s) => [...s.rgb.map((v) => (v / 255) ** 2.2 * s.power), s.home + (s.lift ?? LIFT) / 64]));
-      }
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) tile(x, y, Math.min(w, x + TILE), Math.min(h, y + TILE), all, glass, dpr, H);
     },
+    /** Takes the light back from another panel that was open over this one. */
+    claim() { current = self; canvas.width = 0; host.append(canvas); self.shine(); },
   };
-  new ResizeObserver(() => { boxes.clear(); canvas.width = 0; self.shine(); }).observe(host);
-  current = self;
-  canvas.width = 0;
+  new ResizeObserver(() => { boxes.clear(); if (current === self) { canvas.width = 0; self.shine(); } }).observe(host);
   canvas.style.cssText = "height:0";
-  host.append(canvas);
-  self.shine();
+  self.claim();
   return self;
 }
 /** Shares one long source among pieces `spacing` apart so that, together, they are as bright as a single one. */

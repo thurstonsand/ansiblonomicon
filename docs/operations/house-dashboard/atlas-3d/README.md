@@ -50,9 +50,9 @@ A phone closes a page that holds about 1.5 GB, so the page fetches and keeps onl
 - `stream.js` fetches those files, has `unpack.js` undo them in a worker, and hands them to the graphics card a few milliseconds per frame.
 - `Detail` in `room.js` asks for layers by what is lit. A lamp's layer arrives when it is first switched on and fades in; the garage's open-door layers wait until the door moves. Lamps of the open room are fetched into the browser's cache ahead of time.
 - Bounced sunlight is blended from the four nearest traced positions once per six minutes of sun, a band at a time. At night none of it is fetched.
-- `dress()` in `app.js` starts fetching a room at the tap and shows it once its mesh, lit lamps and sun are ready. Closed rooms keep their full version until `KEEP` bytes are used up; then those closed longest ago go. Pets' full coats go with the room they are in.
+- `dress()` in `app.js` starts fetching a room at the tap and shows it once its mesh, lit lamps and sun are ready. While one is open the others are drawn in their light versions, dimmed, up to the height the floor view cuts them at. Closed rooms keep their full version until `KEEP` bytes are used up; then those closed longest ago go. Pets' full coats go with the room they are in.
 
-A repeat visit asks the network for nothing before it draws: the files are kept, and the page starts from the last weather it saw and corrects it a moment later. Home Assistant lets browsers keep what is in `/local`, but its iPhone app has no service worker. The preview's portal forbids keeping anything, so there `sw.js` keeps the page and its files instead; it belongs to the preview only. After a new build it reloads the page once.
+A repeat visit asks the network for nothing before it draws: the files are kept, and the page starts from the last weather it saw and corrects it a moment later. Home Assistant lets browsers keep what is in `/local`, but its iPhone app has no service worker. The preview's portal forbids keeping anything, so there `sw.js` keeps the page and its files instead; it belongs to the preview only. After a new build it reloads the page once, and it does the same when the portal has signed the visitor out, because the portal then refuses every file until the page itself has been through it.
 
 Judge speed in WebKit, not Chromium. Safari compiles a shader when something is first drawn with it, up to half a second each, so `warm()` in `app.js` draws once with each while nobody is touching the page. Safari keeps them for later visits, but a new build can start it over, so a bar fills over the sky while the first ones are built. A start that fails or takes over 15 seconds offers another try and reports itself. Safari can also let a worker with nothing to do sleep through a message for a second, which is why `unpack.js` keeps a timer going and light layers are undone on the page itself.
 
@@ -68,9 +68,13 @@ Opening a room takes its graphics memory at the tap, before the camera moves, be
 
 `?bench` is the one link that runs the whole set on the device that opens it, and says when its results have been sent. Part one walks through the rooms as a person would, by day and night. Part two draws each view as often as it can to time it, so it stutters by design and does not count as dropped frames. `PORT=… sh capture/webkit.sh` runs it in WebKit on pod153. `open`, `hop` and `ablate` in its place time each room's opening, count labels that jump while the view turns, and time a frame with one part taken away at a time.
 
-## Interfaces to choose from
+## The interface over the house
 
-`?ui` lays a chooser over the house for two interfaces in `ui.js`: `dock` and `lens`. In both, labels are pinned to their place on the house, what shows is decided only once the view rests, and nothing glides. Without `?ui` the page is as before.
+`?ui` lays the interface in `ui.js` over the house; without it the page is as before. Every room has a small light switch, ringed in the color of its light, and the bar at the bottom opens a sheet on lights, climate, doors or devices. Buttons are pinned to their place on the house, what shows is decided only once the view rests, and nothing glides.
+
+A finger gets a button's name the moment it lands. Lifting right away presses it. After a third of a second, or once the finger has slid off, it only looks, and names whatever it passes over. A mouse gets names by hovering. `node capture/shot.mjs shots ./ui.mjs` tests this with touches.
+
+The lights sheet gathers every lit room's lamps in the small form of their Cards controls, on one sheet of glass that `controls/light.js` lights as it does a room's panel. That works in tiles, each counting only the sources and panes near it, so a sheet can hold any number of lamps.
 
 ## Lights that show several colors
 

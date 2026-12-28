@@ -13,7 +13,7 @@ import { attach, expected, fetched, pace, streaming } from "./stream.js";
 import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import * as meter from "./meter.js";
-import { chooser, interfaces } from "./ui.js";
+import { overlay } from "./ui.js";
 import { EASE, appear } from "./motion.js";
 import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue } from "./scenes.js";
 import { REACH, Yard, contains } from "./yard.js";
@@ -387,7 +387,7 @@ function frame(bounds, polar, azimuth) {
 const upright = () => innerHeight > innerWidth;
 /** The part of the screen that controls leave free. Offsets ignore the slide and fade the panel opens with. */
 function insets() {
-  if (skin && !room) { const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect(); return { left: 14, right: 14, top: upright() ? bottom + 58 : 56, bottom: innerHeight - bar.top + 12 }; }
+  if (skin && !room) { const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect(); return { left: 14, right: 14, top: upright() ? bottom + 14 : 16, bottom: innerHeight - bar.top + 12 }; }
   const [panel, nav, top] = ["#panel", "#nav", "#top"].map($), short = innerHeight <= 640, weather = $("#weather").parentElement, rail = nav.offsetHeight > nav.offsetWidth;
   const sheet = getComputedStyle(panel).getPropertyValue("--dock") === "sheet", side = innerWidth - (room ? panel : nav).offsetLeft;
   if (!sheet) return { left: short ? 14 : 60, right: side + (short ? 10 : 34), top: short ? 34 : 56, bottom: short ? 14 : 36 };
@@ -524,14 +524,13 @@ function placeTags() {
     a.el.classList.toggle("show", show);
   }
 }
-const spotted = new THREE.Vector3(), skin = params.get("ui") ? interfaces({
-  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"),
+const spotted = new THREE.Vector3(), skin = params.has("ui") ? overlay({
+  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, relight: () => drawn?.controls?.claim?.(), lamps: (id) => offers(id).items.filter((o) => o.kind === "light"),
   get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
   redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
   project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]; },
   strayed: () => !tween && !!go.rest && (camera.position.distanceTo(go.rest.position) > 0.06 * go.rest.position.distanceTo(go.rest.target) || controls.target.distanceTo(go.rest.target) > 1),
-}, params.get("ui")) : undefined;
-if (params.has("ui")) chooser(params.get("ui"), (key) => { const to = new URLSearchParams(params); to.set("ui", key); return `?${to}`; });
+}) : undefined;
 /** Touching the map names everything for a few seconds; a minute of nothing returns it to the main floor. */
 let sleepTimer, homeTimer;
 function wake() {
@@ -578,6 +577,7 @@ function offers(id) {
 const act = {
   toggle,
   dim(id, brightness) { for (const m of entityIds(id)) set(m, { state: "on", brightness }); dirty = true; },
+  off: (id) => call("light.turn_off", id, { state: "off" }),
   restore(id, { on, level }) { for (const m of entityIds(id)) set(m, { state: on ? "on" : "off", brightness: level }); refresh(); },
   color: (id, rgb) => call("light.turn_on", id, { state: "on", rgb, segments: undefined, scene: undefined }),
   aim(id, key, value) { aim(states[id], key, value); dirty = true; return climate(id); },
@@ -823,7 +823,7 @@ function pose(time, dt) {
     drift(s, place, STILL ? posed : reduced.matches ? 0 : time);
     drifting ||= !!floors[house.rooms[roomOf[id]].floor]?.group.visible;
   });
-  if (drifting && room) tint();
+  if (drifting) { if (room) tint(); skin?.tint(); }
   for (const [id, f] of Object.entries(floors)) {
     const a = anim[id];
     f.group.position.set(a.x, a.y, a.z);
@@ -957,5 +957,5 @@ window.atlas = {
   pose(seconds) { posed = seconds; dirty = true; return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); },
   heading: () => controls.getAzimuthalAngle(), states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
   spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
-  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get streaming() { return streaming(); }, get busy() { return !!tween || streaming(); }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, kept: () => modeled.reduce((sum, m) => sum + (m.whole && m.shown === m.far ? m.whole.bytes : 0), 0), sides: () => shared.sides.value.toArray(), info: renderer.info,
+  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), named: skin?.named, lit, get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get streaming() { return streaming(); }, get busy() { return !!tween || streaming(); }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, kept: () => modeled.reduce((sum, m) => sum + (m.whole && m.shown === m.far ? m.whole.bytes : 0), 0), sides: () => shared.sides.value.toArray(), info: renderer.info,
 };
