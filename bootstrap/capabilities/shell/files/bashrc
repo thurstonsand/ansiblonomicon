@@ -21,6 +21,7 @@ tmux() (
 
 eval "$(direnv hook bash)"
 eval "$(mise completion bash)"
+eval "$(wt shell bash)"
 
 if command -v prettyping &>/dev/null; then
   alias ping='prettyping'

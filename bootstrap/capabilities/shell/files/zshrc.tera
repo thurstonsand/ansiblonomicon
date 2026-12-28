@@ -99,10 +99,10 @@ if [[ -o interactive ]]; then
 fi
 {% if vars.host_os == "darwin" %}
 eval "$(bun completions)"
-eval "$(wt shell zsh)"
 {% endif %}
 eval "$(direnv hook zsh)"
 eval "$(mise activate zsh)"
+eval "$(wt shell zsh)"
 eval "$(mise completion zsh)"
 {% if vars.host_profile == "personal" and vars.host_os == "darwin" %}
 eval "$(shp completion zsh)"

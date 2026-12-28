@@ -4,8 +4,8 @@ $ErrorActionPreference = 'Stop'
 $console = Get-Process -Id (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
 $installs = "$env:LOCALAPPDATA\mise\installs"
 
-# Roam's plugins start `sh` and `wt` by name. Git for Windows keeps sh off PATH, and
-# there wt is Windows Terminal, which would open a window.
+# Roam's plugins start `sh`, which Git for Windows keeps off PATH, and `git wt`, whose mise
+# shim would stay in a worktree's folder and keep Windows from removing it.
 $env:PATH = "$installs\github-thurstonsand-wt\latest;$env:ProgramFiles\Git\bin;$env:PATH"
 
 while (-not $console.HasExited) {
