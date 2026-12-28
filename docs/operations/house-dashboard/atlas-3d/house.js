@@ -108,6 +108,9 @@ export const SUNLIGHT = `
 uniform sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform vec3 sunDir, sunColor, skyColor; uniform float snow, wet;
 ${SCREENED}
 float softly(sampler2DShadow map, vec3 s) {
+#ifdef LEAF
+  return texture(map, s); // a leaf is too small to show how soft a shadow is
+#endif
   float sum = 0.0, texel = 1.5 / float(textureSize(map, 0).x);
   for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) sum += texture(map, vec3(s.xy + vec2(i, j) * texel, s.z));
   return sum / 25.0;

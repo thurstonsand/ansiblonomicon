@@ -27,15 +27,18 @@ float topAt(vec3 at, bool hung) {
   float top = mix(cut, mix(full, ${OUTLINE}, down), focus * inFocus);
   return mix(top, mix(well.x + 4.17, mix(full, well.x + 1.6, down), well.z), well.y);
 }
+#ifdef GROUNDS
+// the yard and the rooms are drawn by separate programs: one that can do both is too large for a graphics card to run quickly
 /** Whether what hangs on the outside of the house is behind a wall that the open room, its faces given by beside, has lowered. */
 bool sunken(vec3 at, int hungOn) {
-  if (grounds < 0.5 || hungOn < 0 || focus * (1.0 - inFocus) < 0.5 || vPos.y < ${OUTLINE}) return false;
+  if (hungOn < 0 || focus * (1.0 - inFocus) < 0.5 || vPos.y < ${OUTLINE}) return false;
   int wall = hungOn ^ 1; vec2 off = wall < 2 ? at.xz : at.zx, run = wall < 2 ? beside.zw : beside.xy;
   return sides[wall] < 0.5 && abs(off.x - beside[wall]) < 22.0 && off.y > run.x - 10.0 && off.y < run.y + 10.0;
-}`;
+}
+#endif`;
 /** Reads the room's traced light at a place in its light map: the sky with what the sun bounces, and each lamp. */
 const TRACED = `
-uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float outside, grounds, indoors, fill, aoScale, skyScale; uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform vec2 slots[${LAYERS}], zoneSlots[${ZONED}]; // where in the arrays each layer is, and how far it has faded in since it arrived
+uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float outside, indoors, fill, aoScale, skyScale; uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform vec2 slots[${LAYERS}], zoneSlots[${ZONED}]; // where in the arrays each layer is, and how far it has faded in since it arrived
 float stored(vec2 uv, int i) { vec2 s = slots[i]; if (s.y <= 0.0) return 0.0; float v = texture(light, vec3(uv, s.x)).r; return v * v * s.y; }
 #ifdef MOVES
 // a layer traced again with the door open is its \`twin\`; \`shade\` lists the layers that say what each parked car leaves of the ambient, the sky, the sky with the door open, and the lamps
@@ -57,9 +60,12 @@ vec3 blend(vec2 uv, int z) {
 }
 vec3 daylight(vec2 uv) {
 #ifdef MOVES
-  if (grounds > 0.5) { float ao = layer(uv, 0) * aoScale, wide = ajar * aired; return skyColor * (0.3 * ao + 0.7 * layer(uv, 1) * skyScale) + sunColor * mix(texture(bounce, uv).rgb, texture(bounceOpen, uv).rgb, wide); } // open ground is as bright as the yard it runs on into
+#ifdef GROUNDS
+  { float ao = layer(uv, 0) * aoScale, wide = ajar * aired; return skyColor * (0.3 * ao + 0.7 * layer(uv, 1) * skyScale) + sunColor * mix(texture(bounce, uv).rgb, texture(bounceOpen, uv).rgb, wide); } // open ground is as bright as the yard it runs on into
+#else
   float wide = ajar * aired, under = left(uv, 0), open = stored(uv, twin[1]) * twinScale[1] * wide, shut = stored(uv, 1) * (1.0 - wide), l1 = left(uv, 1), l2 = left(uv, 2), all = layer(uv, 0) * aoScale * under;
   return vec3(0.034, 0.038, 0.045) * all * fill + skyColor * indoors * fill * (0.16 * all + (shut * l1 + open * l2) * skyScale * 2.1) + sunColor * indoors * (texture(bounce, uv).rgb * l1 * (1.0 - wide) + texture(bounceOpen, uv).rgb * l2 * wide);
+#endif
 #endif
   float ao = layer(uv, 0) * aoScale;
   return vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * ((0.16 + 0.24 * outside) * ao + layer(uv, 1) * skyScale * (2.1 - 1.25 * outside)) + sunColor * indoors * texture(bounce, uv).rgb;
@@ -115,7 +121,9 @@ varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
 ${TRACED}
 ${CUTAWAY}
 ${PLANKS}
+#ifdef GROUNDS
 ${GROUND}
+#endif
 ${POLISH}
 vec3 rug(vec2 p) {
   float field = length(vec2(max(p.x - 693.0, 0.0), p.y - 282.0)), other = length(vec2(max(786.0 - p.x, 0.0), p.y - 282.0)), r = min(field, other), s = max(fwidth(r), 0.3);
@@ -125,7 +133,11 @@ vec3 rug(vec2 p) {
   c = mix(c, vec3(0.42, 0.13, 0.15), smoothstep(s, -s, r - 11.0)); c = mix(c, vec3(0.17, 0.05, 0.075), smoothstep(s, -s, r - 4.8));
   return c * mix(1.0, 0.86 + 0.28 * hash(floor(p * 1.6)), 1.0 - smoothstep(0.12, 0.4, fwidth(p.x) + fwidth(p.y)));
 }
+#ifdef GROUNDS
+float smoothNoise(vec2 p) { return drift(p); }
+#else
 float smoothNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y); }
+#endif
 float cloudy(vec2 p) { return 0.5 * smoothNoise(p) + 0.26 * smoothNoise(p * 2.1 + 7.0) + 0.15 * smoothNoise(p * 4.3 + 3.0) + 0.09 * smoothNoise(p * 9.0); }
 #ifdef CARS
 /** Grey epoxy strewn with black, white and blue flakes. */
@@ -296,6 +308,7 @@ vec4 cane(vec3 c, vec2 p) {
   vec2 q = p / 0.85, f = abs(fract(q) - 0.5) * 2.0; float s = fwidth(q.x) + fwidth(q.y), over = mod(floor(q.x) + floor(q.y), 2.0), open = step(0.56, min(f.x, f.y)) * step(s, 0.9);
   float shade = over > 0.5 ? 1.0 - 0.5 * f.x * f.x : 1.0 - 0.5 * f.y * f.y; return vec4(c * mix(shade, 0.8, clamp(s, 0.0, 1.0)), open);
 }
+#ifdef GROUNDS
 /** Weathered concrete: pebbles washed bare for 1, or the fine lines a broom leaves for 2, with stains and a paler rim where it meets the leaves. */
 vec3 concrete(vec3 c, vec2 p, float kind) {
   float s = fwidth(p.x) + fwidth(p.y), near = clamp(1.5 - (kind < 1.5 ? 2.6 : 6.0) * s, 0.0, 1.0), stain = cloudy(p * 0.021 + 5.0), blot = cloudy(p * 0.083 + 31.0);
@@ -336,6 +349,7 @@ vec3 shingled(vec3 c, vec2 p) {
   float grain = mix(0.5, 0.6 * smoothNoise(vec2(p.x * 3.4 + 2.0 * smoothNoise(p * vec2(0.5, 0.1) + 30.0 * own), p.y * 0.16 + 9.0 * own)) + 0.4 * smoothNoise(vec2(p.x * 8.0, p.y * 0.5)), near);
   return c * mix(1.0, 0.93 + 0.14 * own, clear) * mix(0.86, 1.13, grain) * (1.0 - mix(0.10, shade, clear));
 }
+#endif
 /** What colors sunlight that came through the room's stained glass. The glass is rippled, so its picture lands blurred. */
 vec3 stained(vec3 at) {
   if (stainBox.x == stainBox.y) return vec3(1.0);
@@ -355,12 +369,18 @@ vec3 behind(vec2 q) {
 void main() {
   vec3 at = vPos * 12.0;
   bool hung = finish.x > 3.5 && finish.x < 4.75;
+#ifdef GROUNDS
   bool lies = finish.x > 39.5 && finish.x < 41.5 || finish.x > 43.5 && finish.x < 45.5; // the ground and what stands far out on it stay whichever room is open
+#else
+  const bool lies = false;
+#endif
   if (!lies && vPos.y > topAt(at, hung) + (finish.x > 24.35 && finish.x < 24.45 ? 0.9 : 0.0)) discard; // a skylight's sides stand above the ceiling
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
   if (finish.x > 0.2 && finish.x < 0.275 && dot(n, eye) < 0.0) discard;
   int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : finish.x > 19.5 ? int(fract(finish.x) * 10.0 + 0.5) - 1 : -1;
+#ifdef GROUNDS
   if (sunken(at, hungOn)) discard;
+#endif
   if (hungOn >= 0 && vPos.y > mix(roof.x / 12.0, ${OUTLINE}, (1.0 - sides[hungOn]) * focus * inFocus)) discard;
   if (finish.x > 0.235 && finish.x < 0.245 && min(sides.y, sides.w) < 0.99 && max(focus * inFocus, well.y * well.z) > 0.0) discard;
   // the eaves over an open deck fade out as the viewer comes to look straight down
@@ -371,12 +391,15 @@ void main() {
   if (finish.x > 32.5 && finish.x < 39.5) base = finish.x > 33.6 ? epoxy(albedo, at.xz) : albedo;
   else
 #endif
+#ifdef GROUNDS
   if (finish.x > 39.5) {
     base = finish.x < 40.5 ? ground(vWorld.xz) : finish.x < 41.5 ? concrete(albedo, at.xz, finish.y) : finish.x < 43.5 ? timber(albedo, at, n, 0.0) : finish.x < 44.5 ? timber(albedo, at, n, 1.0) : finish.x < 45.5 ? albedo * (0.86 + 0.28 * cloudy(at.xz * 0.3 + at.y * 0.2)) : finish.x < 46.5 ? cladding(albedo, face) : shingled(albedo, face);
     float open = 1.0 - step(614.0, at.x) * step(at.x, 744.0) * (1.0 - smoothstep(716.0, 734.0, at.z + 9.0 * (smoothNoise(at.xz * 0.3) - 0.5))); // the eaves keep the doorstep dry
     float lying = snow * open * smoothstep(0.35, 0.75, n.y); base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), lying);
     if (finish.x > 40.5) shine = 0.5 * skyColor * wet * open * step(0.5, n.y) * (1.0 - snow) * pow(1.0 - abs(dot(n, eye)), 3.0);
-  } else if (finish.x > 29.5) base = vented(albedo, at);
+  }
+#else
+  if (finish.x > 29.5) base = vented(albedo, at);
   else if (finish.x > 28.5) base = albedo;
   else if (finish.x > 26.5) { // out in the weather
     base = finish.x > 27.5 ? weathered(albedo, at, finish.y) : decking(albedo, at.xz);
@@ -413,6 +436,7 @@ void main() {
   } else if (finish.x > 2.5) base = n.y > 0.7 ? slab(albedo, at.xz) : albedo;
   else if (finish.x > 1.5) base = rug(at.xz);
   else if (finish.x > 0.5) base = planks(albedo, laid(vPos.xz));
+#endif
   vec3 sheen = vec3(0.0);
   float sun = dot(n, sunDir) <= 0.0 || sunColor.r < 0.002 ? 0.0 : dot(n, sunDir) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
   vec3 lit = sunColor * sun * (sun > 0.0 ? stained(at) * screened(vWorld) : vec3(1.0));
@@ -432,7 +456,9 @@ void main() {
   }
 #endif
   float k = mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y * smoothstep(0.2, 1.0, vPos.y / max(well.x, 0.1)));
-  if (grounds > 0.5) k = dim;
+#ifdef GROUNDS
+  k = dim;
+#endif
   vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`;
@@ -440,7 +466,7 @@ void main() {
 /** Glass is left out of the light map and drawn over the room: clear panes and globes that show mostly at their rims, and stained glass lit by the sky behind it. */
 const glassFragment = `
 precision highp float;
-uniform float fill, indoors, grounds, opacity, dim; uniform vec3 skyColor, sunColor, sunDir; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane;
+uniform float fill, indoors, opacity, dim; uniform vec3 skyColor, sunColor, sunDir; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane;
 uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}], zoneColor[${ZONED * 5}];
 varying vec3 vPos, vNormal, vEye, albedo, finish;
 ${CUTAWAY}${SCREENED}
@@ -471,9 +497,15 @@ vec3 crystal(vec3 n, vec3 eye) {
 }
 void main() {
   vec3 at = vPos * 12.0;
+#ifdef GROUNDS
   bool wire = finish.z > 2.5 && finish.z < 3.5; // on the fence, which stays whichever room is open
+#else
+  const bool wire = false;
+#endif
   if (!wire && vPos.y > topAt(at, false)) discard;
+#ifdef GROUNDS
   if (sunken(at, int(-finish.y + 0.5) - 1)) discard;
+#endif
   if (finish.y < -0.5 && vPos.y > mix(roof.x / 12.0, ${OUTLINE}, (1.0 - sides[int(-finish.y - 0.5)]) * focus * inFocus)) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), lamp = vec3(0.0), spark = vec3(0.0), within = vec3(0.0);
   if (dot(n, eye) < 0.0) n = -n;
@@ -507,6 +539,7 @@ void main() {
     float f = fresnel(dot(n, eye), 0.05); a = 1.0 - (1.0 - finish.x) * (1.0 - f);
     c = (albedo * probed(1) * 0.35 * finish.x + mirrored(at, reflect(-eye, n)) * f) / a;
 #endif
+#ifdef GROUNDS
   } else if (finish.z > 3.5) { // a window seen from the yard: shutters behind it for 4, the dark of the room for 5 and leaded panes for 6. It mirrors the sky over a ragged line of trees, and shows the glow of whatever burns behind it
     vec3 way = reflect(-eye, n), out_ = normalize(vNormal), glow = vec3(0.0); float turn = atan(way.z, way.x), wood = 0.6 * ripple(vec2(turn * 14.0, 1.0)) + 0.4 * ripple(vec2(turn * 47.0, way.y * 9.0)), square = 0.10 + 0.9 * rim;
     vec2 up2 = vec2(turn * 34.0, way.y * 15.0) + 1.6 * vec2(ripple(vec2(turn * 15.0, way.y * 12.0)), ripple(vec2(turn * 17.0 + 9.0, way.y * 11.0))); float limbs = max(smoothstep(0.07, 0.0, abs(ripple(up2) - 0.5)), 0.7 * smoothstep(0.12, 0.02, abs(ripple(up2 * 2.3 + 5.0) - 0.5))) * smoothstep(0.95, 0.45, way.y); // bare limbs over the tree line
@@ -517,6 +550,7 @@ void main() {
     else if (finish.z < 5.5) c = seen * (0.42 + 0.58 * rim) + glow * vec3(0.55, 0.45, 0.34);
     else { vec2 q = vec2((abs(out_.x) > 0.5 ? at.z : at.x) / 6.1, at.y / 9.0), f = abs(fract(q + 0.5 * floor(mod(q.yx, 2.0))) - 0.5); float lead = 1.0 - smoothstep(0.03, 0.05 + fwidth(q.x) + fwidth(q.y), min(abs(f.x + f.y - 0.5), min(f.x, 0.5 - f.y))); c = mix(vec3(0.62, 0.66, 0.64) * (skyColor * 0.34 + glow * 1.4) + seen * 0.25, skyColor * 0.10, 0.75 * lead); }
     a = 1.0;
+#endif
   } else if (finish.z > 1.5) { // a window screen: its threads cover more of the view the more it is seen along, and up close they can be told apart
     vec2 q = (abs(n.x) > 0.5 ? at.zy : at.xy) / (wire ? vec2(2.0, 4.0) : vec2(0.5)), w = fwidth(q), gap = abs(fract(q) - 0.5) * 2.0, thread = smoothstep(vec2(0.5) - w, vec2(0.8) + w, gap);
     a = 1.0 - pow(1.0 - finish.x, 1.0 / max(0.3, dot(n, eye)));
@@ -528,7 +562,11 @@ void main() {
     a = clamp(a + 0.5 * max(spark.r, spark.g) , 0.0, 0.95);
     if (finish.z > 0.5) { float core = pow(dot(n, eye), 7.0); c += within * mix(albedo * vec3(1.7, 1.2, 0.95), vec3(1.5), core); a = max(a, min(1.0, within.r) * mix(0.55, 0.05, core)); a = min(0.95, a * feather); c *= feather; } // a globe glows with the bulb inside it, in its own color toward the rim
   }
-  c = 1.0 - exp(-c * (grounds > 0.5 ? dim : mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y)) * 1.35);
+#ifdef GROUNDS
+  c = 1.0 - exp(-c * dim * 1.35);
+#else
+  c = 1.0 - exp(-c * mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y) * 1.35);
+#endif
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
 }`;
 
@@ -651,11 +689,11 @@ export async function loadRoom(meta, id, room, tree) {
         ...floorUniforms, light: { value: far.light.texture }, slots: { value: far.light.slots }, shares: { value: far.shares.texture }, zoneSlots: { value: far.shares.slots }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, ridge: { value: meta.roof[4] ?? 0 }, ridgeFrom: { value: meta.roof[5] ?? -1e6 }, crown: { value: meta.crown ?? 5.6 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus, well: { value: new THREE.Vector4((meta.rise ?? 0) / 12, 0, 0, 1) },
         roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, lamps: { value: 0 }, on: { value: new Int32Array(MAX) }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
         stain: { value: stain ?? null }, stainBox: { value: new THREE.Vector4(...(meta.stain?.box ?? [0, 0, 0, 0])) }, stainPlane: { value: new THREE.Vector2(...(meta.stain?.plane ?? [0, 0])) },
-        aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale }, outside: { value: +!!meta.outdoors }, grounds: { value: +!!meta.grounds },
+        aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale }, outside: { value: +!!meta.outdoors },
         ...(meta.outdoors && { indoors: { value: 1 } }), // seen by the same eye as the yard round it, not one used to a room
         ...(meta.grounds && { opacity: { value: 1 } }), // it comes and goes with the yard
       };
-      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
+      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
       const index = (id) => layers.get(id)?.index ?? -1;
       if (meta.motion) {
         const pads = (make) => Array.from({ length: LAYERS }, (_, i) => make(meta.layers[i]?.id));
@@ -675,6 +713,7 @@ export async function loadRoom(meta, id, room, tree) {
         });
       }
       const mesh = new THREE.Mesh(far.surface, solid(uniforms));
+      if (meta.grounds) mesh.renderOrder = 0.5; // after what stands in front of it, which hides most of it
       this.panes = new THREE.Mesh(far.panes, clear(uniforms));
       this.panes.renderOrder = 4;
       mesh.add(this.panes);

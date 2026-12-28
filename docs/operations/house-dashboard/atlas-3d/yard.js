@@ -23,15 +23,25 @@ void main() {
     vec3 way = target - cameraPosition; float far = length(way); way /= far; vAbove = p.y - stem.y; vHides = 0.0;
     for (float k = 0.0; k < 1.01; k += 0.2) {
       vec3 to = stem.xyz + vec3(0.0, stem.w * k, 0.0) - cameraPosition; float t = dot(to, way), off = max(0.0, length(to - way * t) - 0.2 * k * stem.w);
-      vHides = max(vHides, (1.0 - smoothstep(far - 6.0, far - 4.0, t)) * (1.0 - smoothstep(0.98, 1.02, off / max(t, 1.0) / min(0.42, 34.0 / far))));
+      vHides = max(vHides, (1.0 - smoothstep(far - 6.0, far - 4.0, t)) * (1.0 - smoothstep(0.98, 1.02, off / max(t, 1.0) / min(0.8, 40.0 / far))));
     }
   #endif
 }`;
+/** Random numbers in a picture: reading one, or a smooth blend of four, takes a card far less time than working them out, and the ground needs dozens at every spot. */
+const NOISE = `
+uniform sampler2D noise;
+float toss(vec2 p) { return texelFetch(noise, ivec2(floor(p)) & 255, 0).r; }
+float drift(vec2 p) { vec2 i = floor(p), f = fract(p); return textureLod(noise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r; }`;
+function noise() {
+  let s = 90001;
+  const texture = new THREE.DataTexture(Uint8Array.from({ length: 65536 }, () => (s = (s * 16807) % 2147483647) >> 23), 256, 256, THREE.RedFormat);
+  Object.assign(texture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
+  return texture;
+}
 /** What the land is covered with at a place, in feet: leaves, bark mulch and grass where the lot is his, each drawn from what lies on it, and the painted picture everywhere else. The front yard's modeled ground uses it too. */
 export const GROUND = `
 uniform sampler2D paint, coverAll, coverNear; uniform vec4 extent, nearBox; uniform vec2 season; // season: how freshly the leaves have fallen, and how green the grass is
-float toss(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float drift(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(toss(i), toss(i + vec2(1.0, 0.0)), f.x), mix(toss(i + vec2(0.0, 1.0)), toss(i + 1.0), f.x), f.y); }
+${NOISE}
 /** One layer of fallen oak leaves, at most one to a square of size inches: its color, and how much of it covers what is under. */
 vec4 fallen(vec2 p, float size, float share, float layer) {
   vec4 top = vec4(0.0); vec2 q = p / size + layer * 13.7, id = floor(q); float h = toss(id + layer), k = toss(id + layer + 9.1);
@@ -64,7 +74,11 @@ vec3 ground(vec2 p) {
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
+#ifdef LAND
 ${GROUND}
+#else
+${NOISE}
+#endif
 uniform sampler2DArray maps; uniform vec4 grid; uniform float dayLayer, opacity, dim, reach; uniform vec2 center;
 varying vec3 vColor, vWorld, vN; varying float vPainted;
 #ifdef TREE
@@ -79,6 +93,7 @@ void main() {
     if (!gl_FrontFacing) { n = vec3(0.0, 1.0, 0.0); albedo = vec3(0.30, 0.21, 0.13); } // the cut end
     else { float turn = atan(n.z, n.x) * 5.0; albedo *= 0.62 + 0.75 * drift(vec2(turn * 1.7, vWorld.y * 0.9) + 0.8 * drift(vec2(turn, vWorld.y * 2.0))) * mix(1.0, 0.6 + 0.8 * drift(vec2(turn * 5.0, vWorld.y * 5.0)), clamp(1.5 - 9.0 * fwidth(vWorld.y), 0.0, 1.0)); }
   #endif
+#ifdef LAND
   if (vPainted > 0.5) {
     vec2 uv = (vWorld.xz - grid.xy) / grid.zw;
     if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
@@ -87,6 +102,7 @@ void main() {
     }
     albedo = ground(vWorld.xz);
   }
+#endif
   float lying = snow * smoothstep(0.35, 0.75, n.y);
   albedo = mix(albedo * (1.0 - 0.38 * wet * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), lying);
   #ifdef LEAF
@@ -135,9 +151,9 @@ export class Yard {
     };
     /** What the front yard's own ground needs to be drawn like the rest. */
     const { near } = data, summer = [0, 0, 0.15, 0.6, 0.9, 1, 1, 1, 0.85, 0.5, 0.15, 0][month], leaves = [0.9, 0.8, 0.6, 0.3, 0.1, 0, 0, 0, 0.1, 0.55, 1, 1][month];
-    this.cover = { paint: this.uniforms.paint, extent: this.uniforms.extent, coverAll: { value: null }, coverNear: { value: null }, nearBox: { value: new THREE.Vector4(near.x, near.z, near.w - 1, near.d - 1) }, season: { value: new THREE.Vector2(leaves, summer) } };
+    this.cover = { noise: { value: noise() }, paint: this.uniforms.paint, extent: this.uniforms.extent, coverAll: { value: null }, coverNear: { value: null }, nearBox: { value: new THREE.Vector4(near.x, near.z, near.w - 1, near.d - 1) }, season: { value: new THREE.Vector2(leaves, summer) } };
     Object.assign(this.uniforms, this.cover, { target: { value: new THREE.Vector3() } });
-    const surface = (defines = {}) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, defines, transparent: true, premultipliedAlpha: true, side: defines.LEAF || defines.TREE ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }), material = surface();
+    const surface = (defines = {}) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, defines, transparent: true, premultipliedAlpha: true, side: defines.LEAF || defines.TREE ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }), material = surface({ LAND: 1 });
     const trees = this.scatter();
     this.uniforms.paint.value = this.paint(trees);
     this.cover.coverAll.value = this.covered(data.x, data.z, data.size, data.size, 512);
@@ -154,7 +170,7 @@ export class Yard {
     land.setIndex(Array.from({ length: corners.length / 3 }, (_, i) => [...corners.slice(i * 3, i * 3 + 3)]).filter((t) => t.some(seen)).flat());
     const parts = [tint(land, null)];
     for (const b of data.buildings) parts.push(...this.neighbor(b));
-    this.group.add(new THREE.Mesh(mergeGeometries(parts), material));
+    this.group.add(Object.assign(new THREE.Mesh(mergeGeometries(parts), material), { renderOrder: 0.6 })); // last, so what stands on it has already hidden most of it
 
     this.stands = [];
     for (const t of trees) {
@@ -163,7 +179,7 @@ export class Yard {
       t.round = new THREE.Sphere(new THREE.Vector3(t.x, y + t.h / 2, t.z), 0.75 * t.h);
       t.matrix = new THREE.Matrix4().compose(new THREE.Vector3(t.x, y - 0.3, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.turn), new THREE.Vector3(t.h * t.wide, t.h, t.h * t.wide));
     }
-    const kinds = { leaves: surface({ LEAF: 1 }), wood: material, tree: surface({ TREE: 1, BARK: 1 }), canopy: surface({ TREE: 1, LEAF: 1 }) };
+    const kinds = { leaves: surface({ LEAF: 1 }), wood: surface(), tree: surface({ TREE: 1, BARK: 1 }), canopy: surface({ TREE: 1, LEAF: 1 }) };
     for (const [kind, { bark, leaves }] of Object.entries(wood(month))) {
       const some = trees.filter((t) => t.kind === kind);
       for (const [geometry, drawn] of [[bark, kinds.tree], [leaves, kinds.canopy]]) if (geometry) {
