@@ -165,26 +165,8 @@ for (const id of ["basement", "main", "second"]) {
       ao[j * gw + i] = 255 * (1 - Math.min(1, (s / t) * 1.5));
     }
   layers.push(ao);
-  const jitter = [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]];
-  for (const f of fixtures.filter((f) => /^(light|media_player)\./.test(f.entity))) {
-    const map = new Uint8Array(gw * gh);
-    const spots = jitter.map(([a, b]) => [f.x + a, f.y + b]).filter(([a, b]) => !solid(a, b));
-    if (!spots.length && f.entity.startsWith("media_player.")) for (let a = 0; a < 6.28; a += 0.4) if (!solid(f.x + 12 * Math.cos(a), f.y + 12 * Math.sin(a))) spots.push([f.x + 12 * Math.cos(a), f.y + 12 * Math.sin(a)]);
-    if (!spots.length) throw new Error(`${f.entity} sits inside a wall`);
-    for (let j = 0; j < gh; j++)
-      for (let i = 0; i < gw; i++) {
-        const tx = x0 + (i + 0.5) * CELL, ty = y0 + (j + 0.5) * CELL;
-        let hit = 0;
-        for (const [ox, oy] of spots) {
-          const d = Math.hypot(tx - ox, ty - oy), n = Math.ceil(d / 2);
-          let open = 1;
-          for (let k = 1; k < n; k++) if (solid(ox + ((tx - ox) * k) / n, oy + ((ty - oy) * k) / n)) { open = 0; break; }
-          hit += open;
-        }
-        map[j * gw + i] = (255 * hit) / spots.length;
-      }
-    f.layer = layers.push(map) - 1;
-  }
+  // where each lamp shines is traced by patch-house.mjs, once it stands where the scans found it
+  for (const f of fixtures.filter((f) => /^(light|media_player)\./.test(f.entity))) f.layer = layers.push(new Uint8Array(gw * gh)) - 1;
   // Daylight: 255 outdoors, and indoors the share of sky each window sends to that spot.
   const inside = [...sheet.rooms.filter((r) => !card.floors.find((f) => f.id === id).rooms.find((q) => q.id === ROOMS[id][r.name])?.outdoor).map((r) => [r.x, r.y, r.w, r.h]), ...VOIDS[id]].map(rect);
   const panes = [];

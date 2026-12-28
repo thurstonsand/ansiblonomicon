@@ -1,4 +1,4 @@
-// Writes dist/house.json: the measured plan, corrected by what each modeled room's scan showed. Every file in rooms/ is one modeled room and says what it changes.
+// Writes dist/house.json: the measured plan, corrected by what each modeled room's scan showed, and draws in dist/light.bin where each lamp shines from there. Every file in rooms/ is one modeled room and says what it changes.
 import fs from "node:fs";
 const file = "dist/house.json", house = JSON.parse(fs.readFileSync("model/house-before.json"));
 /** Replaces each listed rectangle, found by its first two numbers, and fails when the plan no longer has it. */
@@ -75,3 +75,31 @@ for (const [id, e] of Object.entries(house.entities)) {
   if (!e.dims && id.includes("floor_lamp")) e.rgb = [255, 221, 176];
 }
 fs.writeFileSync(file, JSON.stringify(house));
+
+// Where each lamp shines on the plain floors and decks: from spots across its shade, past the walls and the outside doors, which stand shut. Windows are gaps between walls.
+const light = fs.readFileSync("dist/light.bin"), SPOTS = [[0, 0], ...[3, 6].flatMap((r) => Array.from({ length: 8 }, (_, i) => [r * Math.cos((i + r / 6) * Math.PI / 4), r * Math.sin((i + r / 6) * Math.PI / 4)]))];
+for (const { walls, doors, fixtures, grid } of house.floors) {
+  const { cell } = house, blocks = [...walls, ...doors.map(([a, b, c, d]) => [Math.min(a, c) - 1, Math.min(b, d) - 1, Math.abs(c - a) + 2, Math.abs(d - b) + 2])];
+  const solid = (x, y) => blocks.some(([a, b, w, h]) => x > a && y > b && x < a + w && y < b + h);
+  const n = blocks.length, [left, top, right, foot] = [([x]) => x, ([, y]) => y, ([x, , w]) => x + w, ([, y, , h]) => y + h].map((of) => Float64Array.from(blocks, of));
+  /** Whether a block stands between two points. */
+  const blocked = (ax, ay, bx, by) => {
+    const u = 1 / (bx - ax || 1e-9), v = 1 / (by - ay || 1e-9);
+    for (let i = 0; i < n; i++) {
+      const p = (left[i] - ax) * u, q = (right[i] - ax) * u, r = (top[i] - ay) * v, s = (foot[i] - ay) * v;
+      if (Math.max(0, Math.min(p, q), Math.min(r, s)) < Math.min(1, Math.max(p, q), Math.max(r, s))) return true;
+    }
+    return false;
+  };
+  for (const f of fixtures.filter((f) => f.layer >= 0)) {
+    const spots = SPOTS.map(([a, b]) => [f.x + a, f.y + b]).filter(([a, b]) => !solid(a, b) && !blocked(f.x, f.y, a, b));
+    if (!spots.length) throw new Error(`${f.entity} sits inside a wall`);
+    for (let j = 0; j < grid.h; j++) for (let i = 0; i < grid.w; i++) {
+      const x = grid.x + (i + 0.5) * cell, y = grid.y + (j + 0.5) * cell;
+      let seen = 0;
+      for (const [a, b] of spots) if (!blocked(a, b, x, y)) seen++;
+      light[grid.offset + (f.layer * grid.h + j) * grid.w + i] = (255 * seen) / spots.length;
+    }
+  }
+}
+fs.writeFileSync("dist/light.bin", light);
