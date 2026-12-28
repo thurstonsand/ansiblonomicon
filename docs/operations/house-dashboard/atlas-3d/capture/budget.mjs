@@ -19,7 +19,7 @@ export default async ({ open, run }) => {
   const needs = (r, version) => { const m = packed.rooms[r], v = m[version], shut = m.layers.map((l, i) => [l, v.layers[i]]).filter(([l]) => !/:open$|^trash:/.test(l.id)); return [v.mesh, ...shut.map(([, file]) => file), ...v.zones, ...m.sun.at.map((s) => s[version]).sort((a, b) => sizes.get(b) - sizes.get(a)).slice(0, 4)]; };
   // the page opens with the main floor; pets and the other floors' rooms follow
   const MAIN = ROOMS.filter((r) => rooms[r].floor === "main"), REST = ROOMS.filter((r) => !MAIN.includes(r));
-  download("page", "first load MB", MAIN.flatMap((r) => needs(r, "far")), ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "unpack.js", "packed/rooms.json", "house.json", "yard.json", "light.bin", "fan.glb", "tree/far.glb"]);
+  download("page", "first load MB", MAIN.flatMap((r) => needs(r, "far")), ["index.html", ...fs.readdirSync("dist").filter((f) => /\.(br|woff2)$/.test(f)), "light.bin", "fan.glb", "tree/far.glb"]);
   download("page", "afterwards MB", [...Object.values(packed.pets).map((p) => p.far), ...Object.values(packed.coats).flatMap((c) => c.far), ...REST.flatMap((r) => needs(r, "far"))]);
   for (const r of OPEN) download(r, "open room MB", [...ROOMS.filter((q) => home(q) === r).flatMap((q) => needs(q, "full")), ...Object.entries(packed.haunts).filter(([, at]) => at === r).flatMap(([pet]) => [packed.pets[pet].full, ...packed.coats[pet.split("-")[0]].full])], r === "breakfast_nook" ? ["tree/full.glb"] : []);
   if (over) process.exitCode = 1;

@@ -26,7 +26,7 @@ Products Thurston has identified:
 2. **Look up real products.** Use the maker's dimensions for anything recognizable, and check them against the scan.
 3. **Model it clean.** Photos and scans are for measuring and interpretation only. Leave out clutter, cables, laundry, packages, people and anything Thurston says to skip; keep what gives the room its character. Never publish or commit photos, scans or renders of scans.
 4. **Draft.** `node patch-house.mjs`, `sh bake-remote.sh ROOM 1024 32 --few` (about 35 s), `node pack.mjs`, `sh build.sh`, then look at it with `ROOM=ROOM ONLY=open,… node capture/shot.mjs shots ./rooms.mjs`. Put each picture beside the photo taken from the same spot and fix what differs.
-5. **Full bake.** `sh bake-remote.sh ROOM 1536 1024`, then `node pack.mjs`. The log's `texel inches` should be 0.5 or less; raise the size to 2048 when it is not. Full bakes from all checkouts wait their turn on the MacBook, so one can take much longer than its own 10 minutes. Bake in full only when the drafts are right.
+5. **Full bake.** `sh bake-remote.sh ROOM 1536 1024`, then `node pack.mjs` and `sh build.sh`. The log's `texel inches` should be 0.5 or less; raise the size to 2048 when it is not. Full bakes from all checkouts wait their turn on the MacBook, so one can take much longer than its own 10 minutes. Bake in full only when the drafts are right.
 6. **Check** with `checks`, `detail`, `fans`, `scenes`, `controls` and `budget`, one at a time, commit on your branch, and report.
 
 Serve your checkout with `amp orb service start atlas-ROOM --command './serve.sh' --portal` from the app folder. Never run two captures from one checkout at once, or a capture beside the bake that is replacing its files.

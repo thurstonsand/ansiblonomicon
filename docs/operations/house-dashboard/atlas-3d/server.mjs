@@ -7,7 +7,7 @@ import zlib from "node:zlib";
 const { HA_TOKEN, PORT } = process.env, root = path.resolve("dist");
 if (!HA_TOKEN || !PORT) throw new Error("HA_TOKEN and PORT are required");
 const { lat, lon } = JSON.parse(fs.readFileSync("site/home.json"));
-const TYPES = { ".webp": "image/webp", ".woff2": "font/woff2", ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".bin": "application/octet-stream" };
+const TYPES = { ".webp": "image/webp", ".woff2": "font/woff2", ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json" };
 async function state(entity) {
   const r = await fetch(`https://ha.thurstons.house/api/states/${entity}`, { headers: { Authorization: `Bearer ${HA_TOKEN}` }, signal: AbortSignal.timeout(10000) });
   if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
@@ -59,7 +59,7 @@ function live(offer, res) {
     else if (m.event?.type === "answer") res.write(`${JSON.stringify({ answer: m.event.answer })}\n`);
   };
 }
-http.createServer(async (req, res) => {
+http.createServer({ keepAliveTimeout: 65000 }, async (req, res) => {
   const { pathname, searchParams } = new URL(req.url, "http://x");
   if (req.method === "POST" && pathname === "/porch/live") {
     let offer = "";
@@ -83,8 +83,8 @@ http.createServer(async (req, res) => {
     } catch (error) { console.error(error); res.writeHead(502).end(); }
     return;
   }
-  // names in packed/ are made from the contents, so what one stands for never changes
-  if (/^\/packed\/[0-9a-f]{12}\.\w+$/.test(pathname)) {
+  // these names are made from the contents, so what one stands for never changes
+  if (/^\/(packed\/)?[0-9a-f]{12}\.\w+$/.test(pathname)) {
     const plain = path.join(root, pathname), squeezed = fs.existsSync(`${plain}.br`), file = squeezed ? `${plain}.br` : plain;
     if (!fs.existsSync(file)) return res.writeHead(404).end();
     res.writeHead(200, { "content-type": TYPES[path.extname(plain)] ?? "application/octet-stream", "content-length": fs.statSync(file).size, "cache-control": "public, max-age=31536000, immutable", ...(squeezed && { "content-encoding": "br" }) });

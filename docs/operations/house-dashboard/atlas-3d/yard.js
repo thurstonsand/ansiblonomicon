@@ -59,11 +59,10 @@ const fromLine = (line, x, z) => Math.min(...line.slice(1).map(([bx, bz], i) => 
 }));
 
 export class Yard {
-  constructor(data, main, shared, month) {
+  constructor(data, month) {
     this.data = data;
     this.group = new THREE.Group();
     this.uniforms = {
-      ...shared, maps: main.uniforms.maps, grid: main.uniforms.grid, dayLayer: main.uniforms.dayLayer,
       paint: { value: null }, opacity: { value: 1 }, dim: { value: 1 }, reach: { value: REACH }, center: { value: CENTER }, extent: { value: new THREE.Vector4(data.x, data.z, data.size, data.size) },
     };
     const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true });
@@ -94,6 +93,9 @@ export class Yard {
       this.group.add(mesh);
     }
   }
+
+  /** Gives it the sky and the main floor, whose map says where the house stands. */
+  join({ uniforms: { maps, grid, dayLayer } }, shared) { Object.assign(this.uniforms, shared, { maps, grid, dayLayer }); }
 
   heightAt(x, z) {
     const { data: d } = this, a = Math.min(d.n - 1.001, Math.max(0, (x - d.x) / d.step)), b = Math.min(d.n - 1.001, Math.max(0, (z - d.z) / d.step));

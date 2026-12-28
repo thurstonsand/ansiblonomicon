@@ -26,7 +26,7 @@ const COUNT = () => {
 export default async ({ run, send, sleep, on, logs }) => {
   const link = LINKS[LINK], open = new Set(); let bytes = 0, busy = Date.now();
   // the worker's own script starts in the page and ends outside it
-  on("Network.requestWillBeSent", ({ requestId, request }) => { if (!request.url.endsWith("unpack.js")) open.add(requestId); busy = Date.now(); });
+  on("Network.requestWillBeSent", ({ requestId, request }) => { if (!request.url.endsWith(".js")) open.add(requestId); busy = Date.now(); });
   for (const end of ["loadingFinished", "loadingFailed"]) on(`Network.${end}`, ({ requestId, encodedDataLength = 0 }) => { bytes += encodedDataLength; open.delete(requestId); busy = Date.now(); });
   const quiet = async (still = 1500) => { for (const from = Date.now(); open.size > 0 || Date.now() - busy < still;) { if (Date.now() - from > 240000) throw new Error("network never went quiet"); await sleep(50); } };
   const MB = (v) => +(v / 1e6).toFixed(1), memory = async () => { await send("HeapProfiler.collectGarbage"); const { result } = await send("Runtime.getHeapUsage"), h = JSON.parse(await run("JSON.stringify({ t: held.textures, b: held.buffers, p: held.peak })")); return { textures: MB(h.t), meshes: MB(h.b), peak: MB(h.p), script: MB(result.usedSize + (result.backingStorageSize ?? 0)) }; };

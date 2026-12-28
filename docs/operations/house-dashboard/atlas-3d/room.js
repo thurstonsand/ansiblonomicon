@@ -472,9 +472,9 @@ const REFLECTED = {
 };
 
 /** Ceiling fans differ in blade count, span and downrod, so each is put together from the same modeled parts. Lengths are in inches. */
-export async function loadFans() {
+export async function loadFans(file) {
   const parts = {}, inch = 1 / 0.0254 / 12;
-  (await new GLTFLoader().loadAsync("fan.glb")).scene.traverse((o) => { if (o.isMesh) { o.updateWorldMatrix(true, false); parts[o.name] = paint(o.geometry.applyMatrix4(o.matrixWorld).scale(inch, inch, inch), o.material.color); } });
+  (await new GLTFLoader().loadAsync(`packed/${file}`)).scene.traverse((o) => { if (o.isMesh) { o.updateWorldMatrix(true, false); parts[o.name] = paint(o.geometry.applyMatrix4(o.matrixWorld).scale(inch, inch, inch), o.material.color); } });
   return ({ style, blades, span, rod }) => {
     const root = 8.5 / 12, stretch = (span / 24 - root) / (30 / 12 - root), part = (name) => parts[`${style}_${name}`], blade = part("blade").clone(), p = blade.attributes.position;
     for (let i = 0; i < p.count; i++) p.setX(i, root + (p.getX(i) - root) * stretch);

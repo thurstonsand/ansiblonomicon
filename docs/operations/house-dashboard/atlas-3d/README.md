@@ -11,13 +11,13 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 | Step                                     | Command                                | Writes                                                        |
 | ---------------------------------------- | -------------------------------------- | ------------------------------------------------------------- |
 | Measure the plans, light the plain rooms | `HA_TOKEN=… node bake.mjs`             | `model/house-before.json`, `dist/light.bin`, `dist/yard.json` |
-| Apply what the scan and photos corrected | `node patch-house.mjs`                 | `dist/house.json`                                             |
+| Apply what the scan and photos corrected | `node patch-house.mjs`                 | `dist/house.json`, the lamps in `dist/light.bin`              |
 | Build the ceiling fan parts              | `tools/bpy/bin/python model/fan.py`    | `dist/fan.glb`                                                |
 | Build the Christmas tree                 | `tools/bpy/bin/python model/tree.py`   | `dist/tree/`                                                  |
 | Draft of a room, about 35 s              | `sh bake-remote.sh ROOM 1024 48 --few` | `dist/ROOM/`, two sun positions                               |
 | Final bake, about 10 min                 | `sh bake-remote.sh ROOM 1536 1024`     | `dist/ROOM/`, 57 sun positions                                |
 | Pack what the page fetches               | `node pack.mjs`                        | `dist/packed/`                                                |
-| Bundle the page                          | `sh build.sh`                          | `dist/app.bundle.js`                                          |
+| Bundle the page                          | `sh build.sh`                          | `dist/index.html` and the scripts it names                    |
 | Serve it                                 | `PORT=… ./serve.sh`                    |                                                               |
 
 `bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout, sharing the Python in `~/scratch/atlas-bake/venv`. Full bakes take turns; drafts do not wait. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
@@ -46,11 +46,15 @@ The page opens as soon as the main floor's rooms are in, then fetches the other 
 
 A phone closes a page that holds about 1.5 GB, so the page fetches and keeps only what the moment needs.
 
-- `pack.mjs` turns bakes into `dist/packed/`: merged meshes in meshoptimizer's coding, and one file per layer of light. It also works out ahead what the page would otherwise read from the light maps, such as the light round a pet. Names come from the contents, so browsers keep the files for good. Nothing in it lowers quality; positions are rounded to a hundredth of an inch.
+- `pack.mjs` turns bakes into `dist/packed/`: merged meshes in meshoptimizer's coding, and one file per layer of light. It also works out ahead what the page would otherwise read from the light maps, such as the light round a pet. Names come from the contents, so browsers keep the files for good. `build.sh` names the scripts the same way and puts `rooms.json`, the plan and the yard inside the page's own, so run it after every pack. Nothing in it lowers quality; positions are rounded to a hundredth of an inch.
 - `stream.js` fetches those files, has `unpack.js` undo them in a worker, and hands them to the graphics card a few milliseconds per frame.
 - `Detail` in `room.js` asks for layers by what is lit. A lamp's layer arrives when it is first switched on and fades in; the garage's open-door layers wait until the door moves. Lamps of the open room are fetched into the browser's cache ahead of time.
 - Bounced sunlight is blended from the four nearest traced positions once per six minutes of sun, a band at a time. At night none of it is fetched.
 - `dress()` in `app.js` starts fetching a room at the tap and shows it once its mesh, lit lamps and sun are ready. Closed rooms keep their full version until `KEEP` bytes are used up; then those closed longest ago go. Pets' full coats go with the room they are in.
+
+A repeat visit asks the network for nothing before it draws: the files are kept, and the page starts from the last weather it saw and corrects it a moment later. Home Assistant lets browsers keep what is in `/local`, but its iPhone app has no service worker. The preview's portal forbids keeping anything, so there `sw.js` keeps the page and its files instead; it belongs to the preview only. After a new build it reloads the page once.
+
+Judge speed in WebKit, not Chromium. Safari compiles a shader when something is first drawn with it, up to half a second each, so `warm()` in `app.js` draws once with each while nobody is touching the page. Safari keeps them for later visits. Every visit to the preview adds how long the house took to appear to `bench.log`.
 
 ## Lights that show several colors
 

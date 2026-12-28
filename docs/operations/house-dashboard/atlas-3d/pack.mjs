@@ -240,6 +240,7 @@ await Promise.all(Object.keys(house.modeled).map(async (id) => {
   const suns = async (grid) => grid && { ...grid, at: await Promise.all(grid.at.map(async ({ file, ...at }) => ({ ...at, far: await put(fs.readFileSync(`dist/${id}/sun/far/${file}`), "webp"), full: await put(fs.readFileSync(`dist/${id}/sun/${file}`), "webp") }))) };
   rooms[id] = { ...meta, ...versions, sun: await suns(meta.sun), sunOpen: await suns(meta.sunOpen), near, ...(meta.stain && { stain: { ...meta.stain, image: await put(fs.readFileSync(`dist/${id}/${meta.stain.image}`), "webp") } }) };
 }));
-fs.writeFileSync(`${OUT}/rooms.json`, JSON.stringify({ rooms, pets, coats, haunts }));
+const whole = (file, ext) => put(fs.readFileSync(`dist/${file}`), ext), plain = { light: await whole("light.bin", "light"), fan: await whole("fan.glb", "glb"), tree: { full: await whole("tree/full.glb", "glb"), far: await whole("tree/far.glb", "glb") } };
+fs.writeFileSync(`${OUT}/rooms.json`, JSON.stringify({ plain, rooms, pets, coats, haunts }));
 for (const file of fs.readdirSync(OUT)) if (!used.has(file)) fs.rmSync(`${OUT}/${file}`);
 console.log("packed", Object.keys(rooms).length, "rooms in", used.size, "files");

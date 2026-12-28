@@ -22,9 +22,9 @@ export function putAway(house) {
   for (const key of ["evening", "silent"]) SCENES[key].palette = [];
 }
 
-/** The tree and its bulbs, standing where its fixture is on the plan. `version` is "full" or "far". model/tree.py makes both. */
-export async function loadTree(house, version) {
-  const { x, y } = house.floors.flatMap((f) => f.fixtures).find((f) => f.entity === TREE), { scene } = await new GLTFLoader().loadAsync(`tree/${version}.glb`);
+/** The tree and its bulbs, standing where its fixture is on the plan. model/tree.py makes its full and light versions. */
+export async function loadTree(house, file) {
+  const { x, y } = house.floors.flatMap((f) => f.fixtures).find((f) => f.entity === TREE), { scene } = await new GLTFLoader().loadAsync(`packed/${file}`);
   const [body, bulbs] = ["tree", "lights"].map((name) => scene.getObjectByName(name).geometry), at = body.attributes.position, n = at.count, spots = bulbs.attributes.position;
   // four corners to a bulb, and in `which` the one of the string's five colors it shows
   const which = Float32Array.from({ length: spots.count }, (_, i) => bulbs.attributes._look.getW(i)), lights = [];

@@ -2,6 +2,7 @@
 import * as THREE from "three";
 
 const FOLDER = "packed/";
+/* global UNPACK: build.sh puts in the name of the worker's script */
 let renderer, gl, told, awaited = 0;
 
 /** Whether anything the current view asked for is still on its way. */
@@ -11,13 +12,13 @@ export const expected = (promise) => { awaited++; const done = () => { awaited--
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 /** A phone drops its connection whenever it wakes or changes networks, so a file that did not come through is asked for again, for about 15 seconds. */
-const fetched = async (name, as, { signal, priority = "auto" } = {}, tries = 15) => {
+export const fetched = async (name, as, { signal, priority = "auto" } = {}, tries = 15) => {
   try {
     const r = await fetch(FOLDER + name, { signal, priority });
     if (r.ok) return await r[as]();
     throw new Error(`${name}: ${r.status}`);
   } catch (error) { if (!(error instanceof TypeError) || tries === 1) throw error; }
-  await pause(1000);
+  if (tries < 15) await pause(1000); // a connection that had just closed is no reason to wait
   return fetched(name, as, { signal, priority }, tries - 1);
 };
 /** Leaves a file in the browser's cache for when it is wanted. */
@@ -25,18 +26,21 @@ export const stash = (name, signal) => fetched(name, "arrayBuffer", { signal, pr
 
 // ---- unpacking
 const answers = new Map();
-let worker, asked = 0;
+let helpers, asked = 0;
 /** Says where to put it all, and what to call whenever something has arrived. Call it before anything here is loaded. */
 export function attach(to, arrived) {
   told = arrived; renderer = to; gl = to.getContext();
-  const helper = new Worker("unpack.js", { type: "module" });
-  worker = new Promise((resolve, reject) => { answers.set(undefined, () => resolve(helper)); helper.onerror = (e) => reject(new Error(`unpack.js: ${e.message}`)); });
-  helper.onmessage = ({ data: { id, result } }) => { answers.get(id)(result); answers.delete(id); };
+  helpers = Array.from({ length: 3 }, () => {
+    const worker = new Worker(UNPACK, { type: "module" }), helper = { worker, busy: 0 };
+    worker.onmessage = ({ data: { id, result, error } }) => { helper.busy--; const [resolve, reject] = answers.get(id); answers.delete(id); if (error) reject(error); else resolve(result); };
+    worker.onerror = (e) => { throw new Error(`${UNPACK}: ${e.message}`); };
+    return helper;
+  });
 }
 async function unpacked(kind, name, options, row) {
-  const buffer = await fetched(name, "arrayBuffer", options), id = ++asked;
-  const helper = await worker;
-  return new Promise((resolve) => { answers.set(id, resolve); helper.postMessage({ id, kind, buffer, row }, [buffer]); });
+  const buffer = await fetched(name, "arrayBuffer", options), id = ++asked, helper = helpers.reduce((a, b) => (b.busy < a.busy ? b : a));
+  helper.busy++;
+  return new Promise((resolve, reject) => { answers.set(id, [resolve, reject]); helper.worker.postMessage({ id, kind, buffer, row }, [buffer]); });
 }
 
 /** A packed mesh file's geometries by name. What only the graphics card reads leaves the page's memory once it is there; `keep` names the kinds the page itself still reads. */
@@ -144,24 +148,21 @@ export class Layers {
   dispose() { if (this.texture.sourceTexture) gl.deleteTexture(this.texture.sourceTexture); this.texture.sourceTexture = null; this.texture.dispose(); }
 }
 
-const bitmap = async (name, options) => createImageBitmap(await fetched(name, "blob", options), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
 /** A picture with its smaller sizes, for something seen from any distance. */
 export async function loadPicture(name, options) {
-  const image = await bitmap(name, options), { width, height } = image, texture = new THREE.ExternalTexture(gl.createTexture()), rows = Math.max(1, Math.floor(SLICE / 4 / width)) & ~3 || 4, sharp = gl.getExtension("EXT_texture_filter_anisotropic");
+  const { width, height, data } = await unpacked("picture", name, options), texture = new THREE.ExternalTexture(gl.createTexture()), rows = Math.max(1, Math.floor(SLICE / 4 / width)) & ~3 || 4, sharp = gl.getExtension("EXT_texture_filter_anisotropic");
   texture.bytes = (width * height * 16) / 3;
   await inSteps((function* () {
     for (let y = 0; y < height; y += rows) {
       gl.bindTexture(gl.TEXTURE_2D, texture.sourceTexture);
       if (!y) { gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, gl.RGBA8, width, height); plain(gl.TEXTURE_2D, gl.LINEAR_MIPMAP_LINEAR); for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE); if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4); }
       tidy(4);
-      gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, Math.min(rows, height - y), gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, width, Math.min(rows, height - y), gl.RGBA, gl.UNSIGNED_BYTE, data, y * width * 4);
       yield Math.min(rows, height - y) * width * 4;
     }
     gl.bindTexture(gl.TEXTURE_2D, texture.sourceTexture);
     gl.generateMipmap(gl.TEXTURE_2D);
   })(), options?.signal).catch((error) => { gl.deleteTexture(texture.sourceTexture); throw error; });
-  image.close();
   return texture;
 }
 export const dropPicture = (texture) => { gl.deleteTexture(texture.sourceTexture); texture.dispose(); };
@@ -200,11 +201,11 @@ export class Bounce {
   async turnTo(sun, dark, options) {
     const turn = (this.turn = (this.turn ?? 0) + 1);
     if (dark) { this.target.setSize(1, 1); this.shows = "night"; return true; }
-    const cells = this.around(sun), images = await Promise.all(cells.map(({ cell }) => bitmap(cell[this.version], options)));
-    if (turn !== this.turn || !this.maps) { for (const i of images) i.close(); return false; }
+    const cells = this.around(sun), images = await Promise.all(cells.map(({ cell }) => unpacked("picture", cell[this.version], options)));
+    if (turn !== this.turn) return false;
     const share = cells.map(({ cell, w }) => w * cell.scale);
     this.target.setSize(this.size, this.size);
-    await inSteps(this.blend(images, share), options?.signal).finally(() => { for (const i of images) i.close(); });
+    await inSteps(this.blend(images, share), options?.signal);
     if (turn !== this.turn) return false;
     for (const e of Object.keys(cells[0]?.cell.near ?? {})) this.near[e] = [0, 1, 2].map((k) => cells.reduce((sum, { cell, w }) => sum + w * cell.near[e][k], 0));
     this.shows = { hour: sun.hour, declination: sun.declination };
@@ -217,7 +218,7 @@ export class Bounce {
       bands.forEach((t) => { gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, size, rows); plain(gl.TEXTURE_2D, gl.NEAREST); });
       for (let y = 0; y < size; y += rows) {
         const n = Math.min(rows, size - y), from = Math.min(y, size - rows);
-        images.forEach((image, i) => { gl.bindTexture(gl.TEXTURE_2D, bands[i]); tidy(4); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, from); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, rows, gl.RGBA, gl.UNSIGNED_BYTE, image); });
+        images.forEach((image, i) => { gl.bindTexture(gl.TEXTURE_2D, bands[i]); tidy(4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, rows, gl.RGBA, gl.UNSIGNED_BYTE, image.data, from * size * 4); });
         this.maps.forEach((m, i) => { m.sourceTexture = bands[i] ?? null; });
         this.uniforms.share.value = [0, 1, 2, 3].map((i) => share[i] ?? 0);
         renderer.resetState();

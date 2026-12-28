@@ -25,7 +25,16 @@ const kinds = {
     }));
     return [made, moved];
   },
+  // Safari converts a whole picture again for every slice of it handed over, so pictures leave here as plain bytes
+  async picture(buffer) {
+    const image = await createImageBitmap(new Blob([buffer], { type: "image/webp" }), { colorSpaceConversion: "none", premultiplyAlpha: "none" }), { width, height } = image, on = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
+    on.drawImage(image, 0, 0);
+    image.close();
+    const { data } = on.getImageData(0, 0, width, height);
+    return [{ width, height, data }, [data.buffer]];
+  },
 };
-await MeshoptDecoder.ready;
-onmessage = ({ data: { id, kind, buffer, row } }) => { const [result, moved] = kinds[kind](buffer, row); postMessage({ id, result }, moved); };
-postMessage({ ready: true });
+onmessage = async ({ data: { id, kind, buffer, row } }) => {
+  try { await MeshoptDecoder.ready; const [result, moved] = await kinds[kind](buffer, row); postMessage({ id, result }, moved); }
+  catch (error) { postMessage({ id, error }); }
+};

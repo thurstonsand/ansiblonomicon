@@ -89,7 +89,7 @@ body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display
 @media (vertical-viewport-segments:2) { #panel { --dock:sheet; left:0; right:0; top:calc(env(viewport-segment-top 0 1) + 10px); bottom:var(--b); width:min(440px,100% - 20px); max-height:none; height:fit-content; margin:0 auto; } }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
-<link rel="stylesheet" href="app.bundle.css">
+<!-- styles -->
 <div id="stage">
   <canvas id="scene" aria-label="3D model of the house"></canvas>
   <div id="tags"></div>
@@ -105,4 +105,7 @@ body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display
   <div id="toast" role="status"></div>
 </div>
 <script type="module" src="app.bundle.js"></script>
+<script>navigator.serviceWorker?.register("sw.js"); navigator.serviceWorker?.addEventListener("message", () => location.reload());
+// each visit leaves in bench.log how long the house took to appear
+new PerformanceObserver((list, own) => { own.disconnect(); const ms = Math.round(list.getEntries()[0].startTime), sent = performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, 0); fetch(`bench?${new URLSearchParams({ result: `opened in ${ms} ms, ${Math.round(sent / 1000)} kB fetched, ${navigator.serviceWorker?.controller ? "kept" : "first visit"}, ${innerWidth} x ${innerHeight}` })}`); }).observe({ type: "mark", buffered: true });</script>
 </html>

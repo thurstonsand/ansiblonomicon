@@ -6,7 +6,10 @@ import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
 import { whereabouts } from "./pets.js";
 import { Porch } from "./porch.js";
-import { attach, expected, pace, streaming } from "./stream.js";
+import house from "./dist/house.json";
+import packed from "./dist/packed/rooms.json";
+import yardData from "./dist/yard.json";
+import { attach, expected, fetched, pace, streaming } from "./stream.js";
 import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
@@ -20,7 +23,9 @@ const renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true,
 let dirty = true;
 attach(renderer, () => { dirty = true; });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-const [house, packed, yardData, lightmap, report] = await Promise.all([json("house.json"), json("packed/rooms.json"), json("yard.json"), fetch("light.bin").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)), json("weather.json")]);
+/** The weather now, kept for the next visit so that one can start from it without waiting. */
+const forecast = async () => { const r = await json("weather.json"); localStorage.setItem("weather", JSON.stringify(r)); return r; };
+const remembered = localStorage.getItem("weather");
 const params = new URLSearchParams(location.search);
 const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
 const midnight = new Date(today.getFullYear(), month - 1, day).getTime(), festive = treeStands(new Date(midnight));
@@ -29,9 +34,12 @@ if (!festive) putAway(house);
 const within = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => (r.within ? [[id, r.within]] : []))), home = (id) => within[id] ?? id;
 for (const { slabs } of house.floors) for (const s of slabs) s.room = home(s.room);
 for (const id of Object.keys(within)) delete house.rooms[id];
-const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(packed.rooms[id], id, home(id), festive && id === "breakfast_nook" ? (version) => loadTree(house, version) : undefined)));
+const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(packed.rooms[id], id, home(id), festive && id === "breakfast_nook" ? (version) => loadTree(house, packed.plain.tree[version]) : undefined)));
 // the page opens on the main floor; `finish` adds each other floor once its rooms arrive
-const [buildFan, modeled] = await Promise.all([loadFans(), roomsOn("main")]);
+const plain = fetched(packed.plain.light, "arrayBuffer"), wanted = Promise.all([loadFans(packed.plain.fan), roomsOn("main"), remembered ? JSON.parse(remembered) : forecast()]);
+await plain;
+const yard = new Yard(yardData, today.getMonth()); // made while the workers unpack
+const [buildFan, modeled, report] = await wanted, lightmap = new Uint8Array(await plain);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const STILL = params.has("still");
 
@@ -173,7 +181,7 @@ function answer() {
 }
 const letIn = (f) => f.pets(packed, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock(), caller()) === where, () => (dirty = true));
 letIn(floors.main);
-const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
+yard.join(floors.main, shared);
 scene.add(yard.group);
 const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));
 const weather = new Weather((x, z) => yard.heightAt(x, z), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
@@ -647,7 +655,9 @@ setInterval(() => {
   if (!params.has("date") && treeStands(new Date()) !== festive) location.reload(); // the tree went up or came down overnight
   if (preview.live) applySky();
 }, 60000);
-setInterval(async () => { const r = await json("weather.json"); for (const k of Object.keys(real)) real[k] = r[k]; if (preview.live) applySky(); }, 300000);
+const lookOut = async () => { const r = await forecast(); if (Object.keys(real).every((k) => real[k] === r[k])) return; for (const k of Object.keys(real)) real[k] = r[k]; if (preview.live) applySky(); };
+if (remembered) lookOut();
+setInterval(lookOut, 300000);
 const watch = async () => { door = await json("door.json"); answer(); };
 watch();
 setInterval(watch, 10000);
@@ -801,7 +811,7 @@ function draw(time, dt) {
   weather.uniforms.scale.value = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
   renderer.render(scene, camera);
   placeTags();
-  if (!draws++) Object.assign(pace, { ms: 4, bytes: 8e6 });
+  if (!draws++) { Object.assign(pace, { ms: 4, bytes: 8e6 }); performance.mark("drawn"); }
 }
 function resize() {
   const { clientWidth: w, clientHeight: h } = $("#stage");
@@ -847,6 +857,19 @@ async function bench() {
 }
 if (params.has("bench")) finished.then(() => aiming).then(bench);
 else requestAnimationFrame(tick);
+/** Draws once with each shader nothing has needed yet, with a rest between, so that opening a room does not wait for them: in Safari a new one takes up to half a second, and the work is only done by drawing. Browsers keep them, so a later visit goes through this in no time. */
+async function warm() {
+  const kinds = new Map();
+  scene.traverse((o) => { if (o.material) { const { type, vertexShader, fragmentShader, defines, side } = o.material; kinds.set(JSON.stringify([type, o.isInstancedMesh, vertexShader, fragmentShader, defines, side]), o); } });
+  for (const o of kinds.values()) {
+    do await new Promise((done) => setTimeout(done, 50)); while (tween || pointers.size);
+    const one = Object.assign(o.clone(false), { visible: true, frustumCulled: false });
+    one.layers.enableAll();
+    renderer.render(one, camera);
+    draw(performance.now() / 1000, 0); // the browser shows only this
+  }
+}
+finished.then(warm);
 const screen = (v) => { const r = canvas.getBoundingClientRect(); v.project(camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
 window.atlas = {
   look(x, y, z, polar, azimuth, distance) { tween = null; controls.enabled = false; controls.target.set(x / 12, y / 12, z / 12); camera.position.setFromSphericalCoords(distance, polar, azimuth).add(controls.target); camera.lookAt(controls.target); dirty = true; },
