@@ -28,5 +28,6 @@
   "tone": "semi-casual",
   "useDefaultAudioDevice": true,
   "useDefaultInputDevice": true,
-  "userExcludedInputDevices": {}
+  "userExcludedInputDevices": {},
+  "keepMicrophoneReady": false
 }
