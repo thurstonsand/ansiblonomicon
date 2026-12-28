@@ -34,10 +34,10 @@ TIME_MACHINE = "smb://thurstonsand@pod042.thurstons.house/timemachine"
 # each worktree, untracked files included, into refs/t3/ in the project's own
 # backed-up .git, so its worktrees hold nothing else worth copying hourly.
 # T3 rewrites its 2 GB state database every hour, and it holds only agent
-# session history. Toolchains, package stores, and editor plugins reinstall
-# from their managers. hybridsearchd rewrites its 1 GB search index twice a
-# day and, unlike Mail's index, does not mark it excluded; the UUID is its
-# daemon container's.
+# session history. Toolchains, package stores, editor plugins, and the model
+# weights pinefall-audio's setup downloads reinstall from their sources.
+# hybridsearchd rewrites its 1 GB search index twice a day and, unlike Mail's
+# index, does not mark it excluded; the UUID is its daemon container's.
 T3_HOMES = (".t3", ".t3-mike", ".t3-william")
 TIME_MACHINE_SKIPPED = [
     str(Path.home() / name)
@@ -68,6 +68,7 @@ TIME_MACHINE_SKIPPED = [
         ".local/share/mise/installs",
         ".local/share/uv/python",
         ".local/share/nurb",
+        ".local/share/pinefall-audio",
         ".local/share/claude",
         ".local/share/cursor-agent",
         ".codex/packages",
