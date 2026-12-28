@@ -30,6 +30,6 @@ Evaluate review findings against the actual callers, enforced contracts, and agr
 
 Briefly explain material findings left unchanged. Recheck fixes and their affected paths; revisit a rejected finding only when new evidence changes the decision. Keep deferred concerns in the handoff rather than automatically creating issues.
 
-Verify the predicate on the real surface, and say how far each claim got: pointed at the line, walked the failure through, ran it, or reproduced it in the running system. Anything short of running it is not settled. Hand the user something to look at rather than read: command output, a screenshot, the log lines that prove the path executed.
+Verify the predicate the way the user will use it: same device, same app, same input, through to the result they want. Hand the user something to look at rather than read: command output, a screenshot, the log lines that prove the path executed.
 
 Reply with the predicate and its final state, what was built, the evidence, deviations from the plan, and what the review found.
