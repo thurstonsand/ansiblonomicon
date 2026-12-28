@@ -3,7 +3,7 @@
 "github:thurstonsand/imsgbus" = { version = "0.4.4", minimum_release_age = "0s" }
 # imsgbus speaks imsg's 0.x RPC, so imsg upgrades deliberately, together with imsgbus.
 "github:openclaw/imsg" = "0.22.0"
-"github:grafana/alloy" = { version = "1.21.3", rename_exe = "alloy" }
+"github:grafana/alloy" = { version = "1.23.0", rename_exe = "alloy" }
 
 [settings]
 # The LaunchAgents run tools through shims. A shim that installs a newly pinned version itself, before the

@@ -2,6 +2,7 @@
   "name": "yorha-bunker",
   "version": "1.0.0",
   "type": "module",
+  "keywords": ["pi-roam-plugin"],
   "peerDependencies": {
     "@earendil-works/pi-roam": "^1.10.0"
   },

@@ -2,6 +2,7 @@
   "name": "yorha-pilot",
   "version": "1.0.0",
   "type": "module",
+  "keywords": ["pi-roam-plugin"],
   "exports": {
     "./contract": "./contract.ts"
   },
