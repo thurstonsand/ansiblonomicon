@@ -7,8 +7,8 @@ throughout the fault, so diagnosing it requires live bridge/VAP packet captures
 and driver state while the failure is active.
 
 Each run probes from pod042's isolated `probe` namespace on `yorha`:
-1. Send a broadcast ARP first so healthy ticks hit Proxy ARP without waking the
-   client radio or warming the AP cache ahead of the test.
+1. Send a broadcast ARP first so healthy ticks avoid warming the client or AP
+   with unicast traffic ahead of the broadcast check.
 2. Only if broadcast ARP times out, send a unicast ARP to the client's MAC.
 3. Increment a persistent streak only when broadcast fails while unicast
    succeeds. After 3 consecutive ticks (and outside cooldown), SSH to the
@@ -403,7 +403,8 @@ def capture_ap_state(
             f"echo '=== CFG80211TOOL {vap} ==='; "
             f"for f in get_proxyarp g_mcastenhance get_medropmcast get_dtim_period; do "
             f"cfg80211tool '{vap}' \"$f\" 2>&1; done; "
-            f"echo '=== IP LINK STATS ==='; ip -s link show dev br0.20 dev '{vap}' 2>&1; "
+            "echo '=== IP LINK STATS ==='; "
+            f"ip -s link show dev br0.20 2>&1; ip -s link show dev '{vap}' 2>&1; "
             "echo '=== ATHSTATS ==='; athstats 2>&1; "
             "echo '=== SYSLOG TAIL ==='; tail -n 200 /var/log/messages 2>&1"
         )

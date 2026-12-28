@@ -1,9 +1,9 @@
 [Unit]
-Description=Probe YoRHa every two minutes for UniFi U7 broadcast drops
+Description=Probe YoRHa every 15 minutes for UniFi U7 broadcast drops
 
 [Timer]
 OnBootSec=3min
-OnUnitActiveSec=2min
+OnUnitActiveSec=15min
 AccuracySec=1s
 
 [Install]
