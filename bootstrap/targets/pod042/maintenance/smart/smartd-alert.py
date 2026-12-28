@@ -1,8 +1,12 @@
 #!/usr/bin/python3
 import os
+from pathlib import Path
 
 
 def main() -> None:
+    device = Path(os.environ["SMARTD_DEVICE"]).name
+    record = Path("/var/lib/drive-alerts") / f"{device}-{os.environ['SMARTD_FAILTYPE']}"
+    record.write_text(os.environ["SMARTD_FULLMESSAGE"] + "\n")
     os.execv(
         "/usr/local/bin/storage-alert",
         [

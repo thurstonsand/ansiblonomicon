@@ -12,6 +12,11 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+[bootstrap.directories."/var/lib/drive-alerts"]
+owner = "root"
+group = "root"
+mode = "0755"
+
 [bootstrap.files."/etc/smartd.conf"]
 source = "maintenance/smart/smartd.conf"
 notify = ["smartmontools"]

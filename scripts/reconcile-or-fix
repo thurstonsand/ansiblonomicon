@@ -13,6 +13,7 @@ from typing import TextIO
 
 REPO = Path(__file__).resolve().parents[1]
 LOG = Path.home() / ".local/state/ansiblonomicon/reconcile.log"
+DRIVE_ALERTS = Path("/var/lib/drive-alerts")
 LOCK = "bootstrap/capabilities/neovim/files/lazy-lock.json"
 # A step that waits on something nobody will answer, such as a denied privacy check, hangs
 # forever; once the output goes this long without a write it is killed and handed to the
@@ -31,6 +32,7 @@ Otherwise, find the root cause. Then:
 - If the fix belongs in this repository, make it, verify it by rerunning the failing capability (and its --check), commit only your own files following the repository's conventions, pull, and push to main.
 - If the failure was transient, such as a network or upstream outage, rerun the failing capability to confirm it now passes and change nothing.
 - If a login has ended or is about to, renew it yourself by the host's operating skill or the capability's README.
+- If it is a drive alert, read the drive with `sudo smartctl -x` and tell Thurston what failed, whether the drive needs replacing, and what is at risk on it. Its record in {alerts} fails every reconcile until it is gone; delete it only once he has decided what to do.
 - If it needs Thurston, do not guess.
 
 A reconcile syncs Neovim plugins and rewrites {lock}; commit that file alone as `chore(neovim): update lazy-lock`, pull, and push to main.
@@ -141,6 +143,13 @@ def reconcile(log: TextIO) -> int:
     )
 
 
+def drive_alerts(log: TextIO) -> int:
+    records = sorted(DRIVE_ALERTS.glob("*"))
+    for record in records:
+        log.write(f"drive alert {record}:\n{record.read_text()}")
+    return len(records)
+
+
 def run_reconcile() -> int:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("w") as log:
@@ -149,6 +158,7 @@ def run_reconcile() -> int:
         # Last, so a login that needs Thurston holds nothing else up.
         return (
             reconcile(log)
+            or drive_alerts(log)
             or run(log, "pi", "auth", "check", "--provider", "openai")
             or run(log, str(REPO / "scripts/claude-login"), "check")
         )
@@ -166,6 +176,7 @@ def main() -> int:
         when=when,
         log=LOG,
         lock=LOCK,
+        alerts=DRIVE_ALERTS,
         tail="\n".join(LOG.read_text().splitlines()[-150:]),
     )
     sys.stdout.write(LOG.read_text())

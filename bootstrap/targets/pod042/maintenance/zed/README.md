@@ -16,7 +16,9 @@ The declarations remove built-in mail notifications for data errors, state chang
 
 The custom handler accepts device and pool error subclasses listed in `FAULTS`, fault state changes, scrub completion or cancellation, and resilver completion. It ignores unrelated events, including history events. Only ONLINE state changes and scrubs whose structured status has ONLINE vdevs, zero error counters, zero repair bytes, and a FINISHED scan are suppressed. Unsupported-feature advice does not masquerade as a storage failure. Resilver outcomes always notify. Repeated faults are throttled per pool, subclass, vdev GUID, and state for one hour; unsuccessful alert delivery does not consume the throttle. Scrub and resilver outcomes are not throttled.
 
-All notifications call `/usr/local/bin/storage-alert`, not the checkout or a credential resolver. Sender exit status propagates. SMART likewise forwards `SMARTD_FULLMESSAGE` and preserves the sender's exit status.
+All notifications call `/usr/local/bin/storage-alert`, not the checkout or a credential resolver. Sender exit status propagates. SMART likewise forwards `SMARTD_FULLMESSAGE` and preserves the sender's exit status. It also records the alert in `/var/lib/drive-alerts`, one file per drive and failure type, and the daily reconcile fails while any record exists, which hands the drive to an agent. Delete a record once Thurston has decided what to do about it; smartd writes it again if the drive raises that alert again.
+
+The boot SSD has neither sector counter that smartd alerts on by default, pending (197) or offline uncorrectable (198), so `-R 5! -R 187!` alerts when any drive's reallocated-sector or uncorrectable-error count changes. smartd logs that the WD drives lack attribute 187.
 
 ## SMART schedule and probe
 
