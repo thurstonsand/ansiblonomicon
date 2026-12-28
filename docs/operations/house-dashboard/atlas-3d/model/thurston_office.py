@@ -34,21 +34,21 @@ PALETTE.update(
         "globe": ((0.10, 0.115, 0.14), 0.1),
     }
 )
-SOUTH, NORTH, REAR, FRONT, FAR = 397.7, 545.6, 472.6, 637.5, 754.5
+SOUTH, NORTH, REAR, FRONT, END = 397.7, 545.6, 472.6, 637.5, 754.5
 WEST = 416.5  # the far part steps in on its south side
 RIDGE, FOOT, SLOPE, HALF = 481.05, 42, 0.8, 64.55
 TALL = 95.4
 BENDS = ((RIDGE,), (FRONT,))
 ROOM = [
     [SOUTH, REAR, NORTH - SOUTH, FRONT - REAR],
-    [WEST, FRONT, NORTH - WEST, FAR - FRONT],
+    [WEST, FRONT, NORTH - WEST, END - FRONT],
 ]
 FLOORS = [[*ROOM[0]], [*ROOM[1]], [NORTH, 479.6, 2, 33]]
 SILL, HEAD = 45, 80
 SHUTTERED = ((506, 528.5), (603, 625.5))
 # the far window: half its opening, where its round head springs from, and its sill
 ARCH, SPRING, LEDGE = 15.3, 58.6, 21
-WINDOW = [RIDGE - ARCH, FAR, 2 * ARCH, 6.9]
+WINDOW = [RIDGE - ARCH, END, 2 * ARCH, 6.9]
 OPENINGS = [([390.7, a, 7, b - a], SILL, HEAD) for a, b in SHUTTERED] + [
     (WINDOW, LEDGE, SPRING + ARCH),
     ([NORTH, 479.6, 2, 33], 0, 81),
@@ -92,7 +92,7 @@ def walls():
     """The wall across the room over the slopes, the slopes, and the corners the round window leaves."""
     z = FRONT - 0.12
     drop = 0.12  # clear of the roof slab, which would shadow the slopes
-    low, peak = FOOT - drop, (RIDGE, top(RIDGE, FAR) - drop)
+    low, peak = FOOT - drop, (RIDGE, top(RIDGE, END) - drop)
     o = [
         facet("wall", [(x, low), peak, (RIDGE, TALL), (x, TALL)], z, "wall")
         for x in (WEST, NORTH)
@@ -101,7 +101,7 @@ def walls():
         facet(
             "wall",
             [*arc(ARCH, a, 90, 8), (RIDGE + s * ARCH, SPRING + ARCH)],
-            FAR - 0.12,
+            END - 0.12,
             "wall",
         )
         for a, s in ((0, 1), (180, -1))
@@ -128,8 +128,8 @@ def walls():
             "vault",
             [
                 (x + s * 0.12, z, low + SLOPE * 0.12),
-                (x + s * 0.12, FAR - 0.12, low + SLOPE * 0.12),
-                (RIDGE, FAR - 0.12, peak[1]),
+                (x + s * 0.12, END - 0.12, low + SLOPE * 0.12),
+                (RIDGE, END - 0.12, peak[1]),
                 (RIDGE, z, peak[1]),
             ],
             (s * SLOPE, 0, -1),
@@ -212,7 +212,7 @@ def ring(name, r0, r1, z0, z1, mat, n=20):
 
 def arched_window():
     """The far window: a sunburst shutter in its round head over a nearly closed blind, with a strip of sash below."""
-    z = FAR
+    z = END
     o = [
         ring("casing", ARCH, ARCH + 3, z, z - 0.9, "trim"),
         ring("casing", ARCH + 2, ARCH + 3.1, z, z - 1.7, "trim"),
@@ -1768,7 +1768,7 @@ def furnish(main):
         *F.outlet(NORTH - 0.4, 574.6, "z"),
         *F.outlet(NORTH - 0.4, 580.6, "z"),
         *F.outlet(SOUTH + 0.4, 563.6, "z"),
-        *F.outlet(459, FAR - 0.4, "x"),
+        *F.outlet(459, END - 0.4, "x"),
         box("switch", NORTH - 0.4, 533.6, 0.4, 5.2, 41.4, 46.2, "white"),
         *(
             box("toggle", NORTH - 0.7, z, 0.4, 1.2, 42.6, 45, "white")
