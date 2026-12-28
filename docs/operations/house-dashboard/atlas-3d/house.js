@@ -345,7 +345,7 @@ export class Floor {
     if (this.id === "main") {
       for (const { ends: [{ x: [low] }, { x: [, high] }] } of this.data.porches ?? []) for (const x of [low + 3, (low + high) / 2, high - 3]) parts.push(box(x, 35, 6, 6, -150, 0, 0x8a7560));
       // under a modeled deck's boards: its joists, and round posts down to the yard
-      for (const { parts: floor, ground } of decks) parts.push(...floor.map((points) => flat(points, -9.6, -0.8, 0x4a3c30)), ...ground.map(([x, z]) => rod(x, z, 3, -150, -9.6, 0x4a3c30)));
+      for (const { joists, ground } of decks) parts.push(...joists.map((points) => flat(points, -9.6, -0.8, 0x4a3c30)), ...ground.map(([x, z]) => rod(x, z, 3, -150, -9, 0x4a3c30)));
     }
     if (this.id === "basement") this.rails(parts, [[349, 28, 757, 28], [349, 28, 349, 180], [757, 28, 757, 180]]);
     for (const f of fixtures) if (f.entity.startsWith("light.")) this.lamp(f, parts);
