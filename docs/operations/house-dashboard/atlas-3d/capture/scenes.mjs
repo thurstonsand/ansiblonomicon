@@ -7,11 +7,11 @@ export default async ({ open, run, tap, settle, sleep, expect }) => {
   expect("Tokyo drifts", (await rgb()) !== a, true);
   expect("the card follows the lamps", (await run(`document.querySelector(".row.on").style.getPropertyValue("--c0")`)) !== fill, true);
   const rate = ((await draws()) - n) / 5; expect(`drifting draws sparingly, ${rate} frames a second`, rate > 5 && rate < 15, true);
-  await press("Pensive"); expect("a scene button switches the room", await run(`atlas.states["${L}"].scene`), "pensive");
-  expect("a scene leaves the plain lamps alone", await run(`atlas.states["light.living_room_front_right_floor_lamp"].state`), "off");
+  await press("Late night"); expect("a scene button switches the room", await run(`atlas.states["${L}"].scene`), "late");
+  expect("and puts out the lamps it leaves dark", await run(`atlas.states["light.living_room_front_right_floor_lamp"].state`), "off");
   const box = JSON.parse(await run(`JSON.stringify((({ left, top, width, height }) => [left + width * 0.3, top + height * 0.3])(document.querySelector(".card").getBoundingClientRect()))`));
   await tap(box); const level = await run(`atlas.states["${L}"].brightness`); expect("touching a card sets its level", level > 60 && level < 90, true);
-  expect("dimming keeps the scene", await run(`atlas.states["${L}"].scene`), "pensive");
+  expect("dimming keeps the scene", await run(`atlas.states["${L}"].scene`), "late");
   await run(`document.querySelector(".power").click()`); await sleep(2500); const still = await draws(); await sleep(2000);
   expect("off stops the drawing", (await draws()) - still < 3, true);
 };

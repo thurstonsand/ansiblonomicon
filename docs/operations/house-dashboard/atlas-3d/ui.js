@@ -1,18 +1,22 @@
-// Two ways to lay the interface over the house, tried with ?ui=dock or lens. Both pin what stands on the house to its place there, decide what shows only once the view rests, and fade rather than move.
+// The interface laid over the house with ?ui: a light switch in each room and a bar that opens a sheet on any subject. What stands on the house is pinned to its place there, is chosen only once the view rests, and fades rather than moves.
+import { gather } from "./controls/cards.js";
+import { lighting } from "./controls/light.js";
 import { svg } from "./icons.js";
+import { scenesOf } from "./scenes.js";
 import "./ui.css";
 
+const HOLD = 450;
 const FLOORS = { all: "All", second: "Second", main: "Main", basement: "Basement", yard: "Yard" };
 const layers = (id) => `<svg viewBox="0 0 24 24">${id === "yard" ? '<path d="M12 21v-8M12 17l3.5-2.5M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 9 17h6a4 4 0 0 0 1.6-7A5 5 0 0 0 12 3z"/>' : ['M12 3.5l8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 16.5l8 4 8-4'].map((d, i) => `<path${id === "all" || ["second", "main", "basement"][i] === id ? "" : ' class="off"'} d="${d}"/>`).join("")}</svg>`;
 const BULB = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.1 1 1.9V16h5v-.2c0-.8.3-1.4 1-1.9A6 6 0 0 0 12 3z"/></svg>';
 
 /** `app` is the page: its states, its rooms and what can be done to them. */
-export function interfaces(app, chosen) {
+export function overlay(app) {
   const { states, rooms, anchors, stage } = app, make = (tag, id, html = "") => { const el = Object.assign(document.createElement(tag), { id, innerHTML: html }); stage.append(el); return el; };
-  document.body.dataset.ui = chosen;
-  const bar = make("div", "bar"), sheet = make("aside", "sheet"), tags = document.querySelector("#tags");
+  document.body.dataset.ui = "";
+  const bar = make("div", "bar"), sheet = make("aside", "sheet"), peek = make("div", "peek"), tags = document.querySelector("#tags");
   sheet.hidden = true;
-  let topic, floorsOpen = false, lens = "lights";
+  let topic, floorsOpen = false;
   const short = (id) => rooms[id].name.replace(/^(Main|Second) Floor /, "");
 
   // ---- what there is to know, by subject. Every state the old tags showed is in one of these.
@@ -32,73 +36,134 @@ export function interfaces(app, chosen) {
   // ---- the sheet, opened by whichever button asks for it. Lights come as rooms side by side: the lit ones with their lamps, the dark ones as one short line.
   const rowsOf = (key) => anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => { const k = kind(id), n = app.active.get(id); return { id, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: says(id), icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open: () => (k === "camera" || !rooms[room] ? app.tapDevice(id) : app.openRoom(room)), flip: ["lock", "cover", "switch", "media_player", "vacuum"].includes(k) && (() => app.tapDevice(id)) }; }).sort((a, b) => b.alert - a.alert || b.on - a.on);
   const VERB = { lock: (s) => (s === "locked" ? "Unlock" : "Lock"), cover: (s) => (s === "closed" ? "Open" : s.endsWith("ing") ? "Stop" : "Close"), switch: (s) => (s === "on" ? "Turn off" : "Turn on"), media_player: (s) => (s === "playing" ? "Pause" : "Play"), vacuum: (s) => (s === "cleaning" ? "Dock" : "Clean") };
-  const list = (key) => `<ul>${rowsOf(key).map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button data-open="${r.id}">${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button class="flip" data-flip="${r.id}">${VERB[kind(r.id)](states[r.id].state)}</button>` : ""}</li>`).join("")}</ul>`;
-  const hues = (shows) => { const all = shows().map((c) => c.join(" ")); return { "--glow": `rgb(${all.at(-1)})`, "--fill": `linear-gradient(90deg,${[all[0], ...all].map((c) => `rgb(${c}/.42)`).join()})` }; };
-  const glow = ({ on, level, dims, shows }) => on ? `style="${Object.entries({ "--at": `${dims === false ? 100 : Math.round((level / 255) * 100)}%`, ...hues(shows) }).map((p) => p.join(":")).join(";")}"` : "";
-  // a lit room stays where it is when its last lamp goes off, until the sheet is opened again
-  let bright = [], columns = [];
-  /** Each goes in the shortest column and keeps its place, so turning a room on moves none of the others. */
-  function deal(id) { bright.push(id); const tall = (c) => c.reduce((sum, one) => sum + 1.6 + app.lamps(one).length, 0); columns.reduce((a, b) => (tall(b) < tall(a) ? b : a)).push(id); }
-  function lights() {
-    const all = Object.keys(rooms).filter((id) => rooms[id].lights.length), dark = all.filter((id) => !bright.includes(id));
-    const card = (id) => `<section class="${app.lit(id) ? "on" : ""}"><header><button data-room="${id}">${short(id)}</button><button class="flip" data-all="${id}" aria-pressed="${app.lit(id)}" aria-label="${short(id)} lights">${svg("power")}</button></header><div>${app.lamps(id).map((l) => `<button class="lamp" data-lamp="${l.id}" data-in="${id}" aria-pressed="${l.on}" ${glow(l)}><span>${l.name.replace(rooms[id].name, "").replace(/^ *(.)/, (_, c) => c.toUpperCase()) || "Light"}</span></button>`).join("")}</div></section>`;
-    return `${bright.length ? `<div class="cards">${columns.map((c) => `<div>${c.map(card).join("")}</div>`).join("")}</div>` : ""}${dark.length ? `<h3>${bright.length ? "Off" : "All off"}</h3><div class="dark">${dark.map((id) => `<button data-all="${id}">${short(id)}</button>`).join("")}</div>` : ""}`;
+  const list = (key) => `<ul>${rowsOf(key).map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button class="pane" data-open="${r.id}"><i></i>${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button class="pane flip" data-flip="${r.id}">${VERB[kind(r.id)](states[r.id].state)}</button>` : ""}</li>`).join("")}</ul>`;
+  // Lights come as rooms, always in the same places. A tap turns one on in its usual scene for the hour, or off; one with several scenes shows them; holding one opens its lamps.
+  const BRIEF = { screened_porch: "Porch", breakfast_nook: "Nook", thurston_office: "Office", main_bedroom: "Bedroom", main_floor_w_i_c: "Closet" }, brief = (id) => BRIEF[id] ?? short(id);
+  let within, laid = "", controls, wait;
+  const chip = (id, { key, name, swatch, tint }) => `<button class="pane" data-scene="${key}" data-in="${id}"><i style="background:${swatch};--tint:${tint}"></i>${name}</button>`;
+  const homes = Object.keys(rooms).filter((id) => rooms[id].lights.length).map((id) => ({ id, many: scenesOf(id).length > 1 })).sort((a, b) => b.many - a.many);
+  const lights = () => `<p>Tap for on or off, hold for lamps</p><div class="homes">${homes.map(({ id, many }) => `<section data-of="${id}"${many ? ' class="many"' : ""}><button class="pane home" data-home="${id}"><i></i><span>${brief(id)}<small></small></span></button>${many ? `<div>${app.offers(id).scenes.map((s) => chip(id, s)).join("")}</div>` : ""}</section>`).join("")}</div>`;
+  const lampsOf = (id) => app.lamps(id).map((l) => ({ ...l, name: l.name.replace(rooms[id].name, "").replace(/^ *(.)/, (_, c) => c.toUpperCase()) || "Light" }));
+  const state = (id) => (app.lit(id) ? (app.offers(id).scenes.find((s) => s.on)?.name ?? "On") : "Off");
+  const hue = (id) => { const colors = app.lamps(id).find((l) => l.on)?.shows(); return colors?.length ? colors[Math.floor(colors.length / 2)] : [255, 190, 110]; };
+  const inside = (id) => `<div class="within">${app.offers(id).scenes.map((s) => chip(id, s)).join("")}<button class="pane" data-room="${id}">Go to room</button></div>`;
+  /** Lets the small lamp set in each of these panes light the glass while its row is on. */
+  function glow(light, panes, color) {
+    for (const pane of panes) {
+      const home = light.glass(pane), lamp = pane.querySelector("i");
+      if (lamp && !pane.dataset.scene) light.source(() => { if (!pane.closest(".on")) return []; const { x, y } = light.place(pane); return [{ x: x + lamp.offsetLeft + lamp.offsetWidth / 2, y: y + lamp.offsetTop + lamp.offsetHeight / 2, w: lamp.offsetWidth / 2, h: lamp.offsetHeight / 2, rgb: color(pane), power: 1.2, lift: 20, home }]; });
+    }
   }
+  /** Lays the sheet out again only when what is on it changed; lights otherwise move to their new state where they are. */
   function fill() {
     if (!topic) return;
-    const top = sheet.scrollTop;
     sheet.dataset.of = topic;
-    if (!columns.length) columns = Array.from({ length: Math.max(1, Math.floor((sheet.clientWidth - 16) / 172)) }, () => []);
-    for (const id of Object.keys(rooms)) if (topic === "lights" && app.lit(id) && !bright.includes(id)) deal(id);
-    sheet.innerHTML = `<header><h2>${TOPICS[topic].name}</h2><button class="shut" aria-label="Close">${svg("close")}</button></header>${topic === "lights" ? lights() : list(topic)}`;
-    sheet.scrollTop = top;
-    const row = (id) => rowsOf(topic).find((r) => r.id === id), each = (what, then) => { for (const b of sheet.querySelectorAll(`[data-${what}]`)) b.onclick = () => then(b.dataset[what], b); };
-    sheet.querySelector(".shut").onclick = () => show();
-    each("open", (id) => { const { open } = row(id); show(); open(); });
-    each("flip", (id) => row(id).flip());
-    each("room", (id) => { show(); app.openRoom(id); });
-    each("all", (id) => app.toggleRoom(id));
-    for (const b of sheet.querySelectorAll(".lamp")) dimmer(b);
+    const html = topic !== "lights" ? list(topic) : within ? inside(within) : lights(), top = sheet.scrollTop;
+    if (`${topic} ${within} ${html}` !== laid) {
+      laid = `${topic} ${within} ${html}`;
+      sheet.innerHTML = `<header>${within ? `<button class="shut" data-back aria-label="All rooms"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${short(within)}<small></small></h2><button class="shut" data-all="${within}" aria-label="${short(within)} lights">${svg("power")}</button>` : `<h2>${TOPICS[topic].name}</h2><button class="shut" data-shut aria-label="Close">${svg("close")}</button>`}</header><div data-controls="cards">${html}</div>`;
+      const host = sheet.lastChild, panes = [...host.querySelectorAll(".pane")];
+      if (within) controls = gather(host, lampsOf(within), app.act);
+      else { const light = lighting(host); controls = { light, tint() { if (topic === "lights") hues(); } }; }
+      glow(controls.light, panes, (pane) => (pane.dataset.home ? hue(pane.dataset.home) : pane.closest(".alert") ? [255, 92, 70] : [255, 190, 110]));
+      sheet.scrollTop = top;
+      const row = (id) => rowsOf(topic).find((r) => r.id === id), each = (what, then) => { for (const b of sheet.querySelectorAll(`[data-${what}]`)) b.onclick = () => then(b.dataset[what], b); };
+      each("shut", () => show());
+      each("back", () => { within = undefined; fill(); });
+      each("open", (id) => { const { open } = row(id); show(); open(); });
+      each("flip", (id) => row(id).flip());
+      each("room", (id) => { show(); app.openRoom(id); });
+      each("all", (id) => app.toggleRoom(id));
+      each("home", (id) => app.toggleRoom(id));
+      each("scene", (key, b) => app.act.scene(key, b.dataset.in));
+    } else if (within) controls.update(lampsOf(within));
+    if (topic !== "lights") return;
+    for (const b of sheet.querySelectorAll("[data-scene]")) b.setAttribute("aria-pressed", app.offers(b.dataset.in).scenes.find((s) => s.key === b.dataset.scene).on);
+    for (const el of sheet.querySelectorAll("[data-of]")) { const id = el.dataset.of; el.classList.toggle("on", app.lit(id)); el.querySelector(".home").setAttribute("aria-pressed", app.lit(id)); el.querySelector("small").textContent = state(id); }
+    if (within) { sheet.querySelector("h2 small").textContent = state(within); sheet.querySelector("[data-all]").setAttribute("aria-pressed", app.lit(within)); } else hues();
   }
-  /** A lamp is its own slider: a tap turns it on or off, a sideways drag sets how bright it is. */
-  function dimmer(b) {
-    const { lamp: id, in: room } = b.dataset, { dims } = app.lamps(room).find((l) => l.id === id);
-    let from;
-    b.onpointerdown = (e) => { from = { x: e.clientX, at: parseFloat(b.style.getPropertyValue("--at")) || 0, level: undefined }; b.setPointerCapture(e.pointerId); };
-    b.onpointermove = (e) => {
-      if (!from || dims === false || (from.level === undefined && Math.abs(e.clientX - from.x) < 8)) return;
-      const at = Math.min(100, Math.max(1, from.at + ((e.clientX - from.x) / b.offsetWidth) * 100));
-      from.level = Math.round(at * 2.55); app.act.dim(id, from.level);
-      const { shows } = app.lamps(room).find((l) => l.id === id);
-      for (const [key, value] of Object.entries({ "--at": `${at}%`, ...hues(shows) })) b.style.setProperty(key, value); b.setAttribute("aria-pressed", true);
-    };
-    b.onpointercancel = () => { from = undefined; fill(); };
-    b.onpointerup = () => { const set = from?.level !== undefined; from = undefined; if (set) { b.dataset.set = ""; app.act.commit(id); } };
-    b.onclick = () => { if (b.dataset.set === undefined) app.act.toggle(id); };
+  let huedAt = 0;
+  function hues() {
+    if (within || (controls && performance.now() - huedAt < 400)) return;
+    huedAt = performance.now();
+    for (const el of sheet.querySelectorAll("[data-of].on")) el.style.setProperty("--glow", `rgb(${hue(el.dataset.of).map(Math.round)})`);
+    controls?.light.shine();
   }
-  function show(next) { topic = next === topic ? undefined : next; bright = []; columns = []; sheet.hidden = !topic; floorsOpen = false; fill(); draw(); }
+  function show(next, room) { topic = room || next !== topic ? next : undefined; within = room; laid = ""; sheet.hidden = !topic; floorsOpen = false; if (!topic) { sheet.replaceChildren(); controls = undefined; app.relight(); } fill(); draw(); rethink(); }
+  // holding a room on the sheet opens its lamps; so does a right click, or the keyboard's menu key
+  sheet.addEventListener("pointerdown", (e) => {
+    const el = e.target.closest("[data-home]");
+    clearTimeout(wait?.timer);
+    wait = el && !e.button ? { x: e.clientX, y: e.clientY, timer: setTimeout(() => { within = el.dataset.home; fill(); }, HOLD) } : undefined;
+  });
+  sheet.addEventListener("pointermove", (e) => { if (wait && Math.hypot(e.clientX - wait.x, e.clientY - wait.y) > 8) clearTimeout(wait.timer); });
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => clearTimeout(wait?.timer));
+  sheet.addEventListener("contextmenu", (e) => { const el = e.target.closest("[data-home]"); e.preventDefault(); if (el) { clearTimeout(wait?.timer); within = el.dataset.home; fill(); } });
   addEventListener("pointerdown", (e) => { if (!e.target.closest("#sheet, #bar") && (topic || floorsOpen)) show(); }, { capture: true });
   addEventListener("keydown", (e) => { if (e.key === "Escape") show(); });
 
-  // ---- the bar: every subject has a button that never moves and says how things stand. In Dock it opens the subject's sheet, in Lens it puts the subject's buttons on the house.
+  // ---- the bar: every subject has a button that never moves, says how things stand and opens its sheet. While the sheet is open the house shows that subject, and otherwise its light switches.
   const floorButton = () => `<div class="floors"${floorsOpen ? " data-open" : ""}>${Object.entries(FLOORS).map(([id, name]) => `<button data-floor="${id}" aria-current="${app.view === id}">${layers(id)}${name}</button>`).join("")}</div><button class="floor" aria-expanded="${floorsOpen}" aria-label="Floor: ${FLOORS[app.view]}">${layers(app.view)}<span>${FLOORS[app.view]}</span></button>`;
-  const pins = (a) => chosen === "lens" && lens && !a.storey && TOPICS[lens].shows(a);
+  const pins = (a) => TOPICS[topic ?? "lights"].shows(a);
   let drawn = "";
   function draw() {
-    const html = `${floorButton()}<div class="body">${Object.entries(TOPICS).map(([k, { icon, name, value }]) => `<button data-topic="${k}" class="topic ${k === "doors" && alerts().length ? "alert" : ""}" ${chosen === "lens" ? `aria-pressed="${lens === k}"` : `aria-expanded="${topic === k}"`}>${icon}<span>${name}<small>${value()}</small></span></button>`).join("")}</div>`;
+    const html = `${floorButton()}<div class="body">${Object.entries(TOPICS).map(([k, { icon, name, value }]) => `<button data-topic="${k}" class="topic ${k === "doors" && alerts().length ? "alert" : ""} ${k === "lights" && lit().length ? "on" : ""}" aria-expanded="${topic === k}">${icon}<span>${name}<small>${value()}</small></span></button>`).join("")}</div>`;
     if (html === drawn) return;
     drawn = html; bar.innerHTML = html;
     bar.querySelector(".floor").onclick = () => { floorsOpen = !floorsOpen; topic = undefined; sheet.hidden = true; draw(); };
     for (const b of bar.querySelectorAll("[data-floor]")) b.onclick = () => { floorsOpen = false; app.setView(b.dataset.floor); };
-    for (const b of bar.querySelectorAll("[data-topic]")) b.onclick = () => { if (chosen !== "lens") return show(b.dataset.topic); lens = lens === b.dataset.topic ? undefined : b.dataset.topic; rethink(); draw(); };
+    for (const b of bar.querySelectorAll("[data-topic]")) b.onclick = () => show(b.dataset.topic);
   }
 
   // ---- what stands on the house
-  for (const a of anchors.filter((a) => !a.storey)) {
-    let quiet;
-    a.el.dataset.name = a.device ? (kind(a.key) === "climate" ? `${home(a.key)} thermostat` : kind(a.key) === "cover" ? "Garage door" : states[a.key].name) : short(a.key);
-    a.el.addEventListener("click", () => { a.el.classList.add("said"); clearTimeout(quiet); quiet = setTimeout(() => a.el.classList.remove("said"), 1600); });
+  const named = new Map(anchors.filter((a) => !a.storey).map((a) => [a.el, a.device ? (kind(a.key) === "climate" ? `${home(a.key)} thermostat` : kind(a.key) === "cover" ? "Garage door" : states[a.key].name) : short(a.key)]));
+  const homeOf = new Map(anchors.filter((a) => !a.storey && !a.device && rooms[a.key].lights.length).map((a) => [a.el, a.key]));
+  /** What a button is and, for a room, what a tap would do. */
+  const saying = (el) => { const id = homeOf.get(el); return `${named.get(el)}${id ? `<small>${app.lit(id) ? `${state(id)}. Tap for off` : `Off. Tap for ${app.usual(id) ?? "on"}`}</small>` : ""}`; };
+  let quiet, touch, told;
+  /** Says what a button is, beside it and clear of a finger on it. */
+  function name(el, far) {
+    clearTimeout(quiet);
+    const words = saying(el);
+    if (told !== words) peek.innerHTML = told = words;
+    const b = el.getBoundingClientRect(), s = stage.getBoundingClientRect(), w = peek.offsetWidth, h = peek.offsetHeight, above = b.top - s.top - h - far, x = Math.min(s.width - w - 8, Math.max(8, (b.left + b.right - w) / 2 - s.left));
+    peek.style.transform = `translate(${x.toFixed(1)}px,${(above > 8 ? above : b.bottom - s.top + far).toFixed(1)}px)`;
+    peek.classList.add("show");
   }
+  const hush = (after = 0) => { clearTimeout(quiet); quiet = setTimeout(() => peek.classList.remove("show"), after); }, under = (x, y) => { const el = document.elementFromPoint(x, y)?.closest(".tag"); return named.has(el) ? el : undefined; };
+  // A finger gets the name the moment it lands. Lifting it right away presses the button; resting on a room opens its lamps; once it has slid off, or rested on anything else, it only looks, and names whatever it passes over.
+  tags.addEventListener("pointerdown", (e) => {
+    const el = under(e.clientX, e.clientY);
+    if (e.pointerType === "mouse" || !el) return;
+    tags.setPointerCapture(e.pointerId);
+    touch = { el, at: el, timer: setTimeout(() => { const id = homeOf.get(el); if (id && touch.at === el && !touch.looking) { el.classList.remove("held"); touch = undefined; hush(); show("lights", id); } else { touch.looking = true; peek.classList.add("looking"); } }, HOLD) };
+    el.classList.add("held");
+    name(el, 26);
+  });
+  tags.addEventListener("pointermove", (e) => {
+    if (!touch) return;
+    const el = under(e.clientX, e.clientY);
+    if (el === touch.at) return;
+    touch.at?.classList.remove("held");
+    Object.assign(touch, { at: el, looking: true });
+    if (el) { el.classList.add("held"); name(el, 26); } else hush();
+  });
+  const lift = (e) => {
+    if (!touch) return;
+    const { el, at, looking, timer } = touch;
+    clearTimeout(timer);
+    at?.classList.remove("held");
+    peek.classList.remove("looking");
+    touch = undefined;
+    hush(looking ? 0 : 1100);
+    if (e.type === "pointerup" && !looking) (el.querySelector("i") ?? el).click();
+  };
+  for (const type of ["pointerup", "pointercancel"]) tags.addEventListener(type, lift);
+  // the browser's own click after a touch would press it a second time, or press what was only looked at
+  tags.addEventListener("click", (e) => { if (e.isTrusted && e.pointerType !== "mouse" && e.detail) e.stopImmediatePropagation(); }, { capture: true });
+  tags.addEventListener("contextmenu", (e) => { e.preventDefault(); const id = homeOf.get(e.target.closest(".tag")); if (id && !touch) { hush(); show("lights", id); } });
+  tags.addEventListener("pointerover", (e) => { const el = e.target.closest(".tag"); if (e.pointerType === "mouse" && named.has(el)) name(el, 8); });
+  tags.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse") hush(); });
   let shown = [], was = "", movedAt = 0, stale = true, timer;
   const rethink = () => { stale = true; app.redraw(); }, here = (a) => app.view === a.floor || (app.view === "yard" && a.floor === "main");
   const loud = (a) => app.active.get(a.key)?.alert;
@@ -128,10 +193,21 @@ export function interfaces(app, chosen) {
     for (const { a, w, h } of shown) { const [x, y] = app.project(a, width, height); a.el.style.transform = `translate(${(x - w).toFixed(1)}px,${(y - h).toFixed(1)}px)`; }
     document.body.classList.toggle("strayed", app.strayed());
   }
-  return { place, refresh() { stale = true; draw(); fill(); } };
-}
-/** For trying them side by side: a row of buttons that switches between them. */
-export function chooser(chosen, link) {
-  const row = Object.assign(document.createElement("div"), { id: "chooser", innerHTML: [["", "Now"], ["dock", "Dock"], ["lens", "Lens"]].map(([k, n]) => `<a href="${link(k)}"${k === chosen ? ' aria-current="true"' : ""}>${n}</a>`).join("") });
-  document.querySelector("#stage").append(row);
+  let ringed = 0;
+  /** Gives each lit room's button the color of the light in it. */
+  function ring() {
+    ringed = performance.now();
+    for (const a of anchors) if (!a.device && !a.storey) { if (app.lit(a.key)) a.el.style.setProperty("--light", `rgb(${hue(a.key).map((v) => Math.round(v * 0.85 + 38))})`); else a.el.style.removeProperty("--light"); }
+  }
+  return {
+    place,
+    refresh() {
+      stale = true;
+      draw(); fill();
+      ring();
+    },
+    tint() { controls?.tint(); if (performance.now() - ringed > 2000) ring(); },
+    lamps: (id) => show("lights", id),
+    named: (el) => named.get(el),
+  };
 }

@@ -13,9 +13,9 @@ import { attach, expected, fetched, pace, streaming } from "./stream.js";
 import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import * as meter from "./meter.js";
-import { chooser, interfaces } from "./ui.js";
+import { overlay } from "./ui.js";
 import { EASE, appear } from "./motion.js";
-import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue } from "./scenes.js";
+import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue, usual } from "./scenes.js";
 import { REACH, Yard, contains } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
@@ -51,9 +51,9 @@ const states = {};
 for (const [id, e] of Object.entries(house.entities)) states[id] = { ...e, state: id.startsWith("light.") ? "off" : e.state };
 const set = (id, patch) => Object.assign(states[id], patch);
 const light = (id, rgb, brightness = 200) => set(id, { state: "on", rgb, brightness });
-/** Puts a room's color lights in a Hue scene. */
+/** Puts a room in a scene. */
 function play(id, scene) {
-  for (const l of house.rooms[id].lights) if (house.entities[l].colors) join(states[l], l, scene);
+  for (const l of house.rooms[id].lights) join(states[l], l, scene);
 }
 play("living_room", "tokyo");
 play("main_bedroom", "pensive");
@@ -343,11 +343,13 @@ function call(service, id, data = {}) {
 }
 const toggle = (id) => call(`${id.split(".")[0]}.turn_${isOn(id) ? "off" : "on"}`, id, { state: isOn(id) ? "off" : "on" });
 function toggleRoom(id) {
-  const { lights, name } = house.rooms[id], on = lit(id);
+  const { lights, name } = house.rooms[id], on = lit(id), scene = !on && usual(id, moment());
+  if (scene) return act.scene(scene, id);
   for (const l of lights) states[l].state = on ? "off" : "on";
   toast(`Simulated ${on ? "off" : "on"} · ${name}`);
   refresh();
 }
+const moment = () => ({ hour: (clock() - midnight) / 3600000, tv: states[TV].state !== "off" }), playing = (id) => { const { lights } = house.rooms[id]; return lit(id) ? scenesOf(id).find(([key]) => lights.every((l) => plays(states[l], l, key)))?.[0] : undefined; };
 const lit = (id) => house.rooms[id].lights.some((l) => states[l].state === "on");
 let toastTimer;
 function toast(text) {
@@ -388,7 +390,7 @@ function frame(bounds, polar, azimuth) {
 const upright = () => innerHeight > innerWidth;
 /** The part of the screen that controls leave free. Offsets ignore the slide and fade the panel opens with. */
 function insets() {
-  if (skin && !room) { const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect(); return { left: 14, right: 14, top: upright() ? bottom + 58 : 56, bottom: innerHeight - bar.top + 12 }; }
+  if (skin && !room) { const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect(); return { left: 14, right: 14, top: upright() ? bottom + 14 : 16, bottom: innerHeight - bar.top + 12 }; }
   const [panel, nav, top] = ["#panel", "#nav", "#top"].map($), short = innerHeight <= 640, weather = $("#weather").parentElement, rail = nav.offsetHeight > nav.offsetWidth;
   const sheet = getComputedStyle(panel).getPropertyValue("--dock") === "sheet", side = innerWidth - (room ? panel : nav).offsetLeft;
   if (!sheet) return { left: short ? 14 : 60, right: side + (short ? 10 : 34), top: short ? 34 : 56, bottom: short ? 14 : 36 };
@@ -525,14 +527,13 @@ function placeTags() {
     a.el.classList.toggle("show", show);
   }
 }
-const spotted = new THREE.Vector3(), skin = params.get("ui") ? interfaces({
-  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"),
+const spotted = new THREE.Vector3(), skin = params.has("ui") ? overlay({
+  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, relight: () => drawn?.controls?.claim?.(), offers, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"), usual: (id) => SCENES[usual(id, moment())]?.name,
   get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
   redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
   project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]; },
   strayed: () => !tween && !!go.rest && (camera.position.distanceTo(go.rest.position) > 0.06 * go.rest.position.distanceTo(go.rest.target) || controls.target.distanceTo(go.rest.target) > 1),
-}, params.get("ui")) : undefined;
-if (params.has("ui")) chooser(params.get("ui"), (key) => { const to = new URLSearchParams(params); to.set("ui", key); return `?${to}`; });
+}) : undefined;
 /** Touching the map names everything for a few seconds; a minute of nothing returns it to the main floor. */
 let sleepTimer, homeTimer;
 function wake() {
@@ -568,23 +569,24 @@ function lamp(id, name) {
 function offers(id) {
   const r = house.rooms[id], names = new Map(r.controls.map((c) => [c.entity, c.name])), covered = new Set(r.controls.flatMap((c) => entityIds(c.entity)));
   for (const l of r.lights) if (!covered.has(l)) names.set(l, states[l].name);
-  const items = [...names].map(([entity, name]) => lamp(entity, name)), tuned = r.lights.filter((l) => house.entities[l].colors);
+  const items = [...names].map(([entity, name]) => lamp(entity, name)), now = playing(id);
   if (picked && !names.has(picked)) items.unshift(lamp(picked, states[picked].name));
   return {
     items: [...THERMOSTATS.filter((t) => anchors.find((a) => a.key === t).room === id).map(climate), ...items],
-    scenes: tuned.length ? scenesOf(id).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), tint: hue(s), on: tuned.every((l) => plays(states[l], l, key)) })) : [],
+    scenes: scenesOf(id).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), tint: hue(s), on: key === now })),
   };
 }
 /** Everything a control can do. `dim` and `aim` follow a finger; `commit` sends what they settled on. */
 const act = {
   toggle,
   dim(id, brightness) { for (const m of entityIds(id)) set(m, { state: "on", brightness }); dirty = true; },
+  off: (id) => call("light.turn_off", id, { state: "off" }),
   restore(id, { on, level }) { for (const m of entityIds(id)) set(m, { state: on ? "on" : "off", brightness: level }); refresh(); },
   color: (id, rgb) => call("light.turn_on", id, { state: "on", rgb, segments: undefined, scene: undefined }),
   aim(id, key, value) { aim(states[id], key, value); dirty = true; return climate(id); },
   mode(id, mode) { states[id].state = mode; respond(states[id]); call("climate.set_hvac_mode", id); },
   commit: (id) => call(id.startsWith("climate.") ? "climate.set_temperature" : "light.turn_on", id),
-  scene(key) { play(room, key); easing = performance.now() + 900; toast(`Simulated scene · ${SCENES[key].name}`); refresh(); },
+  scene(key, id = room) { play(id, key); easing = performance.now() + 900; toast(`Simulated scene · ${SCENES[key].name}`); refresh(); },
 };
 let easing = 0; // a drifting scene draws sparingly, except while the room is changing over to it
 let style = localStorage.controls in SETS ? localStorage.controls : Object.keys(SETS)[0], drawn = null;
@@ -703,7 +705,7 @@ function hold() {
   const { target } = press;
   press = null;
   if (target?.light) openRoom(floors[view].data.fixtures.find((f) => f.entity === target.light).room, target.light);
-  else if (target?.room && ORDER.includes(view) && house.rooms[target.room].lights.length) toggleRoom(target.room);
+  else if (target?.room && ORDER.includes(view) && house.rooms[target.room].lights.length) skin ? skin.lamps(target.room) : toggleRoom(target.room);
 }
 function hit(event) {
   const r = renderer.domElement.getBoundingClientRect(), px = event.clientX - r.left, py = event.clientY - r.top;
@@ -824,7 +826,7 @@ function pose(time, dt) {
     drift(s, place, STILL ? posed : reduced.matches ? 0 : time);
     drifting ||= !!floors[house.rooms[roomOf[id]].floor]?.group.visible;
   });
-  if (drifting && room) tint();
+  if (drifting) { if (room) tint(); skin?.tint(); }
   for (const [id, f] of Object.entries(floors)) {
     const a = anim[id];
     f.group.position.set(a.x, a.y, a.z);
@@ -958,7 +960,7 @@ window.atlas = {
   stand(eye, target, fov) { tween = null; inside = true; controls.enabled = false; camera.fov = fov; camera.near = 0.3; camera.updateProjectionMatrix(); const [a, b] = [eye, target].map(([x, y, z]) => new THREE.Vector3(x / 12, y / 12, z / 12)); controls.target.copy(b); camera.position.copy(a); camera.lookAt(b); dirty = true; },
   /** With ?still, shows drifting scenes as they stand after `seconds`, so a film can be taken frame by frame. */
   pose(seconds) { posed = seconds; dirty = true; return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); },
-  heading: () => controls.getAzimuthalAngle(), states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
+  heading: () => controls.getAzimuthalAngle(), scene: (id) => SCENES[playing(id)]?.name, states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
   spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
-  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get streaming() { return streaming(); }, get busy() { return !!tween || streaming(); }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, kept: () => modeled.reduce((sum, m) => sum + (m.whole && m.shown === m.far ? m.whole.bytes : 0), 0), sides: () => shared.sides.value.toArray(), info: renderer.info,
+  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), named: skin?.named, lit, get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get streaming() { return streaming(); }, get busy() { return !!tween || streaming(); }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, kept: () => modeled.reduce((sum, m) => sum + (m.whole && m.shown === m.far ? m.whole.bytes : 0), 0), sides: () => shared.sides.value.toArray(), info: renderer.info,
 };

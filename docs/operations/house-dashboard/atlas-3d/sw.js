@@ -1,15 +1,15 @@
 // Opens the preview from the phone itself. Home Assistant lets browsers keep what it serves, but the preview's portal forbids it, so this keeps the page and every file named by its contents.
 const SHELL = "shell", FILES = "files", NAMED = /\/([0-9a-f]{12}\.\w+)$/;
-/** Asks for the page again. A changed one replaces the kept one, and takes with it the files it no longer names. */
-async function refresh(request, kept) {
+/** Asks for the page again. A changed one replaces the kept one, and takes with it the files it no longer names. `again` has the visit that was shown the kept one start over. */
+async function refresh(request, kept, again) {
   const answer = await fetch(request), shell = await caches.open(SHELL);
-  if (!answer.ok) { await shell.delete("page"); return answer; } // signed out: the next visit has to go through the portal
+  if (!answer.ok) { await shell.delete("page"); if (kept) await again(); return answer; } // signed out: the portal refuses every file until the page has been through it
   const page = await answer.clone().text();
   if (page === kept) return answer;
   await shell.put("page", answer.clone());
   const bundle = await (await named(new URL(/src="([^"]+)"/.exec(page)[1], request.url).href)).text(), files = await caches.open(FILES);
   for (const r of await files.keys()) { const [, name] = NAMED.exec(r.url); if (!page.includes(name) && !bundle.includes(name)) await files.delete(r); }
-  if (kept) for (const c of await clients.matchAll()) c.postMessage("changed");
+  if (kept) await again();
   return answer;
 }
 async function named(url) {
@@ -33,7 +33,7 @@ self.onfetch = (e) => {
   if (NAMED.test(pathname)) return e.respondWith(named(request.url));
   if (request.mode !== "navigate" || !["/", "/index.html"].includes(pathname)) return;
   e.respondWith((async () => {
-    const kept = await (await caches.open(SHELL)).match("page"), text = kept && (await kept.clone().text()), coming = refresh(new Request(request.url, { redirect: "manual" }), text);
+    const kept = await (await caches.open(SHELL)).match("page"), text = kept && (await kept.clone().text()), again = async () => (await clients.get(e.resultingClientId))?.postMessage("again"), coming = refresh(new Request(request.url, { redirect: "manual" }), text, again);
     if (!kept) return coming;
     e.waitUntil(coming.catch(() => {})); // no connection: what is kept will do
     return kept;

@@ -14,5 +14,5 @@ const say = (m) => webkit.messageHandlers.out.postMessage(m);
     if (was.size || now.size) { for (const [p, at] of now) { const b = was.get(p); if (!b) flips++; else { const d = Math.hypot(at[0] - b[0], at[1] - b[1]); if (d > 8) { hops++; far = Math.max(far, d); } } } for (const p of was.keys()) if (!now.has(p)) flips++; } was = now;
   }
   gaps.sort((x, y) => x - y);
-  say(`${(new URLSearchParams(location.search).get("ui") || "now").padEnd(7)} at rest ${rest} tags; in 6 s of turning: ${hops} hops (up to ${Math.round(far)} px), ${flips} appear or vanish; late frames ${(100 * gaps.filter((x) => x > 21).length / gaps.length).toFixed(1)}%`); say("END");
+  say(`${(new URLSearchParams(location.search).has("ui") ? "ui" : "without").padEnd(7)} at rest ${rest} tags; in 6 s of turning: ${hops} hops (up to ${Math.round(far)} px), ${flips} appear or vanish; late frames ${(100 * gaps.filter((x) => x > 21).length / gaps.length).toFixed(1)}%`); say("END");
 })();

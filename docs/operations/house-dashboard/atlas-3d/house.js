@@ -8,8 +8,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 const FT = 1 / 12;
 export const CUT = 50;
 export const FULL = 98;
-// How high, in feet, an open room leaves the walls the viewer looks over and those of the other rooms. What stands in the other rooms goes just under the floor.
-export const OUTLINE = 0.15, PLAN = -0.02;
+// How high, in feet, an open room leaves the walls the viewer looks over.
+export const OUTLINE = 0.15;
 const SILL = 30;
 const HEAD = 84;
 const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
@@ -79,13 +79,12 @@ attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform 
 varying vec3 vColor, vPos, vNormal, vWorld; varying float vKind;
 void main() {
   vec3 q = position;
-  float top = mix(cut, ${OUTLINE}, focus);
+  float top = cut;
   if (roof > 0.0) { // a wall of the open room, up to its ceiling unless the viewer looks over it
     vec4 lowered = walls * (1.0 - sides);
     top = mix(cut, mix(roof, ${OUTLINE}, max(max(lowered.x, lowered.y), max(lowered.z, lowered.w))), focus);
   }
-  if (roof < 0.0) q.y = min(q.y, mix(99.0, ${PLAN}, focus)); // stands in a room that is not the open one
-  else if (kind > 6.5) q.y = top > ${(LOW / 12).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
+  if (kind > 6.5) q.y = top > ${(LOW / 12).toFixed(2)} ? q.y + top - ${(FULL / 12).toFixed(4)} : -0.4;
   else if (kind > 5.5) q.y = top > ${(LOW / 12).toFixed(2)} ? min(q.y, top) : -0.4;
   else if (kind > 4.5) q.y += top - ${(FULL / 12).toFixed(4)};
   else if (kind > 3.5) q.y = clamp(q.y, base, top);
@@ -253,7 +252,7 @@ export class Floor {
     texture.needsUpdate = true;
     const array = (make) => Array.from({ length: MAX_LIGHTS }, make);
     this.uniforms = {
-      ...shared, cut: { value: CUT * FT }, base: { value: -0.5 }, storey: { value: 0 }, endwise: { value: +(data.id === "second") }, place: { value: this.group.position }, dayLayer: { value: grid.day }, dim: { value: 1 },
+      ...shared, cut: { value: CUT * FT }, base: { value: -0.5 }, beside: { value: new THREE.Vector4() }, storey: { value: 0 }, endwise: { value: +(data.id === "second") }, place: { value: this.group.position }, dayLayer: { value: grid.day }, dim: { value: 1 },
       maps: { value: texture },
       grid: { value: new THREE.Vector4(grid.x * FT, grid.y * FT, grid.w * 3 * FT, grid.h * 3 * FT) },
       count: { value: 0 }, opacity: { value: 1 },
@@ -314,14 +313,12 @@ export class Floor {
       bounding([x1, z1, x2 - x1, z2 - z1], 5, ...split(at).flatMap((at) => [box(...at, high, RAISED, wallColor, "header"), box(...at, FULL, FULL + 0.6, 0x4b5358, "lintel")]));
       if (only) for (const g of parts.slice(from)) g.userData.only = only;
     }
-    const belongs = (id, from) => { for (const g of parts.slice(from)) g.userData = { stands: id }; };
     const room = (x, z) => slabs.find(({ rect: [a, b, w, d] }) => x > a && z > b && x < a + w && z < b + d)?.room;
     for (const f of furniture) {
-      const own = room(f.x, f.y), first = parts.length;
+      const own = room(f.x, f.y);
       if (this.modeled.has(own)) continue;
       if (f.kind === "light") {
         if (f.label === "chandelier" || f.label === "pendant") parts.push(rod(f.x, f.y, 0.6, 62, 84, 0x565d61), rod(f.x, f.y, f.label === "chandelier" ? 11 : 6, 56, 63, 0xc9c5ba, 3));
-        belongs(own, first);
         continue;
       }
       if (f.label.startsWith("overhead")) continue;
@@ -344,18 +341,17 @@ export class Floor {
         parts.push(box(f.x, f.y, f.w, f.d, 0, h, tint, "plain", f.rot));
         if (f.label.endsWith("counter")) parts.push(box(f.x, f.y, f.w + 1, f.d + 1, h, h + 1.2, 0x44494b));
       }
-      belongs(own, first);
     }
     if (this.id === "main") {
       for (const { ends: [{ x: [low] }, { x: [, high] }] } of this.data.porches ?? []) for (const x of [low + 3, (low + high) / 2, high - 3]) parts.push(box(x, 35, 6, 6, -150, 0, 0x8a7560));
       // under a modeled deck's boards: its joists, and round posts down to the yard
-      for (const { parts: floor, ground } of decks) parts.push(...floor.map((points) => flat(points, -9.6, -0.8, 0x4a3c30)), ...ground.map(([x, z]) => rod(x, z, 3, -150, -9.6, 0x4a3c30)));
+      for (const { joists, ground } of decks) parts.push(...joists.map((points) => flat(points, -9.6, -0.8, 0x4a3c30)), ...ground.map(([x, z]) => rod(x, z, 3, -150, -9, 0x4a3c30)));
     }
     if (this.id === "basement") this.rails(parts, [[349, 28, 757, 28], [349, 28, 349, 180], [757, 28, 757, 180]]);
-    for (const f of fixtures) if (f.entity.startsWith("light.")) { const first = parts.length; this.lamp(f, parts); if (!rooms[f.room].outdoor) belongs(f.room, first); }
+    for (const f of fixtures) if (f.entity.startsWith("light.")) this.lamp(f, parts);
     let from = 0;
     this.bounds = [];
-    for (const g of parts) { const n = g.attributes.position.count; if (g.userData.rect || g.userData.stands) this.bounds.push({ ...g.userData, from, to: from + n }); from += n; }
+    for (const g of parts) { const n = g.attributes.position.count; if (g.userData.rect) this.bounds.push({ ...g.userData, from, to: from + n }); from += n; }
     this.shell = raisable(mergeGeometries(parts));
     this.standing = this.mesh(this.shell);
     for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
@@ -400,7 +396,6 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     const hang = (name, x, way) => {
       const door = new THREE.Mesh(foyer.shown.loose[name], material), pane = new THREE.Mesh(hinged(box((-way * wide) / 2, 0, wide - 5, 0.5, 8, 89, 0xffffff, "wall")), glass);
       door.name = name;
-      door.userData.homes = [room, yard.id]; // it stands whichever side of it is open
       door.position.set(x * FT, 0, z * FT);
       pane.renderOrder = 4; // over the yard and the room, which it does not hide
       this.group.add(door.add(pane));
@@ -594,9 +589,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
         const light = version("far"), full = inside.shown !== inside.far && version("full"), pet = full || light;
         if (!pet) return { live: true };
         there = there === undefined || dt >= 1 ? goal : there + Math.sign(goal - there) * Math.min(Math.abs(goal - there), dt * 0.8);
-        // it leaves with the furniture under it when another room is open
-        const { focus, inFocus } = inside.uniforms;
-        opacity.value = there * this.uniforms.opacity.value * (1 - focus.value * (1 - inFocus.value));
+        opacity.value = there * this.uniforms.opacity.value;
         for (const own of Object.values(versions)) if (own.pet) own.pet.visible = own.pet === pet && opacity.value > 0;
         return { live: there !== goal || full === undefined };
       });
@@ -802,30 +795,17 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     }
   }
 
-  /** Takes what stands in the other rooms off the floor while one is open, or puts it back for `null`. */
-  clear(open) {
-    if (this.cleared === open) return;
-    this.cleared = open;
-    const box = new THREE.Box3(), middle = new THREE.Vector3(), indoors = this.data.slabs.filter((s) => !this.rooms[s.room].outdoor);
-    for (const child of this.group.children) {
-      if (child === this.targets || child === this.standing || child === this.windows || this.modeled.has(child.name)) continue;
-      const { x, z } = box.setFromObject(child).getCenter(middle).sub(this.group.position).multiplyScalar(12);
-      const homes = child.userData.homes ?? indoors.filter(({ rect: [a, b, w, d] }) => x > a - 8 && z > b - 8 && x < a + w + 8 && z < b + d + 8).map((s) => s.room), away = open && homes.length && !homes.includes(open);
-      child.traverse((o) => (away ? o.layers.disable(0) : o.layers.enable(0)));
-    }
-  }
-
   /** Marks the walls round an open room with the side they stand on and how high its ceiling is there. */
   raise(id) {
     const { roof, walls, position } = this.shell.attributes, rects = this.data.slabs.filter((s) => s.room === id && !s.open).map((s) => s.rect);
     const room = this.modeled.get(id) ?? { edges: [Math.min(...rects.map(([x]) => x)), Math.max(...rects.map(([x, , w]) => x + w)), Math.min(...rects.map(([, z]) => z)), Math.max(...rects.map(([, z, , d]) => z + d))], roof: [CUT, CUT, 0, 0] };
     if (this.raised === id) return;
     this.raised = id;
+    this.uniforms.beside.value.set(...room.edges);
     const { wells = [] } = this.data, well = wells.find((w) => w.room === id), stops = [...(this.data.stops ?? []), ...wells.map(({ line, glass: { z } }) => [line.at(-1)[0] - 1, z[0][0], 10, z.at(-1)[1] - z[0][0], 12])], middle = (get, from, to) => { let low = Infinity, high = -Infinity; for (let i = from; i < to; i++) { low = Math.min(low, get(i)); high = Math.max(high, get(i)); } return (low + high) / 2 / FT; };
     roof.array.fill(0);
-    for (const { stands, rect, reach, only, from, to } of this.bounds) {
+    for (const { rect, reach, only, from, to } of this.bounds) {
       if (only && only !== id) continue;
-      if (stands) { if (stands !== id) roof.array.fill(-1, from, to); continue; }
       const [x, z, w, d] = rect;
       const { edges, roof: height } = room, sides = [0, 0, 0, 0], close = (a, b) => Math.abs(a - b) < reach;
       for (const [a, b, c, e] of rects) {
@@ -879,7 +859,6 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     const used = new Set(), homes = [];
     for (const m of this.modeled.values()) for (const c of m.uniforms.zoneColor.value) c.set(0, 0, 0);
     for (const m of this.modeled.values()) m.tend();
-    this.clear(this.uniforms.focus.value > 0.5 ? this.raised : null);
     this.time = time;
     for (const update of this.updates) {
       const r = update(states, time, dt);

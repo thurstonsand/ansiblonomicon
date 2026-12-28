@@ -1,0 +1,43 @@
+// The interface over the house (?ui), used by finger: a button's name, looking without pressing, a room's scenes for the hour, and the sheets with their lamps.
+export default async ({ open, shot, run, settle, sleep, send, expect, logs }) => {
+  const box = (sel) => run(`(()=>{const r=document.querySelector('${sel}').getBoundingClientRect();return [r.left,r.top,r.width,r.height]})()`), on = (id) => run(`atlas.states["${id}"].state`), level = (id) => run(`atlas.states["${id}"].brightness`);
+  const touch = (type, x, y) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] }), peek = () => run(`(()=>{const p=document.querySelector("#peek"),r=p.getBoundingClientRect();return p.classList.contains("show")&&[p.textContent,r.left>=0&&r.right<=innerWidth,r.bottom]})()`);
+  const pin = (name) => run(`(()=>{const e=[...document.querySelectorAll(".tag.show")].find((e)=>atlas.named(e)==="${name}").getBoundingClientRect();return [e.left+e.width/2,e.top+e.height/2]})()`), lit = (id) => run(`atlas.lit("${id}")`);
+  const scene = () => run(`atlas.scene("living_room")`), inside = () => run(`document.querySelector("#sheet h2").firstChild.textContent`);
+  const start = async (w, h) => { await open("still=1&view=main&hour=19.5&ui", w, h, true); await run("atlas.aimed().then(()=>0)"); await settle(); };
+  for (const [size, w, h] of [["duo", 951, 649], ["phone", 402, 874]]) {
+    await start(w, h);
+    await shot(`ui-${size}`);
+    let [x, y] = await pin("Living Room");
+    await touch("touchStart", x, y); await sleep(200);
+    const said = await peek(); expect(`${size}: the name shows before anything changes`, [said[0], said[1], said[2] < y - 30, await lit("living_room")].join(), "Living RoomTokyo. Tap for off,true,true,true");
+    await shot(`ui-peek-${size}`);
+    await touch("touchEnd"); await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200); expect("lifting right away turns it off", await lit("living_room"), false);
+    await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200); expect("and again plays Evening lights, as the TV is off", [await scene(), await on("light.living_room_front_right_floor_lamp")].join(), "Evening lights,on");
+    await touch("touchStart", x, y); await sleep(650); await touch("touchEnd"); await sleep(200); expect("resting on it opens its lamps and changes nothing", [await inside(), await scene()].join(), "Living Room,Evening lights");
+    await run(`document.querySelector("[data-back]").click()`); expect("back shows every room", await run(`document.querySelectorAll("[data-home]").length`), 13); await run(`document.querySelector("[data-shut]").click()`); await settle();
+    const [x2, y2] = await pin("Main Bedroom");
+    await touch("touchStart", x, y); for (let i = 1; i <= 6; i++) await touch("touchMove", x + ((x2 - x) * i) / 6, y + ((y2 - y) * i) / 6); await sleep(100);
+    expect("sliding on names what it passes", (await peek())[0].startsWith("Main Bedroom"), true); await touch("touchEnd"); await sleep(200);
+    expect("and presses neither", [await lit("living_room"), await lit("main_bedroom")].join(), "true,true");
+
+    await start(w, h);
+    await run(`document.querySelector("[data-topic=lights]").click()`); await sleep(700); await shot(`ui-lights-${size}`);
+    const home = async (id) => { const [l, t, w, h] = await box(`[data-home="${id}"]`); return [l + w / 2, t + h / 2]; }, press = async (id, ms = 0) => { await run(`document.querySelector('[data-home="${id}"]').scrollIntoView({block:"center"})`); await touch("touchStart", ...(await home(id))); if (ms) await sleep(ms); await touch("touchEnd"); await sleep(250); };
+    await run(`document.querySelector('[data-in="living_room"][data-scene="late"]').click()`); await sleep(200); expect("a scene button plays it", await scene(), "Late night");
+    await press("laundry"); expect("a tap turns on a room without scenes", await lit("laundry"), true); await press("laundry"); expect("and off", await lit("laundry"), false);
+    await press("thurston_office"); await press("thurston_office"); expect("the office comes on in its evening scene", await run(`atlas.states["light.thurston_office_desk_lamp_left"].scene`), "neon");
+    await press("thurston_office", 650); await sleep(500); expect("holding a room opens its lamps", await inside(), "Thurston Office"); await shot(`ui-within-${size}`);
+    const lamp = "light.thurston_office_iris", bar = `[data-lamp="${lamp}"]`;
+    await run(`document.querySelector('${bar}').scrollIntoView({block:"center"})`);
+    const [l, t, width, tall] = await box(bar), mid = t + tall / 2;
+    await touch("touchStart", l + width * 0.8, mid); for (let i = 1; i <= 8; i++) await touch("touchMove", l + width * (0.8 - i * 0.05), mid); await touch("touchEnd"); await sleep(300);
+    expect("a finger slides a lamp to 40%", Math.abs((await level(lamp)) - 102) < 6, true);
+    await touch("touchStart", l + width * 0.7, mid); await touch("touchEnd"); await sleep(300); expect("a tap takes it to 70%", Math.abs((await level(lamp)) - 178) < 6, true);
+    await touch("touchStart", l + width * 0.3, mid); for (let i = 1; i <= 8; i++) await touch("touchMove", l + width * (0.3 - i * 0.04), mid); await touch("touchEnd"); await sleep(300); expect("its left end is off", await on(lamp), "off");
+    await run(`document.querySelector('[data-room="thurston_office"]').click()`); await settle(); expect("its button goes to the room", await run("atlas.room"), "thurston_office");
+    await start(w, h);
+    for (const topic of ["climate", "doors", "devices"]) { await run(`document.querySelector("[data-topic=${topic}]").click()`); await sleep(500); await shot(`ui-${topic}-${size}`); }
+  }
+  expect("no errors", JSON.stringify([...new Set(logs)]), "[]");
+};

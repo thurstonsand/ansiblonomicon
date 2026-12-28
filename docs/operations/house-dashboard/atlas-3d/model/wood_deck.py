@@ -213,7 +213,10 @@ def kitchen_door():
     a, b, head = DOOR
     m, face = "taupe, east", KITCHEN
     g0, g1, low, high = GLASS
-    z0, z1 = face + 2.2, face + 3.1
+    z0, z1 = (
+        face + 0.9,
+        face + 1.3,
+    )  # just in front of the kitchen's own door, which shows from here too
     o = casing(a, b, head, 0.3, face, False) + reveal(a, b, 1.7, head, face, 2.4)
     o += [
         block("stile", a, g0, z0, z1, 1.7, head, m),
@@ -443,31 +446,38 @@ def balustrade():
 
 # ---- what hangs on the house
 def floodlights():
-    """Two black heads on a plate under the soffit, one out over the rail and one toward the kitchen run."""
+    """Two black heads and a motion sensor under the soffit: one head aims out over the rail, the other almost straight down."""
     x, z = FLOODLIGHTS
     m = "metal, east"
     o = [
         lathe("plate", x, z, [(2.3, SOFFIT), (2.3, 84.3), (1.6, 83.8), (0.1, 83.7)], m)
     ]
-    for turn, dip in ((-68, 24), (38, 24)):
+    go = lambda p, way, r: tuple(p[i] + way[i] * r for i in range(3))
+    for side, turn, dip in ((1.4, -42, 40), (-1.4, -100, 78)):
         a, e = math.radians(turn), math.radians(dip)
-        way = Vector(
-            (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), -math.sin(e))
-        )
-        go = lambda p, r: tuple(p[i] + way[i] * r for i in range(3))
-        elbow = (x + math.cos(a) * 1.4, z + math.sin(a) * 1.4, 82.9)
-        neck = go(elbow, 1.6)
+        way = math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), -math.sin(e)
+        elbow = (x + side, z, 82.9)
+        neck, flare = go(elbow, way, 2), go(elbow, way, 4.3)
         o += [
+            strut("knuckle", (x + side * 0.7, z, 84), elbow, 0.5, 0.6, m, 8),
+            strut("socket", elbow, neck, 0.8, 0.9, m, 14),
+            strut("head", neck, flare, 0.95, 2.35, m, 24),
+            strut("rim", flare, go(flare, way, 0.8), 2.45, 2.45, m, 24),
             strut(
-                "knuckle", (x + math.cos(a), z + math.sin(a), 84), elbow, 0.5, 0.6, m, 8
-            ),
-            strut("socket", elbow, neck, 0.95, 1.25, m, 14),
-            strut("head", neck, go(neck, 3.1), 1.25, 2.35, m, 20),
-            strut("rim", go(neck, 3.1), go(neck, 3.8), 2.45, 2.45, m, 20),
-            strut(
-                "lens", go(neck, 3.6), go(neck, 3.9), 2.1, 2.1, "flood lens, east", 20
+                "lens",
+                go(flare, way, 0.7),
+                go(flare, way, 0.85),
+                1.85,
+                1.85,
+                "flood lens, east",
+                24,
             ),
         ]
+    eye = (x + 0.2, z - 0.3, 83.2)
+    o += [
+        strut("knuckle", (x, z, 84), eye, 0.4, 0.4, m, 8),
+        strut("sensor", eye, go(eye, (0.5, -0.4, -0.77), 1.9), 0.9, 1.35, m, 12),
+    ]
     return o
 
 

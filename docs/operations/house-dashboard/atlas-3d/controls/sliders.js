@@ -5,11 +5,10 @@ import { FINGER, springs } from "../motion.js";
 export const name = "Sliders";
 
 export function render(host, room, act) {
-  const parts = room.items.map((item) => (item.kind === "climate" ? thermostat : lamp)(item, act));
-  if (room.scenes.length) parts.push(scenes(room.scenes, act));
+  const parts = [...(room.scenes.length ? [scenes(room.scenes, act)] : []), ...room.items.map((item) => (item.kind === "climate" ? thermostat : lamp)(item, act))];
   host.append(...parts.map((p) => p.el));
   return {
-    update(next) { [...next.items, ...(next.scenes.length ? [next.scenes] : [])].forEach((value, i) => parts[i].update(value)); },
+    update(next) { [...(next.scenes.length ? [next.scenes] : []), ...next.items].forEach((value, i) => parts[i].update(value)); },
     tint() { for (const p of parts) p.tint?.(); },
   };
 }
