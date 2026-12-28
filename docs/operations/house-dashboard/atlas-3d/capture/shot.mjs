@@ -5,7 +5,13 @@ import fs from "node:fs";
 const out = process.argv[2];
 fs.mkdirSync(out, { recursive: true });
 const profile = fs.mkdtempSync("/tmp/atlas3d-");
-const chrome = spawn("/usr/bin/chromium", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--use-angle=vulkan", "--ignore-gpu-blocklist", "--enable-gpu", "--no-first-run", "about:blank"], { stdio: "ignore" });
+const chrome = spawn("/usr/bin/chromium", ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--use-angle=vulkan", "--ignore-gpu-blocklist", "--enable-gpu", "--no-first-run", "--disable-extensions", "--disable-component-update", "about:blank"], { stdio: "ignore", detached: true });
+// agents run this under `timeout`, so clean up on signals too; Chromium's helpers outlive it and write the profile back unless the whole group goes
+process.on("exit", () => {
+  process.kill(-chrome.pid, "SIGKILL");
+  fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
+});
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(1));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let page, port; // Chromium picks a free one and writes it down, so several checkouts can run this at once
 for (let i = 0; i < 100 && !page; i++) {
@@ -29,17 +35,11 @@ const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r);
 const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.result?.value;
 await send("Runtime.enable");
 await send("Page.enable");
-// managed extensions open welcome tabs in front of a new profile, and a covered tab gets at most one frame a second
-const tidy = setInterval(async () => {
-  const others = (await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json())).filter((t) => t.type === "page" && t.id !== page.id);
-  for (const t of others) await fetch(`http://127.0.0.1:${port}/json/close/${t.id}`);
-  if (others.length) await send("Page.bringToFront");
-}, 300);
 const settle = async () => {
   for (let i = 0, prev = -1; i < 120; i++) {
     await sleep(250);
     const n = await run("window.atlas && !atlas.busy ? atlas.draws : -1");
-    if (logs.some((l) => l?.includes("context"))) { chrome.kill(); console.log("no GL context, rerun"); process.exit(75); }
+    if (logs.some((l) => l?.includes("context"))) { console.log("no GL context, rerun"); process.exit(75); }
     if (n > 0 && (n === prev || (prev > 0 && (await run("atlas.drifting"))))) return; // a drifting scene never stops drawing
     prev = n;
   }
@@ -64,8 +64,4 @@ const expect = (label, got, want) => console.log(got === want ? "ok  " : "FAIL",
 
 await import(process.argv[3]).then((m) => m.default({ open, shot, tap, run, settle, sleep, expect, send, on, logs }));
 console.log("tab", await run("document.visibilityState"), "triangles", await run("atlas.info.render.triangles"), "draw calls", await run("atlas.info.render.calls"), "problems", [...new Set(logs)]);
-clearInterval(tidy);
-ws.close();
-chrome.kill();
-await sleep(800);
-fs.rmSync(profile, { recursive: true, force: true });
+process.exit();
