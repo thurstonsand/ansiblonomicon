@@ -37,6 +37,7 @@ export default {
     "p-closet": [15, "main_bath", { stand: [[432, 60, 462], [509, 44, 418], 66] }], "p-hall": [15, "main_bath", { stand: [[482, 60, 432], [496, 40, 350], 66] }], "p-window": [15, "main_bath", { stand: [[425, 56, 446], [354, 54, 446], 58] }],
     // where the night photos were taken, each with its one light on
     "n-vanity": [22, "main_bath_vanity", { stand: [[497.6, 61, 386.4], [479.2, 54, 443.1], 53] }], "n-tub": [22, "main_bath_tub", { stand: [[483.2, 50.9, 442.8], [423.4, 56.1, 441], 53] }],
+    "crystal-day": [14, "none", { stand: [[483.2, 50.9, 442.8], [378, 89, 445.4], 11] }], "crystal-night": [22, "main_bath_tub", { stand: [[483.2, 50.9, 442.8], [378, 89, 445.4], 11] }],
     "n-shower": [22, "main_bath_shower", { stand: [[448.5, 64.7, 456.4], [447.6, 59.2, 396.7], 67.3] }], "n-toilet": [22, "main_bath_toilet", { stand: [[414.6, 60.1, 406.6], [391.4, 48.6, 363.8], 67.3] }],
     mirror: [14, "none", { look: [465, 45, 480, 1.1, 2.6, 9] }], glass: [14, "none", { look: [356, 50, 446, 1.15, 1.7, 9] }], shower: [14, "none", { look: [449, 35, 380, 1.0, 0.3, 10] }], light: [21, "main_bath", { stand: [[410, 70, 430], [378, 91, 445], 26] }],
   },

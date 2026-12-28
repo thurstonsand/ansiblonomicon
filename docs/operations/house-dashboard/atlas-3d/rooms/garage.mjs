@@ -7,6 +7,7 @@ export default {
   sunk: SUNK,
   angle: [0.92, 2.36, 78],
   after: "foyer",
+  credit: 'Tesla adapted from <a href="https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705" target="_blank" rel="noopener">a model by wintrez</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>',
   /** The overhead door is 191 inches wide, not 210, the long wall with the windows stands 2.5 inches further out, and the windows reach from 10.6 to 80.6. */
   plan({ walls, windows, doors, slabs, slab }) {
     walls([

@@ -33,9 +33,9 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`.replace("PAPER_EXPOSURE", "150.0"),
 };
-/** A gradient light's own tube or glass: the zone colors it reports, blended along its height. */
+/** A gradient light's own tube or glass: the zone colors it reports, blended along its height, or along x for a string of bulbs. */
 const BANDS = {
-  vertexShader: "uniform vec2 span; varying float along; void main() { along = clamp((position.y - span.x) / (span.y - span.x), 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  vertexShader: "uniform vec2 span; uniform vec3 run; varying float along; void main() { along = clamp((dot(position, run) - span.x) / (span.y - span.x), 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
   fragmentShader: "uniform vec3 bands[5]; uniform float opacity; varying float along; void main() { float t = along * 4.0; int i = int(min(floor(t), 3.0)); gl_FragColor = vec4(mix(bands[i], bands[i + 1], t - float(i)), opacity); }",
 };
 /** The Christmas tree's bulbs. Each is a card that faces the viewer: a white heart in a glow of one of the string's five colors. */
@@ -61,7 +61,7 @@ const SURFACE = {
   main_bath: ["tile", 0xb9c2c5], laundry: ["tile", 0xb0babd],
   guest_bath: ["tile", 0xb9c2c5], second_floor_hall_bath: ["tile", 0xb9c2c5],
   garage: ["plain", 0x9a9d9e], basement: ["plain", 0x9b9c9a],
-  screened_porch: ["deck", 0x9a8168], wood_deck: ["deck", 0x8f7355], covered_deck: ["deck", 0x8f7355],
+  screened_porch: ["plain", 0x7f766a], wood_deck: ["deck", 0x8f7355], covered_deck: ["deck", 0x8f7355],
 };
 const WOOD = ["wood", 0xc6976a];
 /** Walls are built this tall; an open room raises its own to its ceiling. */
@@ -71,7 +71,7 @@ const vault = (z) => Math.min(204, 96 + 0.83 * (z - 190));
 const TALL = { "dining table": 30, "couch chaise": 17, couch: 30, tv: 48, bed: 24, "LC4 Chaise": 20, table: 30, "cooktop counter": 36, "sink counter": 36, "fridge counter": 36, fridge: CUT + 14, cooktop: 37, sink: 36.5, "full height cabinet": CUT + 14, oven: CUT + 14 };
 const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1b1e20, "dining table": 0x7a5a40, table: 0x7a5a40, "LC4 Chaise": 0x3a3d3f, cooktop: 0x202325, sink: 0x8f979b, oven: 0x3b4043, fridge: 0xa9b0b3 };
 // Inches off the floor for the bulb, by fixture symbol.
-const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 46, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "mdi:string-lights": 74, "hue:signe-gradient-floor": 34 };
+const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 46, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "hue:signe-gradient-floor": 34 };
 
 const vertexShader = `
 attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec4 sides; uniform vec3 place;
@@ -93,9 +93,20 @@ void main() {
   vPos = p.xyz - place; vWorld = vPos + vec3(0.0, storey, 0.0);
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
+/** The sun through the porch's screens. Whoever uses it has the sun's direction. */
+export const SCREENED = `
+uniform vec4 net; uniform vec2 mesh; // the porch's screens: its low and high x, where along z they stand and where the house does; how high they reach and how much light they let by
+/** What is left of the sun at a spot once it has come through the porch's screens. */
+float screened(vec3 p) {
+  float left = 1.0, t = (net.z - p.z) / sunDir.z; vec3 hit = p + sunDir * t;
+  if (t > 0.0 && hit.x > net.x && hit.x < net.y && hit.y > 0.0 && hit.y < mesh.x) left *= mesh.y;
+  for (int i = 0; i < 2; i++) { t = (net[i] - p.x) / sunDir.x; hit = p + sunDir * t; if (t > 0.0 && hit.z > net.z && hit.z < net.w && hit.y > 0.0 && hit.y < mesh.x) left *= mesh.y; }
+  return left;
+}`;
 /** Shared by the house and the yard: the sky, and a sun that only passes real openings. */
 export const SUNLIGHT = `
 uniform sampler2DShadow shadowMap; uniform mat4 shadowMatrix; uniform vec3 sunDir, sunColor, skyColor; uniform float snow, wet;
+${SCREENED}
 float softly(sampler2DShadow map, vec3 s) {
   float sum = 0.0, texel = 1.5 / float(textureSize(map, 0).x);
   for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) sum += texture(map, vec3(s.xy + vec2(i, j) * texel, s.z));
@@ -105,7 +116,7 @@ float sunlight(vec3 world, vec3 n) {
   if (sunColor.r < 0.002) return 0.0;
   vec3 s = (shadowMatrix * vec4(world + n * 0.28, 1.0)).xyz;
   if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) return 1.0;
-  return softly(shadowMap, vec3(s.xy, s.z - 0.0005));
+  return softly(shadowMap, vec3(s.xy, s.z - 0.0005)) * screened(world);
 }`;
 export const PLANKS = `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -208,6 +219,8 @@ const without = ([x, z, w, d], [hx, hz, hw, hd]) => {
   const a = Math.max(x, hx), b = Math.min(x + w, hx + hw), c = Math.max(z, hz), e = Math.min(z + d, hz + hd);
   return a >= b || c >= e ? [[x, z, w, d]] : [[x, z, a - x, d], [b, z, x + w - b, d], [a, z, b - a, c - z], [a, e, b - a, z + d - e]].filter(([, , p, q]) => p > 0.01 && q > 0.01);
 };
+/** An end wall's outline, (z, y) points in inches, given depth from x0 to x1. */
+const endwise = (points, x0, x1) => { const g = prism(points, x0, x1, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getZ(i), p.getY(i), p.getX(i)); return g; };
 const rod = (x, z, r, y0, y1, color, top = r) =>
   paint(new THREE.CylinderGeometry(top * FT, r * FT, (y1 - y0) * FT, 20).translate(x * FT, ((y0 + y1) / 2) * FT, z * FT), color);
 
@@ -329,8 +342,8 @@ export class Floor {
       belongs(own, first);
     }
     if (this.id === "main") {
-      this.rails(parts, [[352, 31, 758, 31], [352, 31, 352, 180]], true);
-      this.rails(parts, [[760, 31, 785, 31], [785, 31, 855, 103], [855, 103, 975, 103], [975, 103, 975, 372]]);
+      for (const { ends: [{ x: [low] }, { x: [, high] }] } of this.data.porches ?? []) for (const x of [low + 3, (low + high) / 2, high - 3]) parts.push(box(x, 35, 6, 6, -150, 0, 0x8a7560));
+      this.rails(parts, [[747.5, 31, 785, 31], [785, 31, 855, 103], [855, 103, 975, 103], [975, 103, 975, 372]]);
     }
     if (this.id === "basement") this.rails(parts, [[349, 28, 757, 28], [349, 28, 349, 180], [757, 28, 757, 180]]);
     for (const f of fixtures) if (f.entity.startsWith("light.")) { const first = parts.length; this.lamp(f, parts); if (!rooms[f.room].outdoor) belongs(f.room, first); }
@@ -626,7 +639,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     }
     if (this.id === "main") {
       const edges = [626, 710, 732, 801, 824, 928];
-      edges.slice(1).forEach((to, i) => { for (const [a, b] of i % 2 ? [[178, 222], [250, 320]] : [[178, 320]]) parts.push(follow(slab([edges[i], a, to - edges[i], b - a], 0, 1, 0), vault, 8)); });
+      edges.slice(1).forEach((to, i) => { for (const [a, b] of i % 2 ? [[182, 222], [250, 320]] : [[182, 320]]) parts.push(follow(slab([edges[i], a, to - edges[i], b - a], 0, 1, 0), vault, 8)); });
       parts.push(slab([626, 320, 302, 58], 204, 211, 0));
     }
     for (const { rect: [x, z, w, d], ridge, foot, slope, fronts } of gables) {
@@ -640,6 +653,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       for (let i = 0; i < edges.length; i += 2) parts.push(lid([lip, on(b[0] + 6)], edges[i], edges[i + 1]));
       for (const from of [z - 4, z + d]) parts.push(prism([a, peak, b], from, from + 4, 0));
     }
+    for (const p of this.data.porches ?? []) parts.push(...this.porch(p));
     for (const [x1, z1, x2, z2, low = SILL, high = HEAD] of windows) {
       if (living([x1, z1])) continue;
       const at = [(x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5)];
@@ -663,18 +677,33 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     return mergeGeometries(parts);
   }
 
-  // The two double-height rooms open into the storey above instead of having a ceiling, and what lies under a gable has its own.
-  ceiling({ room, rect }, grow, wells) {
-    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.gables?.some(({ room: own, rect: [x, z, w, d] }) => own === room && Math.abs(rect[0] + rect[2] / 2 - x - w / 2) < w / 2 && Math.abs(rect[1] + rect[3] / 2 - z - d / 2) < d / 2) ? [] : wells.reduce((left, w) => left.flatMap((r) => without(r, w.rect)), [rect]).map((r) => (r === rect ? grow(r) : slab(r, FULL, FULL + 9, 0)));
+  /** A screened porch's own roof, open at its skylights, and the frame that carries it. */
+  porch({ inside: [, , , back], roof: { start, foot, slope, over: [x, z, w, d], skylights }, posts, beams, rails, ends }) {
+    const under = (at) => foot + slope * (at - start), lid = (a, b, from, to) => follow(slab([a, from, b - a, to - from], 0, 1, 0), under, 8), edges = [x, ...skylights.flatMap(([a, , wide]) => [a, a + wide]), x + w];
+    return [
+      ...edges.slice(1).flatMap((to, i) => { const [, from, , deep] = skylights[(i - 1) / 2] ?? [0, z + d, 0, 0]; return [lid(edges[i], to, z, from), ...(deep ? [lid(edges[i], to, from + deep, z + d)] : [])]; }),
+      slab([x, back, w, 6], FULL, under(back) + 9, 0), // the house goes on up behind it
+      ...[...posts, ...beams].map(([a, b, c, e, y0, y1]) => slab([a, b, c, e], y0, y1, 0)),
+      ...ends.flatMap(({ x: [x0, x1], shapes }) => shapes.map((shape) => endwise(shape, x0, x1))),
+      ...rails.flatMap(([x1, z1, x2, z2]) => {
+        const n = Math.round(Math.hypot(x2 - x1, z2 - z1) / 6.5), at = (t) => [x1 + (x2 - x1) * t, z1 + (z2 - z1) * t], long = (deep, y0, y1) => box(...at(0.5), Math.abs(x2 - x1) || deep, Math.abs(z2 - z1) || deep, y0, y1, 0);
+        return [long(6, 31.5, 33), long(1.5, 29.7, 31.5), long(3, 1.5, 3), ...Array.from({ length: n - 1 }, (_, i) => box(...at((i + 1) / n), 1.5, 1.5, 3, 30, 0))];
+      }),
+    ];
   }
 
-  rails(parts, lines, screened) {
+  // The two double-height rooms open into the storey above instead of having a ceiling, and what lies under a gable has its own.
+  ceiling({ room, rect }, grow, wells) {
+    return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.porches?.some((p) => p.room === room) || this.data.gables?.some(({ room: own, rect: [x, z, w, d] }) => own === room && Math.abs(rect[0] + rect[2] / 2 - x - w / 2) < w / 2 && Math.abs(rect[1] + rect[3] / 2 - z - d / 2) < d / 2) ? [] : wells.reduce((left, w) => left.flatMap((r) => without(r, w.rect)), [rect]).map((r) => (r === rect ? grow(r) : slab(r, FULL, FULL + 9, 0)));
+  }
+
+  rails(parts, lines) {
     for (const [x1, z1, x2, z2] of lines) {
       const length = Math.hypot(x2 - x1, z2 - z1), rot = (Math.atan2(z2 - z1, x2 - x1) * 180) / Math.PI;
       const mid = [(x1 + x2) / 2, (z1 + z2) / 2];
       parts.push(box(...mid, length, 3, 34, 37, 0xb8a48c, "plain", rot));
-      const n = Math.round(length / (screened ? 48 : 14));
-      for (let i = 0; i <= n; i++) parts.push(box(x1 + ((x2 - x1) * i) / n, z1 + ((z2 - z1) * i) / n, screened ? 4 : 1.6, screened ? 4 : 1.6, 0, screened ? CUT : 34, 0xb8a48c));
+      const n = Math.round(length / 14);
+      for (let i = 0; i <= n; i++) parts.push(box(x1 + ((x2 - x1) * i) / n, z1 + ((z2 - z1) * i) / n, 1.6, 1.6, 0, 34, 0xb8a48c));
       if (this.id === "main") for (const t of [0, 0.5, 1]) parts.push(box(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 6, 6, -150, 0, 0x8a7560));
     }
   }
@@ -689,12 +718,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     if (f.icon === "hue:floor-spot") add(rod(f.x, f.y, 3.5, 0, 9, 0xffffff));
     else if (f.icon === "hue:signe-gradient-floor") { parts.push(rod(f.x, f.y, 5, 0, 1.5, metal)); add(rod(f.x, f.y, 1.4, 1.5, 58, 0xffffff)); }
     else if (f.icon === "hue:signe-gradient-table") { parts.push(box(f.x, f.y, 16, 16, 0, 28, 0x7a5a40)); add(rod(f.x, f.y, 1.4, 28, 50, 0xffffff)); }
-    else if (f.icon === "mdi:string-lights") {
-      for (let i = 0; i <= 26; i++) {
-        const t = i / 26, sag = 8 * Math.sin(((i % 9) / 8.67) * Math.PI);
-        add(paint(new THREE.SphereGeometry(1.7 * FT, 8, 6).translate((362 + t * 388) * FT, (72 - sag) * FT, 106 * FT), 0xffffff));
-      }
-    } else if (f.icon === "mdi:image-frame") add(box(f.x, f.y + 4, 44, 2.5, 34, 62, 0xffffff));
+    else if (f.icon === "mdi:image-frame") add(box(f.x, f.y + 4, 44, 2.5, 34, 62, 0xffffff));
     else if (f.icon === "mdi:vanity-light") add(box(f.x, f.y + 2, 34, 3, 54, 60, 0xffffff));
     else if (h > 70) { parts.push(rod(f.x, f.y, 0.4, h, h + 12, metal)); add(paint(new THREE.SphereGeometry((f.icon === "mdi:chandelier" ? 7 : 3.4) * FT, 16, 12).translate(f.x * FT, h * FT, f.y * FT), 0xffffff)); }
     else if (h < 45) { parts.push(box(f.x, f.y, 18, 18, 0, h - 12, 0x7a5a40), rod(f.x, f.y, 3, h - 12, h - 4, metal, 1)); add(rod(f.x, f.y, 6.5, h - 4, h + 7, 0xffffff, 4.5)); }
@@ -707,7 +731,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const zones = this.modeled.get(f.room)?.layers.get(f.entity)?.zones, strung = !!geometry.attributes.which, bands = zones || strung ? Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1)) : undefined;
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox, { y: low } = min, { y: high } = max;
-    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : bands ? new THREE.ShaderMaterial({ ...(strung ? { ...STRING, premultipliedAlpha: true, depthWrite: false } : BANDS), transparent: true, side: THREE.DoubleSide, uniforms: { level: { value: 0 }, bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: f.down ? THREE.FrontSide : THREE.DoubleSide })); // a lens in a ceiling is no more seen from above than the ceiling is
+    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : bands ? new THREE.ShaderMaterial({ ...(strung ? { ...STRING, premultipliedAlpha: true, depthWrite: false } : BANDS), transparent: true, side: THREE.DoubleSide, uniforms: { level: { value: 0 }, bands: { value: bands.map(() => new THREE.Color()) }, run: { value: new THREE.Vector3(+!!f.bulbs, +!f.bulbs, 0) }, span: { value: f.bulbs ? new THREE.Vector2(min.x, max.x) : new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: f.down ? THREE.FrontSide : THREE.DoubleSide })); // a lens in a ceiling is no more seen from above than the ceiling is
     if (strung) mesh.renderOrder = 2; // after the tree
     this.group.add(mesh);
     // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
@@ -742,6 +766,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     room.shown = detail;
     this.group.getObjectByName(room.id).geometry = detail.surface;
     room.panes.geometry = detail.panes;
+    room.reflect?.(detail);
     for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ["probes", detail.probes]] : [])]) room.uniforms[name].value = value;
     for (const [name, { surface, panes }] of Object.entries(detail.moves)) { room.moves[name].geometry = surface; room.moves[name].children[0].geometry = panes; }
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;

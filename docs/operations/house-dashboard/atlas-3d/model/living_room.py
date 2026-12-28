@@ -25,7 +25,9 @@ def furnish(main):
         f for f in main["fixtures"] if f["entity"] == "light.living_room_" + name
     )
     glows = []
-    keep = F.windows(*WINDOW[:3], LOW, PANE, 3) + F.shutter_door(*DOOR[:3], HEAD - 2)
+    keep = F.windows(*WINDOW[:3], LOW, PANE, 3) + F.shutter_door(
+        *DOOR[:3], HEAD - 2, 29
+    )
     keep += (
         F.panelled(FACE, 187, 336, TALL, (HEARTH - 31, HEARTH + 31, 52))
         + F.fireplace(

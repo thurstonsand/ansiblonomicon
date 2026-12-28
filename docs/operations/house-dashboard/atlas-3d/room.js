@@ -2,20 +2,20 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { TREE } from "./tree.js";
-import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SUNLIGHT, hinged, paint } from "./house.js";
+import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SCREENED, SUNLIGHT, hinged, paint } from "./house.js";
 
-const MAX = MAX_LIGHTS, ZONED = 3, MIRRORS = 4;
+const MAX = MAX_LIGHTS, ZONED = 4, MIRRORS = 4;
 // How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 long fur, light and dark in patches; 17 the powder room's granite; 18 a plaid towel; 19 what glows on its own; 20 the kitchen's veined stone, 21 its glazed wall tile and 22 the slats under its bar.
+// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 long fur, light and dark in patches; 17 the powder room's granite; 18 a plaid towel; 19 what glows on its own; 20 the kitchen's veined stone, 21 its glazed wall tile and 22 the oak under its bar, its grain upright; 23 the porch's lap siding, 24 the stained boards over it, which show only from below, as does 24.4, what lines its skylights, 25 its woven outdoor carpet and 26 the grooves turned into its spinning chair.
 // 33 is polished: paint, chrome and lamp glass that show the room in them, its second number how much of it, in hundredths, seen square on; 34 the garage's flecked epoxy; 35 plastic thin enough to glow with a light inside it.
-// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it, as does the plate of the bath's chandelier, so its crystals can be seen from above; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away; tile and slats add 0.1 to 0.4 instead, and tile, like a wall, is not drawn from behind. 0.255 is a face up in a ceiling, which nothing above it sees.
-const FINISH = { pearl: [33, 5, 0], candy: [33, 5, 0], jet: [33, 5, 0], brightwork: [33, 60, 0], "car bowl": [33, 45, 0], "lamp housing": [33, 6, 0], "car beam": [33, 55, 0], alloy: [33, 26, 0], turbine: [33, 5, 0], ruby: [33, 6, 0], "amber lens": [33, 5, 0], "charger silver": [33, 12, 0], "dahon green": [33, 5, 0], epoxy: [34, 40, 0.3], "tan bin": [35, 1, 0], "green lid": [35, 1, 0], "brown lid": [0, 24, 0.12], "dark bin": [0, 24, 0.12], oled: [19, 1, 0], stainless: [0, 26, 0.5], aluminum: [0, 40, 0.5], galvanized: [0, 30, 0.4], kenmore: [0, 40, 0.25], ubbi: [0, 40, 0.25], "liftmaster red": [0, 40, 0.3], "door steel": [0, 24, 0.12], "helmet mint": [0, 60, 0.35], resin: [0, 20, 0.12], tire: [0, 12, 0.08], wall: [0.25, 1, 0], vault: [0.25, 1, 0], canopy: [0.25, 45, 0.9], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], "wire shelf": [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [19, 1, 0], brownstone: [20, 60, 0.4], zellige: [21, 60, 0.4], slatted: [22, 24, 0.12], aloft: [0.255, 1, 0], canted: [0.255, 1, 0], joinery: [0, 30, 0.12], jade: [0, 90, 0.5], enamel: [0, 80, 0.4], honey: [0, 45, 0.8], "blue litter": [19, 1, 0], slate: [15, 40, 0.15], fur: [16, 1, 0], sack: [16, 1, 0], granite: [17, 70, 0.4], plaid: [18, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
+// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it, as does the plate of the bath's chandelier, so its crystals can be seen from above; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away; tile adds 0.1 to 0.4 instead, and tile, like a wall, is not drawn from behind. 0.255 is a face up in a ceiling, which nothing above it sees.
+const FINISH = { pearl: [33, 5, 0], candy: [33, 5, 0], jet: [33, 5, 0], brightwork: [33, 60, 0], "car bowl": [33, 45, 0], "lamp housing": [33, 6, 0], "car beam": [33, 55, 0], alloy: [33, 26, 0], turbine: [33, 5, 0], ruby: [33, 6, 0], "amber lens": [33, 5, 0], "charger silver": [33, 12, 0], "dahon green": [33, 5, 0], epoxy: [34, 40, 0.3], "tan bin": [35, 1, 0], "green lid": [35, 1, 0], "brown lid": [0, 24, 0.12], "dark bin": [0, 24, 0.12], oled: [19, 1, 0], stainless: [0, 26, 0.5], aluminum: [0, 40, 0.5], galvanized: [0, 30, 0.4], kenmore: [0, 40, 0.25], ubbi: [0, 40, 0.25], "liftmaster red": [0, 40, 0.3], "door steel": [0, 24, 0.12], "helmet mint": [0, 60, 0.35], resin: [0, 20, 0.12], tire: [0, 12, 0.08], siding: [23, 1, 0], stained: [24, 30, 0.15], batten: [24.4, 24, 0.1], whitewash: [24.4, 24, 0.1], carpet: [25, 1, 0], plum: [26, 14, 0.55], taupe: [0, 24, 0.06], acacia: [0, 34, 0.2], "acacia light": [0, 34, 0.2], "acacia dark": [0, 34, 0.2], wall: [0.25, 1, 0], vault: [0.25, 1, 0], canopy: [0.25, 45, 0.9], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [19, 1, 0], brownstone: [20, 60, 0.4], zellige: [21, 60, 0.4], "oak slat": [22, 24, 0.12], aloft: [0.255, 1, 0], canted: [0.255, 1, 0], joinery: [0, 30, 0.12], jade: [0, 90, 0.5], enamel: [0, 80, 0.4], honey: [0, 45, 0.8], "blue litter": [19, 1, 0], slate: [15, 40, 0.15], fur: [16, 1, 0], sack: [16, 1, 0], granite: [17, 70, 0.4], plaid: [18, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
 const HUNG = ["south", "north", "west", "east"];
 const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp, strong] = FINISH[like] ?? [0, 1, 0]; return [wall ? (kind > 19.5 ? kind + 0.1 * (HUNG.indexOf(wall) + 1) : kind === 8 ? 8.1 + 0.1 * HUNG.indexOf(wall) : 0.27 + 0.007 * HUNG.indexOf(wall)) : kind, sharp, strong]; };
 
 const CAR = ["tint", "car dusk", "car lens"];
-// How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture.
-const GLASS = { tint: 0.32, "car dusk": 0.86, "car lens": 0.1, pane: 0.1, globe: 0.18, lantern: 0.18, crystal: 0.42, stain: 2 };
+// How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture. Netting is a window screen's. Glass goes down with a wall it is named after, like any other piece.
+const GLASS = { tint: 0.32, "car dusk": 0.86, "car lens": 0.1, netting: 0.34, pane: 0.1, globe: 0.18, lantern: 0.18, crystal: 0.42, stain: 2 };
 
 const plainVertex = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
@@ -214,11 +214,10 @@ vec3 zellige(vec3 c, vec2 p) {
   c *= 0.9 + 0.2 * hash(id + 2.0); c *= 1.0 + near * 0.36 * (smoothNoise(p * vec2(0.7, 1.5) + 40.0 * hash(id)) - 0.5) + near * 0.16 * (smoothNoise(p * vec2(2.0, 4.0) + 9.0) - 0.5);
   float line = 1.0 - smoothstep(0.05, 0.05 + s, min(e.x, e.y)); return mix(c, c * vec3(0.74, 0.72, 0.70), line * min(1.0, 0.14 / s + 0.2));
 }
-/** Oak slats an inch wide with black felt showing between them. */
-vec3 slatted(vec3 c, vec2 p) {
-  float r = p.x / 1.575, s = fwidth(r), id = floor(r), f = abs(fract(r) - 0.5), clear = clamp(1.4 - 1.5 * s, 0.0, 1.0), felt = smoothstep(0.335 - s * 0.5, 0.335 + s * 0.5, f);
-  float grain = mix(0.5, cloudy(vec2(p.x * 3.1, p.y * 0.16 + 40.0 * hash(vec2(id, 7.0)))), clear); c *= (0.86 + 0.28 * hash(vec2(id, 3.0))) * mix(1.0, 0.72 + 0.56 * grain, clear) * (1.0 - 0.25 * smoothstep(0.24, 0.335, f) * clear);
-  return mix(c, vec3(0.010, 0.010, 0.011), mix(0.325, felt, clear));
+/** Upright oak grain, its color drifting from board to board. */
+vec3 oak(vec3 c, vec2 p) {
+  float clear = clamp(1.4 - 0.95 * fwidth(p.x), 0.0, 1.0), grain = mix(0.5, cloudy(vec2(p.x * 3.1, p.y * 0.16 + 5.0 * smoothNoise(vec2(p.x * 0.6, 7.0)))), clear);
+  return c * (0.8 + 0.4 * smoothNoise(vec2(p.x * 0.5, 3.0))) * (0.72 + 0.56 * grain);
 }
 /** A Christmas tartan: red crossed by broad green bands edged in cream, with thin yellow lines. Where two bands cross, both show. */
 vec3 plaid(vec3 c, vec3 p) {
@@ -238,6 +237,32 @@ vec3 slate(vec3 c, vec2 p) {
   c *= mix(0.5, 1.6, smoothstep(0.28, 0.72, 0.6 * cloud + 0.4 * grain)); c = mix(c, c * vec3(1.05, 0.93, 0.84), smoothstep(0.45, 0.65, smoothNoise(w * 0.2 + 30.0)));
   c = mix(c, vec3(0.44, 0.43, 0.41), 0.16 * smoothstep(0.09, 0.0, vein)) * (0.96 + 0.08 * h);
   float line = 1.0 - smoothstep(0.06, 0.06 + s, min(e.x, e.y)); return c * (1.0 - 0.55 * line * min(1.0, 0.12 / s + 0.2));
+}
+/** Lap siding: boards six inches to the weather, each with rough sawn grain and a shadow under the foot of the one above. */
+vec3 siding(vec3 c, vec2 p) {
+  float r = (p.y - 4.0) / 6.05, s = fwidth(r), id = floor(r), f = fract(r), near = clamp(1.4 - 1.6 * fwidth(p.y), 0.0, 1.0), clear = clamp(1.3 - 1.3 * s, 0.0, 1.0);
+  float grain = cloudy(vec2(p.x * 0.09 + 40.0 * hash(vec2(id, 2.0)), p.y * 1.3)), rough = smoothNoise(p * vec2(1.1, 9.0));
+  c *= (0.95 + 0.1 * hash(vec2(id, 6.0))) * mix(1.0, 0.80 + 0.28 * grain + 0.12 * rough, near);
+  return c * (1.0 - mix(0.05, 0.55 * smoothstep(0.90 - s, 0.98, f) + 0.10 * smoothstep(0.55, 1.0, f), clear));
+}
+/** Stained boards five inches wide with a groove between, laid along x in lengths, each its own shade. */
+vec3 stained_boards(vec3 c, vec2 p) {
+  float r = p.y / 5.1, s = fwidth(r), row = floor(r), f = abs(fract(r) - 0.5) * 2.0, u = p.x / 118.0 + hash(vec2(row, 3.0)), n = floor(u), near = clamp(1.4 - 1.4 * fwidth(p.y), 0.0, 1.0), own = hash(vec2(row, n));
+  float w = p.y * 1.9 + 2.2 * smoothNoise(vec2(p.x * 0.05 + 30.0 * own, p.y * 0.35)), grain = mix(0.5, 0.6 * smoothNoise(vec2(p.x * 0.07 + 50.0 * own, w * 1.7)) + 0.4 * smoothNoise(vec2(p.x * 0.25, w * 4.0)), near);
+  c *= mix(vec3(0.62, 0.55, 0.50), vec3(1.30, 1.36, 1.42), grain) * (0.82 + 0.36 * own);
+  float butt = (0.5 - abs(fract(u) - 0.5)) * 118.0;
+  return c * (1.0 - 0.72 * smoothstep(0.90 - s, 0.97, f) * clamp(1.2 - s, 0.0, 1.0)) * (1.0 - 0.5 * near * smoothstep(0.12, 0.04, butt));
+}
+/** Woven outdoor carpet: thick loops in rows, sand, grey and brown at random. */
+vec3 carpet(vec3 c, vec2 p) {
+  vec2 q = p / vec2(0.42, 0.30); q.x += 0.5 * mod(floor(q.y), 2.0); vec2 id = floor(q), f = fract(q) - 0.5; float s = max(fwidth(q.x), fwidth(q.y)), near = clamp(1.5 - 1.1 * s, 0.0, 1.0), h = hash(id);
+  vec3 loops = c * (h < 0.4 ? vec3(1.22, 1.20, 1.16) : h < 0.72 ? vec3(0.86, 0.90, 0.97) : vec3(0.80, 0.72, 0.62)) * (1.12 - 1.3 * dot(f, f));
+  return mix(c, loops, near) * (0.93 + 0.14 * cloudy(p * 0.06)) * (0.96 + 0.08 * smoothNoise(p * 0.45));
+}
+/** The Spun chair's grooves, rings round the axis it leans on. */
+vec3 grooved(vec3 c, vec3 p) {
+  const vec3 foot = vec3(538.0, 0.3, 103.2), axis = vec3(-0.0373, 0.9272, -0.3727); float up = dot(p - foot, axis), t = (length(p - foot - axis * up) + 0.7 * abs(up - 15.5)) / 0.62;
+  return c * (1.0 - 0.5 * pow(0.5 + 0.5 * cos(6.2832 * t), 2.0) * clamp(1.4 - 1.3 * fwidth(t), 0.0, 1.0));
 }
 /** Fluted porcelain made to look like oak: ribs an inch wide with grain down their length, in tiles high inches tall with a seam at from. */
 vec3 fluted(vec3 c, vec2 q, float wide, float high, float from) {
@@ -278,14 +303,14 @@ void main() {
   vec3 at = vPos * 12.0;
   bool hung = finish.x > 3.5 && finish.x < 4.75;
 #ifndef BARE
-  if (vPos.y > topAt(at, hung)) discard;
+  if (vPos.y > topAt(at, hung) + (finish.x > 24.35 && finish.x < 24.45 ? 0.9 : 0.0)) discard; // a skylight's sides stand above the ceiling
 #endif
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
   if (finish.x > 0.2 && finish.x < 0.275 && dot(n, eye) < 0.0) discard;
   int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : finish.x > 19.5 ? int(fract(finish.x) * 10.0 + 0.5) - 1 : -1;
   if (hungOn >= 0 && vPos.y > mix(roof.x / 12.0, ${OUTLINE}, (1.0 - sides[hungOn]) * focus * inFocus)) discard;
   if (finish.x > 0.235 && finish.x < 0.245 && min(sides.y, sides.w) < 0.99 && max(focus * inFocus, well.y * well.z) > 0.0) discard;
-  if (abs(finish.x - 0.255) < 0.004 && eye.y > 0.0 || finish.x > 20.5 && finish.x < 21.5 && dot(n, eye) < 0.0) discard;
+  if ((abs(finish.x - 0.255) < 0.004 || finish.x > 23.5 && finish.x < 24.5 && abs(finish.x - 24.2) > 0.15) && eye.y > 0.0 || finish.x > 20.5 && finish.x < 21.5 && dot(n, eye) < 0.0) discard;
   vec2 face = abs(n.x) > 0.5 ? at.zy : at.xy;
 #ifdef MOVES
   if (finish.x > 34.5) { base = albedo; shine = through(albedo, at, n); }
@@ -293,7 +318,12 @@ void main() {
   else if (finish.x > 32.5) base = albedo;
   else
 #endif
-  if (finish.x > 21.5) base = slatted(albedo, face);
+  if (finish.x > 25.5) base = grooved(albedo, at);
+  else if (finish.x > 24.5) base = carpet(albedo, at.xz);
+  else if (finish.x > 24.35) base = albedo * (0.86 + 0.28 * cloudy(at.xz * 0.12 + at.y * 0.5));
+  else if (finish.x > 23.5) base = stained_boards(albedo, finish.x > 24.05 ? face : at.xz);
+  else if (finish.x > 22.5) base = siding(albedo, face);
+  else if (finish.x > 21.5) base = oak(albedo, face);
   else if (finish.x > 20.5) base = zellige(albedo, face);
   else if (finish.x > 19.5) base = brownstone(albedo, at);
   else if (finish.x > 18.5) shine = albedo * (0.12 + 0.5 * abs(dot(n, eye)));
@@ -321,7 +351,7 @@ void main() {
   else if (finish.x > 0.5) base = planks(albedo, laid(vPos.xz));
   vec3 sheen = vec3(0.0);
   float sun = max(dot(n, sunDir), 0.0) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
-  vec3 lit = sunColor * sun * (sun > 0.0 ? stained(at) : vec3(1.0));
+  vec3 lit = sunColor * sun * (sun > 0.0 ? stained(at) * screened(vWorld) : vec3(1.0));
 #ifdef BARE
   lit += vTraced;
 #else
@@ -356,7 +386,7 @@ void main() {
   vTraced = traced(near.xy) * share.x + traced(near.zw) * share.y + traced(far.xy) * share.z + traced(far.zw) * share.w;`).replace("vUv = uv;", "vUv = vec2(0.0);"),
   fragmentShader,
 };
-const FLOORS = ["floor", "marble", "slate", "epoxy"].map((name) => FINISH[name][0]);
+const FLOORS = ["floor", "marble", "slate", "carpet", "epoxy"].map((name) => FINISH[name][0]);
 /** The floor a room's slabs cover, in six-inch squares. Each corner lists the nearest open floor on four sides of it, by place in the light map and weight. */
 const bareFloor = ({ surface, light }, slabs, layers, sunk) => {
   const { position, normal, uv, tint, gloss } = surface.attributes, index = surface.index.array, { data, width } = light.image, open = [];
@@ -399,9 +429,9 @@ const bareFloor = ({ surface, light }, slabs, layers, sunk) => {
 const glassFragment = `
 precision highp float;
 uniform float fill, indoors, opacity, dim; uniform vec3 skyColor, sunColor, sunDir; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane;
-uniform int count, baked[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}];
+uniform int count, baked[${MAX}], zoned[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}], zoneColor[${ZONED * 5}];
 varying vec3 vPos, vNormal, vEye, albedo, finish;
-${CUTAWAY}
+${CUTAWAY}${SCREENED}
 #ifdef MOVES
 uniform float ajar;
 #endif
@@ -430,13 +460,19 @@ vec3 crystal(vec3 n, vec3 eye) {
 void main() {
   vec3 at = vPos * 12.0;
   if (vPos.y > topAt(at, false)) discard;
+  if (finish.y < -0.5 && vPos.y > mix(roof.x / 12.0, ${OUTLINE}, (1.0 - sides[int(-finish.y - 0.5)]) * focus * inFocus)) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), lamp = vec3(0.0), spark = vec3(0.0), within = vec3(0.0);
   if (dot(n, eye) < 0.0) n = -n;
+  float feather = 1.0;
+  if (finish.z > 0.5) { // a lantern is a ball pressed in ten lobes, with fine ribs slanting up one and down the next, and a bright seam between them
+    float lobe = abs(fract(atan(n.x, n.z) * 5.0 / 6.28318) - 0.5) * 2.0, line = acos(clamp(n.y, -1.0, 1.0)) / 0.062 + 3.4 * lobe, seam = smoothstep(0.07, 0.02, min(lobe, 1.0 - lobe));
+    feather = 1.0 + (0.42 * cos(6.28318 * line) * (1.0 - seam) + 0.4 * seam) * clamp(1.5 - 2.2 * fwidth(acos(clamp(n.y, -1.0, 1.0)) / 0.062), 0.0, 1.0);
+  }
   float rim = pow(1.0 - dot(n, eye), 3.0);
   for (int i = 0; i < ${MAX}; i++) {
     if (i >= count) break;
     if (baked[i] < 0) continue;
-    vec3 d = lightPos[i] - vPos; lamp += lightColor[i] * 5.0 / (dot(d, d) + 5.0); within += lightColor[i] * step(dot(d.xz, d.xz), 10.5);
+    vec3 d = lightPos[i] - vPos; lamp += lightColor[i] * 5.0 / (dot(d, d) + 5.0); within += (zoned[i] < 0 ? lightColor[i] : zoneColor[zoned[i] * 5 + int(clamp(0.5 - d.x / 5.9, 0.0, 1.0) * 4.0 + 0.5)]) * step(dot(d.xz, d.xz), 10.5); // each globe on a string about six feet long has its own zone's color
     spark += lightColor[i] * pow(max(dot(n, normalize(normalize(d) + eye)), 0.0), 60.0) * 4.0 / (dot(d, d) + 5.0);
   }
   vec3 air = vec3(0.034, 0.038, 0.045) * fill + skyColor * indoors * fill * 0.4, c; float a;
@@ -457,31 +493,38 @@ void main() {
     float f = fresnel(dot(n, eye), 0.05); a = 1.0 - (1.0 - finish.x) * (1.0 - f);
     c = (albedo * probed[1] * 0.35 * finish.x + mirrored(at, reflect(-eye, n)) * f) / a;
 #endif
+  } else if (finish.z > 1.5) { // a window screen: its threads cover more of the view the more it is seen along, and up close they can be told apart
+    vec2 q = (abs(n.x) > 0.5 ? at.zy : at.xy) / 0.5, w = fwidth(q), gap = abs(fract(q) - 0.5) * 2.0, thread = smoothstep(vec2(0.5) - w, vec2(0.8) + w, gap);
+    a = 1.0 - pow(1.0 - finish.x, 1.0 / max(0.3, dot(n, eye)));
+    a *= mix(1.0, 0.8 + 0.5 * max(thread.x, thread.y), clamp(1.5 - 6.0 * max(w.x, w.y), 0.0, 1.0));
+    c = albedo * (air * 2.2 + lamp + sunColor * 0.25 * screened(vPos));
   } else {
     a = mix(finish.x, 0.85, rim);
     c = albedo * (air * mix(0.75, 1.5, rim) + lamp * (0.35 + 2.0 * finish.x)) + spark * 1.5;
     a = clamp(a + 0.5 * max(spark.r, spark.g) , 0.0, 0.95);
-    if (finish.z > 0.5) { float core = pow(dot(n, eye), 7.0); c += within * mix(albedo * vec3(1.7, 1.2, 0.95), vec3(1.5), core); a = max(a, min(1.0, within.r) * mix(0.55, 0.05, core)); } // a globe glows with the bulb inside it, in its own color toward the rim
+    if (finish.z > 0.5) { float core = pow(dot(n, eye), 7.0); c += within * mix(albedo * vec3(1.7, 1.2, 0.95), vec3(1.5), core); a = max(a, min(1.0, within.r) * mix(0.55, 0.05, core)); a = min(0.95, a * feather); c *= feather; } // a globe glows with the bulb inside it, in its own color toward the rim
   }
   c = 1.0 - exp(-c * mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y) * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
 }`;
 
-/** The room again, as its mirrors show it: the light version drawn where its reflection stands, kept only where the line from the eye crosses a mirror, and pressed flat against the glass in depth so faucets and towels in front still cover it. */
-const REFLECTED = {
-  vertexShader: vertexShader.replace("void main() {", "uniform vec4 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
-  q -= 2.0 * (dot(mirror.xyz, q) - mirror.w) * mirror.xyz;
-  vSeen = q; vEye = cameraPosition - place - q; vEye -= 2.0 * dot(mirror.xyz, vEye) * mirror.xyz;
-  gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
-  fragmentShader: fragmentShader.replace("void main() {", `uniform vec4 mirror; uniform vec3 place; uniform float corner; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
+/** Keeps what the line from the eye to a reflection meets through a mirror, and presses it flat against the glass in depth so faucets and towels in front still cover it. */
+const throughMirror = (shader) => shader.replace("void main() {", `uniform vec4 mirror; uniform vec3 place; uniform float corner; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
 void main() {
   vec3 from = cameraPosition - place, way = vSeen - from; float along = dot(mirror.xyz, way), t = (mirror.w - dot(mirror.xyz, from)) / along;
   if (along >= 0.0 || t <= 0.0 || t >= 1.0) discard;
   vec3 hit = (from + way * t) * 12.0; hit.y /= length(mirror.xz); bool shows = false; // up the glass, which may lean
   for (int i = 0; i < ${MIRRORS}; i++) { float side = abs((abs(mirror.x) > 0.5 ? hit.z : hit.x) - panes[i].x), r = panes[i].y; if (corner > 0.0) { vec2 d = max(vec2(side - r, abs(hit.y - (panes[i].z + panes[i].w) * 0.5) - (panes[i].w - panes[i].z) * 0.5) + corner, 0.0); if (length(d) < corner) shows = true; } else if (side < r && hit.y > panes[i].z && hit.y < panes[i].w - r + sqrt(r * r - side * side)) shows = true; }
   if (!shows) discard;
-  float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`)
-    .replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
+  float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`);
+/** The room again, as its mirrors show it: drawn where its reflection stands. */
+const REFLECTED = {
+  vertexShader: vertexShader.replace("void main() {", "uniform vec4 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
+  q -= 2.0 * (dot(mirror.xyz, q) - mirror.w) * mirror.xyz;
+  vSeen = q; vEye = cameraPosition - place - q; vEye -= 2.0 * dot(mirror.xyz, vEye) * mirror.xyz;
+  gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
+  fragmentShader: throughMirror(fragmentShader).replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
+  glassFragment: throughMirror(glassFragment),
 };
 
 /** Sunlight after its first hit, traced for a grid of sun positions through the year. The live position blends the four around it into one texture, redone only when the sun moves; cloud then just scales it with the direct sun. */
@@ -536,7 +579,7 @@ export async function loadFans() {
   return ({ style, blades, span, rod }) => {
     const root = 8.5 / 12, stretch = (span / 24 - root) / (30 / 12 - root), part = (name) => parts[`${style}_${name}`], blade = part("blade").clone(), p = blade.attributes.position;
     for (let i = 0; i < p.count; i++) p.setX(i, root + (p.getX(i) - root) * stretch);
-    return mergeGeometries([part("motor"), part("rod").clone().scale(1, rod, 1), ...["lamp", "chain"].filter((name) => parts[`${style}_${name}`]).map(part), ...Array.from({ length: blades }, (_, i) => [blade, part("iron")].map((g) => g.clone().rotateY((i / blades) * 2 * Math.PI))).flat()]);
+    return mergeGeometries([part("motor"), part("rod").clone().scale(1, rod, 1), ...["lamp", "rim", "chain"].filter((name) => parts[`${style}_${name}`]).map(part), ...Array.from({ length: blades }, (_, i) => [blade, part("iron")].map((g) => g.clone().rotateY((i / blades) * 2 * Math.PI))).flat()]);
   };
 }
 
@@ -575,8 +618,8 @@ async function loadDetail(meta, name, size, zonesSize, suns, tree, moving) {
     if (own) (loose[own] ??= []).push(own.startsWith("leaf") ? hinged(paint(geometry, o.material.color, "wall")) : paint(geometry, o.material.color));
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
-      const n = geometry.attributes.position.count, { r, g, b } = o.material.color, glass = GLASS[o.material.name];
-      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, +(o.material.name === "crystal"), CAR.includes(o.material.name) ? -1 : +(o.material.name === "lantern")] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
+      const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = o.material.name.split(", "), glass = GLASS[like];
+      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : like === "netting" ? 2 : +(like === "lantern")] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
       const mover = [o.parent, o].map((p) => /^move(glass)?_(.+?)(_\d+)?$/.exec(p.name)).find(Boolean);
       if (mover) (moves[mover[2]] ??= { surface: [], panes: [] })[mover[1] ? "panes" : "surface"].push(geometry);
       else if (o.material.name === "stain") panes.unshift(geometry); // glass writes no depth, so the opaque window goes first or it would cover the crystals in front of it
@@ -603,7 +646,7 @@ export async function loadRoom(json, id, room, tree) {
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   let full;
   return {
-    id, room, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, motion: meta.motion, mirrored: !!meta.mirrors, shown: far,
+    id, room, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, motion: meta.motion, shown: far,
     full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`, tree?.("full")).catch((error) => { full = undefined; throw error; })),
     build(floorUniforms, inFocus, slabs) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
@@ -647,10 +690,14 @@ export async function loadRoom(json, id, room, tree) {
       }
       if (meta.mirrors) {
         const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
-        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED, transparent: true, side: THREE.DoubleSide, uniforms: { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } } }));
+        const { vertexShader, fragmentShader, glassFragment } = REFLECTED, reflected = { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } };
+        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ uniforms: reflected, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
+        const glass = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ uniforms: reflected, vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
         reflection.renderOrder = 2;
-        reflection.frustumCulled = false; // it is drawn far from where its corners are
-        mesh.add(reflection);
+        glass.renderOrder = 3;
+        reflection.frustumCulled = glass.frustumCulled = false; // they are drawn far from where their corners are
+        mesh.add(reflection.add(glass));
+        this.reflect = (detail) => { reflection.geometry = detail.surface; glass.geometry = detail.panes; reflected.light.value = detail.light; reflected.shares.value = detail.shares; reflected.bounce.value = detail.bounce.target.texture; };
         const { tend } = this;
         this.tend = () => { tend(); opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (lean || uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
       }

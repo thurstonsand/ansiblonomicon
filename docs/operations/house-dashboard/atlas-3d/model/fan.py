@@ -11,6 +11,7 @@ for style, parts in (
     ("classic", F.classic_fan()),
     ("drum", F.drum_fan()),
     ("chains", F.chains_fan()),
+    ("bowl", F.bowl_fan()),
 ):
     for o in parts:
         o.name = f"{style}_{o.name.split('.')[0]}"

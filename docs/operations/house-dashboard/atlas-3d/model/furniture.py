@@ -854,6 +854,120 @@ def chains_fan():
     ]
 
 
+def bowl_fan():
+    """The same parts for the porch's bronze fans: a ribbed drum over an amber glass bowl, broad blades with notched tips, two pull chains, hung 11 inches under the boards."""
+    PALETTE.update(
+        {
+            "aged bronze": ((0.022, 0.016, 0.012), 0.4),
+            "fan blade": ((0.040, 0.036, 0.033), 0.5),
+            "scavo": ((0.52, 0.41, 0.22), 0.4),
+            "scavo rim": ((0.42, 0.24, 0.06), 0.4),
+        }
+    )
+    half = [
+        (8.2, 1.9),
+        (10, 2.4),
+        (14, 2.7),
+        (24, 3.3),
+        (28.2, 3.5),
+        (28.5, 2.9),
+        (29.3, 2.7),
+        (29.5, 1.7),
+        (30, 1.2),
+    ]
+    shape = [(r, -w) for r, w in half] + [(r, w) for r, w in reversed(half)]
+    bm = bmesh.new()
+    hi, lo = [
+        [bm.verts.new(at(r, w, 0.4 + w * 0.2 + h)) for r, w in shape]
+        for h in (0.13, -0.13)
+    ]
+    bm.faces.new(hi)
+    bm.faces.new(lo)
+    for k in range(len(shape)):
+        bm.faces.new((hi[k], hi[(k + 1) % len(shape)], lo[(k + 1) % len(shape)], lo[k]))
+
+    def joined(o):
+        bpy.ops.object.select_all(action="DESELECT")
+        for p in o:
+            p.select_set(True)
+        bpy.context.view_layer.objects.active = o[0]
+        bpy.ops.object.join()
+        return o[0]
+
+    spin = lambda name, profile, mat, sides=32: lathe(name, 0, 0, profile, mat, sides)
+    chains = []
+    for x, z, foot in ((0.5, 0.4, -15), (-0.6, -0.3, -14.4)):
+        chains += [
+            strut("chain", (x, z, -7), (x, z, foot + 2), 0.07, 0.07, "aged bronze", 5),
+            strut(
+                "pull", (x, z, foot + 2.2), (x, z, foot), 0.24, 0.42, "aged bronze", 8
+            ),
+        ]
+    return [
+        joined(
+            [
+                spin(
+                    "motor",
+                    [
+                        (5.6, -2.7),
+                        (6.1, -2.4),
+                        (6.1, -1.7),
+                        (5.2, -1.2),
+                        (3.6, -0.6),
+                        (3.6, 0.8),
+                        (5.3, 1.3),
+                        (5.6, 1.9),
+                        (5.3, 2.2),
+                        (5.0, 5.0),
+                        (5.3, 5.3),
+                        (5.1, 5.8),
+                        (3, 6.4),
+                        (1.3, 6.8),
+                        (0.9, 7.6),
+                        (1.8, 8),
+                        (2.9, 9),
+                        (3.2, 10.3),
+                        (3.2, 11),
+                    ],
+                    "aged bronze",
+                ),
+                spin(
+                    "finial",
+                    [(0.2, -8.2), (0.5, -7.9), (0.4, -7.3), (1.3, -6.9), (1.2, -6.5)],
+                    "aged bronze",
+                    12,
+                ),
+            ]
+        ),
+        spin(
+            "lamp",
+            [(0.9, -6.8), (2.7, -6.3), (4.3, -5.2), (5.2, -3.8), (5.35, -3.3)],
+            "scavo",
+        ),
+        spin("rim", [(5.35, -3.3), (5.5, -2.5)], "scavo rim"),
+        finish(bm, "blade", "fan blade"),
+        joined(
+            [
+                strut("iron", (3.4, 0, 0), (8, 0, 0), 0.7, 0.6, "aged bronze", 8),
+                *(
+                    strut(
+                        "prong",
+                        (6.6, s * 0.5, 0),
+                        (11.4, s * 1.3, 0.05 + s * 0.26),
+                        0.45,
+                        0.35,
+                        "aged bronze",
+                        6,
+                    )
+                    for s in (-1, 0, 1)
+                ),
+            ]
+        ),
+        strut("rod", (0, 0, 0), (0, 0, 1), 0.5, 0.5, "aged bronze", 12),
+        joined(chains),
+    ]
+
+
 def placemats(x, z, h=30):
     return [
         box("mat", x + s * 12, z + a, 11.6, 17, h + 0.02, h + 0.24, "denim")
@@ -977,8 +1091,8 @@ def cone_lamp(entity, x, z):
     rim = ((8, 10), (7.55, 18), (6.9, 29), (6, 41), (5, 53), (4.5, 59))
     bm = bmesh.new()
     rings, level = [], []
-    for k in range(26):
-        y = 10 + 49 * k / 25
+    for k in range(50):
+        y = 10 + k
         (r0, y0), (r1, y1) = next((p, q) for p, q in zip(rim, rim[1:]) if y <= q[1])
         r = r0 + (r1 - r0) * (y - y0) / (y1 - y0)
         ring = []
@@ -1621,8 +1735,8 @@ def six_panel(x, z, w, y1, rot):
     return spun(o, x, z, rot)
 
 
-def shutter_door(x, z, w, y1):
-    """Porch door: white leaf, long light, plantation louvres."""
+def shutter_door(x, z, w, y1, knob):
+    """Porch door: white leaf, long light, plantation louvres, its knob that far from the low-x edge."""
     o = [
         box("casing", x + a, z + 7, 3.4, 1.2, 0.3, y1 + 3.5, "trim")
         for a in (-1.4, w + 1.4)
@@ -1648,7 +1762,9 @@ def shutter_door(x, z, w, y1):
         )
         y += 2.6
     return o + [
-        strut("knob", (x + 3, z + 5.2, 36), (x + 3, z + 7.6, 36), 0.9, 1.1, "metal"),
+        strut(
+            "knob", (x + knob, z + 5.2, 36), (x + knob, z + 7.6, 36), 0.9, 1.1, "metal"
+        ),
         box("rod", x + w / 2, z + 6, 0.7, 0.5, 13, y1 - 8, "trim"),
     ]
 

@@ -21,6 +21,14 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 `bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout, sharing the Python in `~/scratch/atlas-bake/venv`. Full bakes take turns; drafts do not wait. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
 
+When pod153 already has a queue, `bake-colab.sh` bakes a room on a Google Colab GPU with the same arguments. Colab time is limited, so pod153 comes first.
+
+1. Write a random token to `~/.config/atlas-colab-token`.
+2. Through Executor's `google-colab` app, create an L4 runtime and run `colab-worker.py` in it, with `KEY_HASH` replaced by the token's SHA-256. It never returns while there is work, so let that call time out, then read its address from `/content/atlas/url` in a second session. If that file never appears, the tunnel hung: kill `cloudflared` there and run the cell again. The account got one GPU at a time; an L4 has the ray tracing cores that Cycles uses, an A100 does not.
+3. Run `WORKER=https://… sh bake-colab.sh ROOM 1536 1024`. Several rooms can bake at once.
+
+The worker receives the model code, the plan, the yard and the house's latitude, never photos, scans or the address. It gives the runtime back 15 minutes after its last request; delete it sooner when nothing is left to bake.
+
 ## Adding a room
 
 [MODELING.md](MODELING.md) is the guide, and `sh new-room.sh ROOM` makes a checkout to work in, so several rooms can be modeled at once. A room is `model/ROOM.py`, which returns its surfaces, furniture and lamps, and `rooms/ROOM.mjs`, which tells the plan and the page about it. `house.py` builds the rest of the house around a room being baked so light enters and escapes correctly.
@@ -35,7 +43,7 @@ The page opens as soon as the main floor's rooms are in, then fetches the other 
 
 ## Lights that show several colors
 
-The two floor lights, the wall washer and the strip behind the cloud painting are baked one zone at a time. `full.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light.
+The two floor lights, the wall washer, the strip behind the cloud painting and the porch's string of bulbs are baked one zone at a time. `full.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light, or at the low-x end of the string.
 
 ## Dynamic Hue scenes
 
@@ -103,7 +111,7 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 
 ## Fans
 
-The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's, `drum` the main bedroom's and `chains` Thurston's office's, which hangs 11 inches under a flat ceiling. Yanie's office and the guest bedroom have one each and the screened porch has two; add each when its room is modeled.
+The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's, `drum` the main bedroom's and `chains` Thurston's office's, which hangs 11 inches under a flat ceiling, and `bowl` the screened porch's two. Yanie's office and the guest bedroom have one each; add each when its room is modeled.
 
 ## Pets
 
@@ -125,4 +133,4 @@ On trash day, and more dimly the evening before, the cart that goes out glows wh
 
 ## Credits
 
-The Tesla is adapted from [Tesla M3 model](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by wintrez, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): refitted to a 2023 Model 3 Performance and repainted, with new materials and fewer triangles.
+The Tesla is adapted from [Tesla M3 model](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by wintrez, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): refitted to a 2023 Model 3 Performance and repainted, with new materials and fewer triangles. The license requires the credit, so the garage's panel shows it too; `credit` in a room file puts such a line there.

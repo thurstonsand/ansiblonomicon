@@ -86,6 +86,7 @@ const shadow = depthMap(3072), roomShadow = depthMap(3072);
 const shared = {
   shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
+  net: { value: new THREE.Vector4() }, mesh: { value: new THREE.Vector2(0, 1) }, // the screened porch's
   sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
 const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
@@ -95,6 +96,7 @@ function stand(id, rooms) {
   f.uniforms.storey.value = f.group.position.y = STOREY[id];
   return f;
 }
+for (const { inside, head, sheer } of planOf("main").porches ?? []) { shared.net.value.fromArray(inside).divideScalar(12); shared.mesh.value.set(head / 12, sheer); }
 stand("main", modeled);
 const caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), casting = new THREE.Scene(), roomCasting = new THREE.Scene();
 const roomCaster = new THREE.Mesh(undefined, caster), treeCaster = new THREE.Mesh(undefined, caster), roomShadowMatrix = new THREE.Matrix4();
@@ -187,7 +189,7 @@ function applySky() {
   shared.snow.value = now.snow ? 0.92 : 0;
   if (now.sun[0] > 0.002 || !applySky.cast) castShadow(now.direction);
   applySky.cast = true;
-  aiming = Promise.all(modeled.flatMap((m) => (m.mirrored && m.shown !== m.far ? [m.shown, m.far] : [m.shown])).map((detail) => detail.bounce.aim(renderer, now))).then((shown) => { if (shown.some(Boolean)) dirty = true; });
+  aiming = Promise.all(modeled.map((m) => m.shown.bounce.aim(renderer, now))).then((shown) => { if (shown.some(Boolean)) dirty = true; });
   const [bx, bz] = bearing(w.from + 180), speed = w.wind * 1.467 * 0.6;
   weather.uniforms.wind.value.set(bx * speed, bz * speed);
   weather.uniforms.amount.value = now.rain;
@@ -526,7 +528,7 @@ function renderPanel() {
   if (!room) return void (drawn = null);
   const offered = offers(room);
   if (drawn?.key === key) return drawn.controls?.update(offered);
-  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "<div></div>" : '<p class="empty">Nothing to control here yet.</p>'}`;
+  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "<div></div>" : '<p class="empty">Nothing to control here yet.</p>'}${house.rooms[room].credit ? `<p class="credit">${house.rooms[room].credit}</p>` : ""}`;
   $("#back").onclick = () => setView(view);
   drawn = { key, controls: offered.items.length ? equip(offered) : null };
   if (offered.items.length) $("#style").onchange = (e) => {
@@ -541,7 +543,7 @@ function renderPanel() {
 function equip(offered) {
   const body = document.createElement("div");
   body.dataset.controls = style;
-  $("#panel").lastElementChild.replaceWith(body);
+  $("#panel > header").nextElementSibling.replaceWith(body);
   const made = SETS[style].render(body, offered, act);
   [...body.children].forEach((el, i) => appear(el, { opacity: 0, translate: "0 14px" }, { duration: 380, delay: 60 + 45 * i }));
   return made;

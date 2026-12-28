@@ -346,7 +346,8 @@ def leather(wide, tall, holes=(), seed=5):
         gaussian_filter(rng.normal(size=(tall, wide)), r)
     )
     fine = tall / 100
-    pebble = np.abs(noise(1.6 * fine, 1.9 * fine)) ** 0.6
+    # rounded where it dips, or each crease between two pebbles glints like dust
+    pebble = np.sqrt(noise(2.6 * fine, 3.0 * fine) ** 2 + 0.15)
     crease = np.clip(-noise(9 * fine, 1.3 * fine) - 1.5, 0, 1)
     worn = noise(12 * fine, 30 * fine)
     y = np.abs(np.linspace(-1, 1, tall))[:, None]

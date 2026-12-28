@@ -24,7 +24,7 @@ svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8;
 .tag { position:absolute; left:0; top:0; opacity:0; visibility:hidden; transition:opacity .18s; white-space:nowrap; }
 .tag.show { opacity:1; visibility:visible; pointer-events:auto; }
 .room { display:flex; align-items:center; gap:2px; min-height:36px; padding-left:11px; border-radius:18px; font-size:13px; }
-.room.bare { padding-right:11px; min-height:26px; color:var(--muted); font-size:12px; }
+.room.bare { padding-right:11px; min-height:26px; color:var(--muted); font-size:12px; } .credit a { color:inherit; }
 body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display:none; }
 .room i { display:grid; place-items:center; width:36px; height:36px; color:var(--muted); }
 .room.on i { color:var(--light); }
@@ -49,7 +49,7 @@ body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display
 #panel { --dock:side; position:absolute; right:var(--r); top:calc(var(--t) + 56px); width:320px; max-height:calc(100% - var(--t) - var(--b) - 56px); overflow:auto; scrollbar-width:none; padding:6px 12px 12px; border-radius:26px; visibility:hidden; opacity:0; translate:0 18px; transition:opacity .22s,translate .42s cubic-bezier(.2,.8,.2,1),visibility .22s; }
 #panel.open { visibility:visible; opacity:1; translate:none; }
 #panel header { position:relative; z-index:1; display:flex; align-items:center; margin-left:-8px; } #back { width:44px; height:48px; display:grid; place-items:center; }
-#panel h2 { flex:1; margin:0; font-size:17px; font-weight:600; } #style { min-height:36px; padding:0 4px; border:0; border-radius:10px; background:none; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; } #style option { background:var(--surface); color:var(--fg); } .empty { color:var(--muted); }
+#panel h2 { flex:1; margin:0; font-size:17px; font-weight:600; } #style { min-height:36px; padding:0 4px; border:0; border-radius:10px; background:none; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; } #style option { background:var(--surface); color:var(--fg); } .empty { color:var(--muted); } .credit { margin:10px 6px 0; color:var(--muted); font-size:12px; } .credit a { color:inherit; }
 [hidden] { display:none !important; }
 /* What the doorbell sees. The picture is square with the porch in its lower half, so the small card shows only that. */
 #porch { position:absolute; left:var(--l); bottom:var(--b); width:300px; padding:0 10px 10px; border-radius:26px; z-index:1; }
@@ -69,7 +69,7 @@ body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display
   #nav { left:0; right:0; top:auto; bottom:max(14px,env(safe-area-inset-bottom)); width:fit-content; margin:0 auto; flex-direction:row; }
   #top { left:max(18px,env(safe-area-inset-left)); } #top h1 { font-size:52px; } #news { flex-direction:row; flex-wrap:wrap; max-width:calc(100vw - 100px); } #preview { left:10px; right:10px; width:auto; }
   #porch { bottom:calc(var(--b) + 84px); } .focused #porch { top:calc(var(--t) + 120px); bottom:auto; width:220px; } .focused #porch.large { width:calc(100% - 2*var(--l)); }
-  .room { font-size:12px; } #toast { left:18px; bottom:92px; } .focused #toast { display:none; }
+  .room { font-size:12px; } .credit a { color:inherit; } #toast { left:18px; bottom:92px; } .focused #toast { display:none; }
 }
 @media (max-height:640px) {
   :root { --gap:10px; --dial:240px; }

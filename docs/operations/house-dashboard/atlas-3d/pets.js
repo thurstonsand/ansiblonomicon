@@ -79,10 +79,10 @@ void main() {
   if (vTuft.x < 0.5) { // the clumps of the full groom, or the grain of a leather collar, as a bumpy surface
     float hx = texture(relief, vCoat + dx).r - h, hy = texture(relief, vCoat + dy).r - h;
     vec3 px = dFdx(vPos), py = dFdy(vPos), a = cross(py, round), b = cross(round, px); float size = dot(px, a);
-    n = normalize(abs(size) * round - sign(size) * RELIEF * max(furry, step(0.01, vGloss)) * (hx * a + hy * b));
+    n = normalize(abs(size) * round - sign(size) * RELIEF * max(furry, 0.2 * step(0.01, vGloss)) * (hx * a + hy * b));
   }
   vec3 albedo = vShade * pow(texture(coat, vCoat).rgb, vec3(2.2)) * mix(1.0, 0.74 + 0.52 * h, furry * (1.0 - vTuft.x));
-  float shadow = sunColor.r < 0.002 ? 0.0 : softly(roomShadow, (roomShadowMatrix * vec4(vWorld + round * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
+  float shadow = sunColor.r < 0.002 ? 0.0 : softly(roomShadow, (roomShadowMatrix * vec4(vWorld + round * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y)) * screened(vWorld);
   vec3 most = arriving(lean), sun = sunColor * shadow;
   vec3 lit = arriving(n) + sun * max(0.0, (dot(n, sunDir) + 0.15 * furry) / (1.0 + 0.15 * furry)) + sunColor * indoors * vBounce;
   vec3 t = normalize(vFlow + round * (0.9 * (h - 0.5)) + 1e-4), shine = vec3(0.0);
@@ -92,14 +92,14 @@ void main() {
     shine *= furry * vShade.r * (0.35 + 1.3 * h * h);
   }
   if (vGloss > 0.0) {
-    vec3 off = reflect(-eye, n); float bare = (1.0 - furry) * vGloss, tight = mix(18.0, 260.0, vGloss);
+    vec3 off = reflect(-eye, n); float bare = (1.0 - furry) * vGloss, tight = mix(18.0, 260.0, vGloss * vGloss);
     vec3 spot = most * pow(max(0.0, dot(off, lean)), tight) + sun * pow(max(0.0, dot(off, sunDir)), tight);
     shine += bare * (spot * mix(0.25, 2.0, vGloss) + arriving(off) * (0.012 + 0.25 * pow(1.0 - max(0.0, dot(round, eye)), 5.0)));
   }
   float k = mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim;
   vec3 c = 1.0 - exp(-(albedo * lit + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity * cover);
-}`.replace("RELIEF", "0.010"),
+}`.replace("RELIEF", "0.005"),
 };
 
 const REACH = 2.5; // feet

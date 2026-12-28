@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, "model")
 import bpy  # first: it puts addon_utils and mathutils on the path
@@ -47,6 +48,8 @@ FAR_TRIANGLES = getattr(R, "FAR_TRIANGLES", int(min(8000, max(1200, 18 * SQUARE_
 TALL = R.TALL
 # the light past which a wall looks white whatever falls on it: a room with bulbs close to its walls keeps everything up to there, and nothing past it
 WHITE = getattr(R, "WHITE", None)
+# what an outdoor room's walls are faced with, which has no baseboards
+CLADDING = getattr(R, "CLADDING", None)
 
 # ---- the room's own surfaces
 openings = [r for r, _, _ in R.OPENINGS]
@@ -101,10 +104,10 @@ def wall_faces(r, y0, y1, others):
                         "wall",
                         [P(p, base), P(q, base), P(q, high[1]), P(p, high[0])],
                         n,
-                        "wall",
+                        CLADDING or "wall",
                     )
                 )
-            if base == 0:
+            if base == 0 and not CLADDING:
                 runs.append((i, p, q, side + sign * 0.4, sign))
 
 
@@ -149,7 +152,7 @@ def weld(objects):
 
 if hasattr(R, "walls"):
     keep += R.walls()
-keep = [weld(keep), weld(skirts)]
+keep = [weld(o) for o in (keep, skirts) if o]
 for x, z, w, d, *tile in R.FLOORS:
     keep.append(
         quad(
@@ -185,13 +188,16 @@ sky.inputs[0].default_value = (1, 1, 1, 1)
 sky.inputs[1].default_value = 0
 
 S.render.engine = "CYCLES"
-if sys.platform == "darwin":
-    gpu = bpy.context.preferences.addons["cycles"].preferences
-    gpu.compute_device_type = "METAL"
-    gpu.get_devices()
-    for d in gpu.devices:
-        d.use = d.type == "METAL"
-    S.cycles.device = "GPU"
+gpu = bpy.context.preferences.addons["cycles"].preferences
+for kind in ("METAL",) if sys.platform == "darwin" else ("OPTIX", "CUDA"):
+    cards = gpu.get_devices_for_type(kind)
+    if cards:
+        gpu.compute_device_type = kind
+        for d in gpu.devices:
+            d.use = d.type == kind
+        S.cycles.device = "GPU"
+        print("baking with", kind, [d.name for d in cards])
+        break
 S.cycles.samples = SAMPLES
 S.cycles.use_denoising = True
 S.cycles.max_bounces = 6
@@ -224,6 +230,8 @@ def cull(o):
     tree = BVHTree.FromBMesh(bm)
     # a room that shows what stands against a wall once the wall is lowered does not let its walls hide anything
     names = [m.name for m in o.data.materials]
+    # stacks and rows of cloth show through gaps narrower than this; a room full of them says how narrow, and its small faces stay if any ray escapes
+    slit = getattr(R, "SLIT", None)
     if getattr(R, "OPEN_BACKS", False):
         verts, solid = [v.co for v in bm.verts], []
         bm.verts.index_update()
@@ -250,9 +258,9 @@ def cull(o):
                     return True
         return False
 
-    def open_to(p, d):
+    def open_to(p, d, near=6):
         """Whether a spot has room before it that way. Meeting the back of a face means it is inside a hollow piece."""
-        if tree.ray_cast(p, d, 6 * IN)[0]:
+        if tree.ray_cast(p, d, near * IN)[0]:
             return False
         _, normal, _, _ = tree.ray_cast(p, d)
         return normal is None or normal.dot(d) < 0
@@ -262,14 +270,21 @@ def cull(o):
             continue  # drawn where something is cut away, so it may lie inside
         c, n = f.calc_center_median(), f.normal
         free = tried = 0
+        small = slit and f.calc_area() < 4 * IN**2
         for p in [c] + [c.lerp(v.co, k) for v in f.verts for k in (0.4, 0.85)]:
             for r in rays:
                 d = r if r.dot(n) > 0 else -r
                 if d.dot(n) > 0.15:
                     tried += 1
-                    free += open_to(p + n * 0.02 * IN, d)
-        if free < 0.05 * tried and not shows(f):
+                    free += open_to(p + n * 0.02 * IN, d, slit if small else 6)
+        if (not free if small else free < 0.05 * tried) and not shows(f):
             gone.append(f)
+    if slit:  # a small face at the edge of a gap can be missed by every ray, so what touches a kept face stays too
+        hidden = set(gone)
+        edge = {v for f in bm.faces if f not in hidden for v in f.verts}
+        gone = [
+            f for f in gone if edge.isdisjoint(f.verts) or f.calc_area() > 4 * IN**2
+        ]
     print("culled", len(gone), "of", len(bm.faces))
     bmesh.ops.delete(bm, geom=gone, context="FACES")
     bm.to_mesh(o.data)
@@ -583,8 +598,8 @@ beside = {
 
 
 # ---- the same room for floor views: a tenth of the triangles, its light copied from the full room's surfaces
-def slim(o, goal, smallest=5, close=False):
-    """A copy of `o` cut to `goal` triangles, without the loose pieces under `smallest` inches. One that is seen from close by keeps the corners of its walls."""
+def slim(o, goal, smallest=5, close=False, keeps=()):
+    """A copy of `o` cut to `goal` triangles, without the loose pieces under `smallest` inches. One that is seen from close by keeps the corners of its walls, and `keeps` names materials whose corners stay: lines drawn flat in a door would otherwise smear across it."""
     o = o.copy()
     o.data = o.data.copy()
     S.collection.objects.link(o)
@@ -607,13 +622,17 @@ def slim(o, goal, smallest=5, close=False):
     bm.to_mesh(o.data)
     bm.verts.index_update()
     corners = {
-        v.index for f in bm.faces if f.calc_area() > 150 * IN**2 for v in f.verts
+        v.index
+        for f in bm.faces
+        if (close and f.calc_area() > 150 * IN**2)
+        or o.data.materials[f.material_index].name in keeps
+        for v in f.verts
     }
     bm.free()
     o.data.calc_loop_triangles()
     m = o.modifiers.new("slim", "DECIMATE")
     m.ratio = min(1, goal / len(o.data.loop_triangles))
-    if close:
+    if corners:
         free = o.vertex_groups.new(name="free")
         free.add([v.index for v in o.data.vertices if v.index not in corners], 1, "ADD")
         m.vertex_group = "free"
@@ -632,7 +651,12 @@ far_moves = {
 }
 for o in far_moves.values():
     own_normals(o)
-far = slim(room, FAR_TRIANGLES, *((2, True) if hasattr(R, "CLOSE") else ()))
+far = slim(
+    room,
+    FAR_TRIANGLES,
+    *((2, True) if hasattr(R, "CLOSE") else ()),
+    keeps=getattr(R, "FAR_KEEPS", ()),
+)
 far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
 far_loose = [slim(o, 900, 1) for o in loose]
 fars = [far, *far_moves.values()]
@@ -729,6 +753,9 @@ if moving:  # the page looks for the ambient and the sky in the first two layers
     vary("sky", "DIFFUSE")
 sky.inputs[1].default_value = 0
 print("sky", round(s, 1), a.mean())
+# cleaning up takes one core far longer than the bake takes the GPU, so the other cores do it while the next light bakes
+cores = ThreadPoolExecutor(min(8, os.cpu_count() or 1))
+lit_by = []
 for e in lamps:
     for k, o in only.items():
         o.hide_render = e != k
@@ -745,8 +772,12 @@ for e in lamps:
         for o in lamps[e]:
             o.hide_render = o not in part
         a, t = bake()
-        parts.append(smooth(a))
+        parts.append(cores.submit(smooth, a))
         s += t
+    lit_by.append((e, s, parts))
+    switch(e, False)
+for e, s, parts in lit_by:
+    parts = [p.result() for p in parts]
     a = sum(parts)
     level = float(a.mean())
     print(e, round(s, 1), "mean", round(level, 5))
@@ -755,8 +786,9 @@ for e in lamps:
         if e in zones:
             divide(parts)
         elif moving and e.startswith("light."):
+            switch(e, True)
             vary(e, "DIFFUSE")
-    switch(e, False)
+            switch(e, False)
 
 
 # ---- the sun, bounced: direct sunlight is drawn live, so only what it does after its first hit is stored, once per sun position
@@ -784,8 +816,32 @@ shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT + "/sun/far")
 if hasattr(R, "STAIN"):
     R.picture().save(f"{OUT}/{R.STAIN['image']}", quality=92, method=6)
-suns, suns_open = [], []
 S.cycles.samples = max(64, SAMPLES // 2)
+
+
+def keep_sun(tail, r, dec, c, hour, a, s):
+    """Cleans up and saves one sun position."""
+    a = smooth(a * math.pi, True)
+    top = max(1e-4, float(np.percentile(a[seen], 99.8)))
+    name = f"{tail}{r}-{c}.webp"
+    for folder, light in (
+        (OUT + "/sun/", a),
+        (OUT + "/sun/far/", np.stack([thin(a[..., i]) for i in range(3)], -1)),
+    ):
+        Image.fromarray(
+            np.round(255 * np.sqrt(np.clip(light / top, 0, 1))).astype(np.uint8)
+        ).save(folder + name, quality=88, method=4)
+    print("sun", dec, hour, tail, round(s, 1), "mean", a[seen].mean(0).round(4))
+    return {
+        "row": r,
+        "column": c,
+        "file": name,
+        "scale": round(top, 5),
+        "near": {e: [round(float(x), 5) for x in a[beside[e]].mean(0)] for e in papers},
+    }
+
+
+suns, suns_open = [], []
 for r, dec in enumerate(DECS):
     for c, hour in enumerate(HOURS):
         v = heading(dec, hour, lat)
@@ -795,30 +851,10 @@ for r, dec in enumerate(DECS):
             Vector((v[0], -v[1], v[2])).to_track_quat("Z", "Y").to_euler()
         )
         for ajar, tail in ((0, ""), (1, "open-")) if doors else ((0, ""),):
-            a, s = gather("BOUNCE", ajar)
-            a = smooth(a * math.pi, True)
-            top = max(1e-4, float(np.percentile(a[seen], 99.8)))
-            name = f"{tail}{r}-{c}.webp"
-            for folder, light in (
-                (OUT + "/sun/", a),
-                (OUT + "/sun/far/", np.stack([thin(a[..., i]) for i in range(3)], -1)),
-            ):
-                Image.fromarray(
-                    np.round(255 * np.sqrt(np.clip(light / top, 0, 1))).astype(np.uint8)
-                ).save(folder + name, quality=88, method=4)
             (suns_open if ajar else suns).append(
-                {
-                    "row": r,
-                    "column": c,
-                    "file": name,
-                    "scale": round(top, 5),
-                    "near": {
-                        e: [round(float(x), 5) for x in a[beside[e]].mean(0)]
-                        for e in papers
-                    },
-                }
+                cores.submit(keep_sun, tail, r, dec, c, hour, *gather("BOUNCE", ajar))
             )
-            print("sun", dec, hour, tail, round(s, 1), "mean", a[seen].mean(0).round(4))
+suns, suns_open = ([s.result() for s in part] for part in (suns, suns_open))
 if (
     not shares
 ):  # no gradient light reaches this room; the page still wants a layer to read
@@ -869,7 +905,7 @@ for name, objects in (
             far,
             *far_glows,
             *far_loose,
-            *(o for o in panes if not o.hide_render),
+            *(o for o in panes if o.data.materials[0].name in ("stain", "netting")),
             *far_moves.values(),
             *move_panes.values(),
         ),

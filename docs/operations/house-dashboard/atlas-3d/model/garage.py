@@ -1860,7 +1860,7 @@ def moves():
     tesla, tesla_glass = cars.tesla(463, 571.7, 0.5)
     hold, trolley = arm()
     away, across_ = cables()
-    px, pz, _ = PORT
+    px, pz, py = PORT
     flap = [
         spin(
             "port",

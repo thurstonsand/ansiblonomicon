@@ -238,12 +238,12 @@ def dome(f, ceiling, watts=2 * WATTS):
     ]
     bowl = [
         (4.8 * math.cos(a), c - 1.4 - 3.2 * math.sin(a))
-        for a in (math.pi / 2 * i / 6 * 0.98 for i in range(7))
+        for a in (math.pi / 2 * i / 14 * 0.98 for i in range(15))
     ]
     return [
-        lathe("pan", x, z, pan, "bronze", 28),
-        lathe("finial", x, z, tip, "bronze", 10),
-    ], [lathe("glow:" + e, x, z, bowl, "shade", 28)]
+        lathe("pan", x, z, pan, "bronze", 56),
+        lathe("finial", x, z, tip, "bronze", 20),
+    ], [lathe("glow:" + e, x, z, bowl, "shade", 56)]
 
 
 def measured(f):
@@ -270,9 +270,9 @@ def disc(f, ceiling, watts=2 * WATTS):
     ring = [(6.5, c), (6.5, c - 1.3), (6.3, c - 1.5), (6, c - 1.5), (5.9, c - 1.2)]
     face = [
         (6 * math.cos(a), 6 * math.sin(a))
-        for a in (math.tau * i / 36 for i in range(36))
+        for a in (math.tau * i / 64 for i in range(64))
     ]
-    return [lathe("ring", x, z, ring, "bronze", 36)], [
+    return [lathe("ring", x, z, ring, "bronze", 64)], [
         quad(
             "glow:" + e,
             [(x + a, z + b, c - 1.3) for a, b in face],
@@ -282,6 +282,24 @@ def disc(f, ceiling, watts=2 * WATTS):
     ]
 
 
+def strung(f):
+    """A string of small globes, one emitter to a bulb. Home Assistant reports a color for each fifth of the string, the first at its low-x end."""
+    bulbs = [
+        emitter(
+            "POINT",
+            {**f, "x": x, "y": z},
+            y,
+            energy=f["watts"],
+            shadow_soft_size=1.1 * IN,
+        )
+        for x, z, y in f["bulbs"]
+    ]
+    zones[f["entity"]] = [[] for _ in range(5)]
+    for i, o in enumerate(bulbs):
+        zones[f["entity"]][round(4 * i / (len(bulbs) - 1))].append(o)
+    return bulbs
+
+
 def elsewhere(main):
     """Every lamp the room did not build itself, as a plain emitter. The bake drops those whose light never arrives."""
     built = set(lamps)
@@ -289,17 +307,11 @@ def elsewhere(main):
         e, icon = f["entity"], f.get("icon", "")
         if e in built or not e.startswith("light."):
             continue
+        if "bulbs" in f:
+            lamps[e] = strung(f)
+            continue
         if "watts" in f:
             o = measured(f)
-        elif icon == "mdi:string-lights":
-            o = emitter(
-                "AREA",
-                {**f, "x": 556, "y": 106},
-                70,
-                shape="RECTANGLE",
-                size=388 * IN,
-                size_y=2 * IN,
-            )
         elif icon == "mdi:pine-tree":
             o = emitter("POINT", f, 40, shadow_soft_size=16 * IN)
         else:

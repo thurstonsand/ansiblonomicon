@@ -14,7 +14,8 @@ EDGES = [514.6, 612.2, 374.5, 465]
 ROOF = [TALL, TALL, 0, 0]
 CANVAS = None
 NEAR = 6
-FAR_TRIANGLES = 5000
+SLIT = 1
+FAR, FAR_TRIANGLES = 512, 12000
 DISC, BOWL = 47, 23  # watts for the bake, matched to night photos
 
 PALETTE.update(
@@ -71,6 +72,24 @@ def loft(name, rings, mat, smooth=True, foot=True, head=True):
     return o
 
 
+def union(o, *others):
+    """Joins pieces that pass into each other into one skin, so no light map texel lies half inside another piece."""
+    bpy.context.view_layer.objects.active = o
+    for other in others:
+        m = o.modifiers.new("union", "BOOLEAN")
+        m.operation, m.solver, m.object = "UNION", "EXACT", other
+        bpy.ops.object.modifier_apply(modifier=m.name)
+        bpy.data.objects.remove(other)
+    # the cut leaves slivers thinner than a texel
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.2 * IN)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.05 * IN)
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
 class Run:
     """Shelving on one wall. `u` runs along the wall in plan inches and `d` out from it into the room."""
 
@@ -119,10 +138,20 @@ class Run:
 
     def rail(self, u0, u1):
         """The strip each unit hangs from."""
-        return [self.block("rail", u0 + 0.4, u1 - 0.4, 0, 0.7, 81, 82.6, "melamine")]
+        a, b = u0 + 0.4, u1 - 0.4
+        return [self.block("rail", a, b, 0, 0.7, 81, 82.6, "melamine")] + [
+            self.block("bracket", p, p + 1.5, 0.7, 2.3, 80.8, 83, "melamine")
+            for p in (a, b - 1.5)
+        ]
 
     def rod(self, u0, u1, y):
-        return [strut("rod", self(u0, 11, y), self(u1, 11, y), 0.6, 0.6, "bronze", 8)]
+        ends = [(u0 + THICK / 2, 1), (u1 - THICK / 2, -1)]
+        return [
+            strut("rod", self(u0, 11, y), self(u1, 11, y), 0.6, 0.6, "bronze", 18)
+        ] + [
+            strut("cup", self(u, 11, y), self(u + s * 0.6, 11, y), 1, 1, "bronze", 20)
+            for u, s in ends
+        ]
 
 
 GARAGE, END, ARM, LEG, WEST = (
@@ -143,8 +172,8 @@ LEDGE = [
     (636, 480.4),
     (622, 480.4),
     (622, 439.9),
-    (554.5, 439.9),
-    (554.5, 425.9),
+    (554.375, 439.9),
+    (554.375, 425.9),
     (555, 425.9),
     (555, 365.9),
     (513.7, 365.9),
@@ -239,191 +268,358 @@ def pier():
                     f.material_index = len(o.data.materials) - 1
 
 
-# how each kind hangs: length, half its breadth at chest and hem, half its thickness, whether it has sleeves
+# how each kind hangs: length, half its breadth at chest and hem, half its thickness, how far its sleeves reach
 CUT = {
-    "shirt": (28, 8.4, 8.8, 0.75, 21),
-    "sweater": (25, 8.8, 8.6, 1.1, 21),
-    "coat": (41, 9, 9.6, 1.35, 24),
-    "dress": (40, 7.6, 9.8, 1, 0),
-    "tee": (26, 8.2, 8.4, 0.7, 7),
-    "slacks": (23, 6.6, 6.4, 0.7, 0),
+    "shirt": (28, 7.7, 8, 0.75, 23),
+    "sweater": (25.5, 8, 7.2, 1, 22),
+    "roll": (27.5, 8, 7.4, 1, 23.5),
+    "hoodie": (26.5, 8.1, 7.4, 1.05, 23),
+    "puffer": (30, 8.3, 8.4, 1.5, 24),
+    "coat": (41, 8.3, 9.2, 1.3, 25),
+    "vest": (27, 9.2, 8.8, 1.2, 0),
+    "skirt": (20, 6, 7.6, 0.9, 0),
+    "slacks": (20, 5.2, 5, 0.9, 0),
 }
+# the way each kind's neck stands: (above the shoulders, half its breadth, half its thickness), ending inside
+COLLAR = {
+    "shirt": ((0.1, 3, 1), (0.9, 2.7, 0.95), (1.4, 2.3, 0.75), (1.2, 1.9, 0.5)),
+    "roll": ((0.5, 2.6, 0.95), (1.6, 2.5, 1), (2.6, 2.4, 0.95), (2.7, 1.9, 0.5)),
+    "hoodie": ((-0.7, 4.3, 1.2), (0.5, 4.1, 1.35), (1.4, 3.1, 1.1), (1.3, 2.2, 0.5)),
+    "puffer": ((0.4, 2.9, 1), (1.3, 2.9, 1.1), (1.9, 2.6, 0.9), (1.8, 2, 0.5)),
+    "coat": ((-0.4, 3.9, 1.1), (0.8, 3.3, 1.1), (1.5, 2.6, 0.85), (1.3, 2, 0.5)),
+    "vest": ((0, 3.6, 1), (0.9, 3.1, 1), (1.3, 2.6, 0.8), (1.1, 2, 0.5)),
+}
+HOOK = (
+    (0, -2.7),
+    (0, -1.7),
+    (0.35, -1.1),
+    (0.8, -0.55),
+    (0.88, 0.05),
+    (0.62, 0.64),
+    (0, 0.88),
+    (-0.62, 0.64),
+    (-0.88, 0.05),
+    (-0.8, -0.4),
+)
 
 
-def hanger(run, u, y):
-    """Just the hook and the wooden neck; the cloth hides the rest."""
-    return [
-        strut(
-            "hook", run(u, 11, y + 0.5), run(u, 11, y - 2.2), 0.14, 0.14, "chrome", 3
+def hanger(run, u, y, clips=(), worn=False):
+    """A wooden suit hanger over a rod at height y, with a bar between its ends. `clips` hold a skirt to the bar. One `worn` by a shirt is just its hook and neck: the rest is shut inside, and would smudge thin cloth."""
+    p = lambda d, v, s=0: run(u + s, 11 + d, y + v)
+    top = [
+        *tube("hook", [p(d, v) for d, v in HOOK], 0.13, "chrome", 6),
+        loft(
+            "neck",
+            [
+                [
+                    p(w * math.cos(t), v, 0.27 * math.sin(t))
+                    for t in (math.tau * k / 10 for k in range(10))
+                ]
+                for v, w in ((-2.4, 0.5), (-3, 0.62), (-3.9, 1.2))
+            ],
+            "hanger",
         ),
-        strut("neck", run(u, 11, y - 1.7), run(u, 11, y - 4.4), 0.45, 1.5, "hanger", 4),
+    ]
+    if worn:
+        return top
+    arms = []
+    for i in range(15):
+        d = 7.7 * (i / 7 - 1)
+        end = abs(d) / 7.7
+        high = 0.62 - 0.2 * end**2
+        mid = -4.2 - 2.7 * end**1.5
+        arms.append(
+            [
+                p(d, mid + high * math.sin(t), 0.27 * math.cos(t))
+                for t in (math.tau * k / 8 for k in range(8))
+            ]
+        )
+    return [
+        *top,
+        loft("hanger", arms, "hanger"),
+        strut("bar", p(-7.5, -7.4), p(7.5, -7.4), 0.24, 0.24, "hanger", 8),
+        *(
+            strut(
+                "lug",
+                p(s * 7.4, -6.8),
+                p(s * 7.4, -7.5),
+                0.26,
+                0.26,
+                "hanger",
+                8,
+            )
+            for s in (-1, 1)
+        ),
+        *(
+            run.block(
+                "clip", u - 0.45, u + 0.45, 10.4 + d, 11.6 + d, y - 9, y - 7, "chrome"
+            )
+            for d in clips
+        ),
     ]
 
 
-def garment(run, rng, u, y, kind, mat, long=1):
-    """Cloth on a hanger, square to the wall, its folds deepening toward the hem."""
+def garment(run, rng, u, y, kind, mat, long, room, sway):
+    """Cloth on a hanger, square to the wall. `room` is its share of the rod and `sway` where its folds fall, which drifts along a rod so that neighbors nest."""
     length, chest, hem, fat, sleeve = CUT[kind]
-    length *= long * rng.uniform(0.95, 1.05)
-    head = y - 3.6
-    sway, lean = rng.uniform(0, 6), rng.uniform(-0.5, 0.5)
-    if kind == "slacks":
-        levels = [
-            (0.6, chest, 0.5),
-            (1.4, chest, fat),
-            (length * 0.6, hem, fat),
-            (length, hem, fat),
-        ]
+    long *= rng.uniform(0.94, 1.06)
+    length, sleeve = length * long, sleeve * max(long, 0.92)
+    slim = min(1, 0.36 * room / fat)
+    lean = rng.uniform(-0.05, 0.05) * room
+    tuck = rng.uniform(0, 6)
+
+    def drape(d, drop):
+        """How far the cloth at one spot has swung along the rod."""
+        k = min(1.1, max(0, drop / 27)) ** 1.3
+        wave = 0.62 * math.sin(d * 0.72 + sway + 0.5 * k)
+        return k * (wave + 0.2 * math.sin(d * 1.7 + 2 * sway) + lean)
+
+    top = y - (7.2 if kind == "slacks" else 8.6 if kind == "skirt" else 3.7)
+    mix = lambda a, b, t: a + (b - a) * t
+    if kind in ("slacks", "skirt"):
+        waist = (
+            ((0, 0.25), (0.25, 0.6), (0.8, 0.9))
+            if kind == "slacks"
+            else ((0, 0.5), (0.7, 0.55), (1.6, 0.6))
+        )
+        levels = [(drop, chest, thick) for drop, thick in waist]
+        start = 2.5
     else:
         levels = [
-            (0, 2.6, 0.55),
-            (1.5, 6, 0.65),
-            (3.4, 8.7, 0.7),
-            (9, chest, fat),
-            (length * 0.65, (chest + hem) / 2, fat * 1.05),
-            (length, hem, fat * 1.1),
+            (-a, b, c) for a, b, c in reversed(COLLAR.get(kind, COLLAR["shirt"][2:]))
         ]
+        if kind == "sweater":
+            levels = [(-0.2, 2.2, 0.5), (-0.5, 2.6, 0.8)]
+        levels += [
+            (0.5, max(3.8, levels[-1][1] + 0.4), 0.8),
+            (1.1, 5.3, 0.8),
+            (1.8, 6.7, 0.8),
+            (2.6, 7.7, 0.82),
+            (3.6, 8, 0.86),
+            (5.2, mix(8, chest, 0.6), 0.92),
+        ]
+        start = 7.5
+    n = 20 if kind == "puffer" else 9
+    band = 2.2 if kind in ("sweater", "roll", "hoodie") else 0
+    for i in range(n + 1):
+        t = i / n
+        drop = mix(start, length - band, t)
+        levels.append(
+            (
+                drop,
+                mix(chest, 8.3 if band else hem, t),
+                (0.72 + 0.3 * (i % 2)) if kind == "puffer" else mix(0.95, 1.05, t),
+            )
+        )
+    if band:  # ribbing draws the hem in
+        levels += [(length - band + 0.5, hem, 0.85), (length, hem, 0.85)]
+    around = 56 if kind == "skirt" else 32
     rings = []
     for drop, half, thick in levels:
         ring = []
-        for i in range(12):
-            t = math.tau * i / 12
+        k = min(1, max(0, drop / length))
+        for i in range(around):
+            t = math.tau * i / around
             c, s = math.cos(t), math.sin(t)
-            d = half * math.copysign(abs(c) ** 0.7, c)
-            k = drop / length
-            fold = 0.5 * k * math.sin(d * 0.75 + sway) + lean * k
-            ring.append(
-                run(
-                    u + thick * s + fold,
-                    11 + d,
-                    head - drop + (0.3 * math.sin(d + sway) if k == 1 else 0),
+            d = half * math.copysign(abs(c) ** 0.75, c)
+            w = fat * slim * thick * math.copysign(abs(s) ** 0.8, s)
+            if kind == "skirt":
+                w *= 1 + 0.4 * k * math.sin(d * 2.6 + tuck)
+            else:
+                w *= 1 + 0.22 * k * math.sin(d * 1.25 + tuck + 2.5 * k)
+            low = 0.35 * math.sin(d * 0.8 + sway) if drop == length else 0
+            ring.append(run(u + w + drape(d, drop), 11 + d, top - drop + low))
+        rings.append(ring)
+    cloth = loft("cloth", rings, mat)
+    hung = hanger(
+        run,
+        u,
+        y,
+        (-4.4, 4.4) if kind == "skirt" else (),
+        kind not in ("skirt", "slacks"),
+    )
+    if not sleeve:
+        return [cloth, *hung]
+    sleeves = []
+    bend = rng.uniform(0.2, 0.7)
+    for side in (-1, 1):
+        rows = [(1.7, 6.6, 0.7), (2.4, 7.4, 1.15), (3.6, 8.1, 1.5), (5.4, 8.5, 1.65)]
+        for i in range(1, 9):
+            t = i / 8
+            puff = (
+                0.16 * (i % 2) if kind == "puffer" else 0.09 * math.sin(3.1 * i + tuck)
+            )
+            rows.append(
+                (
+                    mix(5.4, sleeve - 2.2, t),
+                    8.5 + bend * math.sin(math.pi * t) + 0.25 * t,
+                    mix(1.65, 1.35, t) * (1 + puff),
                 )
             )
-        rings.append(ring)
-    o = [loft("cloth", rings, mat), *hanger(run, u, y)]
-    if sleeve:
+        d = 8.75
+        rows += [(sleeve - 1.9, d, 1.12), (sleeve - 0.1, d, 1.15), (sleeve, d, 1)]
         arm = []
-        for drop, d, r in ((2.8, 8, 1.1), (sleeve * 0.45, 9.8, 1.35), (sleeve, 9.6, 1)):
+        for drop, d, r in rows:
             arm.append(
                 [
                     run(
                         u
-                        + lean * drop / length
-                        + 0.85 * r * math.sin(t) * min(1.2, fat),
-                        11 + d + r * math.cos(t),
-                        head - drop,
+                        + min(0.62 * r, 0.38 * room) * math.sin(t)
+                        + drape(side * d, drop),
+                        11 + side * d + r * math.cos(t),
+                        top - drop,
                     )
-                    for t in (math.tau * i / 6 for i in range(6))
+                    for t in (math.tau * i / 14 for i in range(14))
                 ]
             )
-        o.append(loft("sleeve", arm, mat))
-    return o
+        sleeves.append(loft("sleeve", arm, mat))
+    return [union(cloth, *sleeves), *hung]
 
 
 def hang(run, rng, u0, u1, y, clothes, long=1):
-    """Spreads (kind, color) pairs evenly along a rod."""
+    """Spreads (kind, color) pairs evenly along a rod. A pair without a color is an empty hanger."""
     step = (u1 - u0) / len(clothes)
-    return [
-        p
-        for i, (kind, mat) in enumerate(clothes)
-        for p in garment(
-            run, rng, u0 + step * (i + 0.5) + rng.uniform(-0.2, 0.2), y, kind, mat, long
+    sway = rng.uniform(0, 6)
+    o = []
+    for i, (kind, mat) in enumerate(clothes):
+        u = u0 + step * (i + 0.5) + rng.uniform(-0.05, 0.05) * step
+        sway += rng.uniform(0.05, 0.25)
+        o += (
+            garment(run, rng, u, y, kind, mat, long, step, sway)
+            if mat
+            else hanger(run, u, y)
         )
-    ]
+    return o
+
+
+def outline(a, b, r, extra=6):
+    """A round-cornered rectangle's outline, `a` by `b` from its middle, with points along its straight sides too."""
+    ring = oblong(0, 0, 2 * a, 2 * b, r, 5)
+    o = []
+    for i, p in enumerate(ring):
+        q = ring[(i + 1) % len(ring)]
+        o.append(p)
+        if i % 6 == 5:
+            o += [
+                tuple(p[j] + (q[j] - p[j]) * k / (extra + 1) for j in (0, 1))
+                for k in range(1, extra + 1)
+            ]
+    return o
 
 
 def folded(run, rng, u, w, y, mats, d=11, each=1.5):
-    """A stack of folded cloth, each piece's fold rounded toward the room."""
+    """A stack of folded cloth: every edge rolls over, and a thick piece shows the two halves of its fold toward the room."""
     o = []
     for mat in mats:
-        h = each * rng.uniform(0.85, 1.15)
-        a, b = u - w / 2 + rng.uniform(-0.3, 0.3), u + w / 2 + rng.uniform(-0.3, 0.3)
-        front = d + 1.4 + rng.uniform(-0.4, 0.3)
-        side = [
-            (1, 0),
-            (front - 0.5, 0),
-            (front, 0.3),
-            (front, 0.7),
-            (front - 0.5, 1),
-            (1, 0.94),
-        ]
-        o.append(
-            loft(
-                "folded",
-                [[run(p, q, y + v * (h - 0.06)) for q, v in side] for p in (a, b)],
-                mat,
-            )
-        )
-        y += h
+        h = each * rng.uniform(0.88, 1.12) - 0.05
+        half = w / 2 + rng.uniform(-0.35, 0.2)
+        front = d + 1.4 + rng.uniform(-0.5, 0.3)
+        deep, mid = (front - 1) / 2, (front + 1) / 2
+        skew, seed = rng.uniform(-0.025, 0.025), rng.uniform(0, 50)
+        r = min(0.75, h / 2)
+        split = h > 1.6
+        # (height, how far in from the widest line, how far the fold is pinched)
+        rows = [(0, r, 0), (0.12 * h, 0.35 * r, 0), (0.3 * h, 0, 0)]
+        rows += [(0.5 * h, 0, 0.45 if split else 0), (0.7 * h, 0, 0)]
+        rows += [(0.88 * h, 0.35 * r, 0), (h, r, 0), (h + 0.07, r + 1.6, 0)]
+        rings = []
+        for v, back, pinch in rows:
+            ring = []
+            for a, b in outline(half - back, deep - back, max(0.3, 1.3 - back)):
+                soft = 0.22 * noise.noise(Vector((a * 0.3 + seed, b * 0.3, seed)))
+                if b > deep - back - 0.6:
+                    b -= pinch
+                ring.append(
+                    run(
+                        u + a + skew * b + soft,
+                        mid + b - skew * a + soft,
+                        y + v + (0.5 * soft if v > 0.6 * h else 0),
+                    )
+                )
+            rings.append(ring)
+        o.append(loft("folded", rings, mat))
+        y += h + 0.05
     return o
 
 
 def felt_bin(run, u, w, h, y, d0=2, d1=13):
     """Grey felt, open at the top, with a slot to pull it by."""
     a, b, t = u - w / 2, u + w / 2, 0.5
-    p = lambda *r: run.block("bin", *r, "felt")
-    slot = [
-        run(u + s * c * 1.9, d1 + 0.05, y + h - 2.4 + v)
-        for s, c, v in (
-            (-1, 0.8, -0.6),
-            (1, 0.8, -0.6),
-            (1, 1, 0),
-            (1, 0.8, 0.6),
-            (-1, 0.8, 0.6),
-            (-1, 1, 0),
-        )
-    ]
+    side = lambda *r: run.block("bin", *r, "felt")
+    slot = [run(p, d1 + 0.05, v) for p, v in oblong(u, y + h - 2.4, 3.8, 1.2, 0.6, 8)]
     n = run.out
     return [
-        p(a, b, d1 - t, d1, y, y + h),
-        p(a, b, d0, d0 + t, y, y + h),
-        p(a, a + t, d0 + t, d1 - t, y, y + h),
-        p(b - t, b, d0 + t, d1 - t, y, y + h),
-        p(a + t, b - t, d0 + t, d1 - t, y, y + 0.6),
+        side(a, b, d1 - t, d1, y, y + h),
+        side(a, b, d0, d0 + t, y, y + h),
+        side(a, a + t, d0 + t, d1 - t, y, y + h),
+        side(b - t, b, d0 + t, d1 - t, y, y + h),
+        side(a + t, b - t, d0 + t, d1 - t, y, y + 0.6),
         quad("slot", slot, (0, n, 0) if run.along == "x" else (n, 0, 0), "lining"),
     ]
 
 
 def shoe(run, u, y, mat, size=10.6, high=0, toe=1):
-    """One shoe, toe to the room (or to the wall for toe=-1); `high` adds a boot's shaft."""
+    """One shoe on its sole, toe to the room (or to the wall for toe=-1); `high` adds a boot's shaft."""
     stations = [
-        (0, 2.9, 1),
-        (0.05, 3, 1.35),
+        (0, 2.5, 0.8),
+        (0.03, 2.95, 1.2),
+        (0.12, 3, 1.38),
         (0.34, 2.9, 1.3),
         (0.5, 2.5, 1.45),
         (0.72, 1.9, 1.75),
-        (0.92, 1.5, 1.45),
-        (1, 0.8, 0.7),
+        (0.9, 1.6, 1.5),
+        (0.98, 1.25, 0.95),
+        (1, 0.9, 0.5),
     ]
     D = lambda t: 7.5 + toe * (t - 0.5) * size
-    arch = [
-        (-0.95, 0),
-        (-1, 0.35),
-        (-0.72, 0.8),
-        (0, 1),
-        (0.72, 0.8),
-        (1, 0.35),
-        (0.95, 0),
+    smooth = [
+        (t, h, w)
+        for (t, h), (_, w) in zip(
+            curve([(t, h) for t, h, _ in stations], 2),
+            curve([(t, w) for t, _, w in stations], 2),
+        )
     ]
+    arch = [
+        (
+            math.copysign(abs(math.cos(v)) ** 0.8, math.cos(v)),
+            0.12 + 0.88 * math.sin(v) ** 0.8,
+        )
+        for v in (math.pi * i / 14 for i in range(15))
+    ]
+    edge = [(D(t * 1.03 - 0.015), w + 0.14) for t, _, w in smooth]
+    rim = [(u + w, d) for d, w in edge] + [(u - w, d) for d, w in reversed(edge)]
     o = [
         loft(
             "shoe",
-            [
-                [run(u + a * w, D(t), y + b * h) for a, b in arch]
-                for t, h, w in stations
-            ],
+            [[run(u + a * w, D(t), y + b * h) for a, b in arch] for t, h, w in smooth],
             mat,
-        )
+        ),
+        loft(
+            "sole",
+            [[run(p, d, y + v) for p, d in rim] for v in (0, 0.55)],
+            "cotton" if mat == "cotton" else "lining",
+        ),
     ]
     c, r = D(0.21), 0.17 * size
     ring = lambda k, h: [
         run(u + 1.15 * k * math.cos(v), c + r * k * math.sin(v), h)
-        for v in (math.tau * i / 8 for i in range(8))
+        for v in (math.tau * i / 20 for i in range(20))
     ]
     if high:
         o.append(
             loft(
                 "shaft",
-                [ring(1.1, y + 1.5), ring(1.15, y + high * 0.6), ring(1.2, y + high)],
+                [
+                    ring(k, y + v)
+                    for k, v in (
+                        (1.1, 1.5),
+                        (1.08, high * 0.45),
+                        (1.13, high * 0.7),
+                        (1.2, high),
+                        (1.08, high),
+                        (1.02, high - 0.5),
+                    )
+                ],
                 mat,
                 foot=False,
                 head=False,
@@ -431,7 +627,7 @@ def shoe(run, u, y, mat, size=10.6, high=0, toe=1):
         )
     face = quad(
         "collar",
-        ring(0.92 if not high else 1.12, y + (high - 0.3 if high else 3.05)),
+        ring(0.92 if not high else 1.03, y + (high - 0.5 if high else 3.05)),
         (0, 0, 1),
         "lining",
     )
@@ -476,22 +672,22 @@ def hamper(x, z0, z1):
                     1.1,
                     1.1,
                     "caster",
-                    12,
+                    24,
                 )
                 for q in (-0.65, 0.15)
             ] + [box("fork", a, z, 0.5, 0.8, 1.6, 2.9, "caster")]
-    half, deep = w / 2 - 0.9, (z1 - z0) / 2 - 1.2
+    half, deep = w / 2 - 0.9, (z1 - z0) / 2 - 1.5  # clear of the loops
 
     def ring(y, k, slack):
         """The bag's outline, its long sides sagging between the seams at each end and in the middle."""
         out = []
         for side in (1, -1):
-            for i in range(9):
-                v = side * (1 - i / 4)
+            for i in range(21):
+                v = side * (1 - i / 10)
                 out.append(
                     (
                         x + side * (half * k + slack * abs(math.sin(math.pi * v))),
-                        mid + v * deep * (0.5 + k / 2),
+                        mid + v * deep * min(1, 0.5 + k / 2),
                         y,
                     )
                 )
@@ -571,7 +767,7 @@ def suitcase(run, u, w, d0, d1, y, h, mat):
             1,
             1,
             "black",
-            10,
+            24,
         )
         for v in (1.4, h - 1.4)
     ]
@@ -592,7 +788,7 @@ def carry_on(x, z):
             1,
             1,
             "black",
-            10,
+            24,
         )
         for s in (-1, 1)
         for t in (-1, 1)
@@ -601,8 +797,8 @@ def carry_on(x, z):
 
 def backpack(x, z):
     return [
-        cushion("pack", x, z, 13, 8, 0.4, 25, "black", 0.8, "z", 4, seed=2),
-        cushion("pocket", x, z + 5, 10.4, 3, 2.4, 13, "charcoal", 0.5, "z", 3, seed=5),
+        cushion("pack", x, z, 13, 8, 0.4, 25, "black", 0.8, "z", seed=2),
+        cushion("pocket", x, z + 5, 10.4, 3, 2.4, 13, "charcoal", 0.5, "z", seed=5),
         *tube(
             "loop",
             [
@@ -613,22 +809,28 @@ def backpack(x, z):
             ],
             0.4,
             "black",
-            5,
+            10,
         ),
     ]
 
 
 def duffel(run, u, w, y, mat, h=9, strap="black"):
     """A soft barrel along the shelf with two handles over it."""
-    n = 10
+    n = 28
     rings = []
     for t, k in (
-        (-1, 0.72),
-        (-0.94, 0.94),
-        (-0.4, 1),
-        (0.4, 1.02),
-        (0.94, 0.94),
-        (1, 0.72),
+        (-1, 0.6),
+        (-0.985, 0.78),
+        (-0.93, 0.92),
+        (-0.8, 0.99),
+        (-0.5, 1),
+        (-0.2, 0.97),
+        (0.15, 0.98),
+        (0.5, 1.02),
+        (0.8, 1),
+        (0.93, 0.92),
+        (0.985, 0.78),
+        (1, 0.6),
     ):
         rings.append(
             [
@@ -646,9 +848,11 @@ def duffel(run, u, w, y, mat, h=9, strap="black"):
         )
     o = [loft("duffel", rings, mat)]
     for d in (4.6, 9.4):
-        path = [(-0.22, 0.8), (-0.18, 1.16), (0, 1.3), (0.18, 1.16), (0.22, 0.8)]
+        path = curve(
+            [(-0.22, 0.8), (-0.18, 1.16), (0, 1.3), (0.18, 1.16), (0.22, 0.8)], 4
+        )
         o += tube(
-            "strap", [run(u + a * w, d, y + b * h) for a, b in path], 0.4, strap, 5
+            "strap", [run(u + a * w, d, y + b * h) for a, b in path], 0.4, strap, 10
         )
     return o + [
         run.block(
@@ -667,24 +871,31 @@ def duffel(run, u, w, y, mat, h=9, strap="black"):
 
 def handbag(run, u, w, h, y, mat):
     a = [
-        run(u - w * 0.3, 9, y + h - 0.2),
-        run(u - w * 0.24, 9, y + h + 2.4),
-        run(u + w * 0.24, 9, y + h + 2.4),
-        run(u + w * 0.3, 9, y + h - 0.2),
+        run(u + w * p, 9, y + h + v)
+        for p, v in curve(
+            [(-0.3, -0.2), (-0.24, 1.8), (0, 2.5), (0.24, 1.8), (0.3, -0.2)]
+        )
     ]
     return [
         loft(
             "bag",
             [
                 [
-                    run(u + s * w / 2 * k, 9 + t * 2.2 * k, y + v)
-                    for s, t in ((1, 1), (-1, 1), (-1, -1), (1, -1))
+                    run(u + p, 9 + q, y + v)
+                    for p, q in outline(w / 2 * k, 2.2 * k, 0.8 * k, 4)
                 ]
-                for v, k in ((0, 1), (h * 0.6, 0.96), (h, 0.8))
+                for v, k in (
+                    (0, 0.86),
+                    (0.35, 0.97),
+                    (h * 0.3, 1),
+                    (h * 0.65, 0.95),
+                    (h * 0.92, 0.84),
+                    (h, 0.74),
+                )
             ],
             mat,
         ),
-        *tube("strap", a, 0.3, mat, 5),
+        *tube("strap", a, 0.3, mat, 10),
     ]
 
 
@@ -692,106 +903,103 @@ def filled():
     rng = random.Random(12)
     g, e, a, l, w = GARAGE, END, ARM, LEG, WEST
     of = lambda kind, *mats: [(kind, m) for m in mats]
-    # hanging clothes, a rod at a time
+    # hanging clothes, a rod at a time, as many as the photos show on each
     o = hang(
         e,
         rng,
-        455,
-        473,
+        454.9,
+        478.8,
         77.6,
-        of("sweater", "ivory", "cotton", "ivory")
-        + of("shirt", "cotton", "navy", "wine", "chambray", "sage", "mauve"),
+        of("shirt", "charcoal")
+        + of("sweater", "cotton", "camel", "ivory")
+        + of("shirt", "cotton", "ivory", "cotton")
+        + of("sweater", "navy", "black", "wine")
+        + of("roll", "chambray")
+        + of("sweater", "sage")
+        + of("hoodie", "mauve", "camel")
+        + of("sweater", "charcoal", "navy"),
     )
     o += hang(
         e,
         rng,
-        455,
-        470,
+        454.9,
+        478.8,
         39.8,
-        of("slacks", "charcoal", "navy", "wool", "sage", "navy", "wine", "charcoal"),
-        1.15,
+        of("skirt", "charcoal", "navy", "wool", "sage", "cocoa", "ivory")
+        + [("skirt", "wine")]
+        + of("slacks", "black", "chambray", "navy")
+        + of("coat", "charcoal")
+        + of("puffer", "mauve"),
+        0.82,
     )
     o += hang(
-        e, rng, 441, 452.5, 50.8, of("coat", "camel", "wool", "camel", "charcoal")
+        e, rng, 440.4, 452.8, 50.8, of("coat", "camel", "wool", "camel", "charcoal")
     )
     o += hang(
         g,
         rng,
-        589.5,
-        610,
+        589.4,
+        611,
         78.6,
-        of("sweater", "wool", "cocoa")
-        + of("shirt", "petal", "chambray", "olive", "cotton")
-        + of("sweater", "ochre", "cocoa", "ochre"),
+        of("roll", "wool")
+        + of("vest", "cocoa")
+        + of("sweater", "wine", "petal", "wool")
+        + of("shirt", "navy", "ochre")
+        + of("sweater", "olive", "cocoa", "wool", "cotton", "ochre")
+        + [("empty", None)]
+        + of("shirt", "charcoal", "chambray"),
     )
     o += hang(
         g,
         rng,
-        572,
-        609,
+        569.4,
+        609.4,
         40.4,
-        of("sweater", "ivory", "ivory")
-        + of(
-            "coat",
-            "olive",
-            "cotton",
-            "petal",
-            "mauve",
-            "ochre",
-            "sage",
-            "wool",
-            "mauve",
-            "charcoal",
-        ),
+        of("vest", "ivory", "charcoal")
+        + of("slacks", "petal")
+        + of("coat", "olive")
+        + of("shirt", "cotton", "wine", "lilac", "petal")
+        + of("coat", "ochre")
+        + of("puffer", "sage")
+        + of("coat", "cocoa", "wool", "charcoal"),
         0.82,
     )
     o += hang(
         l,
         rng,
-        378.8,
-        398.6,
+        378.2,
+        399.2,
         78.6,
-        of(
-            "shirt",
-            "charcoal",
-            "black",
-            "cocoa",
-            "wool",
-            "cotton",
-            "charcoal",
-            "navy",
-            "black",
-        ),
+        of("shirt", "charcoal", "black")
+        + of("slacks", "cotton", "navy")
+        + of("shirt", "cocoa", "wool")
+        + of("slacks", "olive", "navy", "camel")
+        + of("shirt", "cotton", "black"),
     )
     o += hang(
         l,
         rng,
         369,
-        398.4,
+        398.6,
         39,
-        of(
-            "slacks",
-            "navy",
-            "black",
-            "charcoal",
-            "cocoa",
-            "wool",
-            "wool",
-            "charcoal",
-            "navy",
-            "black",
-            "charcoal",
-            "cocoa",
-        ),
-        1.3,
+        of("coat", "navy", "charcoal")
+        + of("hoodie", "wool", "black")
+        + of("shirt", "charcoal", "cocoa")
+        + of("hoodie", "wool")
+        + of("slacks", "charcoal", "navy")
+        + of("sweater", "black", "charcoal", "wool"),
+        0.82,
     )
     o += hang(
         w,
         rng,
-        542.4,
-        554,
+        542.2,
+        558.4,
         78.6,
-        of("shirt", "sage", "chambray", "navy", "charcoal", "navy"),
+        [("empty", None)]
+        + of("shirt", "sage", "chambray", "black", "charcoal")
+        + of("sweater", "wool", "charcoal")
+        + of("shirt", "navy"),
     )
     # the tower by the bath: linens
     o += felt_bin(g, 521, 11, 7.6, 73.3) + folded(
@@ -823,7 +1031,7 @@ def filled():
         w, rng, 524, 14, TOP, ("charcoal", "olive", "charcoal"), each=2
     ) + folded(w, rng, 541, 13, TOP, ("olive", "navy"), each=2.2)
     o += [
-        cushion("blanket", u, 432.6, 20, 11.6, TOP, TOP + h, m, 0.5, cuts=4, seed=u)
+        cushion("blanket", u, 432.6, 20, 11.6, TOP, TOP + h, m, 0.5, seed=u)
         for u, h, m in ((566, 5.4, "ivory"), (592, 4.6, "cotton"))
     ]
     # bags in the far corner
