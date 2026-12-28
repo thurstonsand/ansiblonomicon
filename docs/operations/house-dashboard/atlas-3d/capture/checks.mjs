@@ -24,5 +24,6 @@ export default async ({ open, tap, run, settle, sleep, expect }) => {
   // the garage door takes 13 seconds up and 14.3 down, though Home Assistant may report no position on the way
   await open("view=main&room=garage&hour=13", 1280, 800); const moving = async (state, seconds, from) => { await run(`Object.assign(atlas.states["cover.garage_door"], { state: "${state}", current_position: ${from} }); atlas.refresh()`); await sleep(seconds * 1000); return run("atlas.floors.main.ajar()"); };
   const half = await moving("opening", 6.5, 0); expect(`halfway up after 6.5 seconds, got ${half}`, Math.abs(half - 50) < 10, true); await sleep(8000); expect("and all the way after 13", await run("atlas.floors.main.ajar()"), 100);
+  expect("the sun it lets in came with it", await run(`atlas.floors.main.modeled.get("garage").shown.aired`), 1);
   const down = await moving("closing", 7.15, 100); expect(`halfway down after 7.15, got ${down}`, Math.abs(down - 50) < 10, true);
 };

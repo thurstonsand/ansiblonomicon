@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { FUR, kindle, loadPet, petCoat } from "./pets.js";
+import { expected } from "./stream.js";
 import { TREE, evergreen } from "./tree.js";
 import { garage } from "./garage.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -352,7 +353,7 @@ export class Floor {
     for (const g of parts) { const n = g.attributes.position.count; if (g.userData.rect || g.userData.stands) this.bounds.push({ ...g.userData, from, to: from + n }); from += n; }
     this.shell = raisable(mergeGeometries(parts));
     this.standing = this.mesh(this.shell);
-    for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }, slabs.filter((s) => s.room === m.room).map((s) => s.rect)), { name: m.id })); }
+    for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
     const panes = windows.map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff, "header"));
@@ -552,31 +553,35 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
   }
 
   /** Mochi and Chance fade in and out of the places they like as their day goes on. `haunts` gives the room each spot is in, and `showing` says whether a pet is in a spot now. Like its room, a pet has a light version and a full one for when the room is open; each is fetched the first time it is wanted, and `loaded` told. */
-  pets(haunts, showing, loaded) {
+  pets({ haunts, pets, coats }, showing, loaded) {
     for (const [name, room] of Object.entries(haunts)) {
       const inside = this.modeled.get(room);
       if (!inside) continue;
       const opacity = { value: 0 }, [who, where] = name.split("-"), versions = {};
-      const version = (file) => {
-        const own = (versions[file] ??= {});
-        own.coming ??= Promise.all([loadPet(name, file), petCoat(who)]).then(([{ body, shade }, { coat, relief }]) => {
-          const { uniforms, relight } = kindle(inside, body);
+      const version = (kind) => {
+        const own = (versions[kind] ??= {});
+        own.coming ??= expected(Promise.all([loadPet(pets[name][kind]), petCoat(who, kind, coats[who][kind])]).then(([{ body, shade, bytes }, { coat, relief, leave }]) => {
+          const { uniforms, relight } = kindle(inside, inside.near[name]);
           const pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...inside.uniforms, ...uniforms, opacity, coat: { value: coat }, relief: { value: relief } }, vertexShader: FUR.vertexShader, fragmentShader: FUR.fragmentShader.replace("SUNLIGHT", SUNLIGHT), transparent: true, side: THREE.DoubleSide, forceSinglePass: true }));
           pet.add(new THREE.Mesh(shade, new THREE.ShaderMaterial({ uniforms: { opacity }, ...PET_SHADE, transparent: true, depthWrite: false })));
-          pet.name = `pet-${file}`;
+          pet.name = `pet-${name}-${kind}`;
           pet.renderOrder = pet.children[0].renderOrder = 1; // over the room, which is see-through too while it fades
-          this.furred.push(() => { if (pet.visible) relight(); });
+          const lit = () => { if (pet.visible) relight(); };
+          this.furred.push(lit);
           this.group.add(pet);
+          const gone = () => { this.group.remove(pet); this.furred.splice(this.furred.indexOf(lit), 1); for (const m of [pet, ...pet.children]) { m.geometry.dispose(); m.material.dispose(); } leave(); delete versions[kind]; };
+          // the full version goes when its room does, and one that came too late goes at once
+          if (kind === "full") { if (inside.whole) { inside.left.push(gone); inside.whole.weight += bytes + coat.bytes + relief.bytes; } else return gone(); }
           own.pet = pet;
           loaded();
-        });
+        }));
         return own.pet;
       };
       let there;
       this.updates.push((states, time, dt) => {
         const goal = showing(who, where) ? 1 : 0;
         if (!goal && !there) { there = 0; return { live: false }; }
-        const light = version(`${name}.far`), full = inside.shown !== inside.far && version(name), pet = full || light;
+        const light = version("far"), full = inside.shown !== inside.far && version("full"), pet = full || light;
         if (!pet) return { live: true };
         there = there === undefined || dt >= 1 ? goal : there + Math.sign(goal - there) * Math.min(Math.abs(goal - there), dt * 0.8);
         // it leaves with the furniture under it when another room is open
@@ -767,7 +772,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     this.group.getObjectByName(room.id).geometry = detail.surface;
     room.panes.geometry = detail.panes;
     room.reflect?.(detail);
-    for (const [name, value] of [["light", detail.light], ["shares", detail.shares], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ["probes", detail.probes]] : [])]) room.uniforms[name].value = value;
+    for (const [name, value] of [["light", detail.light.texture], ["slots", detail.light.slots], ["shares", detail.shares.texture], ["zoneSlots", detail.shares.slots], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ["probes", detail.probes]] : [])]) room.uniforms[name].value = value;
     for (const [name, { surface, panes }] of Object.entries(detail.moves)) { room.moves[name].geometry = surface; room.moves[name].children[0].geometry = panes; }
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
@@ -943,10 +948,11 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     // once a room is lit at night the eye settles on its lamps, and what little comes from outside no longer shows
     for (const { id, uniforms: r } of this.modeled.values()) {
       let lamplight = 0;
-      for (let i = 0; i < count; i++) if (homes[i] === id && r.baked.value[i] >= 0) lamplight += Math.max(...u.lightColor.value[i].toArray());
+      for (let i = 0; i < count; i++) if (homes[i] === id && r.baked.value[i] >= 0) lamplight += Math.max(...u.lightColor.value[i].toArray()) * r.slots.value[r.baked.value[i]].y; // light that has not arrived yet dims nothing
       r.fill.value = THREE.MathUtils.lerp(1 / (1 + 5 * lamplight), 1, Math.min(1, (u.indoors.value - 1) / 2.2));
     }
     for (const g of this.glows) if (g.paper) this.surround(g, count);
+    for (const m of this.modeled.values()) if (m.follow(count, dt)) moving = true;
     for (const relight of this.furred) relight();
     return { moving, live, recast };
   }

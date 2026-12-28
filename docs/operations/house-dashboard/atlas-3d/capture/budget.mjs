@@ -13,16 +13,14 @@ export default async ({ open, run }) => {
     check(name, "triangles", await run("atlas.info.render.triangles")); check(name, "draws", await run("atlas.info.render.calls"));
   }
   
-  /** Files plus the four heaviest sun positions of each room, the most a page blends at once; a room with a door to the outside has a second set with it open. */
-  const download = (view, what, files, rooms, folder) => {
-    let bytes = files.reduce((sum, f) => sum + zlib.gzipSync(fs.readFileSync(`dist/${f}`), { level: 4 }).length, 0);
-    for (const r of rooms) for (const { at } of [JSON.parse(fs.readFileSync(`dist/${r}/room.json`))].flatMap((m) => [m.sun, m.sunOpen ?? []].flat())) bytes += at.map((s) => fs.statSync(`dist/${r}/${folder}/${s.file}`).size).sort((a, b) => b - a).slice(0, 4).reduce((a, b) => a + b, 0);
-    check(view, what, +(bytes / 1e6).toFixed(1));
-  };
+  const packed = JSON.parse(fs.readFileSync("dist/packed/rooms.json")), sizes = new Map(fs.readdirSync("dist/packed").map((f) => [f.replace(/\.br$/, ""), fs.statSync(`dist/packed/${f}`).size]));
+  const download = (view, what, names, plain = []) => check(view, what, +((names.reduce((sum, n) => sum + sizes.get(n), 0) + plain.reduce((sum, f) => sum + zlib.gzipSync(fs.readFileSync(`dist/${f}`), { level: 4 }).length, 0)) / 1e6).toFixed(1));
+  /** What a room needs with all its lights on and the garage shut, plus its four heaviest sun positions, the most a page blends at once. */
+  const needs = (r, version) => { const m = packed.rooms[r], v = m[version], shut = m.layers.map((l, i) => [l, v.layers[i]]).filter(([l]) => !/:open$|^trash:/.test(l.id)); return [v.mesh, ...shut.map(([, file]) => file), ...v.zones, ...m.sun.at.map((s) => s[version]).sort((a, b) => sizes.get(b) - sizes.get(a)).slice(0, 4)]; };
   // the page opens with the main floor; pets and the other floors' rooms follow
-  const MAIN = ROOMS.filter((r) => rooms[r].floor === "main"), REST = ROOMS.filter((r) => !MAIN.includes(r)), light = (list) => list.flatMap((r) => ["room.json", "far.glb", "far.light", "far.zones"].map((f) => `${r}/${f}`));
-  download("page", "first load MB", ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "house.json", "yard.json", "light.bin", "fan.glb", "pets/pets.json", "tree/far.glb", ...light(MAIN)], MAIN, "sun/far");
-  download("page", "afterwards MB", [...fs.readdirSync("dist/pets").filter((f) => f !== "pets.json").map((f) => `pets/${f}`), ...light(REST)], REST, "sun/far");
-  for (const r of OPEN) { const all = ROOMS.filter((q) => home(q) === r); download(r, "open room MB", [...all.flatMap((q) => ["full.glb", "full.light", "full.zones"].map((f) => `${q}/${f}`)), ...(r === "breakfast_nook" ? ["tree/full.glb"] : [])], all, "sun"); }
+  const MAIN = ROOMS.filter((r) => rooms[r].floor === "main"), REST = ROOMS.filter((r) => !MAIN.includes(r));
+  download("page", "first load MB", MAIN.flatMap((r) => needs(r, "far")), ["index.html", "hanken.woff2", "app.bundle.js", "app.bundle.css", "unpack.js", "packed/rooms.json", "house.json", "yard.json", "light.bin", "fan.glb", "tree/far.glb"]);
+  download("page", "afterwards MB", [...Object.values(packed.pets).map((p) => p.far), ...Object.values(packed.coats).flatMap((c) => c.far), ...REST.flatMap((r) => needs(r, "far"))]);
+  for (const r of OPEN) download(r, "open room MB", [...ROOMS.filter((q) => home(q) === r).flatMap((q) => needs(q, "full")), ...Object.entries(packed.haunts).filter(([, at]) => at === r).flatMap(([pet]) => [packed.pets[pet].full, ...packed.coats[pet.split("-")[0]].full])], r === "breakfast_nook" ? ["tree/full.glb"] : []);
   if (over) process.exitCode = 1;
 };

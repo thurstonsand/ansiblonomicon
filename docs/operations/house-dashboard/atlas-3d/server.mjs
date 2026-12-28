@@ -83,6 +83,13 @@ http.createServer(async (req, res) => {
     } catch (error) { console.error(error); res.writeHead(502).end(); }
     return;
   }
+  // names in packed/ are made from the contents, so what one stands for never changes
+  if (/^\/packed\/[0-9a-f]{12}\.\w+$/.test(pathname)) {
+    const plain = path.join(root, pathname), squeezed = fs.existsSync(`${plain}.br`), file = squeezed ? `${plain}.br` : plain;
+    if (!fs.existsSync(file)) return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": TYPES[path.extname(plain)] ?? "application/octet-stream", "content-length": fs.statSync(file).size, "cache-control": "public, max-age=31536000, immutable", ...(squeezed && { "content-encoding": "br" }) });
+    return fs.createReadStream(file).pipe(res);
+  }
   const file = path.join(root, pathname === "/" ? "index.html" : path.normalize(pathname));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return res.writeHead(404).end();
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "text/plain", "content-encoding": "gzip", "cache-control": "no-cache" });

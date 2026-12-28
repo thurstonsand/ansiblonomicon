@@ -6,6 +6,7 @@ import { MODES, aim, respond, targets } from "./climate.js";
 import { SETS } from "./controls/index.js";
 import { whereabouts } from "./pets.js";
 import { Porch } from "./porch.js";
+import { attach, expected, pace, streaming } from "./stream.js";
 import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
@@ -15,7 +16,11 @@ import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
 const $ = (s) => document.querySelector(s);
 const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); });
-const [house, yardData, lightmap, report] = await Promise.all([json("house.json"), json("yard.json"), fetch("light.bin").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)), json("weather.json")]);
+const renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, alpha: true });
+let dirty = true;
+attach(renderer, () => { dirty = true; });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+const [house, packed, yardData, lightmap, report] = await Promise.all([json("house.json"), json("packed/rooms.json"), json("yard.json"), fetch("light.bin").then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)), json("weather.json")]);
 const params = new URLSearchParams(location.search);
 const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
 const midnight = new Date(today.getFullYear(), month - 1, day).getTime(), festive = treeStands(new Date(midnight));
@@ -24,7 +29,7 @@ if (!festive) putAway(house);
 const within = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => (r.within ? [[id, r.within]] : []))), home = (id) => within[id] ?? id;
 for (const { slabs } of house.floors) for (const s of slabs) s.room = home(s.room);
 for (const id of Object.keys(within)) delete house.rooms[id];
-const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(json, id, home(id), festive && id === "breakfast_nook" ? (version) => loadTree(house, version) : undefined)));
+const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(packed.rooms[id], id, home(id), festive && id === "breakfast_nook" ? (version) => loadTree(house, version) : undefined)));
 // the page opens on the main floor; `finish` adds each other floor once its rooms arrive
 const [buildFan, modeled] = await Promise.all([loadFans(), roomsOn("main")]);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -59,7 +64,6 @@ states[PORCH.entity] = { name: "Front door camera", state: "clear", parcel: fals
 set(TV, { state: "off" });
 set("binary_sensor.basement_door_contact", { state: "off" });
 
-const renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, alpha: true });
 // some devices drop the 3D view, one of them when the doorbell's video starts, and the browser may refuse a new one for a while; the page starts over as soon as it can have one
 renderer.domElement.addEventListener("webglcontextlost", () => {
   if (porch.stop) sessionStorage.setItem("stills", "1");
@@ -68,7 +72,6 @@ renderer.domElement.addEventListener("webglcontextlost", () => {
 }, { once: true });
 const SHARP = Math.min(devicePixelRatio, 2);
 renderer.setPixelRatio(SHARP);
-renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(24, 1, 4, 1600);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -77,7 +80,7 @@ Object.assign(controls, { enableDamping: !reduced.matches, dampingFactor: 0.12, 
 // ---- the sun's view of the whole house, redrawn only when the sun moves
 const STOREY = { basement: -9.6, main: 0, second: 107 / 12 };
 const depthMap = (size) => {
-  const target = new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
+  const target = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(size, size, THREE.UnsignedIntType) });
   Object.assign(target.depthTexture, { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   return target;
 };
@@ -154,7 +157,7 @@ const preview = { live: true, hour: 0, ...real };
 if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get("hour"), condition: params.get("sky") ?? "sunny", cloud: +(params.get("cloud") ?? 0) });
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
 // the spots each pet has, as { "mochi-armchair": room }; ?pets shows them all at once
-const haunts = await json("pets/pets.json"), spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
+const { haunts } = packed, spots = (who) => Object.keys(haunts).filter((n) => n.startsWith(`${who}-`)).map((n) => n.split("-")[1]);
 // when someone was last at the front door and when a package came, for the real time or as pretended; ?caller puts someone there
 const porch = new Porch($("#porch"), !!sessionStorage.getItem("stills")), pretend = { seen: params.has("caller") ? Date.now() : 0, parcel: 0 };
 let door = { seen: 0, parcel: 0 };
@@ -168,7 +171,7 @@ function answer() {
   if (s.state !== state || s.parcel !== !!parcel) { set(PORCH.entity, { state, parcel: !!parcel }); refresh(); }
   dirty = true;
 }
-const letIn = (f) => f.pets(haunts, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock(), caller()) === where, () => (dirty = true));
+const letIn = (f) => f.pets(packed, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock(), caller()) === where, () => (dirty = true));
 letIn(floors.main);
 const yard = new Yard(yardData, floors.main, shared, new Date().getMonth());
 scene.add(yard.group);
@@ -189,7 +192,7 @@ function applySky() {
   shared.snow.value = now.snow ? 0.92 : 0;
   if (now.sun[0] > 0.002 || !applySky.cast) castShadow(now.direction);
   applySky.cast = true;
-  aiming = Promise.all(modeled.map((m) => m.shown.bounce.aim(renderer, now))).then((shown) => { if (shown.some(Boolean)) dirty = true; });
+  aiming = expected(Promise.all(modeled.map((m) => m.aim(now)))).then(() => { dirty = true; });
   const [bx, bz] = bearing(w.from + 180), speed = w.wind * 1.467 * 0.6;
   weather.uniforms.wind.value.set(bx * speed, bz * speed);
   weather.uniforms.amount.value = now.rain;
@@ -209,27 +212,53 @@ function applySky() {
   $("#weather").textContent = `${Math.round(w.temperature)}° ${LABEL[w.condition === "sunny" && now.elevation < 0 ? "clear-night" : w.condition] ?? w.condition}`;
   dirty = true;
 }
-/** Draws one modeled room in full and the rest light, each once that version has the current sun on it. */
+/** What closed rooms may keep of their full versions, in bytes: enough to go back to the last few at once. */
+const KEEP = 160e6;
+/** Lets go of the rooms closed longest ago until the rest fit. */
+function spare() {
+  let sum = 0;
+  const kept = modeled.filter((m) => m.whole && m.shown === m.far).sort((a, b) => b.closed - a.closed);
+  for (const m of kept) if ((sum += m.whole.bytes) > KEEP) m.release();
+}
+/** The picture as it stands, laid over the scene and faded out, so a change of detail under it does not jump. */
+function veil() {
+  if (tween || STILL || !draws) return;
+  const c = document.createElement("canvas"), { width, height } = renderer.domElement;
+  draw(performance.now() / 1000, 0); // what is drawn can be read only until the browser shows it
+  Object.assign(c, { width, height, className: "veil" });
+  c.getContext("2d").drawImage(renderer.domElement, 0, 0);
+  renderer.domElement.after(c);
+  c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 280, easing: "ease-out" }).finished.then(() => c.remove());
+}
+/** Draws one modeled room in full and the rest light, each once that version has the current sun and lamps on it. Fetching starts with the tap, so it is under way while the camera moves. */
 async function dress(id) {
   const turn = (dress.turn = (dress.turn ?? 0) + 1), next = [false, true].flatMap((itself) => modeled.filter((m) => m.room === id && (m.id === id) === itself)); // the room itself after its closet, since the last one dressed gets the fine shadows
-  if (next.length) do await new Promise(requestAnimationFrame); while (tween); // unpacking the full room would stall the camera on its way in
-  if (turn !== dress.turn) return;
-  const wear = async (m, detail) => {
-    for (let aimed; turn === dress.turn && m.shown !== detail && aimed !== now;) { aimed = now; await detail.bounce.aim(renderer, aimed); }
+  const coming = next.map((m) => m.full()), wear = async (m, detail) => {
+    for (let aimed; turn === dress.turn && m.shown !== detail && aimed !== now;) { aimed = now; await Promise.all([m.aim(aimed, detail), detail.reach(m.lit, m.open)]); }
     if (turn !== dress.turn || m.shown === detail) return;
+    veil();
+    detail.light.tend(1); detail.shares.tend(1);
     floors[house.rooms[m.room].floor].show(m, detail);
+    if (detail === m.far) m.closed = performance.now();
     dressed = detail === m.far ? null : m;
     castShadow(now.direction);
     dirty = true;
   };
+  for (const m of modeled) if (!next.includes(m) && m.shown === m.far && !m.whole) m.release(); // a room left before it arrived
+  if (next.length) await Promise.all(coming).catch((error) => { if (error.name !== "AbortError") throw error; });
+  if (turn !== dress.turn) return;
   for (const m of modeled) if (!next.includes(m)) await wear(m, m.far);
   for (const m of next) await wear(m, await m.full());
+  if (turn !== dress.turn) return;
+  spare();
+  // the lamps someone may switch on next, so they answer at once
+  for (const m of next) for (const l of house.rooms[id].lights) m.stash(l);
 }
 
 /** Adds a floor to the house once its rooms, their light and this sun's bounce are ready. */
 async function finish(id) {
   const rooms = await roomsOn(id);
-  for (let aimed; aimed !== now;) { aimed = now; await Promise.all(rooms.map((m) => m.far.bounce.aim(renderer, aimed))); }
+  for (let aimed; aimed !== now;) { aimed = now; await Promise.all(rooms.map((m) => { m.sun = aimed; return m.far.bounce.aim(aimed); })); }
   const f = stand(id, rooms);
   modeled.push(...rooms);
   shade(f);
@@ -248,7 +277,7 @@ function drawDay(hour, ms) {
 // ---- views
 const ORDER = ["second", "main", "basement"];
 const NAMES = { second: "Second", main: "Main", basement: "Basement" };
-let view = "main", room = null, tween = null, dirty = true;
+let view = "main", room = null, tween = null;
 /** Where each floor sits and how much of it shows. Below the floor in view, storeys close up into a solid house. */
 function arrange(view) {
   const hidden = (id) => ({ x: 0, y: STOREY[id], z: 0, opacity: 0, cut: CUT / 12, dim: 1 }), whole = (id, dim) => ({ ...hidden(id), opacity: 1, cut: FULL / 12, dim });
@@ -360,7 +389,6 @@ function go() {
     start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : Math.min(1500, 700 + 14 * walk + 180 * Math.abs(path.turn)), to, path, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
     from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id]?.uniforms.focus.value ?? 0) },
   };
-  go.ran = true;
   controls.enabled = false;
   dirty = true;
 }
@@ -702,7 +730,7 @@ function tick(t0) {
     for (const [key, to] of Object.entries(tween.layout)) for (const p of Object.keys(to)) anim[key][p] = lerp(tween.from.layout[key][p], to[p], k);
     ORDER.forEach((id, i) => { if (floors[id]) floors[id].uniforms.focus.value = lerp(tween.from.focus[i], tween.focus[i], k); });
     dirty = travelling = true;
-    if (t >= 1) { tween = null; controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
+    if (t >= 1) { tween = null; go.ran = controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
   }
   if (controls.enabled) controls.update();
   if (room && face()) dirty = true;
@@ -773,7 +801,7 @@ function draw(time, dt) {
   weather.uniforms.scale.value = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
   renderer.render(scene, camera);
   placeTags();
-  draws++;
+  if (!draws++) Object.assign(pace, { ms: 4, bytes: 8e6 });
 }
 function resize() {
   const { clientWidth: w, clientHeight: h } = $("#stage");
@@ -789,10 +817,10 @@ refresh();
 const coming = Object.fromEntries(ORDER.filter((id) => id !== "main").map((id) => [id, finish(id)])), finished = Promise.all(Object.values(coming));
 if (params.has("view")) setView(params.get("view"), params.get("room"));
 if (params.has("awake")) awake = Infinity;
-/** ?bench: orbits at full sharpness with no frame cap, shows how this device coped, and leaves the numbers in the server's log. */
+/** ?bench: orbits at full sharpness with no frame cap, then opens a few rooms, shows how this device coped, and leaves the numbers in the server's log. */
 async function bench() {
   const box = document.createElement("pre"), frame = () => new Promise(requestAnimationFrame), found = [], loaded = Math.round(performance.now()), gl = renderer.getContext();
-  box.id = "bench"; box.textContent = "Measuring for 20 seconds. Keep this open."; document.body.append(box);
+  box.id = "bench"; box.textContent = "Measuring for half a minute. Keep this open."; document.body.append(box);
   ratio(SHARP);
   for (const [name, at, distance, hour] of [["room, sun", [770, 20, 280], 45, 14.5], ["room, lamps", [770, 20, 280], 45, 20], ["whole floor", [600, 0, 380], 150, 20]]) {
     Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); await Promise.all([aiming, dress(name === "whole floor" ? null : "living_room")]);
@@ -805,6 +833,13 @@ async function bench() {
     }
     gaps.sort((a, b) => a - b);
     found.push(`${name}: ${Math.round(1000 / gaps[gaps.length >> 1])} fps typical, ${Math.round(1000 / gaps[Math.floor(gaps.length * 0.95)])} fps at worst`);
+  }
+  ratio(Math.min(1, SHARP)); requestAnimationFrame(tick);
+  for (const id of ["kitchen", "garage", "main_floor_w_i_c"]) {
+    const start = performance.now(); let was = start, freeze = 0;
+    setView("main", id);
+    while (dressed?.id !== id) { const t = await frame(); freeze = Math.max(freeze, t - was); was = t; }
+    found.push(`${id}: open in ${((performance.now() - start) / 1000).toFixed(1)} s, longest pause ${Math.round(freeze)} ms`);
   }
   const card = gl.getExtension("WEBGL_debug_renderer_info"), lines = [...found, `${renderer.domElement.width} x ${renderer.domElement.height}, ready in ${(loaded / 1000).toFixed(1)} s`, card ? gl.getParameter(card.UNMASKED_RENDERER_WEBGL) : "unknown GPU"];
   box.textContent = lines.join("\n");
@@ -821,5 +856,5 @@ window.atlas = {
   pose(seconds) { posed = seconds; dirty = true; return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); },
   heading: () => controls.getAzimuthalAngle(), states, setView, toggle, toggleRoom, sims: SIMS, refresh, floors, hit: (x, y) => hit({ clientX: x, clientY: y }), eye: () => camera.position.toArray().map((v) => v.toFixed(1)).join(),
   spot: (x, z) => screen(floors[view].world(x, z)), project: (id) => { const f = floors[view].data.fixtures.find((q) => q.entity === id); return screen(floors[view].world(f.x, f.y, f.height ?? 40)); },
-  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get busy() { return !!tween; }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, sides: () => shared.sides.value.toArray(), info: renderer.info,
+  shown: () => [...document.querySelectorAll(".tag.show")].map((e) => e.textContent.trim() || e.getAttribute("aria-label")), get sky() { return now; }, get draws() { return draws; }, get room() { return room; }, get view() { return view; }, get streaming() { return streaming(); }, get busy() { return !!tween || streaming(); }, get drifting() { return calm; }, aimed: () => finished.then(() => Promise.all([aiming, dressing])), full: () => dressed?.id ?? null, kept: () => modeled.reduce((sum, m) => sum + (m.whole && m.shown === m.far ? m.whole.bytes : 0), 0), sides: () => shared.sides.value.toArray(), info: renderer.info,
 };

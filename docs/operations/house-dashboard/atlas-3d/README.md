@@ -16,6 +16,7 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 | Build the Christmas tree                 | `tools/bpy/bin/python model/tree.py`   | `dist/tree/`                                                  |
 | Draft of a room, about 35 s              | `sh bake-remote.sh ROOM 1024 48 --few` | `dist/ROOM/`, two sun positions                               |
 | Final bake, about 10 min                 | `sh bake-remote.sh ROOM 1536 1024`     | `dist/ROOM/`, 57 sun positions                                |
+| Pack what the page fetches               | `node pack.mjs`                        | `dist/packed/`                                                |
 | Bundle the page                          | `sh build.sh`                          | `dist/app.bundle.js`                                          |
 | Serve it                                 | `PORT=… ./serve.sh`                    |                                                               |
 
@@ -37,13 +38,23 @@ Its walls rise to its own ceiling when it opens. Each wall's height then follows
 
 ## Two versions of a modeled room
 
-Each bake writes a room twice. Floor views draw `far.*` and `sun/far/`, about 8,000 triangles with a 512-pixel light map. The page fetches `full.*` and `sun/` the first time the room opens, swaps it in when it is ready, and goes back to the light one after the room closes. The light version copies its lighting from the nearest surface of the full bake, so both always match and nothing is traced twice.
+Each bake writes a room twice. Floor views draw `far`, about 8,000 triangles with a 512-pixel light map; an open room draws `full`. The light version copies its lighting from the nearest surface of the full bake, so both always match and nothing is traced twice.
 
 The page opens as soon as the main floor's rooms are in, then fetches the other floors and adds each one when all of its rooms are ready. Choosing a floor before that waits for it. Until then `floors.second` and `floors.basement` do not exist, so code that reaches from one floor to another has to allow for that.
 
+## Getting it to a phone
+
+A phone closes a page that holds about 1.5 GB, so the page fetches and keeps only what the moment needs.
+
+- `pack.mjs` turns bakes into `dist/packed/`: merged meshes in meshoptimizer's coding, and one file per layer of light. It also works out ahead what the page would otherwise read from the light maps, such as the light round a pet. Names come from the contents, so browsers keep the files for good. Nothing in it lowers quality; positions are rounded to a hundredth of an inch.
+- `stream.js` fetches those files, has `unpack.js` undo them in a worker, and hands them to the graphics card a few milliseconds per frame.
+- `Detail` in `room.js` asks for layers by what is lit. A lamp's layer arrives when it is first switched on and fades in; the garage's open-door layers wait until the door moves. Lamps of the open room are fetched into the browser's cache ahead of time.
+- Bounced sunlight is blended from the four nearest traced positions once per six minutes of sun, a band at a time. At night none of it is fetched.
+- `dress()` in `app.js` starts fetching a room at the tap and shows it once its mesh, lit lamps and sun are ready. Closed rooms keep their full version until `KEEP` bytes are used up; then those closed longest ago go. Pets' full coats go with the room they are in.
+
 ## Lights that show several colors
 
-The two floor lights, the wall washer, the strip behind the cloud painting and the porch's string of bulbs are baked one zone at a time. `full.zones` keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light, or at the low-x end of the string.
+The two floor lights, the wall washer, the strip behind the cloud painting and the porch's string of bulbs are baked one zone at a time. The bake keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light, or at the low-x end of the string.
 
 ## Dynamic Hue scenes
 
@@ -86,6 +97,7 @@ node capture/shot.mjs shots ./controls.mjs # styles switch, thermostats answer
 node capture/shot.mjs shots ./smooth.mjs   # frame gaps during each interaction; SLOW=4 slows the processor
 node capture/shot.mjs shots ./poses.mjs    # nothing cut off or too small to tap, on Duo, slab phones and tablet
 node capture/shot.mjs shots ./budget.mjs   # triangles, draw calls, download
+NAME=mine HOUR=13 DATE=7-15 LINK=away node capture/shot.mjs shots ./measure.mjs   # seconds, bytes, memory and pauses on a simulated phone, room by room
 node capture/shot.mjs shots ./fans.mjs     # fans turn, stop and answer the panel
 node capture/shot.mjs shots ./scenes.mjs   # scenes drift, stop, and the lamp cards answer
 node capture/shot.mjs shots ./heading.mjs  # the view keeps its heading between rooms, and a slow page ends up sharp
@@ -103,7 +115,7 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 
 `STYLE=cards node capture/shot.mjs shots ./film.mjs` films a finger using that style, 60 frames a second. It steps the page's clock frame by frame, so it shows the motion as designed and never drops a frame (`CLOSE=1` films only the grabs and ticks); only `smooth.mjs` and `?bench` say how a device keeps up.
 
-`?bench` on the page measures frame rate on the device that opens it.
+`?bench` on the page measures frame rate, and how long rooms take to open, on the device that opens it.
 
 ## Trying a pendant
 

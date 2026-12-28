@@ -17,9 +17,10 @@ for (let i = 0; i < 100 && !page; i++) {
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let id = 0;
-const waiting = new Map(), logs = [];
+const waiting = new Map(), heard = new Map(), logs = [], on = (method, then) => heard.set(method, then);
 ws.onmessage = ({ data }) => {
   const m = JSON.parse(data);
+  heard.get(m.method)?.(m.params);
   if (m.id) waiting.get(m.id)(m);
   else if (m.method === "Runtime.exceptionThrown") logs.push(m.params.exceptionDetails.exception?.description);
   else if (m.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(m.params.type)) logs.push(m.params.args.map((a) => a.value).join(" ").slice(0, 600));
@@ -61,7 +62,7 @@ const tap = async ([x, y], hold = 60) => {
 };
 const expect = (label, got, want) => console.log(got === want ? "ok  " : "FAIL", label, got === want ? "" : `got ${got}, want ${want}`);
 
-await import(process.argv[3]).then((m) => m.default({ open, shot, tap, run, settle, sleep, expect, send, logs }));
+await import(process.argv[3]).then((m) => m.default({ open, shot, tap, run, settle, sleep, expect, send, on, logs }));
 console.log("tab", await run("document.visibilityState"), "triangles", await run("atlas.info.render.triangles"), "draw calls", await run("atlas.info.render.calls"), "problems", [...new Set(logs)]);
 clearInterval(tidy);
 ws.close();

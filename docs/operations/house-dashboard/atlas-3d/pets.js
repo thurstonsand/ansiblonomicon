@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { dropPicture, loadMesh, loadPicture } from "./stream.js";
 
 const AWAY = "away", DOOR = "door", MINUTE = 60000;
 
@@ -102,45 +102,9 @@ void main() {
 }`.replace("RELIEF", "0.005"),
 };
 
-const REACH = 2.5; // feet
-/** What light there is round a pet, read off the traced light of the furniture beside it. For each layer: how much arrives whichever way a surface faces, and how that leans along x, y and z. */
-function surroundings({ surface, light, shares }, box) {
-  const { position, normal, uv } = surface.attributes, { index } = surface, size = light.image.width, layers = light.image.depth, zones = shares.image;
-  const m = new THREE.Matrix4().set(...Array(16).fill(0)), sums = Array.from({ length: layers }, () => [0, 0, 0, 0]), split = Array.from({ length: zones.depth }, () => [0, 0, 0, 0]);
-  const taps = Array.from({ length: 6 }, () => new THREE.Vector3()), best = Array(6).fill(0), corner = [0, 1, 2].map(() => new THREE.Vector3()), face = new THREE.Triangle(...corner), hull = new THREE.Box3(), near = box.clone().expandByScalar(REACH);
-  const p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector2(), at = new THREE.Vector3();
-  let total = 0;
-  for (let i = 0, end = index ? index.count : position.count; i < end; i += 3) {
-    const ids = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
-    corner.forEach((c, k) => c.fromBufferAttribute(position, ids[k]));
-    if (!hull.setFromPoints(corner).intersectsBox(near)) continue;
-    const long = Math.max(corner[0].distanceTo(corner[1]), corner[1].distanceTo(corner[2]), corner[2].distanceTo(corner[0])), cuts = Math.min(24, Math.ceil(long / 0.35)), area = face.getArea() / cuts ** 2;
-    for (let a = 0; a < cuts; a++) for (let b = 0; a + b < cuts; b++) {
-      at.set((a + 1 / 3) / cuts, (b + 1 / 3) / cuts, 0).setZ(1 - at.x - at.y);
-      p.set(0, 0, 0); n.set(0, 0, 0); q.set(0, 0);
-      ids.forEach((id, k) => { const w = at.getComponent(k); p.addScaledVector(corner[k], w); n.x += w * normal.getX(id); n.y += w * normal.getY(id); n.z += w * normal.getZ(id); q.x += w * uv.getX(id); q.y += w * uv.getY(id); });
-      const far = box.distanceToPoint(p);
-      if (far > REACH) continue;
-      n.normalize();
-      const w = (area * (1 - far / REACH)) / (far * far + 0.1), row = [1, n.x, n.y, n.z], cell = (s) => Math.min(s - 1, Math.floor(q.y * s)) * s + Math.min(s - 1, Math.floor(q.x * s));
-      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) m.elements[r * 4 + c] += w * row[r] * row[c];
-      const here = cell(size);
-      for (let l = 0; l < layers; l++) { const v = w * (light.image.data[l * size * size + here] / 255) ** 2; for (let k = 0; k < 4; k++) sums[l][k] += v * row[k]; }
-      const zone = cell(zones.width);
-      for (let z = 0; z < zones.depth; z++) for (let k = 0; k < 4; k++) split[z][k] += (w * zones.data[(z * zones.width * zones.width + zone) * 4 + k]) / 255;
-      total += w;
-      for (let s = 0; s < 6; s++) { const good = w * Math.max(0, (s % 2 ? -1 : 1) * row[1 + (s >> 1)]) ** 4; if (good > best[s]) { best[s] = good; taps[s].set(q.x, q.y, 1); } }
-    }
-  }
-  for (let k = 1; k < 4; k++) m.elements[k * 5] += 0.05 * total; // where nothing faces some way, assume no lean
-  m.invert();
-  const solve = (v) => { const r = new THREE.Vector4(...v).applyMatrix4(m); return [r.x, r.y, r.z, r.w]; };
-  return { taps, layers: sums.map(solve), split: split.map((s) => { const parts = s.map((v) => v / total); return [...parts, Math.max(0, 1 - parts.reduce((a, b) => a + b))]; }) };
-}
-
 /** Keeps a pet lit as its room is: call it once the lamps have their new colors. */
-export function kindle(room, body) {
-  const sh = Array.from({ length: 4 }, () => new THREE.Vector3()), lean = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3(), box = new THREE.Box3().setFromBufferAttribute(body.attributes.position);
+export function kindle(room, near) {
+  const sh = Array.from({ length: 4 }, () => new THREE.Vector3()), lean = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3();
   const uniforms = { sh: { value: sh }, lean: { value: lean }, taps: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) } };
   let shown, probe;
   const add = (color, layer, k) => probe.layers[layer].forEach((v, i) => sh[i].addScaledVector(color, v * k));
@@ -148,7 +112,7 @@ export function kindle(room, body) {
     uniforms,
     relight() {
       const u = room.uniforms;
-      if (shown !== room.shown) { probe = surroundings((shown = room.shown), box); uniforms.taps.value = probe.taps; }
+      if (shown !== room.shown) { probe = near[(shown = room.shown).version]; uniforms.taps.value = probe.taps.map((t) => new THREE.Vector3(t.x, t.y, t.z)); }
       for (const v of sh) v.set(0, 0, 0);
       const fill = u.fill.value, open = u.indoors.value * fill;
       add(c.set(0.034, 0.038, 0.045), 0, fill * u.aoScale.value);
@@ -159,7 +123,7 @@ export function kindle(room, body) {
         if (layer < 0) continue;
         if (z < 0) c.copy(u.lightColor.value[i]);
         else { c.set(0, 0, 0); probe.split[z].forEach((share, k) => c.addScaledVector(u.zoneColor.value[z * 5 + k], share)); }
-        add(c, layer, u.bakedScale.value[i]);
+        add(c, layer, u.bakedScale.value[i] * u.slots.value[layer].y);
       }
       const bright = (v) => 0.3 * v.x + 0.6 * v.y + 0.1 * v.z;
       lean.set(bright(sh[1]), bright(sh[2]), bright(sh[3]));
@@ -169,12 +133,17 @@ export function kindle(room, body) {
   };
 }
 
-const coats = {}, picture = (name) => new THREE.TextureLoader().loadAsync(`pets/${name}.webp`).then((t) => Object.assign(t, { flipY: false, anisotropy: 4 }));
-/** The pictures an animal wears in every pose: its colors, and how high the hair stands. */
-export const petCoat = (who) => (coats[who] ??= Promise.all([picture(who), picture(`${who}-relief`)]).then(([coat, relief]) => ({ coat, relief })));
+const coats = {};
+/** The pictures an animal wears in every pose: its colors, and how high the hair stands. Each pose that wears a coat says when it has taken it off, and the last one lets it go. */
+export async function petCoat(who, kind, names) {
+  const key = `${who} ${kind}`, own = (coats[key] ??= { worn: 0, coming: Promise.all(names.map((name) => loadPicture(name))) });
+  own.worn++;
+  const [coat, relief] = await own.coming;
+  return { coat, relief, leave: () => { if (--own.worn) return; delete coats[key]; for (const t of [coat, relief]) dropPicture(t); } };
+}
 
-/** A posed pet and the shadow under it, already in their place in the house. `file` is the full version, or the light one. */
-export async function loadPet(name, file) {
-  const { scene } = await new GLTFLoader().loadAsync(`pets/${file}.glb`), part = (kind) => scene.getObjectByName(`${kind}-${name}`).geometry.scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048);
-  return { body: part("pet"), shade: part("shade") };
+/** A posed pet and the shadow under it, already in their place in the house. */
+export async function loadPet(file) {
+  const { body, shade } = await loadMesh(file);
+  return { body, shade, bytes: [body, shade].reduce((sum, g) => sum + [g.index, ...Object.values(g.attributes)].reduce((sum, a) => sum + a.array.byteLength, 0), 0) };
 }

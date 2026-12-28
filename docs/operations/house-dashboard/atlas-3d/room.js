@@ -1,22 +1,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { Bounce, Layers, expected, loadMesh, stash } from "./stream.js";
 import { TREE } from "./tree.js";
-import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SCREENED, SUNLIGHT, hinged, paint } from "./house.js";
+import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SCREENED, SUNLIGHT, paint } from "./house.js";
 
 const MAX = MAX_LIGHTS, ZONED = 4, MIRRORS = 4;
-// How each modeled surface answers light: planks or plain, how sharp its highlight is, and how strong.
-// 2 is the living room rug, whose arches were measured off the scan; 3 spalted maple; 4 the backlit canvas and 4.5 its frame; 5 a faded rug; 6 cowhide; 7 quilting; 8 where the ceiling is cut away, drawn like the tops of the walls; 9 marble-look floor tile; 10 fluted wood-look wall tile in tall panels and 11 in short courses; 12 penny tile; 13 woven cane, open between its strands; 14 the main closet's drilled shelf panels and 14.3 the litter closet's; 15 the laundry's slate-look floor tile; 16 long fur, light and dark in patches; 17 the powder room's granite; 18 a plaid towel; 19 what glows on its own; 20 the kitchen's veined stone, 21 its glazed wall tile and 22 the oak under its bar, its grain upright; 23 the porch's lap siding, 24 the stained boards over it, which show only from below, as does 24.4, what lines its skylights, 25 its woven outdoor carpet and 26 the grooves turned into its spinning chair.
-// 33 is polished: paint, chrome and lamp glass that show the room in them, its second number how much of it, in hundredths, seen square on; 34 the garage's flecked epoxy.
-// 0.25 is a wall's single face, which is not drawn from behind: when its wall is lowered, the room shows through, and a vault modeled the same way shows only from under it, as does the plate of the bath's chandelier, so its crystals can be seen from above; 0.27 marks a pier, or anything standing off a wall, that goes down with the wall on the low-x side, as 4.5 does with the one on the high-z side; 0.24 is a ceiling that goes with the walls on the high sides, which it springs from. A material named after another and a wall, like "trim, north", looks like that one and goes down with that wall wherever it stands: 0.27, 0.277, 0.284 and 0.291 for south, north, west and east, or 8.1 to 8.4 for what is cut away; tile adds 0.1 to 0.4 instead, and tile, like a wall, is not drawn from behind. 0.255 is a face up in a ceiling, which nothing above it sees.
-const FINISH = { pearl: [33, 5, 0], candy: [33, 5, 0], jet: [33, 5, 0], brightwork: [33, 60, 0], "car bowl": [33, 45, 0], "lamp housing": [33, 6, 0], "car beam": [33, 55, 0], alloy: [33, 26, 0], turbine: [33, 5, 0], ruby: [33, 6, 0], "amber lens": [33, 5, 0], "charger silver": [33, 12, 0], "dahon green": [33, 5, 0], epoxy: [34, 40, 0.3], "brown lid": [0, 24, 0.12], "dark bin": [0, 24, 0.12], oled: [19, 1, 0], stainless: [0, 26, 0.5], aluminum: [0, 40, 0.5], galvanized: [0, 30, 0.4], kenmore: [0, 40, 0.25], ubbi: [0, 40, 0.25], "liftmaster red": [0, 40, 0.3], "door steel": [0, 24, 0.12], "helmet mint": [0, 60, 0.35], resin: [0, 20, 0.12], tire: [0, 12, 0.08], siding: [23, 1, 0], stained: [24, 30, 0.15], batten: [24.4, 24, 0.1], whitewash: [24.4, 24, 0.1], carpet: [25, 1, 0], plum: [26, 14, 0.55], taupe: [0, 24, 0.06], acacia: [0, 34, 0.2], "acacia light": [0, 34, 0.2], "acacia dark": [0, 34, 0.2], wall: [0.25, 1, 0], vault: [0.25, 1, 0], canopy: [0.25, 45, 0.9], barrel: [0.24, 1, 0], tread: [0, 40, 0.35], cap: [0, 40, 0.35], iron: [0, 40, 0.3], gilt: [0, 45, 0.6], cobalt: [0, 40, 0.35], lime: [0, 40, 0.35], azure: [0, 40, 0.3], forest: [0, 40, 0.3], rim: [0, 90, 0.7], bamboo: [0, 34, 0.25], screen: [0, 120, 0.7], puffer: [0, 30, 0.2], oyster: [0, 40, 0.3], pier: [0.27, 1, 0], "pier trim": [0.27, 1, 0], rug: [2, 1, 0], canvas: [4, 1, 0], frame: [4.5, 30, 0.2], haze: [5, 1, 0], hide: [6, 14, 0.12], quilt: [7, 1, 0], cut: [8, 1, 0], marble: [9, 60, 0.45], ribs: [10, 18, 0.12], courses: [11, 24, 0.18], penny: [12, 40, 0.2], cane: [13, 20, 0.15], drilled: [14, 24, 0.12], pinned: [14.3, 24, 0.12], "blue glow": [19, 1, 0], brownstone: [20, 60, 0.4], zellige: [21, 60, 0.4], "oak slat": [22, 24, 0.12], aloft: [0.255, 1, 0], canted: [0.255, 1, 0], joinery: [0, 30, 0.12], jade: [0, 90, 0.5], enamel: [0, 80, 0.4], honey: [0, 45, 0.8], "blue litter": [19, 1, 0], slate: [15, 40, 0.15], fur: [16, 1, 0], sack: [16, 1, 0], granite: [17, 70, 0.4], plaid: [18, 1, 0], holder: [0.27, 50, 0.4], roll: [0.27, 1, 0], sconce: [4.5, 50, 0.4], beaded: [4.5, 50, 0.4], frost: [4.5, 40, 0.3], glazing: [4.5, 1, 0], melamine: [0, 24, 0.12], bronze: [0, 50, 0.4], porcelain: [0, 90, 0.5], gold: [0, 45, 0.9], smoked: [0, 120, 0.7], chrome: [0, 70, 1.4], maple: [3, 40, 0.25], teak: [0, 30, 0.25], smoke: [0, 90, 0.4], leather: [0, 24, 0.3], walnut: [0, 34, 0.3], bench: [0, 34, 0.25], floor: [1, 46, 0.5], wood: [0, 34, 0.3], metal: [0, 60, 0.5], steel: [0, 60, 0.6], dark: [0, 90, 0.35] };
-const HUNG = ["south", "north", "west", "east"];
-const finishOf = (name) => { const [like, wall] = name.split(", "), [kind, sharp, strong] = FINISH[like] ?? [0, 1, 0]; return [wall ? (kind > 19.5 ? kind + 0.1 * (HUNG.indexOf(wall) + 1) : kind === 8 ? 8.1 + 0.1 * HUNG.indexOf(wall) : 0.27 + 0.007 * HUNG.indexOf(wall)) : kind, sharp, strong]; };
-
-const CAR = ["tint", "car dusk", "car lens"];
-// How each kind of glass looks: how much of it shows when seen square on. 2 marks a stained-glass window, which is drawn from its picture. Netting is a window screen's. Glass goes down with a wall it is named after, like any other piece.
-const GLASS = { tint: 0.32, "car dusk": 0.86, "car lens": 0.1, netting: 0.34, pane: 0.1, globe: 0.18, lantern: 0.18, crystal: 0.42, stain: 2 };
-
 const plainVertex = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
 MOVING
@@ -41,25 +30,26 @@ float topAt(vec3 at, bool hung) {
 }`;
 /** Reads the room's traced light at a place in its light map: the sky with what the sun bounces, and each lamp. */
 const TRACED = `
-uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float indoors, fill, aoScale, skyScale; uniform int count, baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}];
-float stored(vec2 uv, int i) { float v = texture(light, vec3(uv, float(i))).r; return v * v; }
+uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float indoors, fill, aoScale, skyScale; uniform int count, baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform vec2 slots[${LAYERS}], zoneSlots[${ZONED}]; // where in the arrays each layer is, and how far it has faded in since it arrived
+float stored(vec2 uv, int i) { vec2 s = slots[i]; if (s.y <= 0.0) return 0.0; float v = texture(light, vec3(uv, s.x)).r; return v * v * s.y; }
 #ifdef MOVES
 // a layer traced again with the door open is its \`twin\`; \`shade\` lists the layers that say what each parked car leaves of the ambient, the sky, the sky with the door open, and the lamps
-uniform float ajar, twinScale[${LAYERS}]; uniform vec2 parked; uniform int twin[${LAYERS}]; uniform ivec4 shade[2]; uniform sampler2D bounceOpen;
-float left(vec2 uv, int kind) { return mix(1.0, stored(uv, shade[0][kind]) * 1.5, parked.x) * mix(1.0, stored(uv, shade[1][kind]) * 1.5, parked.y); }
-float layer(vec2 uv, int i) { float shut = stored(uv, i); return ajar > 0.0 && twin[i] >= 0 ? mix(shut, stored(uv, twin[i]) * twinScale[i], ajar) : shut; }
+uniform float ajar, aired, twinScale[${LAYERS}]; uniform vec2 parked; uniform int twin[${LAYERS}]; uniform ivec4 shade[2]; uniform sampler2D bounceOpen;
+float kept(vec2 uv, int i) { return mix(1.0, stored(uv, i) * 1.5 / max(slots[i].y, 0.001), slots[i].y); }
+float left(vec2 uv, int kind) { return mix(1.0, kept(uv, shade[0][kind]), parked.x) * mix(1.0, kept(uv, shade[1][kind]), parked.y); }
+float layer(vec2 uv, int i) { float shut = stored(uv, i), wide = ajar * aired; return wide > 0.0 && twin[i] >= 0 ? mix(shut, stored(uv, twin[i]) * twinScale[i], wide) : shut; } // aired is 0 until the light of the open door is here
 #else
 float layer(vec2 uv, int i) { return stored(uv, i); }
 #endif
 /** A gradient light throws a different color from each zone along it; the bake kept each zone's share of what lands here. */
 vec3 blend(vec2 uv, int z) {
-  vec4 s = texture(shares, vec3(uv, float(z)));
-  return zoneColor[z * 5] * s.x + zoneColor[z * 5 + 1] * s.y + zoneColor[z * 5 + 2] * s.z + zoneColor[z * 5 + 3] * s.w + zoneColor[z * 5 + 4] * max(0.0, 1.0 - s.x - s.y - s.z - s.w);
+  vec4 s = texture(shares, vec3(uv, zoneSlots[z].x));
+  return zoneSlots[z].y * (zoneColor[z * 5] * s.x + zoneColor[z * 5 + 1] * s.y + zoneColor[z * 5 + 2] * s.z + zoneColor[z * 5 + 3] * s.w + zoneColor[z * 5 + 4] * max(0.0, 1.0 - s.x - s.y - s.z - s.w));
 }
 vec3 daylight(vec2 uv) {
 #ifdef MOVES
-  float under = left(uv, 0), open = stored(uv, twin[1]) * twinScale[1] * ajar, shut = stored(uv, 1) * (1.0 - ajar), l1 = left(uv, 1), l2 = left(uv, 2), all = layer(uv, 0) * aoScale * under;
-  return vec3(0.034, 0.038, 0.045) * all * fill + skyColor * indoors * fill * (0.16 * all + (shut * l1 + open * l2) * skyScale * 2.1) + sunColor * indoors * (texture(bounce, uv).rgb * l1 * (1.0 - ajar) + texture(bounceOpen, uv).rgb * l2 * ajar);
+  float wide = ajar * aired, under = left(uv, 0), open = stored(uv, twin[1]) * twinScale[1] * wide, shut = stored(uv, 1) * (1.0 - wide), l1 = left(uv, 1), l2 = left(uv, 2), all = layer(uv, 0) * aoScale * under;
+  return vec3(0.034, 0.038, 0.045) * all * fill + skyColor * indoors * fill * (0.16 * all + (shut * l1 + open * l2) * skyScale * 2.1) + sunColor * indoors * (texture(bounce, uv).rgb * l1 * (1.0 - wide) + texture(bounceOpen, uv).rgb * l2 * wide);
 #endif
   float ao = layer(uv, 0) * aoScale;
   return vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * (0.16 * ao + layer(uv, 1) * skyScale * 2.1) + sunColor * indoors * texture(bounce, uv).rgb;
@@ -370,7 +360,7 @@ void main() {
 
 /** A closed room's floor with nothing on it. Its traced light is dark wherever furniture stood, so each corner takes the light of the open floor around it instead. */
 const BARE = {
-  defines: { BARE: 1 },
+  defines: { BARE: 1 }, transparent: true,
   vertexShader: vertexShader.replace("void main() {", `attribute vec4 near, far, share; uniform vec3 skyColor, sunColor; varying vec3 vTraced;
 ${TRACED}
 vec3 traced(vec2 uv) { vec3 sum = daylight(uv); for (int i = 0; i < ${MAX}; i++) { if (i >= count) break; sum += lamplight(uv, i); } return sum; }
@@ -378,45 +368,6 @@ void main() {
   vTraced = traced(near.xy) * share.x + traced(near.zw) * share.y + traced(far.xy) * share.z + traced(far.zw) * share.w;`).replace("vUv = uv;", "vUv = vec2(0.0);"),
   fragmentShader,
 };
-const FLOORS = ["floor", "marble", "slate", "carpet", "epoxy"].map((name) => FINISH[name][0]);
-/** The floor a room's slabs cover, in six-inch squares. Each corner lists the nearest open floor on four sides of it, by place in the light map and weight. */
-const bareFloor = ({ surface, light }, slabs, layers, sunk) => {
-  const { position, normal, uv, tint, gloss } = surface.attributes, index = surface.index.array, { data, width } = light.image, open = [];
-  const traced = [...layers].filter(([id]) => id !== "sky").map(([, l]) => l), read = (u, v) => { const texel = Math.min(width - 1, Math.floor(v * width)) * width + Math.min(width - 1, Math.floor(u * width)); return traced.map(({ index, scale }) => (data[index * width * width + texel] / 255) ** 2 * scale); };
-  for (let t = 0; t < index.length; t += 3) {
-    const [a, b, c] = index.subarray(t, t + 3);
-    if (!FLOORS.includes(gloss.getX(a)) || normal.getY(a) < 0.95 || Math.abs(position.getY(a) + sunk) > 0.04) continue;
-    const [ax, az, bx, bz, cx, cz] = [a, b, c].flatMap((i) => [position.getX(i), position.getZ(i)]), whole = (bx - ax) * (cz - az) - (cx - ax) * (bz - az), step = 1 / 3;
-    if (!whole) continue;
-    for (let x = Math.ceil(Math.min(ax, bx, cx) / step) * step; x <= Math.max(ax, bx, cx); x += step) for (let z = Math.ceil(Math.min(az, bz, cz) / step) * step; z <= Math.max(az, bz, cz); z += step) {
-      const q = ((x - ax) * (cz - az) - (cx - ax) * (z - az)) / whole, r = ((bx - ax) * (z - az) - (x - ax) * (bz - az)) / whole;
-      if (q < 0 || r < 0 || q + r > 1) continue;
-      const at = [uv.getX(a), uv.getY(a)].map((from, k) => from + q * (uv.getComponent(b, k) - from) + r * (uv.getComponent(c, k) - from));
-      open.push({ x, z, at, a, seen: read(...at) });
-    }
-  }
-  const most = traced.map((_, k) => open.map((o) => o.seen[k]).sort((a, b) => a - b)[Math.floor(open.length * 0.9)]), lamps = traced.map((_, k) => k).filter((k) => k && most[k] > 0.03);
-  // open to the room above, and not in a shadow some lamp casts: half as bright as the floor within a yard of it
-  const lit = open.filter((o) => o.seen[0] > 0.85 * most[0]).filter((o, _, clear) => lamps.every((k) => !clear.some((p) => p.seen[k] * 0.5 > o.seen[k] && (p.x - o.x) ** 2 + (p.z - o.z) ** 2 < 9)));
-  if (!lit.length) throw new Error("a modeled room has no open floor");
-  const parts = slabs.map(([left, top, w, d]) => {
-    const [x0, z0, wide, deep] = [left - 3.5, top - 3.5, w + 7, d + 7].map((v) => v / 12), g = new THREE.PlaneGeometry(wide, deep, Math.ceil(wide * 2), Math.ceil(deep * 2)).rotateX(-Math.PI / 2).translate(x0 + wide / 2, -sunk, z0 + deep / 2), n = g.attributes.position.count;
-    const lists = { near: [4, []], far: [4, []], share: [4, []], tint: [3, []], gloss: [3, []] };
-    for (let i = 0; i < n; i++) {
-      const x = g.attributes.position.getX(i), z = g.attributes.position.getZ(i), sides = Array(4).fill({ away: 1e6, of: lit[0] });
-      for (const of of lit) { const dx = of.x - x, dz = of.z - z, side = (dx + dz > 0) * 2 + (dx - dz > 0), away = dx * dx + dz * dz; if (away < sides[side].away) sides[side] = { away, of }; }
-      const shares = sides.map(({ away }) => 1 / (away + 0.05)), all = shares.reduce((a, b) => a + b), { a } = sides.reduce((a, b) => (b.away < a.away ? b : a)).of;
-      lists.near[1].push(...sides[0].of.at, ...sides[1].of.at);
-      lists.far[1].push(...sides[2].of.at, ...sides[3].of.at);
-      lists.share[1].push(...shares.map((v) => v / all));
-      for (const [name, from] of [["tint", tint], ["gloss", gloss]]) lists[name][1].push(from.getX(a), from.getY(a), from.getZ(a));
-    }
-    for (const [name, [size, list]] of Object.entries(lists)) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-    return g;
-  });
-  return mergeGeometries(parts);
-};
-
 /** Glass is left out of the light map and drawn over the room: clear panes and globes that show mostly at their rims, and stained glass lit by the sky behind it. */
 const glassFragment = `
 precision highp float;
@@ -500,6 +451,7 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
 }`;
 
+const SOLID = { vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }, CLEAR = { vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true };
 /** Keeps what the line from the eye to a reflection meets through a mirror, and presses it flat against the glass in depth so faucets and towels in front still cover it. */
 const throughMirror = (shader) => shader.replace("void main() {", `uniform vec4 mirror; uniform vec3 place; uniform float corner; uniform mat4 projectionMatrix; uniform vec4 panes[${MIRRORS}]; varying vec3 vSeen;
 void main() {
@@ -510,59 +462,14 @@ void main() {
   if (!shows) discard;
   float ahead = -dot(vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]), way) * mix(t, 1.0, 0.004); gl_FragDepth = 0.5 - 0.5 * projectionMatrix[2][2] + 0.5 * projectionMatrix[3][2] / ahead; // from the eye itself, since sums of plan coordinates round too coarsely to keep a tabletop over its own underside`);
 /** The room again, as its mirrors show it: drawn where its reflection stands. */
-const REFLECTED = {
-  vertexShader: vertexShader.replace("void main() {", "uniform vec4 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
+const reflectedVertex = vertexShader.replace("void main() {", "uniform vec4 mirror; varying vec3 vSeen; void main() {").replace("gl_Position = projectionMatrix * viewMatrix * p;", `vec3 q = p.xyz - place;
   q -= 2.0 * (dot(mirror.xyz, q) - mirror.w) * mirror.xyz;
   vSeen = q; vEye = cameraPosition - place - q; vEye -= 2.0 * dot(mirror.xyz, vEye) * mirror.xyz;
-  gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`),
-  fragmentShader: throughMirror(fragmentShader).replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base"),
-  glassFragment: throughMirror(glassFragment),
+  gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`);
+const REFLECTED = {
+  solid: { ...SOLID, vertexShader: reflectedVertex, fragmentShader: throughMirror(fragmentShader).replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base") },
+  clear: { ...CLEAR, vertexShader: reflectedVertex, fragmentShader: throughMirror(glassFragment) },
 };
-
-/** Sunlight after its first hit, traced for a grid of sun positions through the year. The live position blends the four around it into one texture, redone only when the sun moves; cloud then just scales it with the direct sun. */
-class Bounce {
-  constructor({ decs, hours, at }, folder, size) {
-    Object.assign(this, { folder, decs, hours, cells: new Map(at.map((c) => [`${c.row}-${c.column}`, c])), loaded: new Map() });
-    this.target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false });
-    const blank = new THREE.Texture();
-    this.uniforms = { maps: { value: [blank, blank, blank, blank] }, share: { value: [0, 0, 0, 0] } };
-    this.scene = new THREE.Scene().add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      uniforms: this.uniforms, depthTest: false, depthWrite: false,
-      vertexShader: "varying vec2 q; void main() { q = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-      fragmentShader: `uniform sampler2D maps[4]; uniform float share[4]; varying vec2 q; void main() { vec3 a = texture2D(maps[0], q).rgb, b = texture2D(maps[1], q).rgb, c = texture2D(maps[2], q).rgb, d = texture2D(maps[3], q).rgb; gl_FragColor = vec4(a * a * share[0] + b * b * share[1] + c * c * share[2] + d * d * share[3], 1.0); }`,
-    })));
-    this.scene.children[0].frustumCulled = false;
-    this.near = {};
-  }
-  around({ declination, hour }) {
-    const place = (list, v) => Math.min(list.length - 2, Math.max(0, list.findLastIndex((d) => d <= v))), clamp = (v) => Math.min(1, Math.max(0, v));
-    const r = place(this.decs, declination), c = place(this.hours, hour);
-    const u = clamp((declination - this.decs[r]) / (this.decs[r + 1] - this.decs[r])), v = clamp((hour - this.hours[c]) / (this.hours[c + 1] - this.hours[c]));
-    const cells = [[r, c, (1 - u) * (1 - v)], [r, c + 1, (1 - u) * v], [r + 1, c, u * (1 - v)], [r + 1, c + 1, u * v]].map(([a, b, w]) => ({ cell: this.cells.get(`${a}-${b}`), w })).filter(({ cell, w }) => cell && w > 0.001);
-    const all = cells.reduce((sum, { w }) => sum + w, 0);
-    return cells.map(({ cell, w }) => ({ cell, w: w / all })); // positions below the horizon were never traced
-  }
-  fetch({ file }) {
-    let t = this.loaded.get(file);
-    if (t) this.loaded.delete(file);
-    else t = new THREE.TextureLoader().loadAsync(this.folder + file).then((map) => Object.assign(map, { flipY: false, generateMipmaps: false, minFilter: THREE.LinearFilter, needsUpdate: true }));
-    this.loaded.set(file, t);
-    return t;
-  }
-  /** Resolves true once the texture shows this sun, false when a later call overtook it. */
-  async aim(renderer, sun) {
-    const cells = this.around(sun), turn = (this.turn = (this.turn ?? 0) + 1), maps = await Promise.all(cells.map(({ cell }) => this.fetch(cell)));
-    if (turn !== this.turn) return false;
-    cells.forEach(({ cell, w }, i) => { this.uniforms.maps.value[i] = maps[i]; this.uniforms.share.value[i] = w * cell.scale; });
-    for (let i = cells.length; i < 4; i++) this.uniforms.share.value[i] = 0;
-    for (const e of Object.keys(cells[0]?.cell.near ?? {})) this.near[e] = [0, 1, 2].map((k) => cells.reduce((sum, { cell, w }) => sum + w * cell.near[e][k], 0));
-    renderer.setRenderTarget(this.target);
-    renderer.render(this.scene, new THREE.Camera());
-    renderer.setRenderTarget(null);
-    for (const [file, map] of this.loaded) { if (this.loaded.size <= 8) break; this.loaded.delete(file); map.then((t) => t.dispose()); }
-    return true;
-  }
-}
 
 /** Ceiling fans differ in blade count, span and downrod, so each is put together from the same modeled parts. Lengths are in inches. */
 export async function loadFans() {
@@ -575,84 +482,96 @@ export async function loadFans() {
   };
 }
 
-/** The place in the light map of the surface found at a spot, in plan inches, that faces `way`. */
-function probe(surfaces, [x, y, z, ...way]) {
-  let best = { off: Infinity };
-  const at = new THREE.Vector3(x, y, z).divideScalar(12), face = new THREE.Vector3(...way), tri = new THREE.Triangle(), near = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Vector3();
-  for (const g of surfaces) {
-    const { position, uv } = g.attributes, index = g.index.array;
-    for (let t = 0; t < index.length; t += 3) {
-      const [a, b, c] = index.subarray(t, t + 3);
-      tri.setFromAttributeAndIndices(position, a, b, c);
-      if (tri.closestPointToPoint(at, near).distanceToSquared(at) >= best.off || tri.getNormal(n).dot(face) < 0.9 || !tri.getBarycoord(near, q)) continue;
-      best = { off: near.distanceToSquared(at), uv: new THREE.Vector2(...[0, 1].map((k) => q.x * uv.getComponent(a, k) + q.y * uv.getComponent(b, k) + q.z * uv.getComponent(c, k))) };
-    }
+const LEFT = ["beetle", "tesla"], opened = (id) => `${id}:open`;
+/** One version of a modeled room: its mesh, its traced light and the sun's bounce, each taking graphics memory only once it is asked for. */
+class Detail {
+  constructor(meta, version) {
+    const { size, zoned, layers, zones, probes } = meta[version];
+    this.light = new Layers(layers, size, 1, LAYERS);
+    this.shares = new Layers(zones, zoned, 4, ZONED);
+    this.bounce = new Bounce(meta.sun, version, size);
+    if (meta.sunOpen) this.bounce.open = new Bounce(meta.sunOpen, version, size);
+    Object.assign(this, { meta, version, aired: 0, probes: probes?.map(([x, y]) => new THREE.Vector2(x, y)) });
   }
-  return best.uv;
+  async load(tree, options) {
+    const [made, standing] = await Promise.all([loadMesh(this.meta[this.version].mesh, options), tree]), of = (kind) => Object.fromEntries(Object.entries(made).filter(([name]) => name.startsWith(`${kind} `)).map(([name, g]) => [name.slice(kind.length + 1), g]));
+    const { surface, panes, bare } = made, glass = of("glass"), shades = of("shade");
+    if (standing) shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${TREE}`)] = standing.bulbs;
+    this.made = Object.values(made);
+    this.weight = this.made.reduce((sum, g) => sum + [g.index, ...Object.values(g.attributes)].reduce((sum, a) => sum + (a?.array.byteLength ?? 0), 0), 0);
+    return Object.assign(this, { surface, panes, bare, moves: Object.fromEntries(Object.entries(of("move")).map(([name, surface]) => [name, { surface, panes: glass[name] }])), loose: { ...of("loose"), ...(standing && { tree: standing.body }) }, shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] });
+  }
+  /** Asks for the layers of the lights in `ids`, with what the parked cars leave of each and, while the garage door is open, the same traced again with it open. */
+  reach(ids, open, options) {
+    const { layers } = this.meta;
+    return Promise.all(layers.flatMap(({ id, zones }, i) => {
+      const asked = ids.some((of) => [of, ...LEFT.map((car) => `${car}:${of}`)].some((name) => id === name || (open && id === opened(name))));
+      return asked ? [this.light.need(i, options), ...(zones ? [this.shares.need(zones.layer, options)] : [])] : [];
+    }));
+  }
+  aim(sun, open, options) { return Promise.all([this.bounce.aim(sun, options), ...(open && this.bounce.open ? [this.bounce.open.aim(sun, options)] : [])]); }
+  /** Whether what the open door lets in is all here. */
+  airy() { return !!this.bounce.open.shows && ["ao", "sky"].every((id) => this.light.layers[this.meta.layers.findIndex((l) => l.id === opened(id))].here); }
+  get bytes() { return this.weight + this.light.bytes + this.shares.bytes + this.bounce.bytes + (this.bounce.open?.bytes ?? 0); }
+  dispose() { for (const g of this.made ?? []) g.dispose(); for (const l of [this.light, this.shares, this.bounce, this.bounce.open]) l?.dispose(); }
 }
 
-/** One version of a modeled room: its mesh, its traced light and the sun's bounce. */
-async function loadDetail(meta, name, size, zonesSize, suns, tree, moving) {
-  const stack = async (file, size, depth, format) => {
-    const r = await fetch(file);
-    if (!r.ok) throw new Error(`${file}: ${r.status}`);
-    const data = new Uint8Array(await r.arrayBuffer()), row = data.length / size / depth;
-    for (let i = row; i < data.length; i++) data[i] += data[i - row]; // stored as the difference from the row above, which packs a fifth smaller
-    const t = new THREE.DataArrayTexture(data, size, size, depth);
-    return Object.assign(t, { format, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true });
-  };
-  const [gltf, light, shares, standing] = await Promise.all([new GLTFLoader().loadAsync(`${name}.glb`), stack(`${name}.light`, size, meta.layers.length, THREE.RedFormat), stack(`${name}.zones`, zonesSize, Math.max(1, meta.layers.filter((l) => l.zones).length), THREE.RGBAFormat), tree]);
-  gltf.scene.updateMatrixWorld(true);
-  const surfaces = [], panes = [], shades = {}, loose = {}, moves = {};
-  gltf.scene.traverse((o) => {
-    if (!o.isMesh) return;
-    const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^(matic|leaf)/.test(p.name))?.name.replace(/\d{3}$/, "");
-    if (own) (loose[own] ??= []).push(own.startsWith("leaf") ? hinged(paint(geometry, o.material.color, "wall")) : paint(geometry, o.material.color));
-    else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
-    else {
-      const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = o.material.name.split(", "), glass = GLASS[like];
-      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : like === "netting" ? 2 : +(like === "lantern")] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
-      const mover = [o.parent, o].map((p) => /^move(glass)?_(.+?)(_\d+)?$/.exec(p.name)).find(Boolean);
-      if (mover) (moves[mover[2]] ??= { surface: [], panes: [] })[mover[1] ? "panes" : "surface"].push(geometry);
-      else if (o.material.name === "stain") panes.unshift(geometry); // glass writes no depth, so the opaque window goes first or it would cover the crystals in front of it
-      else (glass ? panes : surfaces).push(geometry);
-    }
-  });
-  for (const [key, parts] of Object.entries(shades)) {
-    const paper = parts.every((g) => g.attributes.color);
-    for (const g of parts) for (const name of Object.keys(g.attributes)) if (!["position", "normal", ...(paper ? ["color"] : [])].includes(name)) g.deleteAttribute(name);
-    shades[key] = Object.assign(mergeGeometries(parts), { userData: { paper } });
-  }
-  if (standing) shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${TREE}`)] = standing.bulbs;
-  const clear = (panes) => (panes.length ? mergeGeometries(panes.map((g) => { for (const name of Object.keys(g.attributes)) if (!["position", "normal", "tint", "gloss"].includes(name)) g.deleteAttribute(name); return g; })) : new THREE.BufferGeometry()), bounce = new Bounce(meta.sun, suns, size);
-  if (meta.sunOpen) { const shut = bounce.aim.bind(bounce), open = (bounce.open = new Bounce(meta.sunOpen, suns, size)); bounce.aim = (...to) => Promise.all([shut(...to), open.aim(...to)]).then((shown) => shown.some(Boolean)); }
-  for (const [key, of] of Object.entries(moves)) moves[key] = { surface: mergeGeometries(of.surface), panes: clear(of.panes) };
-  const surface = mergeGeometries(surfaces);
-  return { light, shares, bounce, surface, moves, probes: meta.motion?.probes.map((p) => probe([surface, ...Object.values(moves).map((m) => m.surface)], p)), panes: clear(panes), loose: { ...Object.fromEntries(Object.entries(loose).map(([name, parts]) => [name, mergeGeometries(parts)])), ...(standing && { tree: standing.body }) }, shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] };
-}
-
-/** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when `room`, the one it opens with, is first opened. `tree` fetches the Christmas tree for a room that has it up. */
-export async function loadRoom(json, id, room, tree) {
-  const meta = await json(`${id}/room.json`), far = await loadDetail(meta, `${id}/far`, meta.far, meta.far, `${id}/sun/far/`, tree?.("far"));
-  const stain = meta.stain && Object.assign(await new THREE.TextureLoader().loadAsync(`${id}/${meta.stain.image}`), { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true });
+/** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when `room`, the one it opens with, is opened, and can be let go again. `tree` fetches the Christmas tree for a room that has it up. */
+export async function loadRoom(meta, id, room, tree) {
+  const far = new Detail(meta, "far"), [, , stain] = await Promise.all([far.load(tree?.("far")), far.reach(["ao", "sky"]), meta.stain && new THREE.TextureLoader().loadAsync(`packed/${meta.stain.image}`).then((t) => Object.assign(t, { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true }))]);
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
-  let full;
+  far.light.tend(1);
+  let full, coming;
   return {
-    id, room, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, motion: meta.motion, shown: far,
-    full: () => (full ??= loadDetail(meta, `${id}/full`, meta.size, meta.size / 2, `${id}/sun/`, tree?.("full")).catch((error) => { full = undefined; throw error; })),
-    build(floorUniforms, inFocus, slabs) {
+    id, room, layers, far, edges: meta.edges, roof: meta.roof, rise: meta.rise, motion: meta.motion, near: meta.near, shown: far, lit: ["ao", "sky"], left: [],
+    get open() { return !!this.uniforms.ajar?.value; },
+    /** What the open door lets in counts only while it is open. */
+    aim(sun, detail = this.shown, options) { return detail.aim((this.sun = sun), this.open, options); },
+    /** The full version, with the light of every lamp that is on. */
+    full() {
+      if (full) return full;
+      const stop = (coming = new AbortController()), options = { signal: stop.signal, priority: "high" }, detail = new Detail(meta, "full");
+      detail.light.reserve = this.lit.length;
+      return (full = expected(Promise.all([detail.load(tree?.("full"), options), detail.reach(this.lit, this.open, options), this.sun && this.aim(this.sun, detail, options)]).then(() => { coming = undefined; return (this.whole = detail); }, (error) => { full = undefined; detail.dispose(); throw error; })));
+    },
+    /** Has the browser keep a lamp's light at hand before it is lit. */
+    stash(lamp) { const { index, zones } = layers.get(lamp) ?? {}; if (index !== undefined) for (const name of [meta.full.layers[index], ...(zones ? [meta.full.zones[zones.layer]] : [])]) stash(name); },
+    /** Gives back what the full version holds, or stops fetching it. */
+    release() {
+      if (this.shown !== far) throw new Error(`${id} is in use`);
+      coming?.abort(new DOMException("closed", "AbortError"));
+      coming = full = undefined;
+      this.whole?.dispose();
+      this.whole = undefined;
+      for (const leave of this.left.splice(0)) leave();
+    },
+    /** Keeps the light that is here to what is lit: `count` lights are on. Returns whether any is still fading in. */
+    follow(count, dt) {
+      const { baked, lightColor, aired } = this.uniforms, { shown, open } = this;
+      this.lit = ["ao", "sky"];
+      for (let i = 0; i < count; i++) { const l = meta.layers[baked.value[i]], { x, y, z } = lightColor.value[i]; if (l && Math.max(x, y, z) > 0.001) this.lit.push(l.id); }
+      shown.reach(this.lit, open);
+      if (aired) {
+        if (open && !shown.aired && this.sun) shown.bounce.open.aim(this.sun);
+        shown.aired = !open || !shown.airy() ? 0 : Math.min(1, dt >= 1 ? 1 : shown.aired + dt * 3);
+        aired.value = shown.aired;
+      }
+      const moving = [shown.light, shown.shares].map((l) => l.tend(dt)).some(Boolean);
+      return moving || (!!aired && open && shown.aired < 1);
+    },
+    build(floorUniforms, inFocus) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
       const uniforms = this.uniforms = {
-        ...floorUniforms, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, sunk: { value: (meta.sunk ?? 0) / 12 }, ridge: { value: meta.roof[4] ?? 0 }, ridgeFrom: { value: meta.roof[5] ?? -1e6 }, crown: { value: meta.crown ?? 5.6 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus, well: { value: new THREE.Vector4((meta.rise ?? 0) / 12, 0, 0, 1) },
+        ...floorUniforms, light: { value: far.light.texture }, slots: { value: far.light.slots }, shares: { value: far.shares.texture }, zoneSlots: { value: far.shares.slots }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, sunk: { value: (meta.sunk ?? 0) / 12 }, ridge: { value: meta.roof[4] ?? 0 }, ridgeFrom: { value: meta.roof[5] ?? -1e6 }, crown: { value: meta.crown ?? 5.6 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus, well: { value: new THREE.Vector4((meta.rise ?? 0) / 12, 0, 0, 1) },
         roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
         stain: { value: stain ?? null }, stainBox: { value: new THREE.Vector4(...(meta.stain?.box ?? [0, 0, 0, 0])) }, stainPlane: { value: new THREE.Vector2(...(meta.stain?.plane ?? [0, 0])) },
         aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale },
       };
-      const defines = meta.motion ? { MOVES: 1 } : {}, solid = (uniforms) => new THREE.ShaderMaterial({ defines, uniforms, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }), clear = (uniforms) => new THREE.ShaderMaterial({ defines, uniforms, vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+      const defines = meta.motion ? { MOVES: 1 } : {}, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
       if (meta.motion) {
         const { box: [low, high] } = meta.motion, pads = (make) => Array.from({ length: LAYERS }, (_, i) => make(meta.layers[i]?.id)), index = (id) => layers.get(id)?.index ?? -1, lamp = meta.layers.map((l) => l.id).find((id) => id.startsWith("light.") && !id.includes(":"));
         Object.assign(uniforms, {
-          ajar: { value: 0 }, parked: { value: new THREE.Vector2() }, bounceOpen: { value: far.bounce.open.target.texture }, probes: { value: far.probes }, boxLow: { value: new THREE.Vector3(...low) }, boxHigh: { value: new THREE.Vector3(...high) }, lampColor: { value: new THREE.Vector3() },
+          ajar: { value: 0 }, aired: { value: 0 }, parked: { value: new THREE.Vector2() }, bounceOpen: { value: far.bounce.open.target.texture }, probes: { value: far.probes }, boxLow: { value: new THREE.Vector3(...low) }, boxHigh: { value: new THREE.Vector3(...high) }, lampColor: { value: new THREE.Vector3() },
           twin: { value: pads((id) => index(`${id}:open`)) }, twinScale: { value: pads((id) => (layers.has(`${id}:open`) ? layers.get(`${id}:open`).scale / layers.get(id).scale : 0)) },
           shade: { value: ["beetle", "tesla"].flatMap((car) => ["ao", "sky", "sky:open", lamp].map((id) => index(`${car}:${id}`))) },
         });
@@ -673,7 +592,7 @@ export async function loadRoom(json, id, room, tree) {
       // once a closed room is down to its bare floor there is nothing left of it to draw
       this.tend = () => { const gone = uniforms.focus.value * (1 - inFocus.value) > 0.999; for (const o of [mesh, this.panes, ...Object.values(this.moves).flatMap((m) => [m, ...m.children])]) { if (gone) o.layers.disable(0); else o.layers.enable(0); } };
       if (id === room) { // a closet's floor is cleared with its room's
-        const { tend } = this, cleared = { value: 0 }, bare = new THREE.Mesh(bareFloor(far, slabs, layers, (meta.sunk ?? 0) / 12), new THREE.ShaderMaterial({ ...BARE, defines: { ...BARE.defines, ...defines }, transparent: true, uniforms: { ...uniforms, opacity: cleared, ...(meta.motion && { parked: { value: new THREE.Vector2() }, bounceOpen: { value: far.bounce.open.target.texture } }), light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture } } }));
+        const { tend } = this, cleared = { value: 0 }, bare = new THREE.Mesh(far.bare, new THREE.ShaderMaterial({ ...BARE, defines: { ...BARE.defines, ...defines }, uniforms: { ...uniforms, opacity: cleared, ...(meta.motion && { parked: { value: new THREE.Vector2() }, bounceOpen: { value: far.bounce.open.target.texture } }), light: { value: far.light.texture }, slots: { value: far.light.slots }, shares: { value: far.shares.texture }, zoneSlots: { value: far.shares.slots }, bounce: { value: far.bounce.target.texture } } }));
         bare.position.y = 0.01;
         bare.renderOrder = 1;
         mesh.add(bare);
@@ -681,14 +600,14 @@ export async function loadRoom(json, id, room, tree) {
       }
       if (meta.mirrors) {
         const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
-        const { vertexShader, fragmentShader, glassFragment } = REFLECTED, reflected = { ...uniforms, opacity, light: { value: far.light }, shares: { value: far.shares }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } };
-        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ uniforms: reflected, vertexShader, fragmentShader, transparent: true, side: THREE.DoubleSide }));
-        const glass = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ uniforms: reflected, vertexShader, fragmentShader: glassFragment, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
+        const reflected = { ...uniforms, opacity, light: { value: far.light.texture }, slots: { value: far.light.slots }, shares: { value: far.shares.texture }, zoneSlots: { value: far.shares.slots }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } };
+        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED.solid, uniforms: reflected }));
+        const glass = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ ...REFLECTED.clear, uniforms: reflected }));
         reflection.renderOrder = 2;
         glass.renderOrder = 3;
         reflection.frustumCulled = glass.frustumCulled = false; // they are drawn far from where their corners are
         mesh.add(reflection.add(glass));
-        this.reflect = (detail) => { reflection.geometry = detail.surface; glass.geometry = detail.panes; reflected.light.value = detail.light; reflected.shares.value = detail.shares; reflected.bounce.value = detail.bounce.target.texture; };
+        this.reflect = (detail) => { reflection.geometry = detail.surface; glass.geometry = detail.panes; reflected.light.value = detail.light.texture; reflected.slots.value = detail.light.slots; reflected.shares.value = detail.shares.texture; reflected.zoneSlots.value = detail.shares.slots; reflected.bounce.value = detail.bounce.target.texture; };
         const { tend } = this;
         this.tend = () => { tend(); opacity.value = uniforms.opacity.value * uniforms.focus.value * inFocus.value * (lean || uniforms.sides.value.getComponent(wall) > 0.99 ? 1 : 0); reflection.visible = opacity.value > 0.01; };
       }

@@ -9,3 +9,4 @@
 /tools/bpy
 __pycache__/
 *.log
+measured.jsonl
