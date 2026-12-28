@@ -15,7 +15,7 @@ remove = true
 
 [[sources]]
 repo = "Shpigford/nurb"
-included_on = ["pod153", "omarchy"]
+included_on = ["pod153"]
 [[sources.plugins]]
 name = "nurb"
 remove = true
