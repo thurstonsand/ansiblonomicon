@@ -28,7 +28,9 @@ ROOM, WHAT, *REST = sys.argv[1:]
 FIT = f"scan/{ROOM}/fit.json"
 house = json.load(open("dist/house.json"))
 floor = next(
-    f for f in house["floors"] if f["id"] == house["rooms"][ROOM.split("/")[0]]["floor"]
+    f
+    for f in house["floors"]
+    if f["id"] == house["rooms"].get(ROOM.split("/")[0], {"floor": "main"})["floor"]
 )
 
 if WHAT == "fit":
@@ -208,7 +210,9 @@ place(
     Matrix.Translation((fit["x"] * IN, -fit["z"] * IN, fit["y"] * IN))
     @ Matrix.Rotation(math.radians(fit["yaw"]), 4, "Z")
 )
-rects = [s["rect"] for s in floor["slabs"] if s["room"] == ROOM.split("/")[0]]
+rects = [s["rect"] for s in floor["slabs"] if s["room"] == ROOM.split("/")[0]] or [
+    s["rect"] for s in floor["slabs"]
+]  # the yard is no room, and goes all round
 box = [
     min(r[0] for r in rects) - 15,
     max(r[0] + r[2] for r in rects) + 15,
