@@ -63,5 +63,5 @@ const tap = async ([x, y], hold = 60) => {
 const expect = (label, got, want) => console.log(got === want ? "ok  " : "FAIL", label, got === want ? "" : `got ${got}, want ${want}`);
 
 await import(process.argv[3]).then((m) => m.default({ open, shot, tap, run, settle, sleep, expect, send, on, logs }));
-console.log("tab", await run("document.visibilityState"), "triangles", await run("atlas.info.render.triangles"), "draw calls", await run("atlas.info.render.calls"), "problems", [...new Set(logs)]);
+console.log("tab", await run("document.visibilityState"), "triangles", await run("atlas.info.render.triangles"), "draw calls", await run("atlas.info.render.calls"), "problems", [...new Set(logs)], ...((await run("atlas.lab.renderer.getContext().getError()")) ? ["FAIL the graphics card refused something"] : []));
 process.exit();

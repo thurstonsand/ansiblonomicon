@@ -62,7 +62,7 @@ const SURFACE = {
   main_bath: ["tile", 0xb9c2c5], laundry: ["tile", 0xb0babd],
   guest_bath: ["tile", 0xb9c2c5], second_floor_hall_bath: ["tile", 0xb9c2c5],
   garage: ["plain", 0x9a9d9e], basement: ["plain", 0x9b9c9a],
-  screened_porch: ["plain", 0x7f766a], wood_deck: ["deck", 0x8f7355], covered_deck: ["deck", 0x8f7355],
+  screened_porch: ["plain", 0x7f766a], covered_deck: ["deck", 0x8f7355],
 };
 const WOOD = ["wood", 0xc6976a];
 /** Walls are built this tall; an open room raises its own to its ceiling. */
@@ -207,6 +207,9 @@ const follow = (g, height, thick) => {
 /** An upright outline of (x, y) points in inches, given depth from z0 to z1: a gable, or a vaulted ceiling seen end on. */
 const prism = (points, z0, z1, color, kind) =>
   paint(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x * FT, y * FT))), { depth: (z1 - z0) * FT, bevelEnabled: false }).translate(0, 0, z0 * FT), color, kind);
+/** An outline of (x, z) points in inches, lying flat, given height from y0 to y1. */
+const flat = (points, y0, y1, color, kind) =>
+  paint(new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x * FT, -z * FT))), { depth: (y1 - y0) * FT, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, y0 * FT, 0), color, kind);
 /** How high an open room's ceiling is at a spot, in inches. Its roof is [top, foot, slope, start], climbing with z from `start`; or, with a ridge as the fifth number, climbing with x to that ridge from `start` inches either side. A sixth is the z the ridge begins at; before it the ceiling is flat at `top`. */
 const ceilingAt = ([top, foot, slope, start, ridge, from = -1e6], x, z) => z < from ? top : Math.min(top, Math.max(foot - 1, foot + slope * (ridge ? start - Math.abs(x - ridge) : z - start)));
 /** The same where a flat ceiling climbs into a well round sloped glass: along its `line` of (x, y) corners inside its rectangle and the walls round it, and flat outside. */
@@ -277,7 +280,7 @@ export class Floor {
   }
 
   build(rooms) {
-    const { walls, windows, slabs, furniture, fixtures, gables = [], wells = [], stops = [], passing = [], heads = {} } = this.data;
+    const { walls, windows, slabs, furniture, fixtures, gables = [], wells = [], stops = [], passing = [], heads = {}, decks = [] } = this.data;
     const parts = [];
     const wallColor = 0xd9d0c0;
     // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
@@ -288,6 +291,7 @@ export class Floor {
       cuts.slice(1).forEach((to, i) => { const r = [x, cuts[i], w, to - cuts[i]]; bounding([x, z, w, d], 1.2, slab(r, this.id === "main" ? -40 : -6, RAISED, wallColor, "wall"), slab(r, FULL, FULL + 0.6, 0x4b5358, "cap")); });
     }
     for (const { room, rect: [x, z, w, d] } of slabs) {
+      if (decks.some((deck) => deck.room === room)) continue;
       const [kind, color] = SURFACE[room] || WOOD;
       const grow = rooms[room].outdoor ? 0 : 3.5;
       const low = rooms[room].sunk ?? 0, r = [x - grow, z - grow, w + grow * 2, d + grow * 2];
@@ -344,7 +348,8 @@ export class Floor {
     }
     if (this.id === "main") {
       for (const { ends: [{ x: [low] }, { x: [, high] }] } of this.data.porches ?? []) for (const x of [low + 3, (low + high) / 2, high - 3]) parts.push(box(x, 35, 6, 6, -150, 0, 0x8a7560));
-      this.rails(parts, [[747.5, 31, 785, 31], [785, 31, 855, 103], [855, 103, 975, 103], [975, 103, 975, 372]]);
+      // under a modeled deck's boards: its joists, and round posts down to the yard
+      for (const { parts: floor, ground } of decks) parts.push(...floor.map((points) => flat(points, -9.6, -0.8, 0x4a3c30)), ...ground.map(([x, z]) => rod(x, z, 3, -150, -9.6, 0x4a3c30)));
     }
     if (this.id === "basement") this.rails(parts, [[349, 28, 757, 28], [349, 28, 349, 180], [757, 28, 757, 180]]);
     for (const f of fixtures) if (f.entity.startsWith("light.")) { const first = parts.length; this.lamp(f, parts); if (!rooms[f.room].outdoor) belongs(f.room, first); }
@@ -661,6 +666,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       for (const from of [z - 4, z + d]) parts.push(prism([a, peak, b], from, from + 4, 0));
     }
     for (const p of this.data.porches ?? []) parts.push(...this.porch(p));
+    for (const { rails, balusters, posts, eaves } of this.data.decks ?? []) parts.push(...[...rails, ...eaves].map(([points, y0, y1]) => flat(points, y0, y1, 0)), ...balusters.map(([x, z, turn]) => box(x, z, 1.5, 1.5, -4, 37.3, 0, "plain", turn)), ...posts.map(([x, z, turn]) => box(x, z, 3.5, 3.5, -10, 37.3, 0, "plain", turn)));
     for (const [x1, z1, x2, z2, low = SILL, high = HEAD] of windows) {
       if (living([x1, z1])) continue;
       const at = [(x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5)];
@@ -711,7 +717,6 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       parts.push(box(...mid, length, 3, 34, 37, 0xb8a48c, "plain", rot));
       const n = Math.round(length / 14);
       for (let i = 0; i <= n; i++) parts.push(box(x1 + ((x2 - x1) * i) / n, z1 + ((z2 - z1) * i) / n, 1.6, 1.6, 0, 34, 0xb8a48c));
-      if (this.id === "main") for (const t of [0, 0.5, 1]) parts.push(box(x1 + (x2 - x1) * t, z1 + (z2 - z1) * t, 6, 6, -150, 0, 0x8a7560));
     }
   }
 

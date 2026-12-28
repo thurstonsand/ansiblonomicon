@@ -250,6 +250,22 @@ def screened(p, room):
     return o
 
 
+def decked(p, room):
+    """An open deck: its boards, and for rooms other than itself the rail round it and the eaves over it, which its own model draws."""
+    o = [plate("shell", points, -6, -0.05, "decking") for points in p["parts"]]
+    if p["room"] != room:
+        o += [
+            plate("shell", points, y0, y1, "railing") for points, y0, y1 in p["rails"]
+        ]
+        o += [plate("shell", points, y0, y1, "taupe") for points, y0, y1 in p["eaves"]]
+        for size, foot, stand in ((1.5, -4, "balusters"), (3.5, -10, "posts")):
+            o += [
+                box("shell", x, z, size, size, foot, 37.3, "railing", rot=turn)
+                for x, z, turn in p[stand]
+            ]
+    return o
+
+
 def without(r, hole):
     """What is left of a rectangle, as rectangles, once another is cut out of it."""
     x, z, w, d = r
@@ -366,6 +382,9 @@ def build(room):
 
     for p in main.get("porches", []):
         shell.extend(screened(p, room))
+    for p in main.get("decks", []):
+        shell.extend(decked(p, room))
+    decks = {p["room"] for p in main.get("decks", [])}
     roofed = {p["room"] for p in main.get("porches", [])}
 
     def grown(r):
@@ -380,11 +399,12 @@ def build(room):
         return [x0, z0, x1 - x0, z1 - z0]
 
     for s in main["slabs"]:
+        if s["room"] in decks:
+            continue
         r = grown(s["rect"])
         low = sunk(s["room"])
         rect(r, -6 - low, -0.05 - low, "floor")
         if not gabled(main, s) and s["room"] not in roofed | {
-            "wood_deck",
             "covered_deck",
             "living_room",
             "foyer",

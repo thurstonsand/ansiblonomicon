@@ -16,7 +16,7 @@ import * as meter from "./meter.js";
 import { chooser, interfaces } from "./ui.js";
 import { EASE, appear } from "./motion.js";
 import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue } from "./scenes.js";
-import { REACH, Yard } from "./yard.js";
+import { REACH, Yard, contains } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
 const $ = (s) => document.querySelector(s);
@@ -159,7 +159,7 @@ function castAll(direction, closer) {
     if (sunny) cast(roomShadow, roomCasting, roomShadowMatrix, box.getCenter(new THREE.Vector3()).setY(STOREY[floor] + 4), Math.hypot(size.x, size.z) / 2 + 2.5, direction);
   }
   for (const m of modeled) {
-    const fine = m === dressed, u = m.uniforms;
+    const fine = sunny && m === dressed, u = m.uniforms; // by night the finer map may never have been drawn
     u.roomShadow.value = (fine ? roomShadow : shadow).depthTexture;
     u.roomShadowMatrix.value = fine ? roomShadowMatrix : shared.shadowMatrix.value;
     u.shadowEase.value.set(...(fine ? [0.05, 0.0001] : [0.2, 0.0005]));
@@ -191,7 +191,8 @@ letIn(floors.main);
 yard.join(floors.main, shared);
 scene.add(yard.group);
 const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));
-const weather = new Weather((x, z) => yard.heightAt(x, z), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
+const decks = planOf("main").decks.flatMap((d) => d.parts.map((points) => points.map(([x, z]) => [x / 12, z / 12])));
+const weather = new Weather((x, z) => (decks.some((d) => contains(d, x, z)) ? 0 : yard.heightAt(x, z)), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
 scene.add(weather.group);
 let now = null, aiming, dressing;
 /** Everything here can fade, but what stands whole is drawn without blending, nearest first, so the graphics card works out only the surface in front. It more than halves the time a picture takes. `sheer` marks what is see-through even then. */
@@ -902,7 +903,7 @@ async function bench() {
   meter.send();
 }
 // ---- shaders. Safari takes up to a second over each, twice: once to build it, and again when something is first drawn with it. It keeps them, but a new version of the page brings new ones.
-const primed = new Set();
+const primed = new Set(), build = async (what) => { if (renderer.extensions.has("KHR_parallel_shader_compile")) await renderer.compileAsync(what, camera, scene); };
 /** One thing to draw for each shader nothing has been drawn with yet: those of the picture as it stands, or all, blended and not, since those count as two. */
 function kinds(all) {
   const found = new Map();
@@ -919,7 +920,7 @@ function prime({ key, o, blending }) {
 }
 /** Does so a few at a time while nothing moves, so that opening a room does not wait for them. */
 async function warm() {
-  if (renderer.extensions.has("KHR_parallel_shader_compile")) await renderer.compileAsync(scene, camera);
+  await build(scene);
   for (const kind of kinds(true)) {
     do await new Promise((done) => setTimeout(done, 50)); while (tween || pointers.size);
     meter.timed("warm up", () => { prime(kind); draw(performance.now() / 1000, 0); }); // the browser shows only the last of these
@@ -931,7 +932,7 @@ if (localStorage.getItem("shaders") !== meter.send.build && !STILL) {
   const began = performance.now(), gl = renderer.getContext(), pixel = new Uint8Array(4), bar = $("#wait i"), breath = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
   resize(); anim = arrange(view); pose(began / 1000, 1);
   const list = kinds();
-  await renderer.compileAsync(new THREE.Scene().add(...list.map(({ o }) => o.clone(false))), camera, scene);
+  await build(new THREE.Scene().add(...list.map(({ o }) => o.clone(false))));
   const built = performance.now();
   for (const [i, kind] of list.entries()) { prime(kind); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); bar.style.scale = `${(i + 1) / list.length} 1`; await breath(); } // reading waits for the drawing to be done
   meter.note("cold", { ms: Math.round(performance.now() - began), built: Math.round(built - began), kinds: list.length });
