@@ -41,7 +41,7 @@ const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) =>
 // the page opens on the main floor; `finish` adds each other floor once its rooms arrive
 const plain = fetched(packed.plain.light, "arrayBuffer"), wanted = Promise.all([loadFans(packed.plain.fan), roomsOn("main"), remembered ? JSON.parse(remembered) : forecast()]);
 await plain;
-const yard = new Yard(yardData, today.getMonth()); // made while the workers unpack
+const yard = new Yard(yardData, month - 1, house.floors.find((d) => d.id === "main").front); // made while the workers unpack
 const [buildFan, modeled, report] = await wanted, lightmap = new Uint8Array(await plain);
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const STILL = params.has("still");
@@ -102,7 +102,7 @@ const shared = {
   shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
   net: { value: new THREE.Vector4() }, mesh: { value: new THREE.Vector2(0, 1) }, // the screened porch's
-  sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
+  ...yard.cover, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
 const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
 function stand(id, rooms) {
@@ -132,6 +132,8 @@ function shade(f) {
   }
 }
 shade(floors.main);
+const planted = yard.planting.casters();
+for (const to of [casting, roomCasting]) to.add(new THREE.Mesh(planted, caster));
 let dressed = null; // the modeled room drawn in full
 function cast(target, scene, matrix, center, half, direction) {
   const eye = new THREE.OrthographicCamera(-half, half, half, -half, 10, 290);
@@ -147,7 +149,7 @@ function cast(target, scene, matrix, center, half, direction) {
 const castShadow = (direction) => meter.timed("shadows", () => castAll(direction));
 function castAll(direction) {
   for (const place of strays) place();
-  cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(55, 4, 38), 62, direction);
+  cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(38, 4, 40), 78, direction);
   if (dressed) {
     const { floor } = house.rooms[dressed.room], box = floors[floor].roomBox(dressed.room), size = box.getSize(new THREE.Vector3());
     roomCaster.geometry = dressed.shown.surface;
@@ -188,7 +190,7 @@ const letIn = (f) => f.pets(packed, (who, where) => params.has("pets") || wherea
 letIn(floors.main);
 yard.join(floors.main, shared);
 scene.add(yard.group);
-const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));
+const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck" && !s.open).map((s) => s.rect.map((v) => v / 12));
 const weather = new Weather((x, z) => yard.heightAt(x, z), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
 scene.add(weather.group);
 let now = null, aiming, dressing;
@@ -318,7 +320,7 @@ function arrange(view) {
 }
 function floorBounds(id, y) {
   const b = new THREE.Box3(), { slabs, walls } = planOf(id);
-  for (const [x, z, w, d] of [...slabs.map((s) => s.rect), ...walls]) b.expandByPoint(new THREE.Vector3(x / 12, y, z / 12)).expandByPoint(new THREE.Vector3((x + w) / 12, y + CUT / 12, (z + d) / 12));
+  for (const [x, z, w, d] of [...slabs.filter((s) => !s.open).map((s) => s.rect), ...walls]) b.expandByPoint(new THREE.Vector3(x / 12, y, z / 12)).expandByPoint(new THREE.Vector3((x + w) / 12, y + CUT / 12, (z + d) / 12));
   return b;
 }
 let anim = arrange(view);
@@ -833,6 +835,8 @@ function draw(time, dt) {
     live ||= s.live;
     if (s.recast && now.sun[0] > 0.002) castShadow(now.direction);
   }
+  for (const m of modeled) if (m.grounds) { const f = floors[house.rooms[m.room].floor]; m.uniforms.opacity.value = f.uniforms.opacity.value * anim.yard.opacity; f.group.getObjectByName(m.id).visible = m.uniforms.opacity.value > 0.01; }
+  yard.uniforms.target.value.copy(controls.target);
   yard.group.visible = anim.yard.opacity > 0.01;
   yard.uniforms.opacity.value = anim.yard.opacity;
   yard.uniforms.dim.value = anim.yard.dim;

@@ -226,7 +226,7 @@ const rod = (x, z, r, y0, y1, color, top = r) =>
   paint(new THREE.CylinderGeometry(top * FT, r * FT, (y1 - y0) * FT, 20).translate(x * FT, ((y0 + y1) / 2) * FT, z * FT), color);
 
 /** Where the front door's visitors and packages are, in inches; `floor` is the porch's height. */
-export const PORCH = { entity: "camera.front_porch", x: 706, z: 738, floor: -3.6 };
+export const PORCH = { entity: "camera.front_porch", x: 668, z: 738, floor: -3.6 };
 
 /** A soft dark patch, `w` by `d` inches, under something that moves and so has no baked shadow. */
 const shadow = (w, d, opacity) => new THREE.Mesh(new THREE.PlaneGeometry(w * FT, d * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
@@ -278,7 +278,7 @@ export class Floor {
 
   build(rooms) {
     const { walls, windows, slabs, furniture, fixtures, gables = [], wells = [], stops = [], passing = [], heads = {} } = this.data;
-    const parts = [];
+    const parts = [], inside = slabs.filter((s) => !s.open);
     const wallColor = 0xd9d0c0;
     // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
     const bounding = (rect, reach, ...pieces) => { for (const g of pieces) g.userData = { rect, reach }; parts.push(...pieces); };
@@ -287,7 +287,7 @@ export class Floor {
       const cuts = [z, ...[...bends, ...stops.map(([, at]) => at)].filter((b) => z < b && b < z + d).sort((a, b) => a - b), z + d];
       cuts.slice(1).forEach((to, i) => { const r = [x, cuts[i], w, to - cuts[i]]; bounding([x, z, w, d], 1.2, slab(r, this.id === "main" ? -40 : -6, RAISED, wallColor, "wall"), slab(r, FULL, FULL + 0.6, 0x4b5358, "cap")); });
     }
-    for (const { room, rect: [x, z, w, d] } of slabs) {
+    for (const { room, rect: [x, z, w, d] } of inside) {
       const [kind, color] = SURFACE[room] || WOOD;
       const grow = rooms[room].outdoor ? 0 : 3.5;
       const low = rooms[room].sunk ?? 0, r = [x - grow, z - grow, w + grow * 2, d + grow * 2];
@@ -356,7 +356,7 @@ export class Floor {
     for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
-    const own = ([x1, z1, x2, z2]) => slabs.some(({ room, rect: [x, z, w, d] }) => this.modeled.has(room) && Math.max(x1, x) - Math.min(x2, x + w) < 8 && Math.max(z1, z) - Math.min(z2, z + d) < 8); // a modeled room has its own glass
+    const own = ([x1, z1, x2, z2]) => inside.some(({ room, rect: [x, z, w, d] }) => this.modeled.has(room) && Math.max(x1, x) - Math.min(x2, x + w) < 8 && Math.max(z1, z) - Math.min(z2, z + d) < 8); // a modeled room has its own glass
     const panes = windows.filter((w) => !own(w)).map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff, "header"));
     if (panes.length) this.group.add(this.windows = new THREE.Mesh(raisable(mergeGeometries(panes)), new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader: "uniform float opacity; void main() { gl_FragColor = vec4(0.61, 0.77, 0.87, 0.2 * opacity); }", transparent: true, depthWrite: false })));
 
@@ -385,15 +385,17 @@ export class Floor {
 
   /** The foyer's modeled front doors, hung on their hinges. The one with the lock opens into the house. */
   frontDoor({ entity: lock, room }, contact) {
-    const foyer = this.modeled.get(room), lifted = { value: 0 }, [x0, z, x1] = this.data.doors.find((d) => d[4]), wide = 27.8, uniforms = { ...this.uniforms, lifted };
+    const foyer = this.modeled.get(room), yard = this.modeled.get("front_yard"), lifted = { value: 0 }, sides = { value: new THREE.Vector4(1, 1, 1, 1) }, [x0, z, x1] = this.data.doors.find((d) => d[4]), wide = 27.8, uniforms = { ...this.uniforms, lifted, sides };
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader: vertexShader.replaceAll("focus", "lifted"), fragmentShader, transparent: true });
     // rippled glass: it lets the day in, shows no more of the yard than its color, and goes dark at night once the foyer is lit
-    const glass = new THREE.ShaderMaterial({ uniforms: { ...uniforms, fill: foyer.uniforms.fill }, vertexShader: material.vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: `${SUNLIGHT} uniform float opacity, fill; varying vec3 vPos;
+    const glass = new THREE.ShaderMaterial({ uniforms: { ...uniforms, fill: foyer.uniforms.fill }, vertexShader: material.vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: `${SUNLIGHT} uniform float opacity, fill; uniform int count; uniform vec3 lightPos[${MAX_LIGHTS}], lightColor[${MAX_LIGHTS}]; varying vec3 vPos, vWorld;
 float drop(vec2 p) { vec2 i = floor(p); p -= i; p = p * p * (3.0 - 2.0 * p); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); return mix(mix(h.x, h.y, p.x), mix(h.z, h.w, p.x), p.y); }
-void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * vec2(19.0, 9.0)), 0.5, clamp(4.0 * fwidth(vPos.x), 0.0, 1.0)); vec3 c = 1.0 - exp(-(skyColor * fill * mix(vec3(0.6, 0.72, 0.62), vec3(1.6), smoothstep(2.0, 7.0, vPos.y + wave)) * (0.7 + 0.6 * wave) + sunColor * 0.04 + 0.02) * 1.35); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 0.78 * opacity); }` });
+void main() { vec3 lit = vec3(0.0); if (cameraPosition.z > vWorld.z) for (int i = 0; i < ${MAX_LIGHTS}; i++) { if (i >= count) break; vec3 d = lightPos[i] - vPos; lit += lightColor[i] * step(d.z, 0.0) * 8.0 / (dot(d, d) + 9.0); } // from outside, whatever burns in the foyer
+float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * vec2(19.0, 9.0)), 0.5, clamp(4.0 * fwidth(vPos.x), 0.0, 1.0)); vec3 c = 1.0 - exp(-(skyColor * fill * mix(vec3(0.6, 0.72, 0.62), vec3(1.6), smoothstep(2.0, 7.0, vPos.y + wave)) * (0.7 + 0.6 * wave) + sunColor * 0.04 + 0.02 + lit) * 1.35); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 0.78 * opacity); }` });
     const hang = (name, x, way) => {
       const door = new THREE.Mesh(foyer.shown.loose[name], material), pane = new THREE.Mesh(hinged(box((-way * wide) / 2, 0, wide - 5, 0.5, 8, 89, 0xffffff, "wall")), glass);
       door.name = name;
+      door.userData.homes = [room, yard.id]; // it stands whichever side of it is open
       door.position.set(x * FT, 0, z * FT);
       pane.renderOrder = 4; // over the yard and the room, which it does not hide
       this.group.add(door.add(pane));
@@ -404,8 +406,10 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     bolt.position.set((2.6 - wide) * FT, 48.6 * FT, 0);
     swing.add(bolt);
     this.updates.push((states) => {
-      lifted.value = this.uniforms.focus.value * foyer.uniforms.inFocus.value;
-      bolt.visible = this.uniforms.sides.value.w > 0.5 || lifted.value < 0.5;
+      const outside = yard.uniforms.inFocus.value;
+      lifted.value = this.uniforms.focus.value * Math.max(foyer.uniforms.inFocus.value, outside);
+      sides.value.w = outside ? this.uniforms.sides.value.z : this.uniforms.sides.value.w; // the yard's north is the foyer's south
+      bolt.visible = sides.value.w > 0.5 || lifted.value < 0.5;
       bolt.material.color.set(states[lock].state === "locked" ? 0x5abb88 : 0xff5a36);
       return { on: swing.rotation, key: "y", to: states[contact].state === "on" ? -1.3 : 0 };
     });
@@ -679,7 +683,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
       for (const { rect: [a, b, c, e] } of gables) if (x - 9 < a + c && right > a && z - 9 < b + e && end > b) { if (z < b) end = b; else if (x < a) right = a; }
       return slab([x - 9, z - 9, right - x + 9, end - z + 9], FULL, FULL + 9, 0);
     };
-    for (const s of slabs) if (!["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow, wells));
+    for (const s of slabs) if (!s.open && !["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow, wells));
     for (const v of voids) if (v[0] !== 630.9) parts.push(grow(v));
     return mergeGeometries(parts);
   }
@@ -761,7 +765,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
   /** A room's floor; `main` leaves out the halls and alcoves that hang off it. */
   roomBox(room, main) {
     const bounds = new THREE.Box3(), area = ({ rect: [, , w, d] }) => w * d, own = this.data.slabs.filter((s) => s.room === room), largest = Math.max(...own.map(area));
-    for (const s of own) if (!main || area(s) > largest / 4) {
+    for (const s of own) if (!main || (s.framed ?? area(s) > largest / 4)) {
       const [x, z, w, d] = s.rect;
       bounds.expandByPoint(new THREE.Vector3(x * FT, 0, z * FT)).expandByPoint(new THREE.Vector3((x + w) * FT, 0, (z + d) * FT));
     }
@@ -774,7 +778,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     this.group.getObjectByName(room.id).geometry = detail.surface;
     room.panes.geometry = detail.panes;
     room.reflect?.(detail);
-    for (const [name, value] of [["light", detail.light.texture], ["slots", detail.light.slots], ["shares", detail.shares.texture], ["zoneSlots", detail.shares.slots], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ["spots", detail.probes]] : [])]) room.uniforms[name].value = value;
+    for (const [name, value] of [["light", detail.light.texture], ["slots", detail.light.slots], ["shares", detail.shares.texture], ["zoneSlots", detail.shares.slots], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ...(detail.probes ? [["spots", detail.probes]] : [])] : [])]) room.uniforms[name].value = value;
     for (const [name, { surface, panes }] of Object.entries(detail.moves)) { room.moves[name].geometry = surface; room.moves[name].children[0].geometry = panes; }
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
@@ -801,14 +805,14 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     for (const child of this.group.children) {
       if (child === this.targets || child === this.standing || child === this.windows || this.modeled.has(child.name)) continue;
       const { x, z } = box.setFromObject(child).getCenter(middle).sub(this.group.position).multiplyScalar(12);
-      const homes = indoors.filter(({ rect: [a, b, w, d] }) => x > a - 8 && z > b - 8 && x < a + w + 8 && z < b + d + 8).map((s) => s.room), away = open && homes.length && !homes.includes(open);
+      const homes = child.userData.homes ?? indoors.filter(({ rect: [a, b, w, d] }) => x > a - 8 && z > b - 8 && x < a + w + 8 && z < b + d + 8).map((s) => s.room), away = open && homes.length && !homes.includes(open);
       child.traverse((o) => (away ? o.layers.disable(0) : o.layers.enable(0)));
     }
   }
 
   /** Marks the walls round an open room with the side they stand on and how high its ceiling is there. */
   raise(id) {
-    const { roof, walls, position } = this.shell.attributes, rects = this.data.slabs.filter((s) => s.room === id).map((s) => s.rect);
+    const { roof, walls, position } = this.shell.attributes, rects = this.data.slabs.filter((s) => s.room === id && !s.open).map((s) => s.rect);
     const room = this.modeled.get(id) ?? { edges: [Math.min(...rects.map(([x]) => x)), Math.max(...rects.map(([x, , w]) => x + w)), Math.min(...rects.map(([, z]) => z)), Math.max(...rects.map(([, z, , d]) => z + d))], roof: [CUT, CUT, 0, 0] };
     if (this.raised === id) return;
     this.raised = id;

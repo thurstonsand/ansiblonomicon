@@ -10,7 +10,7 @@ const OPENS = 13, CLOSES = 14.3;
 const HUES = { Garbage: [255, 178, 92], Recycling: [128, 255, 150] };
 
 export function garage(floor) {
-  const room = floor.modeled.get("garage"), { moves, motion, uniforms: u } = room, { face, turn, bend, lift, seams, bracket, arm, rail } = motion;
+  const room = floor.modeled.get("garage"), outside = floor.modeled.get("front_yard"), { moves, motion, uniforms: u } = room, { face, turn, bend, lift, seams, bracket, arm, rail } = motion;
   const inch = (x, y) => new THREE.Matrix4().makeTranslation(x * FT, y * FT, 0), about = (from, to, lean) => inch(...to).multiply(new THREE.Matrix4().makeRotationZ(-lean)).multiply(inch(-from[0], -from[1]));
   /** Where a point of the door is, once it has run s inches up its track from the floor. */
   const track = (s) => {
@@ -23,12 +23,12 @@ export function garage(floor) {
   const reach = (ajar) => { const p = new THREE.Vector3(bracket[0] * FT, bracket[1] * FT, 0).applyMatrix4(section(3, ajar)).divideScalar(FT), far = p.x + Math.sqrt(arm ** 2 - (rail - p.y) ** 2); return { at: [p.x, p.y], far, lean: Math.atan2(far - p.x, rail - p.y) }; };
   const shut = reach(0);
   const lean = (ajar) => {
-    for (let i = 0; i < 4; i++) moves[`door${i}`].matrix.copy(section(i, ajar));
+    for (let i = 0; i < 4; i++) for (const side of [moves, outside.moves]) side[`door${i}`].matrix.copy(section(i, ajar));
     const now = reach(ajar);
     moves.arm.matrix.copy(about(shut.at, now.at, now.lean - shut.lean));
     moves.trolley.matrix.copy(inch(now.far - shut.far, 0));
-    for (const m of Object.values(moves)) m.matrixWorldNeedsUpdate = true;
-    u.ajar.value = ajar;
+    for (const m of [...Object.values(moves), ...Object.values(outside.moves)]) m.matrixWorldNeedsUpdate = true;
+    u.ajar.value = outside.uniforms.ajar.value = ajar;
   };
 
   let ajar, told;
@@ -59,6 +59,7 @@ export function garage(floor) {
       m.visible = there[name] > 0;
       live ||= there[name] !== goal;
     }
+    for (const m of Object.values(outside.moves)) m.material.uniforms.opacity.value = outside.uniforms.opacity.value;
     u.parked.value.set(there.beetle, there.tesla);
     return { live, recast };
   });

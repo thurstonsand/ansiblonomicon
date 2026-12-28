@@ -48,6 +48,10 @@ FAR_TRIANGLES = getattr(R, "FAR_TRIANGLES", int(min(8000, max(1200, 18 * SQUARE_
 TALL = R.TALL
 # the light past which a wall looks white whatever falls on it: a room with bulbs close to its walls keeps everything up to there, and nothing past it
 WHITE = getattr(R, "WHITE", None)
+# how little of a lamp's light, averaged over every surface, still earns a layer: a yard is so large that a lit doorstep is lost in its average
+FAINT = getattr(R, "FAINT", 0.0008)
+# which lamps shine out through the overhead door once it stands open; all of them, unless the room says
+SPILLS = getattr(R, "SPILLS", None)
 # what an outdoor room's walls are faced with, which has no baseboards
 CLADDING = getattr(R, "CLADDING", None)
 
@@ -768,7 +772,7 @@ for e in lamps:
     stage()
     probe = bake(objects=[room])[0].mean()
     S.cycles.samples = SAMPLES
-    if probe < 0.0008:
+    if probe < FAINT:
         switch(e, False)
         continue
     parts, s = [], 0
@@ -785,11 +789,11 @@ for e, s, parts in lit_by:
     a = sum(parts)
     level = float(a.mean())
     print(e, round(s, 1), "mean", round(level, 5))
-    if level > 0.0008:
+    if level > FAINT:
         store(e, a)
         if e in zones:
             divide(parts)
-        elif moving and e.startswith("light."):
+        elif moving and e.startswith("light.") and (SPILLS is None or e in SPILLS):
             switch(e, True)
             vary(e, "DIFFUSE")
             switch(e, False)
@@ -881,6 +885,10 @@ json.dump(
         # how far crown molding stands into the room, so it goes down with its wall
         "crown": getattr(R, "CROWN", 5.6),
         "canvas": R.CANVAS,
+        # a deck under the open sky, which the page exposes like the yard
+        "outdoors": getattr(R, "OUTDOORS", False),
+        # open ground, which goes with the yard round it: it stays when a room opens
+        "grounds": getattr(R, "GROUNDS", False),
         "rise": getattr(R, "RISE", None),
         "mirrors": getattr(R, "MIRRORS", None),
         "stain": getattr(R, "STAIN", None),

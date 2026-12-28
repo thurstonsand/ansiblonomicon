@@ -29,7 +29,8 @@ for (const r of rooms.filter(({ room }) => room.after)) { rooms.splice(rooms.ind
 for (const { id, room } of rooms) {
   const floor = house.floors.find((f) => f.id === room.floor);
   house.modeled[id] = room.angle;
-  house.rooms[id].outdoor = false; // once modeled it stands, opens and clears like any other room
+  if (room.name) house.rooms[id] = { floor: room.floor, name: room.name, lights: [], controls: [] }; // a place the measured plan knows nothing of
+  house.rooms[id].outdoor = !!room.outdoor; // once modeled a room stands, opens and clears like any other; open ground stays out
   if (room.ceiling) house.rooms[id].ceiling = room.ceiling;
   if (room.within) house.rooms[id].within = room.within;
   if (room.boards) house.rooms[id].boards = room.boards;

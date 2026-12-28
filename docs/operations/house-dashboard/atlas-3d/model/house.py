@@ -353,8 +353,10 @@ def build(room):
                 if len(d) > 4
                 else y
                 if d[1] > 700
-                # the garage models its own door, which can stand open
-                or (d[0] == d[2] and d[0] < 360 and room != "garage")
+                # the garage and the drive in front of it model the door, which can stand open
+                or (
+                    d[0] == d[2] and d[0] < 360 and room not in ("garage", "front_yard")
+                )
                 else y + HEAD,
                 y + UP,
                 "wall",
@@ -380,6 +382,8 @@ def build(room):
         return [x0, z0, x1 - x0, z1 - z0]
 
     for s in main["slabs"]:
+        if s.get("open"):
+            continue
         r = grown(s["rect"])
         low = sunk(s["room"])
         rect(r, -6 - low, -0.05 - low, "floor")
@@ -416,15 +420,22 @@ def build(room):
                 2 * UP,
                 "ceiling",
             )
-    for r in [[340, 175, 286, 620], [626, 376, 314, 419]]:
+    # outside, the roof stops at the walls it is seen from
+    for r in (
+        [[351, 180, 263, 580], [614, 376, 312, 332]]
+        if room == "front_yard"
+        else [[340, 175, 286, 620], [626, 376, 314, 419]]
+    ):
         rect(r, 2 * UP, 2 * UP + 6, "ceiling")
     edges = [626, *(v for s in SKYLIGHTS for v in s[:2]), 928]
     for i, (a, b) in enumerate(zip(edges, edges[1:])):
         for z0, z1 in [(182, 222), (250, 320)] if i % 2 else [(182, 320)]:
             shell.append(slope(a, b, z0, z1, vault, 7, "ceiling"))
     rect([626, 320, 302, 58], 204, 211, "ceiling")
+    # the front yard brings its own ground, and the land past it falls away
     if own is not basement:
-        shell.append(box("shell", 640, 450, 9000, 9000, -45, -40, "ground"))
+        y = -140 if room == "front_yard" else -45
+        shell.append(box("shell", 640, 450, 9000, 9000, y, y + 5, "ground"))
     shell.append(tray((353, 602, 183, 351), TRAYS))
     rect([574, 351, 107, 73], 96, UP, "ceiling")
     rect([602, 313, 12, 38], 96, UP, "ceiling")

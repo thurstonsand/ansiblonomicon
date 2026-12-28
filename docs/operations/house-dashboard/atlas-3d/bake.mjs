@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import jpeg from "jpeg-js";
-import { ground, survey, buildings, roads } from "./geo.mjs";
 
 const STUDIO = "/mnt/black-box/docker/layout-studio";
 const CELL = 3;
@@ -224,24 +223,3 @@ fs.mkdirSync("dist", { recursive: true });
 fs.writeFileSync("model/house-before.json", JSON.stringify(out));
 fs.writeFileSync("dist/light.bin", Buffer.concat(blobs));
 console.log("light.bin", offset, "bytes");
-
-// Main floor elevation: the garage apron sits half a foot below it.
-const LEVEL = 1053.6;
-const EXTENT = { x: -185, z: -200, size: 480, step: 6 };
-const n = EXTENT.size / EXTENT.step + 1;
-const tidy = (pts) => pts.map((p) => p.map(round));
-const heights = [];
-for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights.push(round(ground(EXTENT.x + i * EXTENT.step, EXTENT.z + j * EXTENT.step) - LEVEL));
-fs.writeFileSync("dist/yard.json", JSON.stringify({
-  ...EXTENT, n, heights,
-  lot: tidy([[130, 151], [1030, 202], [972, 1000], [163, 941], [125, 880], [50, 811]].map(survey)),
-  paved: [
-    [[617, 712], [743, 712], [735, 810], [727, 960], [752, 1085], [580, 1070], [612, 960], [617, 810]],
-    [[735, 775], [790, 720], [815, 650], [810, 580], [775, 545], [800, 520], [838, 570], [842, 650], [820, 740], [770, 790], [737, 812]],
-    [[617, 785], [540, 770], [426, 726], [426, 762], [540, 805], [617, 810]],
-    [[70, 300], [40, 900], [-10, 880], [-5, 640], [30, 480]],
-  ].map((p) => tidy(p.map(survey))),
-  porch: tidy([[727, 493], [808, 493], [772, 545], [755, 563], [727, 563]].map(survey)),
-  roads: roads.map((r) => ({ width: r.kind === "service" ? 11 : 26, line: tidy(r.line) })),
-  buildings: buildings.filter((b) => b.every(([x, z]) => Math.abs(x - 55) < 235 && Math.abs(z - 40) < 235)).map((b) => ({ points: tidy(b), base: round(Math.min(...b.map((p) => ground(...p))) - LEVEL), top: round(Math.max(...b.map((p) => ground(...p))) - LEVEL) })),
-}));
