@@ -47,7 +47,8 @@ const tint = (g, color) => {
   g.setAttribute("color", new THREE.BufferAttribute(out, 3));
   return g;
 };
-const contains = (poly, x, z) => {
+/** Whether an outline of (x, z) points has a spot inside it. */
+export const contains = (poly, x, z) => {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
     if (poly[i][1] > z !== poly[j][1] > z && x < ((poly[j][0] - poly[i][0]) * (z - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) inside = !inside;

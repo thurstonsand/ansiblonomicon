@@ -14,7 +14,7 @@ import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import { EASE, appear } from "./motion.js";
 import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue } from "./scenes.js";
-import { REACH, Yard } from "./yard.js";
+import { REACH, Yard, contains } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
 
 const $ = (s) => document.querySelector(s);
@@ -184,7 +184,8 @@ letIn(floors.main);
 yard.join(floors.main, shared);
 scene.add(yard.group);
 const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck").map((s) => s.rect.map((v) => v / 12));
-const weather = new Weather((x, z) => yard.heightAt(x, z), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
+const decks = planOf("main").decks.flatMap((d) => d.parts.map((points) => points.map(([x, z]) => [x / 12, z / 12])));
+const weather = new Weather((x, z) => (decks.some((d) => contains(d, x, z)) ? 0 : yard.heightAt(x, z)), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
 scene.add(weather.group);
 let now = null, aiming, dressing;
 const LABEL = { sunny: "Sunny", "clear-night": "Clear", partlycloudy: "Partly cloudy", cloudy: "Cloudy", rainy: "Rain", pouring: "Heavy rain", snowy: "Snow", "snowy-rainy": "Sleet", fog: "Fog", lightning: "Lightning", "lightning-rainy": "Thunderstorm", windy: "Windy", "windy-variant": "Windy", hail: "Hail", exceptional: "Severe weather" };

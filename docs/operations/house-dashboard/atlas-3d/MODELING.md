@@ -73,6 +73,17 @@ Repeat an entry with another `x` and `y` for each further fixture on the same sw
 - **String lights**: `bulbs` in a lamp's entry lists each bulb as (x, z, height). Its `watts` are for one bulb, and the string is baked in five color zones.
 - **Glass on a wall**: `globe, east` goes down with that wall, like any other material.
 
+## An open deck
+
+`rooms/wood_deck.mjs` describes the deck's frame once, as `DECK`, and `plan()` adds it to `floor.decks`. `house.js` builds the sun's shadows and what stands under the boards from it, `house.py` the deck in every other room's bake, `app.js` where rain lands, and `model/wood_deck.py` the deck itself.
+
+- **Outline**: `parts` are four-sided pieces of floor and need not be square to the house. The slabs in `plan()` only have to cover them, for tapping.
+- **Weather**: the `decking` and `railing` finishes and the `driftwood` ones get wet and gather snow, except under the eaves (`exposed` in `room.js`, which holds that line).
+- **Daylight**: `OUTDOORS` has the page expose the room like the yard round it, not like an indoor room.
+- **Eaves**: `eave` and `vent` go down with the wall they are named after, and fade when seen from straight above.
+- **Neighbors' faces**: it draws the outside of the living room, the kitchen and the porch's end wall. Pieces the porch also draws are grown a hair by `swelled`, so the two never flicker.
+- **Lights to replace**: `FLOODLIGHTS` and `LANTERN` at the top of the model say where they stand.
+
 ## Two storeys, front doors and robots
 
 `model/foyer.py`, `rooms/foyer.mjs` and `rooms/landing.mjs` use all of these.
