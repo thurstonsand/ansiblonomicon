@@ -33,7 +33,8 @@ export function interfaces(app, chosen) {
   const rowsOf = (key) => anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => { const k = kind(id), n = app.active.get(id); return { id, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: says(id), icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open: () => (k === "camera" || !rooms[room] ? app.tapDevice(id) : app.openRoom(room)), flip: ["lock", "cover", "switch", "media_player", "vacuum"].includes(k) && (() => app.tapDevice(id)) }; }).sort((a, b) => b.alert - a.alert || b.on - a.on);
   const VERB = { lock: (s) => (s === "locked" ? "Unlock" : "Lock"), cover: (s) => (s === "closed" ? "Open" : s.endsWith("ing") ? "Stop" : "Close"), switch: (s) => (s === "on" ? "Turn off" : "Turn on"), media_player: (s) => (s === "playing" ? "Pause" : "Play"), vacuum: (s) => (s === "cleaning" ? "Dock" : "Clean") };
   const list = (key) => `<ul>${rowsOf(key).map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button data-open="${r.id}">${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button class="flip" data-flip="${r.id}">${VERB[kind(r.id)](states[r.id].state)}</button>` : ""}</li>`).join("")}</ul>`;
-  const glow = ({ on, level, dims, shows }) => { if (!on) return ""; const [r, g, b] = shows()[0]; return `style="--at:${dims === false ? 100 : Math.round((level / 255) * 100)}%;--glow:rgb(${r} ${g} ${b})"`; };
+  const hues = (shows) => { const all = shows().map((c) => c.join(" ")); return { "--glow": `rgb(${all.at(-1)})`, "--fill": `linear-gradient(90deg,${[all[0], ...all].map((c) => `rgb(${c}/.42)`).join()})` }; };
+  const glow = ({ on, level, dims, shows }) => on ? `style="${Object.entries({ "--at": `${dims === false ? 100 : Math.round((level / 255) * 100)}%`, ...hues(shows) }).map((p) => p.join(":")).join(";")}"` : "";
   // a lit room stays where it is when its last lamp goes off, until the sheet is opened again
   let bright = [], columns = [];
   /** Each goes in the shortest column and keeps its place, so turning a room on moves none of the others. */
@@ -69,7 +70,7 @@ export function interfaces(app, chosen) {
       const at = Math.min(100, Math.max(1, from.at + ((e.clientX - from.x) / b.offsetWidth) * 100));
       from.level = Math.round(at * 2.55); app.act.dim(id, from.level);
       const { shows } = app.lamps(room).find((l) => l.id === id);
-      b.style.setProperty("--at", `${at}%`); b.style.setProperty("--glow", `rgb(${shows()[0].join(" ")})`); b.setAttribute("aria-pressed", true);
+      for (const [key, value] of Object.entries({ "--at": `${at}%`, ...hues(shows) })) b.style.setProperty(key, value); b.setAttribute("aria-pressed", true);
     };
     b.onpointercancel = () => { from = undefined; fill(); };
     b.onpointerup = () => { const set = from?.level !== undefined; from = undefined; if (set) { b.dataset.set = ""; app.act.commit(id); } };
