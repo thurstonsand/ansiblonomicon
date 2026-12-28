@@ -33,10 +33,10 @@ ROOF = [TALL - SUNK, TALL - SUNK, 0, 0]
 CANVAS = None
 CROWN = 0
 OPEN_BACKS = 2
-FAR, FAR_TRIANGLES = 768, 9000
+FAR, FAR_TRIANGLES = 1024, 20000
 FAR_MOVES = {
-    "beetle": 10000,
-    "tesla": 12000,
+    "beetle": 24000,
+    "tesla": 50000,
     "door3": 700,
     "cable_away": 900,
     "cable_across": 700,
@@ -1764,54 +1764,15 @@ def cart(name):
     return o
 
 
-STYLES = ("lantern", "rim", "under")
-
-
 def signals():
-    """What each way of marking a cart shines on: `lantern` is a light inside it, seen through the plastic that lets it through; `rim` a strip under the edge of its lid; `under` a light beneath it, on the floor.
-
-    Returns the strips the page lights. Each is a lamp named trash:STYLE:TYPE with a bake layer of its own."""
+    """The strip of light under the lid of each cart, for when it is the one to take out. Each is a lamp named trash:TYPE with a bake layer of its own."""
     strips = []
     for name, (x, z, w, d, h, _, _) in CARTS.items():
-        lamp = lambda style, kind, dx, dz, y, **kw: (
-            L.lamps.setdefault(f"trash:{style}:{name}", []).append(
-                L.emitter(
-                    kind,
-                    {"entity": f"trash:{style}:{name}", "x": x + dx, "y": z + dz},
-                    y,
-                    **kw,
-                )
-            )
-            or L.lamps[f"trash:{style}:{name}"][-1]
-        )
-        # what gets out of the plastic, as the plastic itself would send it
-        faces = (
-            [
-                (0, -d / 2 - 0.6, h * 0.5, (0, 1, 0), w * 0.8, h * 0.75),
-                (-w / 2 - 0.6, 0, h * 0.5, (-1, 0, 0), d * 0.7, h * 0.7),
-                (w / 2 + 0.6, 0, h * 0.5, (1, 0, 0), d * 0.7, h * 0.7),
-            ]
-            if name == "Garbage"
-            else [(0, 0, h + 3.8, (0, 0, 1), w * 0.8, d * 0.8)]
-        )
-        for dx, dz, y, way, a, b in faces:
-            o = lamp(
-                "lantern",
-                "AREA",
-                dx,
-                dz,
-                y,
-                energy=10 / len(faces),
-                shape="RECTANGLE",
-                size=a * IN,
-                size_y=b * IN,
-            )
-            o.rotation_euler = Vector(way).to_track_quat("-Z", "Y").to_euler()
         y = h - 1.7
         edge = oblong(x, z, w + 0.7, d + 0.7, 3.2, 5)
         strips.append(
             tube(
-                f"glow:trash:rim:{name}",
+                f"glow:trash:{name}",
                 [(a, b, y) for a, b in [*edge, edge[0]]],
                 0.42,
                 "strip",
@@ -1824,32 +1785,19 @@ def signals():
             (-w / 2 - 1, 0, (-0.55, 0, -1), d),
             (w / 2 + 1, 0, (0.55, 0, -1), d),
         ):
-            o = lamp(
-                "rim",
+            o = L.emitter(
                 "AREA",
-                dx,
-                dz,
+                {"entity": f"trash:{name}", "x": x + dx, "y": z + dz},
                 y - 0.6,
                 energy=2.5,
                 shape="RECTANGLE",
                 size=(long - 4) * IN if dx == 0 else 0.7 * IN,
                 size_y=0.7 * IN if dx == 0 else (long - 4) * IN,
             )
+            L.lamps.setdefault(f"trash:{name}", []).append(o)
             o.rotation_euler = Vector(way).to_track_quat("-Z", "Y").to_euler()
             if dx:
                 o.data.size, o.data.size_y = o.data.size_y, o.data.size
-        o = lamp(
-            "under",
-            "AREA",
-            0,
-            -1,
-            2.0,
-            energy=14,
-            shape="RECTANGLE",
-            size=w * 0.66 * IN,
-            size_y=d * 0.66 * IN,
-        )
-        o.rotation_euler = (0, 0, 0)
     return strips
 
 
@@ -1946,9 +1894,7 @@ MOTION = {
         [470, 40, WEST, 0, 0, 1],
         [452, 40, EAST, 0, 0, -1],
     ],
-    "carts": {
-        name: [x, z, w, d, h - SUNK] for name, (x, z, w, d, h, *_) in CARTS.items()
-    },
+    "carts": {name: [x, z] for name, (x, z, *_) in CARTS.items()},
 }
 CLEAR = []
 

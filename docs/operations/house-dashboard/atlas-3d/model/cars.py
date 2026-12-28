@@ -115,6 +115,7 @@ class Car:
     def gaps(self, label, reach=1.3):
         """Names the faces down between two panels "gap": most of what lies round them is another face close by."""
         from mathutils.bvhtree import BVHTree
+        from mathutils.kdtree import KDTree
 
         rays = np.random.default_rng(2).normal(size=(24, 3))
         rays /= np.linalg.norm(rays, axis=1)[:, None]
@@ -128,28 +129,83 @@ class Car:
             ],
             0,
         )
-        thin = np.linalg.norm(np.cross(b - a, c - a), axis=1) < 0.5 * long
+        across = np.cross(b - a, c - a)
+        thin = np.linalg.norm(across, axis=1) < 0.65 * long
+        across /= np.linalg.norm(across, axis=1)[:, None] + 1e-9
+        across *= np.where((across * self.n[self.f].mean(1)).sum(1) < 0, -1, 1)[:, None]
+        shut = {}
         for i in np.flatnonzero((self.label == label) & thin):
-            n = self.n[self.f[i]].mean(0)
-            n /= np.linalg.norm(n) + 1e-9
+            n = across[i]
             at = Vector(self.p[self.f[i]].mean(0) + n * 0.03)
             up = np.where((rays @ n)[:, None] < 0, -rays, rays)
             up = up[(up @ n) > 0.2]
-            if (
-                np.mean(
-                    [tree.ray_cast(at, Vector(r), reach)[0] is not None for r in up]
-                )
-                > 0.5
-            ):
+            met = [tree.ray_cast(at, Vector(r), reach)[2] for r in up]
+            shut[i] = np.mean([j is not None and self.label[j] != "trim" for j in met])
+        # the two halves of one flat strip are judged together, or the line comes out dotted
+        _, same = np.unique(np.round(self.p, 2), axis=0, return_inverse=True)
+        halves = {}
+        for i in shut:
+            q = same.ravel()[self.f[i]]
+            for k in range(3):
+                halves.setdefault(tuple(sorted((q[k], q[k - 1]))), []).append(i)
+        flat = {i: [i] for i in shut}
+        for met in halves.values():
+            for i in met:
+                flat[i] += [j for j in met if j != i and across[i] @ across[j] > 0.98]
+        # the panels run into each other under the surface, so a wall that turns well away from them needs less cover
+        middle = self.p[self.f].mean(1)
+        skin = np.flatnonzero(self.label == label)
+        size = np.linalg.norm(np.cross(b - a, c - a), axis=1)[:, None]
+        near = KDTree(len(skin))
+        for k, i in enumerate(skin):
+            near.insert(middle[i], k)
+        near.balance()
+        for i, met in flat.items():
+            round_it = skin[[k for _, k, _ in near.find_range(middle[i], 2.5)]]
+            out = (across[round_it] * size[round_it]).sum(0)
+            turned = across[i] @ out < 0.85 * np.linalg.norm(out)
+            if np.mean([shut[j] for j in met]) > (0.03 if turned else 0.42):
                 self.label[i] = "gap"
+        # and a sliver left between two of them is one too
+        for _ in range(3):
+            touch = dict.fromkeys(shut, 0)
+            for met in halves.values():
+                if any(self.label[i] == "gap" for i in met):
+                    for i in met:
+                        touch[i] += 1
+            for i, n in touch.items():
+                if n > 1:
+                    self.label[i] = "gap"
+        # the far lip of a gap is part of its line: seen from low down it hides the rest
+        wide = size[:, 0] / long
+        steps = np.linspace(0, 1, 9)[:, None]
+        found = np.flatnonzero(self.label == "gap")
+        dots = [
+            q[k] + (q[k - 1] - q[k]) * steps
+            for q in self.p[self.f[found]]
+            for k in (0, 1, 2)
+        ]
+        dots = np.concatenate(dots)
+        near = KDTree(len(dots))
+        for k, q in enumerate(dots):
+            near.insert(q, k)
+        near.balance()
+        for i in shut:
+            if self.label[i] == label and wide[i] < 0.26:
+                ends = [*self.p[self.f[i]], middle[i]]
+                if max(near.find(q)[2] for q in ends) < 0.36:
+                    self.label[i] = "gap"
 
-    def onto(self, eye, way):
-        """Where a ray meets the body, and which way it faces there: both (x, w, y)."""
+    def body(self):
         if self.tree is None:
             from mathutils.bvhtree import BVHTree
 
             self.tree = BVHTree.FromPolygons(self.p.tolist(), self.f.tolist())
-        at, _, i, _ = self.tree.ray_cast(Vector(eye), Vector(way))
+        return self.tree
+
+    def onto(self, eye, way):
+        """Where a ray meets the body, and which way it faces there: both (x, w, y)."""
+        at, _, i, _ = self.body().ray_cast(Vector(eye), Vector(way))
         q, m = self.p[self.f[i]], self.n[self.f[i]]
         near = 1 / (np.linalg.norm(q - np.array(at), axis=1) + 1e-3)
         n = (m * near[:, None]).sum(0)
@@ -165,6 +221,20 @@ class Car:
         return self.strip(
             *zip(*(self.onto(eye(a, b), ray) for a, b in points)), wide, mat, 0.07
         )
+
+    def rim(self, x, side):
+        """The edge of the body round the wheel at x, from its front foot over the top to its back one."""
+        _, same = np.unique(np.round(self.p, 2), axis=0, return_inverse=True)
+        met = {}
+        for t in same.ravel()[self.f]:
+            for a, b in ((0, 1), (1, 2), (2, 0)):
+                key = tuple(sorted((t[a], t[b])))
+                met[key] = met.get(key, 0) + 1
+        ends = {i for key, n in met.items() if n == 1 for i in key}
+        q = np.unique(np.round(self.p[np.isin(same.ravel(), list(ends))], 2), axis=0)
+        far = np.hypot(q[:, 0] - x, q[:, 2] - 11)
+        q = q[(far < 18) & (far > 13) & (q[:, 1] * side > 20) & (q[:, 2] > 7)]
+        return q[np.argsort(np.arctan2(q[:, 2] - 5, q[:, 0] - x))]
 
     def seams(self, groups, wide=0.17, mat="seam"):
         """Dark lines where one panel meets the next: strips laid along the edges the two share."""
@@ -267,6 +337,65 @@ def spin(profile, x, z, y, side, mat, sides=48):
     o = finish(bm, "car", mat, True)
     o.data.set_sharp_from_angle(angle=math.radians(40))
     return o
+
+
+def ribbon(low, high, side, mat):
+    """The band between two lines along the car, seen from its side."""
+    n = len(low)
+    q = np.array([*low, *high])
+    f = np.array(
+        [
+            t
+            for i in range(n - 1)
+            for t in ((i, i + 1, n + i + 1), (i, n + i + 1, n + i))
+        ]
+    )
+    g = np.cross(q[1] - q[0], q[n] - q[0])
+    g /= np.linalg.norm(g)
+    # a face winds the other way in the plan's frame, which is a mirror image of Blender's
+    if g[1] * side < 0:
+        g = -g
+    else:
+        f = f[:, ::-1]
+    return solid("car", q, np.tile(g, (2 * n, 1)), f, mat)
+
+
+def housing(rim, x, y, deep, lip, paint):
+    """The hollow a wheel turns in: from the rim of the arch, front to back, a painted lip and then dark to a wall."""
+    rim = np.array(rim, float)
+    side = np.sign(rim[0, 1])
+    rows = [np.array(rim) for _ in range(3)]
+    rows[1][:, 1] -= side * lip
+    rows[2][:, 1] = side * deep
+    hub = np.array([x, side * deep, y])
+    out = []
+    for a, b, mat in ((rows[0], rows[1], paint), (rows[1], rows[2], "seam")):
+        q, m, f = [], [], []
+        for i in range(len(rim) - 1):
+            p = [a[i], a[i + 1], b[i + 1], b[i]]
+            n = np.cross(p[1] - p[0], p[3] - p[0])
+            n /= np.linalg.norm(n) + 1e-9
+            turn = n @ ((hub - p[0]) * (1, 0, 1)) < 0
+            k = len(q)
+            q += p
+            m += [-n if turn else n] * 4
+            f += [
+                t if turn else t[::-1] for t in ((k, k + 1, k + 2), (k, k + 2, k + 3))
+            ]
+        out.append(solid("car", np.array(q), np.array(m), np.array(f), mat))
+    q = np.concatenate([rows[2], [hub]])
+    f = np.array([(i, i + 1, len(rim)) for i in range(len(rim) - 1)])
+    g = np.cross(q[f[0, 1]] - q[f[0, 0]], q[f[0, 2]] - q[f[0, 0]])
+    out.append(
+        solid(
+            "car",
+            q,
+            np.tile([0, side, 0], (len(q), 1)),
+            f if g[1] * side < 0 else f[:, ::-1],
+            "seam",
+        )
+    )
+    return out
 
 
 def blade(outline, x, z, y, side, turned, mat):
@@ -538,10 +667,15 @@ def beetle(x, z, yaw):
     """The white 2013 Volkswagen Beetle, with a sunroof and chrome along its sills. Returns the car and its glass."""
     c = Car("beetle", 84.2, True)
     X = c.x
+    # the chrome along the sill is laid over the body, whose cuts there are ragged
+    c.label = np.where(c.label == "sill", "body", c.label)
+    # ahead of here the fender's seam and the hood's are one
+    mid = c.p[c.f].mean(1)
+    sliver = (c.half - mid[:, 0] < 36.5) & (mid[:, 2] > 34) & (c.label == "body")
+    c.label = np.where(sliver & (np.abs(mid[:, 1]) > 20), "fender", c.label)
     out = [
         c.part(["body", "door", "fender", "haunch", "hood", "hatch"], "candy"),
         c.part(["cowl", "intake", "skirt"], "seam", -0.5),
-        c.part(["sill"], "brightwork", 0.35),
         c.part(["taillight"], "ruby", 0.12),
         c.part(["headlight"], "car bowl", -2.2),
         c.well(["headlight"], "car bowl", 2.25),
@@ -612,6 +746,16 @@ def beetle(x, z, yaw):
                 "ruby",
             )
         )
+        spots = [
+            c.onto((X(s), 60 * side, 12.9 + 0.026 * (s - 55.0)), (0, -side, 0))
+            for s in np.linspace(54.8, 114.0, 40)
+        ]
+        rows = [
+            [p + n * lift + (0, 0, up) for p, n in spots]
+            for up, lift in ((-1.1, -0.1), (-0.85, 0.38), (0.85, 0.38), (1.1, -0.1))
+        ]
+        for low, high in zip(rows, rows[1:]):
+            out.append(ribbon(low, high, side, "brightwork"))
         # the door's handle and the lock beside it
         at_door, _ = c.onto((X(99.5), 60 * side, 33), (0, -side, 0))
         w = at_door[1]
@@ -658,26 +802,8 @@ def beetle(x, z, yaw):
             )
             o.data.transform(m)
             out.append(o)
-        # arches: a lip turned in and the dark behind it
-        for s, arch in ((33.9, 15.6), (133.8, 15.7)):
-            bm = bmesh.new()
-            ring = [math.pi * i / 20 for i in range(-3, 24)]
-            for (r0, w0), (r1, w1) in (((arch - 0.1, 34.4), (arch + 0.4, 17)),):
-                a = [
-                    bm.verts.new(
-                        at(X(s) + r0 * math.cos(t), side * w0, 11.6 + r0 * math.sin(t))
-                    )
-                    for t in ring
-                ]
-                b = [
-                    bm.verts.new(
-                        at(X(s) + r1 * math.cos(t), side * w1, 11.6 + r1 * math.sin(t))
-                    )
-                    for t in ring
-                ]
-                for i in range(len(ring) - 1):
-                    bm.faces.new((a[i], a[i + 1], b[i + 1], b[i]))
-            out.append(finish(bm, "car", "seam", True))
+        for s in (33.9, 133.8):
+            out += housing(c.rim(X(s), side), X(s), 11, 17, 0.9, "candy")
             out += wheel(X(s), 31.0 * side, 13.1, 8.4, 9.0, side, "ribs")
     # badges, plates, the high brake light, wipers and the aerial
     for a, way, y, r in ((c.half + 20, -1, 26.1, 2.35), (-c.half - 20, 1, 34.1, 2.35)):
@@ -740,12 +866,17 @@ def tesla(x, z, yaw):
         c.label,
     )
     c.gaps("paint")
-    # round the fog lamps and under the tail lamps the thinned mesh is too ragged to line
+    # the hollow round the fog lamps is as narrow as a gap, but painted
     mid = c.p[c.f].mean(1)
-    ragged = (at_s < 14) & (mid[:, 2] < 24) | (at_s > 166) & (
-        np.abs(mid[:, 1]) > 12
-    ) & (mid[:, 2] < 40)
-    c.label = np.where((c.label == "gap") & ragged, "paint", c.label)
+    c.label = np.where(
+        (c.label == "gap") & (at_s < 14) & (mid[:, 2] < 24), "paint", c.label
+    )
+    # the linings of the arches are felt, not gloss
+    for s in (31.6, 148.5):
+        near = np.hypot(at_s - s, mid[:, 2] - 13.2) < 18.5
+        c.label = np.where(
+            near & (c.label == "trim") & (mid[:, 2] < 32), "gap", c.label
+        )
     out = [
         c.part([kind], mat)
         for kind, mat in (
@@ -769,8 +900,16 @@ def tesla(x, z, yaw):
         c.part(["roof"], "car dusk", 0, "glass:car"),
     ]
     for side in (1, -1):
-        for s, w in ((33.2, 31.2), (146.4, 30.8)):
+        # centered in the model's own arches, which stand 3 inches further apart than the real car's
+        for s, w in ((31.6, 31.2), (148.5, 30.8)):
             out += wheel(X(s), w * side, 13.2, 9.3, 10.2, side, "turbine")
+            rim = []
+            for t in np.radians(np.linspace(-12, 192, 35)):
+                way = Vector((math.cos(t), 0, math.sin(t)))
+                eye = Vector((X(s), 31.5 * side, 13.2))
+                far = c.body().ray_cast(eye, way, 20)[3] or 15.6
+                rim.append(eye + way * (far - 0.12))
+            out += housing(rim, X(s), 9, 24, 0.5, "seam")
     # the Performance model's carbon spoiler along the edge of the trunk
     points = []
     for w in np.linspace(-21.5, 21.5, 21):

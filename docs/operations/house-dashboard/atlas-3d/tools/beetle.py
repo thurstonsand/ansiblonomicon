@@ -646,8 +646,8 @@ def inside(p, names):
     for name, view, line, where, _ in PANELS:
         if name in names:
             hit |= where(p) & (reach(p, view, line) < 0.6)
-    # the hood's back edge, which the scan ran into the wipers
-    return hit | (p[:, 0] > 31) & (p[:, 0] < 50) & (p[:, 2] > 34.5) & (p[:, 1] < 29)
+    # the back of the hood, which the scan dented and ran into the wipers
+    return hit | (p[:, 0] > 21) & (p[:, 0] < 50) & (p[:, 2] > 33) & (p[:, 1] < 27)
 
 
 p, f = shell()

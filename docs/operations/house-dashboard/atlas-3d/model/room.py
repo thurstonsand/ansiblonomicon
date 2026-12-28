@@ -482,7 +482,7 @@ def soften(a):
     """Averages each texel with its neighbours in the room, not in the atlas, so curved pieces cut into small islands come out as clean as flat ones."""
     v = a[seen]
     near = v[neighbours]
-    mid = np.median(near[:, :9], 1)
+    mid = np.median(v[alike], 1)
     near = np.clip(near, mid[:, None] * 0.5, mid[:, None] * 2)
     out = np.zeros_like(a)
     out[seen] = (near * weights).sum(1) / weights.sum(1)
@@ -583,6 +583,10 @@ weights = np.where(alone, 0, np.exp(-((gap / (1.3 * IN)) ** 2)) * facing**12).as
     np.float32
 )
 weights[:, 0] = np.maximum(weights[:, 0], 1e-4)
+# stray values are judged against the nearest nine that face the same way: under a thin panel lies its dark back, nearer than most of its front
+order = np.argsort(facing < 0.5, 1, kind="stable")[:, :9]
+order[np.take_along_axis(facing, order, 1) < 0.5] = 0
+alike = np.take_along_axis(neighbours, order, 1)
 # a dark cranny borrows from a surface that faces its way, even two feet off, before one hidden just behind it that faces another
 place = np.concatenate((apart, normal * 24 * IN), -1)
 _, nearest = cKDTree(place[seen]).query(place[covered & ~seen], workers=8)

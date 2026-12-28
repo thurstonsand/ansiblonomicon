@@ -129,8 +129,8 @@ Hue scatters a scene's five colors over the string at random, so each bulb in `m
 
 `garage.js` moves what moves there. The overhead door follows `cover.garage_door` at its real pace, 13 seconds up and 14.3 down, and stops wherever `current_position` says. Each car shows while its parking sensor is on. The charger's cable runs to the Tesla only while the car is both parked and plugged in, because the cable sensor belongs to the car and also reports other chargers.
 
-On trash day, and more dimly the evening before, the cart that goes out glows where it stands: the green lid for recycling, the tan one for garbage. `?trash=` picks how: `rim`, the default, puts a strip of light under the lid, `lantern` one inside the cart, and `under` one beneath it. The light each throws on the room is baked like a lamp's.
+On trash day, and more dimly the evening before, the cart that goes out glows where it stands: the green lid for recycling, the tan one for garbage. A strip of light under its lid does it, and the light that strip throws on the room is baked like a lamp's.
 
 ## Credits
 
-The Tesla is adapted from [Tesla M3 model](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by wintrez, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): refitted to a 2023 Model 3 Performance and repainted, with new materials and fewer triangles. The license requires the credit, so the garage's panel shows it too; `credit` in a room file puts such a line there.
+The Tesla is adapted from [Tesla M3 model](https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705) by wintrez, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): refitted to a 2023 Model 3 Performance and repainted, with new materials, wheels, tires, spoiler and plates. Its body keeps all of the source model's detail. The license requires the credit, so the garage's panel shows it too; `credit` in a room file puts such a line there.

@@ -6,13 +6,8 @@ const DOOR = "cover.garage_door", OPENER = "light.garage_door_light", TRASH = "s
 const CARS = { beetle: "binary_sensor.garage_beetle_parked", tesla: "binary_sensor.garage_tesla_parked" };
 /** Seconds for the whole way, from the two numbers Home Assistant keeps for it. */
 const OPENS = 13, CLOSES = 14.3;
-/** Ways to mark the cart to take out, chosen with ?trash=. Each throws the light its own bake layer recorded. */
-const SIGNS = {
-  rim: { power: 1 }, // a strip under the edge of the lid lights the cart and the wall
-  lantern: { power: 1 }, // a light inside the cart shines through its thin plastic
-  under: { power: 2.4 }, // a light beneath the cart spreads over the floor
-};
-const HUES = { Garbage: [255, 178, 92], Recycling: [128, 255, 150] }, WARM = [255, 206, 140];
+/** The colors of the strip of light under the lid of a cart to take out. */
+const HUES = { Garbage: [255, 178, 92], Recycling: [128, 255, 150] };
 
 export function garage(floor) {
   const room = floor.modeled.get("garage"), { moves, motion, uniforms: u } = room, { face, turn, bend, lift, seams, bracket, arm, rail } = motion;
@@ -83,28 +78,25 @@ export function garage(floor) {
   });
 
   // which cart goes out: today at full strength, tomorrow at under half
-  const style = new URLSearchParams(location.search).get("trash") ?? "rim", types = Object.keys(motion.carts);
-  if (!SIGNS[style]) throw new Error(`?trash=${style} is not one of ${Object.keys(SIGNS)}`);
-  const strips = types.map((type) => { const strip = floor.emissive(room.far.shade(`trash:rim:${type}`), 0xffffff); strip.visible = false; return strip; }), color = new THREE.Color();
-  const tint = (type) => color.setRGB(...(style === "lantern" ? WARM : HUES[type]).map((v) => v / 255), THREE.SRGBColorSpace);
+  const types = Object.keys(motion.carts);
+  const strips = types.map((type) => { const strip = floor.emissive(room.far.shade(`trash:${type}`), 0xffffff); strip.visible = false; return strip; }), color = new THREE.Color();
+  const tint = (type) => color.setRGB(...HUES[type].map((v) => v / 255), THREE.SRGBColorSpace);
   floor.extras.push((states, count, used) => {
     const { state, pickup_types: due = [] } = states[TRASH], strength = { today: 1, tomorrow: 0.42 }[state] ?? 0;
     // an eye used to daylight needs more light to notice any
     const day = 0.55 + 0.75 * (u.indoors.value - 1);
     types.forEach((type, i) => {
-      const power = due.includes(type) ? strength * day * SIGNS[style].power : 0;
-      strips[i].visible = style === "rim" && power > 0 && (floor.uniforms.focus.value < 0.5 || u.inFocus.value > 0.5);
-      if (strips[i].visible) { strips[i].geometry = room.shown.shade(`trash:rim:${type}`); strips[i].material.color.copy(tint(type)).lerp(new THREE.Color(1, 1, 1), 0.15).multiplyScalar(0.75 + 0.25 * strength).convertLinearToSRGB(); }
-      u.binLight.value[i].set(0, 0, 0);
+      const power = due.includes(type) ? strength * day : 0;
+      strips[i].visible = power > 0 && (floor.uniforms.focus.value < 0.5 || u.inFocus.value > 0.5);
+      if (strips[i].visible) { strips[i].geometry = room.shown.shade(`trash:${type}`); strips[i].material.color.copy(tint(type)).lerp(new THREE.Color(1, 1, 1), 0.15).multiplyScalar(0.75 + 0.25 * strength).convertLinearToSRGB(); }
       if (!power) return;
       const { r, g, b } = tint(type);
-      if (style === "lantern") u.binLight.value[i].set(r, g, b).multiplyScalar(power * 1.5);
       const [x, z] = motion.carts[type];
       floor.uniforms.lightPos.value[count].set(x * FT, 1, z * FT);
       floor.uniforms.lightColor.value[count].set(r, g, b).multiplyScalar(power);
       floor.uniforms.beam.value[count].set(0, 0, 0, 0);
       floor.uniforms.layer.value[count] = -1;
-      floor.pour(count++, `trash:${style}:${type}`, used);
+      floor.pour(count++, `trash:${type}`, used);
     });
     const lit = floor.glows.find((g) => g.fixture.entity === OPENER);
     u.lampColor.value.set(lit.color.r, lit.color.g, lit.color.b).multiplyScalar(lit.level);
