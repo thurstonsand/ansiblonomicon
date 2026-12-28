@@ -156,9 +156,11 @@ export class Planting {
       for (let i = 0; i < 2600; i++) { const x = -24 + random() * 104, z = 14 + random() * 72, y = lies(x, z); if (y === undefined) continue; fallen.push([pose(v3(x, y + 0.03, z), v3((random() - 0.5) * 0.7, 1, (random() - 0.5) * 0.7).normalize(), random() * 6, 0.8 + 0.6 * random()), tint(FALLEN, random, 0.95)]); }
     }
 
+    /** Many of one shape; a tree's pieces also say which tree they belong to. */
     const scattered = (geometry, some, kind) => {
       const mesh = new THREE.InstancedMesh(geometry, material(kind), some.length);
       some.forEach(([matrix, color], i) => { mesh.setMatrixAt(i, matrix); mesh.setColorAt(i, color); });
+      if (some[0][2]) geometry.setAttribute("stem", new THREE.InstancedBufferAttribute(Float32Array.from(some.flatMap(([, , stem]) => stem)), 4));
       mesh.frustumCulled = false;
       this.group.add(mesh);
       return mesh;
@@ -169,30 +171,31 @@ export class Planting {
 
     // three oaks grown once and turned to look like many
     const grown = [0, 1, 2].map((i) => oak(58, 1.12, 51 + i * 40)), stands = grown.map(() => []), foliage = [], random = seeded(77);
-    const needles = (kind, matrix, light) => foliage.push([kind, matrix, tint(LEAVES[kind].tones, random, light)]);
+    const needles = (kind, matrix, light, stem) => foliage.push([kind, matrix, tint(LEAVES[kind].tones, random, light), stem]);
     trees.forEach(({ kind, x, z, r, high }, i) => {
-      const foot = v3(x * FT, heightAt(x * FT, z * FT), z * FT);
+      const foot = v3(x * FT, heightAt(x * FT, z * FT), z * FT), stem = [...foot, high];
       if (kind === "oak") {
         const matrix = new THREE.Matrix4().compose(foot, new THREE.Quaternion().setFromAxisAngle(UP, i * 2.1), v3((r / 13.4), high / 58, r / 13.4)), { wood, tips } = grown[i % 3];
-        stands[i % 3].push([matrix, linear(0xffffff).multiplyScalar(0.92 + 0.16 * random())]);
+        stands[i % 3].push([matrix, linear(0xffffff).multiplyScalar(0.92 + 0.16 * random()), stem]);
         this.shading.push(wood.clone().applyMatrix4(matrix));
-        if (!winter) for (const tip of tips) if (random() < (month === 10 ? 0.35 : 1) * 0.62) foliage.push(["oak", pose(tip.clone().applyMatrix4(matrix), v3(random() - 0.5, 0.9, random() - 0.5).normalize(), random() * 6, 1.6 + 1.1 * random()), tint(turning ? LEAVES.oak.fall : LEAVES.oak.tones, random, 0.75 + 0.35 * random())]);
+        if (!winter) for (const tip of tips) if (random() < (month === 10 ? 0.35 : 1) * 0.62) foliage.push(["oak", pose(tip.clone().applyMatrix4(matrix), v3(random() - 0.5, 0.9, random() - 0.5).normalize(), random() * 6, 1.6 + 1.1 * random()), tint(turning ? LEAVES.oak.fall : LEAVES.oak.tones, random, 0.75 + 0.35 * random()), stem]);
         return;
       }
       const trunk = stick([0, 0.3, 0.6, 1].map((t) => foot.clone().add(v3(0.4 * Math.sin(t * 3), t * high * 0.94 - 0.6 * +!t, 0.3 * t))), (r * FT) * 1.1, 0.08, 9, linear(0x5d5046)), wide = kind === "hemlock" ? 0.2 * high : 0.3 * high;
       this.shading.push(trunk);
-      stands.push([[new THREE.Matrix4(), linear(0xffffff)], trunk]);
+      stands.push([[new THREE.Matrix4(), linear(0xffffff), stem], trunk]);
       for (let k = 0; k < (kind === "hemlock" ? 1500 : 1300); k++) {
         const t = random() ** 0.8, y = kind === "hemlock" ? 0.12 + 0.88 * t : 0.26 + 0.74 * t, across = kind === "hemlock" ? wide * (1 - y) ** 0.8 * 1.1 + 0.4 : wide * Math.sqrt(Math.max(0, 1 - ((y - 0.52) / 0.5) ** 2)), a = random() * 6.283, s = Math.sqrt(0.12 + 0.88 * random()), at = foot.clone().add(v3(Math.cos(a) * across * s, y * high - (kind === "hemlock" ? 0.25 * across * s : 0), Math.sin(a) * across * s));
-        needles(kind, pose(at, v3(Math.cos(a) * 0.8, 0.6, Math.sin(a) * 0.8).normalize(), random() * 6, 1 + 0.6 * random()), 0.4 + 0.6 * s * (0.6 + 0.4 * y));
+        needles(kind, pose(at, v3(Math.cos(a) * 0.8, 0.6, Math.sin(a) * 0.8).normalize(), random() * 6, 1 + 0.6 * random()), 0.4 + 0.6 * s * (0.6 + 0.4 * y), stem);
       }
     });
     stands.forEach((some, i) => { if (!some.length) return; if (grown[i]) scattered(grown[i].wood, some, "tree"); else scattered(some[1], [some[0]], "tree"); });
-    // a leafy crown shades in clumps, one for each few sprigs
-    foliage.forEach(([kind, matrix], i) => { if (i % 5 === 0) this.shading.push(new THREE.OctahedronGeometry(kind === "oak" ? 0.62 : 0.8).applyMatrix4(matrix)); });
-    for (const kind of new Set(foliage.map(([k]) => k))) scattered(sprig(LEAVES[kind], 91), foliage.filter(([k]) => k === kind).map(([, ...rest]) => rest), "canopy");
+    this.crowns = [...new Set(foliage.map(([k]) => k))].map((kind) => scattered(sprig(LEAVES[kind], 91), foliage.filter(([k]) => k === kind).map(([, ...rest]) => rest), "canopy"));
   }
 
-  /** What of the plants stops the sun, as one shape. */
-  casters() { return mergeGeometries(this.shading.map((g) => { const own = new THREE.BufferGeometry(); own.setAttribute("position", (g.index ? g.toNonIndexed() : g).attributes.position); return own; })); }
+  /** What of the plants stops the sun: the trunks and bushes as one shape, and every sprig of the trees' crowns. */
+  casters(material) {
+    const crowns = this.crowns.map(({ geometry, instanceMatrix, count }) => Object.assign(new THREE.InstancedMesh(geometry, material, count), { instanceMatrix, frustumCulled: false }));
+    return [new THREE.Mesh(mergeGeometries(this.shading.map((g) => { const own = new THREE.BufferGeometry(); own.setAttribute("position", (g.index ? g.toNonIndexed() : g).attributes.position); return own; })), material), ...crowns];
+  }
 }

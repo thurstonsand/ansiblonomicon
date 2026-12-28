@@ -8,19 +8,20 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 
 ## Making it
 
-| Step                                     | Command                                | Writes                                                        |
-| ---------------------------------------- | -------------------------------------- | ------------------------------------------------------------- |
-| Measure the plans, light the plain rooms | `HA_TOKEN=… node bake.mjs`             | `model/house-before.json`, `dist/light.bin`, `dist/yard.json` |
-| Apply what the scan and photos corrected | `node patch-house.mjs`                 | `dist/house.json`, the lamps in `dist/light.bin`              |
-| Build the ceiling fan parts              | `tools/bpy/bin/python model/fan.py`    | `dist/fan.glb`                                                |
-| Build the Christmas tree                 | `tools/bpy/bin/python model/tree.py`   | `dist/tree/`                                                  |
-| Draft of a room, about 35 s              | `sh bake-remote.sh ROOM 1024 48 --few` | `dist/ROOM/`, two sun positions                               |
-| Final bake, about 10 min                 | `sh bake-remote.sh ROOM 1536 1024`     | `dist/ROOM/`, 57 sun positions                                |
-| Pack what the page fetches               | `node pack.mjs`                        | `dist/packed/`                                                |
-| Bundle the page                          | `sh build.sh`                          | `dist/index.html` and the scripts it names                    |
-| Serve it                                 | `PORT=… ./serve.sh`                    |                                                               |
+| Step                                     | Command                                | Writes                                           |
+| ---------------------------------------- | -------------------------------------- | ------------------------------------------------ |
+| Measure the plans, light the plain rooms | `HA_TOKEN=… node bake.mjs`             | `model/house-before.json`, `dist/light.bin`      |
+| Measure the land round the house         | `node bake-yard.mjs`                   | `dist/yard.json`                                 |
+| Apply what the scan and photos corrected | `node patch-house.mjs`                 | `dist/house.json`, the lamps in `dist/light.bin` |
+| Build the ceiling fan parts              | `tools/bpy/bin/python model/fan.py`    | `dist/fan.glb`                                   |
+| Build the Christmas tree                 | `tools/bpy/bin/python model/tree.py`   | `dist/tree/`                                     |
+| Draft of a room, about 35 s              | `sh bake-remote.sh ROOM 1024 48 --few` | `dist/ROOM/`, two sun positions                  |
+| Final bake, about 10 min                 | `sh bake-remote.sh ROOM 1536 1024`     | `dist/ROOM/`, 57 sun positions                   |
+| Pack what the page fetches               | `node pack.mjs`                        | `dist/packed/`                                   |
+| Bundle the page                          | `sh build.sh`                          | `dist/index.html` and the scripts it names       |
+| Serve it                                 | `PORT=… ./serve.sh`                    |                                                  |
 
-`bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout, sharing the Python in `~/scratch/atlas-bake/venv`. Full bakes take turns; drafts do not wait. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
+`bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout, sharing the Python in `~/scratch/atlas-bake/venv`. Full bakes take turns; drafts do not wait. Run `bake-yard.mjs` again after any change to a height or outline in `rooms/front_yard.mjs`. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
 
 When pod153 already has a queue, `bake-colab.sh` bakes a room on a Google Colab GPU with the same arguments. Colab time is limited, so pod153 comes first.
 

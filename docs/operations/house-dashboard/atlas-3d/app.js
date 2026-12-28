@@ -132,8 +132,7 @@ function shade(f) {
   }
 }
 shade(floors.main);
-const planted = yard.planting.casters();
-for (const to of [casting, roomCasting]) to.add(new THREE.Mesh(planted, caster));
+for (const to of [casting, roomCasting]) to.add(...yard.planting.casters(caster));
 let dressed = null; // the modeled room drawn in full
 function cast(target, scene, matrix, center, half, direction) {
   const eye = new THREE.OrthographicCamera(-half, half, half, -half, 10, 290);

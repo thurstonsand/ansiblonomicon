@@ -4,11 +4,14 @@ import { SUNLIGHT } from "./house.js";
 import { Planting, wood } from "./planting.js";
 
 const vertexShader = `
-attribute vec3 color; uniform float foot; varying vec3 vColor, vWorld, vN; varying float vPainted, vFoot;
+attribute vec3 color; varying vec3 vColor, vWorld, vN; varying float vPainted;
+#ifdef TREE
+attribute vec4 stem; uniform vec3 target; varying float vAbove, vHides; // stem: where the tree this belongs to stands, and how tall it is
+#endif
 void main() {
   vec4 p = vec4(position, 1.0); vec3 n = normal;
   #ifdef USE_INSTANCING
-    p = instanceMatrix * p; n = mat3(instanceMatrix) * n; vFoot = foot;
+    p = instanceMatrix * p; n = mat3(instanceMatrix) * n;
   #endif
   vColor = color; vN = n;
   #ifdef USE_INSTANCING_COLOR
@@ -16,6 +19,13 @@ void main() {
   #endif
   vPainted = step(color.r, -0.5);
   p = modelMatrix * p; vWorld = p.xyz; gl_Position = projectionMatrix * viewMatrix * p;
+  #ifdef TREE // how much of what the viewer looks at the whole tree hides, so that it goes as one
+    vec3 way = target - cameraPosition; float far = length(way); way /= far; vAbove = p.y - stem.y; vHides = 0.0;
+    for (float k = 0.0; k < 1.01; k += 0.2) {
+      vec3 to = stem.xyz + vec3(0.0, stem.w * k, 0.0) - cameraPosition; float t = dot(to, way), off = max(0.0, length(to - way * t) - 0.2 * k * stem.w);
+      vHides = max(vHides, (1.0 - smoothstep(far - 6.0, far - 4.0, t)) * (1.0 - smoothstep(0.98, 1.02, off / max(t, 1.0) / min(0.42, 34.0 / far))));
+    }
+  #endif
 }`;
 /** What the land is covered with at a place, in feet: leaves, bark mulch and grass where the lot is his, each drawn from what lies on it, and the painted picture everywhere else. The front yard's modeled ground uses it too. */
 export const GROUND = `
@@ -55,16 +65,19 @@ const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
 ${GROUND}
-uniform vec3 target; uniform sampler2DArray maps; uniform vec4 grid; uniform float dayLayer, opacity, dim, reach; uniform vec2 center;
-varying vec3 vColor, vWorld, vN; varying float vPainted, vFoot;
+uniform sampler2DArray maps; uniform vec4 grid; uniform float dayLayer, opacity, dim, reach; uniform vec2 center;
+varying vec3 vColor, vWorld, vN; varying float vPainted;
+#ifdef TREE
+varying float vAbove, vHides;
+#endif
 void main() {
   vec3 n = normalize(vN), albedo = vColor; float ao = 1.0;
-  #ifdef TREE // a tree between the viewer and what they look at is cut off above a man's height, like a wall
-    vec3 way = target - cameraPosition, to = vWorld - cameraPosition; float far = length(way), t = dot(to, way / far), off = length(to - way / far * t);
-    if ((1.0 - smoothstep(far - 12.0, far + 6.0, t)) * (1.0 - smoothstep(0.38, 0.52, off / max(t, 1.0))) * smoothstep(vFoot + 4.0, vFoot + 11.0, vWorld.y) > 0.98 * toss(floor(gl_FragCoord.xy)) + 0.01) discard;
+  #ifdef TREE // a tree between the viewer and what they look at is cut off low, like a wall
+    if (vAbove > 2.6 && vHides > 0.98 * toss(floor(gl_FragCoord.xy)) + 0.01) discard;
   #endif
   #ifdef BARK
-    float turn = atan(n.z, n.x) * 5.0; albedo *= 0.62 + 0.75 * drift(vec2(turn * 1.7, vWorld.y * 0.9) + 0.8 * drift(vec2(turn, vWorld.y * 2.0))) * mix(1.0, 0.6 + 0.8 * drift(vec2(turn * 5.0, vWorld.y * 5.0)), clamp(1.5 - 9.0 * fwidth(vWorld.y), 0.0, 1.0));
+    if (!gl_FrontFacing) { n = vec3(0.0, 1.0, 0.0); albedo = vec3(0.30, 0.21, 0.13); } // the cut end
+    else { float turn = atan(n.z, n.x) * 5.0; albedo *= 0.62 + 0.75 * drift(vec2(turn * 1.7, vWorld.y * 0.9) + 0.8 * drift(vec2(turn, vWorld.y * 2.0))) * mix(1.0, 0.6 + 0.8 * drift(vec2(turn * 5.0, vWorld.y * 5.0)), clamp(1.5 - 9.0 * fwidth(vWorld.y), 0.0, 1.0)); }
   #endif
   if (vPainted > 0.5) {
     vec2 uv = (vWorld.xz - grid.xy) / grid.zw;
@@ -123,8 +136,8 @@ export class Yard {
     /** What the front yard's own ground needs to be drawn like the rest. */
     const { near } = data, summer = [0, 0, 0.15, 0.6, 0.9, 1, 1, 1, 0.85, 0.5, 0.15, 0][month], leaves = [0.9, 0.8, 0.6, 0.3, 0.1, 0, 0, 0, 0.1, 0.55, 1, 1][month];
     this.cover = { paint: this.uniforms.paint, extent: this.uniforms.extent, coverAll: { value: null }, coverNear: { value: null }, nearBox: { value: new THREE.Vector4(near.x, near.z, near.w - 1, near.d - 1) }, season: { value: new THREE.Vector2(leaves, summer) } };
-    Object.assign(this.uniforms, this.cover, { target: { value: new THREE.Vector3() }, foot: { value: -2 } });
-    const surface = (defines = {}) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, defines, transparent: true, premultipliedAlpha: true, side: defines.LEAF ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }), material = surface();
+    Object.assign(this.uniforms, this.cover, { target: { value: new THREE.Vector3() } });
+    const surface = (defines = {}) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, defines, transparent: true, premultipliedAlpha: true, side: defines.LEAF || defines.TREE ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }), material = surface();
     const trees = this.scatter();
     this.uniforms.paint.value = this.paint(trees);
     this.cover.coverAll.value = this.covered(data.x, data.z, data.size, data.size, 512);
@@ -149,6 +162,7 @@ export class Yard {
       for (const [geometry, drawn] of [[bark, kinds.tree], [leaves, kinds.canopy]]) if (geometry) {
         const mesh = new THREE.InstancedMesh(geometry, drawn, some.length);
         some.forEach((t, i) => mesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(t.x, this.heightAt(t.x, t.z) - 0.3, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.turn), new THREE.Vector3(t.h * t.wide, t.h, t.h * t.wide))));
+        mesh.geometry.setAttribute("stem", new THREE.InstancedBufferAttribute(Float32Array.from(some.flatMap((t) => [t.x, this.heightAt(t.x, t.z), t.z, t.h])), 4));
         mesh.frustumCulled = false;
         this.group.add(mesh);
       }

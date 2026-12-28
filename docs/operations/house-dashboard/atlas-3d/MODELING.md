@@ -84,6 +84,19 @@ Repeat an entry with another `x` and `y` for each further fixture on the same sw
 - **Neighbors' faces**: it draws the outside of the living room, the kitchen and the porch's end wall. Pieces the porch also draws are grown a hair by `swelled`, so the two never flicker.
 - **Lights to replace**: `FLOODLIGHTS` and `LANTERN` at the top of the model say where they stand.
 
+## The front yard
+
+What light can be baked on is a place like the rooms: `rooms/front_yard.mjs` and `model/front_yard.py` hold the ground, paving, porch, fence, mailbox and the outside of the front walls. What grows is drawn by the page: `planting.js` makes the plants and trees in the shape of the month, from the lists in the same room file, and `yard.js` draws the land beyond.
+
+- **Slabs marked `open`** can be tapped, named and framed, but the house gives them no floor, walls or ceiling. `framed: false` leaves one out of the opening view.
+- **`GROUNDS`** has the page show and hide the place with the yard. Its ground, paving, fence and mailbox stay when a room opens; what stands on the porch goes.
+- **Heights**: `bake-yard.mjs` lays a foot-by-foot grid through the measured `spots`. The model, the plants, the rain and the land beyond all read it, so nothing floats or sinks.
+- **Ground**: `GROUND` in `yard.js` draws leaves, mulch and grass on the modeled ground and the land alike, by month. Finishes 40 to 47 in `pack.mjs` get wet and gather snow, except under the eaves at the door.
+- **Outside walls**: siding, trim, windows and gables hang on their wall and go down with it. They stand two inches clear of the plain house, which would otherwise show through.
+- **The garage door's outer face** is one of the place's own `moves()` and follows the garage's door.
+- **Trees**: one that stands between the viewer and the house is cut off low, whole tree at a time. It keeps its shadow.
+- **Lights to replace**: `lanterns` in the room file says where the two at the door stand.
+
 ## Two storeys, front doors and robots
 
 `model/foyer.py`, `rooms/foyer.mjs` and `rooms/landing.mjs` use all of these.
