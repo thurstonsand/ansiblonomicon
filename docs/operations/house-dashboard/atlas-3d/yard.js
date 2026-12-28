@@ -32,7 +32,7 @@ void main() {
   vec3 lit = skyColor * (0.7 + 0.3 * n.y) * ao + sunColor * max(dot(n, sunDir), 0.0) * sunlight(vWorld, n);
   vec3 c = 1.0 - exp(-albedo * lit * dim * 1.35);
   float d = length(vWorld.xz - center);
-  gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity * (1.0 - smoothstep(reach * 0.62, reach, d)));
+  float a = opacity * (1.0 - smoothstep(reach * 0.62, reach, d)); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)) * a, a);
 }`;
 
 /** How far from the house the yard shows, in feet, and the point it is measured from. */
@@ -65,7 +65,7 @@ export class Yard {
     this.uniforms = {
       paint: { value: null }, opacity: { value: 1 }, dim: { value: 1 }, reach: { value: REACH }, center: { value: CENTER }, extent: { value: new THREE.Vector4(data.x, data.z, data.size, data.size) },
     };
-    const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true });
+    const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, transparent: true, premultipliedAlpha: true });
     const trees = this.scatter();
     this.uniforms.paint.value = this.paint(trees);
 

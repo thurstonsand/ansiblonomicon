@@ -3,12 +3,6 @@ import { MeshoptDecoder } from "meshoptimizer/decoder";
 
 const READ = { place: Uint16Array, i16: Int16Array, u16: Uint16Array, f16: Float16Array, u8: Uint8Array, f32: Float32Array };
 const kinds = {
-  /** Rows stored as their difference from the row above. */
-  light(buffer, row) {
-    const data = new Uint8Array(buffer);
-    for (let i = row; i < data.length; i++) data[i] += data[i - row];
-    return [data, [buffer]];
-  },
   mesh(buffer) {
     const length = new DataView(buffer).getUint32(0, true), parts = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))), blocks = new Uint8Array(buffer, 4 + length), moved = [];
     const read = ({ from, length, count, stride, mode }) => { const out = new Uint8Array(count * stride); MeshoptDecoder.decodeGltfBuffer(out, count, stride, blocks.subarray(from, from + length), mode); return out.buffer; };
@@ -34,7 +28,8 @@ const kinds = {
     return [{ width, height, data }, [data.buffer]];
   },
 };
-onmessage = async ({ data: { id, kind, buffer, row } }) => {
-  try { await MeshoptDecoder.ready; const [result, moved] = await kinds[kind](buffer, row); postMessage({ id, result }, moved); }
+onmessage = async ({ data: { id, kind, buffer } }) => {
+  try { await MeshoptDecoder.ready; const [result, moved] = await kinds[kind](buffer); postMessage({ id, result }, moved); }
   catch (error) { postMessage({ id, error }); }
 };
+setInterval(() => {}, 100); // Safari can let a worker with nothing to do sleep through a message for a second

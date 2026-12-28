@@ -54,7 +54,21 @@ A phone closes a page that holds about 1.5 GB, so the page fetches and keeps onl
 
 A repeat visit asks the network for nothing before it draws: the files are kept, and the page starts from the last weather it saw and corrects it a moment later. Home Assistant lets browsers keep what is in `/local`, but its iPhone app has no service worker. The preview's portal forbids keeping anything, so there `sw.js` keeps the page and its files instead; it belongs to the preview only. After a new build it reloads the page once.
 
-Judge speed in WebKit, not Chromium. Safari compiles a shader when something is first drawn with it, up to half a second each, so `warm()` in `app.js` draws once with each while nobody is touching the page. Safari keeps them for later visits. Every visit to the preview adds how long the house took to appear to `bench.log`.
+Judge speed in WebKit, not Chromium. Safari compiles a shader when something is first drawn with it, up to half a second each, so `warm()` in `app.js` draws once with each while nobody is touching the page. Safari keeps them for later visits. Safari can also let a worker with nothing to do sleep through a message for a second, which is why `unpack.js` keeps a timer going and light layers are undone on the page itself.
+
+Everything that can fade is a see-through material, but `settle` in `app.js` draws what stands whole without blending, nearest first, so the graphics card works out only the surface in front. That is the largest single saving in a frame. A material that is see-through even at full opacity needs `userData.sheer`.
+
+Once the page is idle it fetches what each room needs to open, so opening one waits for nothing but the graphics card.
+
+### Watching how it runs
+
+`meter.js` counts every frame the screen could have shown, by view, room and time of day, and notes hitches with what the page was doing, taps and how long the answer took, rooms that popped in after the camera stopped, late light, retries, new shaders, errors and lost 3D views. It sends them to the server every 20 seconds and when the page is left; `server.mjs` keeps a file a day in `metrics/` for a month. `node tools/perf.mjs [DAYS] [BUILD …]` sums them up by build and device.
+
+`?bench` is the one link that runs the whole set on the device that opens it: twelve views by day and night, each timed and orbited. `PORT=… sh capture/webkit.sh` runs it in WebKit on pod153. `open`, `hop` and `ablate` in its place time each room's opening, count labels that jump while the view turns, and time a frame with one part taken away at a time.
+
+## Interfaces to choose from
+
+`?ui` lays a chooser over the house for four interfaces in `ui.js`: `quiet`, `dock`, `center` and `lens`. In all of them labels are pinned to their place on the house, what shows is decided only once the view rests, and nothing glides. Without `?ui` the page is as before.
 
 ## Lights that show several colors
 
@@ -118,8 +132,6 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 `node capture/shot.mjs shots ./walk.mjs` films a walk through four rooms and once round the living room, 30 frames a second.
 
 `STYLE=cards node capture/shot.mjs shots ./film.mjs` films a finger using that style, 60 frames a second. It steps the page's clock frame by frame, so it shows the motion as designed and never drops a frame (`CLOSE=1` films only the grabs and ticks); only `smooth.mjs` and `?bench` say how a device keeps up.
-
-`?bench` on the page measures frame rate, and how long rooms take to open, on the device that opens it.
 
 ## Trying a pendant
 

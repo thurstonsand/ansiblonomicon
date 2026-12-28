@@ -6,11 +6,9 @@ import { TREE } from "./tree.js";
 import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SCREENED, SUNLIGHT, paint } from "./house.js";
 
 const MAX = MAX_LIGHTS, ZONED = 4, MIRRORS = 4;
-const plainVertex = `
+const vertexShader = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
-MOVING
 void main() {
-  LIT
   albedo = tint; finish = gloss;
   vec4 p = modelMatrix * vec4(position, 1.0);
   vUv = uv; vNormal = mat3(modelMatrix) * normal; vPos = p.xyz - place; vWorld = vPos + vec3(0.0, storey, 0.0); vEye = cameraPosition - p.xyz;
@@ -30,7 +28,7 @@ float topAt(vec3 at, bool hung) {
 }`;
 /** Reads the room's traced light at a place in its light map: the sky with what the sun bounces, and each lamp. */
 const TRACED = `
-uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float indoors, fill, aoScale, skyScale; uniform int count, baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform vec2 slots[${LAYERS}], zoneSlots[${ZONED}]; // where in the arrays each layer is, and how far it has faded in since it arrived
+uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float indoors, fill, aoScale, skyScale; uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform vec2 slots[${LAYERS}], zoneSlots[${ZONED}]; // where in the arrays each layer is, and how far it has faded in since it arrived
 float stored(vec2 uv, int i) { vec2 s = slots[i]; if (s.y <= 0.0) return 0.0; float v = texture(light, vec3(uv, s.x)).r; return v * v * s.y; }
 #ifdef MOVES
 // a layer traced again with the door open is its \`twin\`; \`shade\` lists the layers that say what each parked car leaves of the ambient, the sky, the sky with the door open, and the lamps
@@ -54,7 +52,7 @@ vec3 daylight(vec2 uv) {
   float ao = layer(uv, 0) * aoScale;
   return vec3(0.034, 0.038, 0.045) * ao * fill + skyColor * indoors * fill * (0.16 * ao + layer(uv, 1) * skyScale * 2.1) + sunColor * indoors * texture(bounce, uv).rgb;
 }
-vec3 lamplight(vec2 uv, int i) { return baked[i] < 0 ? vec3(0.0) : (zoned[i] < 0 ? lightColor[i] : blend(uv, zoned[i])) * layer(uv, baked[i]) * bakedScale[i]
+vec3 lamplight(vec2 uv, int i) { return (zoned[i] < 0 ? lightColor[i] : blend(uv, zoned[i])) * layer(uv, baked[i]) * bakedScale[i]
 #ifdef MOVES
   * (twin[baked[i]] >= 0 ? left(uv, 3) : 1.0)
 #endif
@@ -62,41 +60,39 @@ vec3 lamplight(vec2 uv, int i) { return baked[i] < 0 ? vec3(0.0) : (zoned[i] < 0
 /** What a polished surface sees: the box of the room round it, each side as bright as it is lit now, with its windows, the open door and the opener's lamps. */
 const POLISH = `
 #if defined(MOVES) && !defined(BARE)
-uniform vec3 boxLow, boxHigh, lampColor; flat varying vec3 probed[6];
+uniform vec3 boxLow, boxHigh, lampColor; uniform sampler2D probes;
+vec3 probed(int side) { return texelFetch(probes, ivec2(side, 0), 0).rgb; }
 float within(vec2 p, vec4 r, float soft) { vec2 d = max(r.xy - p, p - r.zw); return 1.0 - smoothstep(-soft, soft, max(d.x, d.y)); }
 vec3 mirrored(vec3 at, vec3 way) {
   vec3 far = max((boxLow - at) / way, (boxHigh - at) / way); float t = min(far.x, min(far.y, far.z)); vec3 hit = at + way * t;
   vec3 day = skyColor * indoors * fill * 2.1;
   if (t == far.y) {
-    if (way.y < 0.0) return probed[0] * 0.40;
+    if (way.y < 0.0) return probed(0) * 0.40;
     float lamp = max(within(hit.xz, vec4(462.0, 612.0, 478.0, 621.0), 1.5), within(hit.xz, vec4(462.0, 631.0, 478.0, 640.0), 1.5));
-    return probed[1] * 0.74 + lampColor * lamp * 9.0;
+    return probed(1) * 0.74 + lampColor * lamp * 9.0;
   }
   if (t == far.x && way.x < 0.0) {
-    vec3 door = probed[2] * 0.72; float foot = boxLow.y + ajar * 83.0, z = hit.z, panes = 0.0;
+    vec3 door = probed(2) * 0.72; float foot = boxLow.y + ajar * 83.0, z = hit.z, panes = 0.0;
     vec4 a = vec4(537.0, 582.0, 634.0, 681.0), b = vec4(572.0, 618.0, 670.0, 715.0);
     for (int i = 0; i < 4; i++) panes = max(panes, within(vec2(z, hit.y - ajar * 83.0), vec4(a[i], 61.0, b[i], 71.6), 0.5));
     door = mix(door, day, panes * 0.8);
     vec3 yard = mix(day * 0.32 + sunColor * indoors * 0.12, day, smoothstep(14.0, 60.0, hit.y));
     return mix(door, yard, within(vec2(z, hit.y), vec4(531.0, boxLow.y - 9.0, 722.0, min(foot, 76.6)), 0.6));
   }
-  if (t == far.x) return probed[3] * 0.72;
-  if (way.z < 0.0) return probed[4] * 0.72;
+  if (t == far.x) return probed(3) * 0.72;
+  if (way.z < 0.0) return probed(4) * 0.72;
   float panes = max(within(hit.xy, vec4(372.0, 12.0, 410.0, 79.0), 5.0), within(hit.xy, vec4(552.6, 12.0, 591.0, 79.0), 5.0)); // their shutters as one soft light: slats mirrored in a curved panel look like hatching
-  return mix(probed[5] * 0.72, day * 0.29, panes);
+  return mix(probed(5) * 0.72, day * 0.29, panes);
 }
 float fresnel(float facing, float square) { return square + (1.0 - square) * pow(1.0 - facing, 5.0); }
 #endif`;
-/** Rooms where things move read how brightly each side of them is lit once a corner, for what is polished to show. */
-const moving = (shader) => shader.replace("MOVING", `
-#if defined(MOVES) && !defined(BARE)
-uniform vec3 skyColor, sunColor; uniform vec2 probes[6]; flat varying vec3 probed[6];
+/** How brightly each side of a room where things move is lit, a pixel for each, for what is polished to show. */
+const PROBE = {
+  vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
+  fragmentShader: `precision highp float; precision highp sampler2DArray; uniform vec3 skyColor, sunColor; uniform vec2 spots[6];
 ${TRACED}
-#endif`).replace("LIT", `
-#if defined(MOVES) && !defined(BARE)
-  for (int p = 0; p < 6; p++) { probed[p] = daylight(probes[p]); for (int i = 0; i < ${MAX}; i++) { if (i >= count) break; probed[p] += lamplight(probes[p], i); } }
-#endif`);
-const vertexShader = moving(plainVertex);
+void main() { vec2 at = spots[int(gl_FragCoord.x)]; vec3 sum = daylight(at); for (int i = 0; i < ${MAX}; i++) { if (i >= lamps) break; sum += lamplight(at, on[i]); } gl_FragColor = vec4(sum, 1.0); }`,
+};
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
@@ -332,15 +328,15 @@ void main() {
   else if (finish.x > 1.5) base = rug(at.xz);
   else if (finish.x > 0.5) base = planks(albedo, laid(vPos.xz));
   vec3 sheen = vec3(0.0);
-  float sun = max(dot(n, sunDir), 0.0) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
+  float sun = dot(n, sunDir) <= 0.0 || sunColor.r < 0.002 ? 0.0 : dot(n, sunDir) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
   vec3 lit = sunColor * sun * (sun > 0.0 ? stained(at) * screened(vWorld) : vec3(1.0));
 #ifdef BARE
   lit += vTraced;
 #else
   lit += daylight(vUv);
-  for (int i = 0; i < ${MAX}; i++) {
-    if (i >= count) break;
-    if (baked[i] < 0) continue;
+  for (int one = 0; one < ${MAX}; one++) {
+    if (one >= lamps) break;
+    int i = on[one];
     vec3 e = lamplight(vUv, i);
     lit += e;
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
@@ -363,7 +359,7 @@ const BARE = {
   defines: { BARE: 1 }, transparent: true,
   vertexShader: vertexShader.replace("void main() {", `attribute vec4 near, far, share; uniform vec3 skyColor, sunColor; varying vec3 vTraced;
 ${TRACED}
-vec3 traced(vec2 uv) { vec3 sum = daylight(uv); for (int i = 0; i < ${MAX}; i++) { if (i >= count) break; sum += lamplight(uv, i); } return sum; }
+vec3 traced(vec2 uv) { vec3 sum = daylight(uv); for (int i = 0; i < ${MAX}; i++) { if (i >= lamps) break; sum += lamplight(uv, on[i]); } return sum; }
 void main() {
   vTraced = traced(near.xy) * share.x + traced(near.zw) * share.y + traced(far.xy) * share.z + traced(far.zw) * share.w;`).replace("vUv = uv;", "vUv = vec2(0.0);"),
   fragmentShader,
@@ -372,7 +368,7 @@ void main() {
 const glassFragment = `
 precision highp float;
 uniform float fill, indoors, opacity, dim; uniform vec3 skyColor, sunColor, sunDir; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane;
-uniform int count, baked[${MAX}], zoned[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}], zoneColor[${ZONED * 5}];
+uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}], zoneColor[${ZONED * 5}];
 varying vec3 vPos, vNormal, vEye, albedo, finish;
 ${CUTAWAY}${SCREENED}
 #ifdef MOVES
@@ -389,9 +385,9 @@ vec3 crystal(vec3 n, vec3 eye) {
     for (int k = 0; k < 3; k++) {
       vec3 way = f == 0 ? reflect(-eye, m) : refract(-eye, m, 1.0 / (1.47 + 0.05 * float(k)));
       float seen = 0.9 * skyColor[k] * indoors * fill * smoothstep(0.55, 0.95, abs(sin(dot(way, vec3(5.0, 3.0, 7.0))))) + 0.25 * sunColor[k] * pow(max(dot(way, sunDir), 0.0), 12.0);
-      for (int i = 0; i < ${MAX}; i++) {
-        if (i >= count) break;
-        if (baked[i] < 0) continue;
+      for (int one = 0; one < ${MAX}; one++) {
+        if (one >= lamps) break;
+        int i = on[one];
         vec3 d = lightPos[i] - vPos; float r2 = dot(d, d), aim = max(dot(way, d / sqrt(r2)), 0.0);
         seen += lightColor[i][k] * (5.5 * pow(abs(sin(dot(way, vec3(5.0, 3.0, 7.0)))), 9.0) + 3.0 * pow(aim, 6.0) + 40.0 * pow(aim, 60.0)) / (0.9 + r2);
       }
@@ -412,9 +408,9 @@ void main() {
     feather = 1.0 + (0.42 * cos(6.28318 * line) * (1.0 - seam) + 0.4 * seam) * clamp(1.5 - 2.2 * fwidth(acos(clamp(n.y, -1.0, 1.0)) / 0.062), 0.0, 1.0);
   }
   float rim = pow(1.0 - dot(n, eye), 3.0);
-  for (int i = 0; i < ${MAX}; i++) {
-    if (i >= count) break;
-    if (baked[i] < 0) continue;
+  for (int one = 0; one < ${MAX}; one++) {
+    if (one >= lamps) break;
+    int i = on[one];
     vec3 d = lightPos[i] - vPos; lamp += lightColor[i] * 5.0 / (dot(d, d) + 5.0); within += (zoned[i] < 0 ? lightColor[i] : zoneColor[zoned[i] * 5 + int(clamp(0.5 - d.x / 5.9, 0.0, 1.0) * 4.0 + 0.5)]) * step(dot(d.xz, d.xz), 10.5); // each globe on a string about six feet long has its own zone's color
     spark += lightColor[i] * pow(max(dot(n, normalize(normalize(d) + eye)), 0.0), 60.0) * 4.0 / (dot(d, d) + 5.0);
   }
@@ -434,7 +430,7 @@ void main() {
 #ifdef MOVES
   } else if (finish.z < -0.5) { // a car's window: what it lets through darkened, with the room over it
     float f = fresnel(dot(n, eye), 0.05); a = 1.0 - (1.0 - finish.x) * (1.0 - f);
-    c = (albedo * probed[1] * 0.35 * finish.x + mirrored(at, reflect(-eye, n)) * f) / a;
+    c = (albedo * probed(1) * 0.35 * finish.x + mirrored(at, reflect(-eye, n)) * f) / a;
 #endif
   } else if (finish.z > 1.5) { // a window screen: its threads cover more of the view the more it is seen along, and up close they can be told apart
     vec2 q = (abs(n.x) > 0.5 ? at.zy : at.xy) / 0.5, w = fwidth(q), gap = abs(fract(q) - 0.5) * 2.0, thread = smoothstep(vec2(0.5) - w, vec2(0.8) + w, gap);
@@ -536,6 +532,8 @@ export async function loadRoom(meta, id, room, tree) {
     },
     /** Has the browser keep a lamp's light at hand before it is lit. */
     stash(lamp) { const { index, zones } = layers.get(lamp) ?? {}; if (index !== undefined) for (const name of [meta.full.layers[index], ...(zones ? [meta.full.zones[zones.layer]] : [])]) stash(name); },
+    /** Has the browser keep what opening the room takes, one file after another. */
+    async ready() { const { mesh, layers: files } = meta.full, { bounce } = this.whole ?? new Detail(meta, "full"), sun = this.sun?.sun.some((v) => v > 0) ? bounce.around(this.sun).map(({ cell }) => cell.full) : []; for (const name of [mesh, ...["ao", "sky"].map((id) => files[layers.get(id).index]), ...sun]) await stash(name); },
     /** Gives back what the full version holds, or stops fetching it. */
     release() {
       if (this.shown !== far) throw new Error(`${id} is in use`);
@@ -547,9 +545,10 @@ export async function loadRoom(meta, id, room, tree) {
     },
     /** Keeps the light that is here to what is lit: `count` lights are on. Returns whether any is still fading in. */
     follow(count, dt) {
-      const { baked, lightColor, aired } = this.uniforms, { shown, open } = this;
+      const { lamps, on, baked, lightColor, aired } = this.uniforms, { shown, open } = this;
       this.lit = ["ao", "sky"];
-      for (let i = 0; i < count; i++) { const l = meta.layers[baked.value[i]], { x, y, z } = lightColor.value[i]; if (l && Math.max(x, y, z) > 0.001) this.lit.push(l.id); }
+      lamps.value = 0;
+      for (let i = 0; i < count; i++) { const l = meta.layers[baked.value[i]], { x, y, z } = lightColor.value[i]; if (l && Math.max(x, y, z) > 0.001) { this.lit.push(l.id); on.value[lamps.value++] = i; } }
       shown.reach(this.lit, open);
       if (aired) {
         if (open && !shown.aired && this.sun) shown.bounce.open.aim(this.sun);
@@ -563,15 +562,18 @@ export async function loadRoom(meta, id, room, tree) {
       const slots = (value) => ({ value: Array(MAX).fill(value) }), hung = meta.canvas && layers.get(meta.canvas.light).zones.layer;
       const uniforms = this.uniforms = {
         ...floorUniforms, light: { value: far.light.texture }, slots: { value: far.light.slots }, shares: { value: far.shares.texture }, zoneSlots: { value: far.shares.slots }, bounce: { value: far.bounce.target.texture }, edges: { value: new THREE.Vector4(...meta.edges) }, roof: { value: new THREE.Vector4(...meta.roof) }, sunk: { value: (meta.sunk ?? 0) / 12 }, ridge: { value: meta.roof[4] ?? 0 }, ridgeFrom: { value: meta.roof[5] ?? -1e6 }, crown: { value: meta.crown ?? 5.6 }, canvas: { value: new THREE.Vector4(...(meta.canvas?.box ?? [0, 1, 0, 1])) }, canvasZone: { value: hung ?? -1 }, inFocus, well: { value: new THREE.Vector4((meta.rise ?? 0) / 12, 0, 0, 1) },
-        roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
+        roomShadow: { value: null }, roomShadowMatrix: { value: null }, shadowEase: { value: new THREE.Vector2() }, lamps: { value: 0 }, on: { value: new Int32Array(MAX) }, baked: slots(-1), bakedScale: slots(0), zoned: slots(-1), zoneColor: { value: Array.from({ length: ZONED * 5 }, () => new THREE.Vector3()) }, fill: { value: 1 },
         stain: { value: stain ?? null }, stainBox: { value: new THREE.Vector4(...(meta.stain?.box ?? [0, 0, 0, 0])) }, stainPlane: { value: new THREE.Vector2(...(meta.stain?.plane ?? [0, 0])) },
         aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale },
       };
       const defines = meta.motion ? { MOVES: 1 } : {}, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
       if (meta.motion) {
         const { box: [low, high] } = meta.motion, pads = (make) => Array.from({ length: LAYERS }, (_, i) => make(meta.layers[i]?.id)), index = (id) => layers.get(id)?.index ?? -1, lamp = meta.layers.map((l) => l.id).find((id) => id.startsWith("light.") && !id.includes(":"));
+        const target = new THREE.WebGLRenderTarget(6, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), sides = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...PROBE, defines, uniforms, depthTest: false, depthWrite: false })), eye = new THREE.Camera();
+        sides.frustumCulled = false;
+        this.probe = (renderer) => { renderer.setRenderTarget(target); renderer.render(sides, eye); renderer.setRenderTarget(null); };
         Object.assign(uniforms, {
-          ajar: { value: 0 }, aired: { value: 0 }, parked: { value: new THREE.Vector2() }, bounceOpen: { value: far.bounce.open.target.texture }, probes: { value: far.probes }, boxLow: { value: new THREE.Vector3(...low) }, boxHigh: { value: new THREE.Vector3(...high) }, lampColor: { value: new THREE.Vector3() },
+          ajar: { value: 0 }, aired: { value: 0 }, parked: { value: new THREE.Vector2() }, bounceOpen: { value: far.bounce.open.target.texture }, spots: { value: far.probes }, probes: { value: target.texture }, boxLow: { value: new THREE.Vector3(...low) }, boxHigh: { value: new THREE.Vector3(...high) }, lampColor: { value: new THREE.Vector3() },
           twin: { value: pads((id) => index(`${id}:open`)) }, twinScale: { value: pads((id) => (layers.has(`${id}:open`) ? layers.get(`${id}:open`).scale / layers.get(id).scale : 0)) },
           shade: { value: ["beetle", "tesla"].flatMap((car) => ["ao", "sky", "sky:open", lamp].map((id) => index(`${car}:${id}`))) },
         });

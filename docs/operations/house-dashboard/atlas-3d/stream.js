@@ -1,5 +1,6 @@
 // How the house reaches the graphics card: files are fetched as they are wanted, unpacked beside the page, and handed over a slice per frame so nothing on screen waits for them.
 import * as THREE from "three";
+import { note, timed } from "./meter.js";
 
 const FOLDER = "packed/";
 /* global UNPACK: build.sh puts in the name of the worker's script */
@@ -17,7 +18,7 @@ export const fetched = async (name, as, { signal, priority = "auto" } = {}, trie
     const r = await fetch(FOLDER + name, { signal, priority });
     if (r.ok) return await r[as]();
     throw new Error(`${name}: ${r.status}`);
-  } catch (error) { if (!(error instanceof TypeError) || tries === 1) throw error; }
+  } catch (error) { if (!(error instanceof TypeError) || tries === 1) throw error; note("retry", { name, left: tries }); }
   if (tries < 15) await pause(1000); // a connection that had just closed is no reason to wait
   return fetched(name, as, { signal, priority }, tries - 1);
 };
@@ -37,10 +38,10 @@ export function attach(to, arrived) {
     return helper;
   });
 }
-async function unpacked(kind, name, options, row) {
+async function unpacked(kind, name, options) {
   const buffer = await fetched(name, "arrayBuffer", options), id = ++asked, helper = helpers.reduce((a, b) => (b.busy < a.busy ? b : a));
   helper.busy++;
-  return new Promise((resolve, reject) => { answers.set(id, [resolve, reject]); helper.worker.postMessage({ id, kind, buffer, row }, [buffer]); });
+  return new Promise((resolve, reject) => { answers.set(id, [resolve, reject]); helper.worker.postMessage({ id, kind, buffer }, [buffer]); });
 }
 
 /** A packed mesh file's geometries by name. What only the graphics card reads leaves the page's memory once it is there; `keep` names the kinds the page itself still reads. */
@@ -64,7 +65,8 @@ const jobs = [], SLICE = 1 << 21;
 /** Milliseconds and bytes a frame may spend on it. Until the first picture is up nothing can stutter. */
 export const pace = { ms: Infinity, bytes: Infinity };
 let pumping = false;
-function pump() {
+const pump = () => timed("upload", hand);
+function hand() {
   pumping = false;
   const start = performance.now(), { ms, bytes } = pace; let sent = 0;
   while (jobs.length && performance.now() - start < ms && sent < bytes) {
@@ -94,17 +96,21 @@ export class Layers {
   need(i, options) {
     const l = this.layers[i];
     l.wanted = performance.now();
-    return (l.coming ??= expected(this.bring(i, options).then(() => { l.here = true; })));
+    if (l.coming) return l.coming;
+    const asked = l.wanted, late = pace.ms !== Infinity;
+    return (l.coming = expected(this.bring(i, options).then(() => { l.here = true; const ms = performance.now() - asked; if (late && ms > 250) note("light", { file: this.files[i], ms: Math.round(ms) }); })));
   }
   async bring(i, options) {
-    const { size, channels } = this, row = size * channels, data = await unpacked("light", this.files[i], options, row);
-    const at = await inSteps(this.send(i, data, row), options?.signal);
+    const { size, channels } = this, data = new Uint8Array(await fetched(this.files[i], "arrayBuffer", options));
+    const at = await inSteps(this.send(i, data), options?.signal);
     this.slots[i].set(at, 0);
   }
-  *send(i, data, row) {
-    const { size, channels } = this, at = this.place(i), rows = Math.max(1, Math.floor(SLICE / row)), format = channels === 1 ? gl.RED : gl.RGBA;
+  /** Its rows are stored as their difference from the row above. Undoing that takes a millisecond or two, while Safari can let a worker with nothing to do sleep through a message for a second. */
+  *send(i, data) {
+    const { size, channels } = this, row = size * channels, at = this.place(i), rows = Math.max(1, Math.floor(SLICE / row)), format = channels === 1 ? gl.RED : gl.RGBA;
     for (let y = 0; y < size; y += rows) {
       const n = Math.min(rows, size - y);
+      for (let k = Math.max(y, 1) * row; k < (y + n) * row; k++) data[k] += data[k - row];
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture.sourceTexture);
       tidy(1);
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, y, at, size, n, 1, format, gl.UNSIGNED_BYTE, data, y * row);

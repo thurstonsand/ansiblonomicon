@@ -12,6 +12,8 @@ import yardData from "./dist/yard.json";
 import { attach, expected, fetched, pace, streaming } from "./stream.js";
 import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
+import * as meter from "./meter.js";
+import { chooser, interfaces } from "./ui.js";
 import { EASE, appear } from "./motion.js";
 import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue } from "./scenes.js";
 import { REACH, Yard } from "./yard.js";
@@ -22,6 +24,7 @@ const json = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url
 const renderer = new THREE.WebGLRenderer({ canvas: $("#scene"), antialias: true, alpha: true });
 let dirty = true;
 attach(renderer, () => { dirty = true; });
+meter.begin(renderer.getContext());
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 /** The weather now, kept for the next visit so that one can start from it without waiting. */
 const forecast = async () => { const r = await json("weather.json"); localStorage.setItem("weather", JSON.stringify(r)); return r; };
@@ -74,6 +77,7 @@ set("binary_sensor.basement_door_contact", { state: "off" });
 
 // some devices drop the 3D view, one of them when the doorbell's video starts, and the browser may refuse a new one for a while; the page starts over as soon as it can have one
 renderer.domElement.addEventListener("webglcontextlost", () => {
+  meter.note("lost", { held: Math.round(held() / 1e6) }); meter.send();
   if (porch.stop) sessionStorage.setItem("stills", "1");
   porch.still();
   const again = setInterval(() => { if (document.createElement("canvas").getContext("webgl2")) { clearInterval(again); location.reload(); } }, 2000);
@@ -140,7 +144,8 @@ function cast(target, scene, matrix, center, half, direction) {
   renderer.render(scene, eye);
   renderer.setRenderTarget(null);
 }
-function castShadow(direction) {
+const castShadow = (direction) => meter.timed("shadows", () => castAll(direction));
+function castAll(direction) {
   for (const place of strays) place();
   cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(55, 4, 38), 62, direction);
   if (dressed) {
@@ -187,6 +192,10 @@ const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck").map
 const weather = new Weather((x, z) => yard.heightAt(x, z), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
 scene.add(weather.group);
 let now = null, aiming, dressing;
+/** Everything here can fade, but what stands whole is drawn without blending, nearest first, so the graphics card works out only the surface in front. It more than halves the time a picture takes. `sheer` marks what is see-through even then. */
+const whole = (m) => m.blending === THREE.NoBlending;
+renderer.setTransparentSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || whole(b.material) - whole(a.material) || (whole(a.material) ? a.z - b.z : b.z - a.z) || a.id - b.id);
+const settle = ({ material: m }) => { if (m?.transparent && m.depthWrite && !m.userData.sheer) m.blending = (m.uniforms?.opacity.value ?? m.opacity) > 0.999 ? THREE.NoBlending : THREE.NormalBlending; };
 const LABEL = { sunny: "Sunny", "clear-night": "Clear", partlycloudy: "Partly cloudy", cloudy: "Cloudy", rainy: "Rain", pouring: "Heavy rain", snowy: "Snow", "snowy-rainy": "Sleet", fog: "Fog", lightning: "Lightning", "lightning-rainy": "Thunderstorm", windy: "Windy", "windy-variant": "Windy", hail: "Hail", exceptional: "Severe weather" };
 const unlit = new THREE.Color();
 function applySky() {
@@ -221,7 +230,7 @@ function applySky() {
   dirty = true;
 }
 /** What closed rooms may keep of their full versions, in bytes: enough to go back to the last few at once. */
-const KEEP = 160e6;
+const KEEP = 160e6, held = () => modeled.reduce((sum, m) => sum + m.far.bytes + (m.whole?.bytes ?? 0), 0);
 /** Lets go of the rooms closed longest ago until the rest fit. */
 function spare() {
   let sum = 0;
@@ -230,7 +239,9 @@ function spare() {
 }
 /** The picture as it stands, laid over the scene and faded out, so a change of detail under it does not jump. */
 function veil() {
-  if (tween || STILL || !draws) return;
+  if (!tween && !STILL && draws) meter.timed("snapshot", cover);
+}
+function cover() {
   const c = document.createElement("canvas"), { width, height } = renderer.domElement;
   draw(performance.now() / 1000, 0); // what is drawn can be read only until the browser shows it
   Object.assign(c, { width, height, className: "veil" });
@@ -240,7 +251,7 @@ function veil() {
 }
 /** Draws one modeled room in full and the rest light, each once that version has the current sun and lamps on it. Fetching starts with the tap, so it is under way while the camera moves. */
 async function dress(id) {
-  const turn = (dress.turn = (dress.turn ?? 0) + 1), next = [false, true].flatMap((itself) => modeled.filter((m) => m.room === id && (m.id === id) === itself)); // the room itself after its closet, since the last one dressed gets the fine shadows
+  const turn = (dress.turn = (dress.turn ?? 0) + 1), asked = performance.now(), ready = modeled.some((m) => m.room === id && m.whole), next = [false, true].flatMap((itself) => modeled.filter((m) => m.room === id && (m.id === id) === itself)); // the room itself after its closet, since the last one dressed gets the fine shadows
   const coming = next.map((m) => m.full()), wear = async (m, detail) => {
     for (let aimed; turn === dress.turn && m.shown !== detail && aimed !== now;) { aimed = now; await Promise.all([m.aim(aimed, detail), detail.reach(m.lit, m.open)]); }
     if (turn !== dress.turn || m.shown === detail) return;
@@ -258,6 +269,8 @@ async function dress(id) {
   for (const m of modeled) if (!next.includes(m)) await wear(m, m.far);
   for (const m of next) await wear(m, await m.full());
   if (turn !== dress.turn) return;
+  // a room that turns to full detail once the camera has stopped is seen popping in
+  if (id && next.length) meter.note("open", { room: id, ms: Math.round(performance.now() - asked), late: tween ? 0 : Math.round(performance.now() - Math.max(landed, asked)), ready, held: Math.round(held() / 1e6) });
   spare();
   // the lamps someone may switch on next, so they answer at once
   for (const m of next) for (const l of house.rooms[id].lights) m.stash(l);
@@ -265,12 +278,13 @@ async function dress(id) {
 
 /** Adds a floor to the house once its rooms, their light and this sun's bounce are ready. */
 async function finish(id) {
-  const rooms = await roomsOn(id);
+  const started = performance.now(), rooms = await roomsOn(id);
   for (let aimed; aimed !== now;) { aimed = now; await Promise.all(rooms.map((m) => { m.sun = aimed; return m.far.bounce.aim(aimed); })); }
   const f = stand(id, rooms);
   modeled.push(...rooms);
   shade(f);
   letIn(f);
+  meter.note("floor", { floor: id, ms: Math.round(performance.now() - started) });
   castShadow(now.direction);
   dirty = true;
 }
@@ -367,6 +381,7 @@ function frame(bounds, polar, azimuth) {
 const upright = () => innerHeight > innerWidth;
 /** The part of the screen that controls leave free. Offsets ignore the slide and fade the panel opens with. */
 function insets() {
+  if (skin && !room) { const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect(); return { left: 14, right: 14, top: upright() ? bottom + 58 : 56, bottom: innerHeight - bar.top + 12 }; }
   const [panel, nav, top] = ["#panel", "#nav", "#top"].map($), short = innerHeight <= 640, weather = $("#weather").parentElement, rail = nav.offsetHeight > nav.offsetWidth;
   const sheet = getComputedStyle(panel).getPropertyValue("--dock") === "sheet", side = innerWidth - (room ? panel : nav).offsetLeft;
   if (!sheet) return { left: short ? 14 : 60, right: side + (short ? 10 : 34), top: short ? 34 : 56, bottom: short ? 14 : 36 };
@@ -397,6 +412,7 @@ function go() {
     start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : Math.min(1500, 700 + 14 * walk + 180 * Math.abs(path.turn)), to, path, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
     from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id]?.uniforms.focus.value ?? 0) },
   };
+  go.rest = to;
   controls.enabled = false;
   dirty = true;
 }
@@ -502,6 +518,14 @@ function placeTags() {
     a.el.classList.toggle("show", show);
   }
 }
+const spotted = new THREE.Vector3(), skin = params.get("ui") ? interfaces({
+  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL,
+  get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
+  redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
+  project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]; },
+  strayed: () => !tween && !!go.rest && (camera.position.distanceTo(go.rest.position) > 0.06 * go.rest.position.distanceTo(go.rest.target) || controls.target.distanceTo(go.rest.target) > 1),
+}, params.get("ui")) : undefined;
+if (params.has("ui")) chooser(params.get("ui"), (key) => { const to = new URLSearchParams(params); to.set("ui", key); return `?${to}`; });
 /** Touching the map names everything for a few seconds; a minute of nothing returns it to the main floor. */
 let sleepTimer, homeTimer;
 function wake() {
@@ -584,7 +608,8 @@ function equip(offered) {
   [...body.children].forEach((el, i) => appear(el, { opacity: 0, translate: "0 14px" }, { duration: 380, delay: 60 + 45 * i }));
   return made;
 }
-function refresh() {
+const refresh = () => meter.timed("interface", refreshAll);
+function refreshAll() {
   document.body.classList.toggle("focused", !!room);
   for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-current", b.dataset.view === view);
   const list = news();
@@ -613,6 +638,7 @@ function refresh() {
   }));
   for (const b of document.querySelectorAll("[data-sim]")) b.setAttribute("aria-pressed", SIMS[b.dataset.sim].on());
   renderPanel();
+  skin?.refresh();
   dirty = true;
 }
 
@@ -703,6 +729,7 @@ canvas.addEventListener("pointermove", (e) => {
 });
 canvas.addEventListener("pointerup", (e) => {
   pointers.delete(e.pointerId);
+  if (press) meter.tap(e, "house");
   if (!press) return;
   clearTimeout(press.timer);
   if (e.timeStamp - press.since >= HOLD) return hold(); // a busy page can run the timer late
@@ -722,15 +749,19 @@ controls.addEventListener("change", () => (dirty = travelling = true));
 
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
 // A slow GPU gets fewer pixels while the view moves, never fewer than the page's own, and earns them back once it keeps up.
-let last = performance.now(), painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
+let last = performance.now(), landed = 0, painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
 const roomOf = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => r.lights.map((l) => [l, id]))), scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
+const drew = {};
+meter.describe(() => ({ view, room, sun: now.sun[0] > 0.002, lamps: Object.keys(roomOf).filter((l) => states[l].state === "on").length }));
 function tick(t0) {
   requestAnimationFrame(tick);
   const gap = t0 - last, dt = Math.min(0.25, gap / 1000), time = STILL ? 4.2 : t0 / 1000;
   last = t0;
   if (document.hidden) return;
+  meter.frame(t0, drew.mode, drew);
+  drew.mode = undefined;
   if (tween) {
     const t = Math.min(1, (t0 - tween.start) / tween.duration), k = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
     controls.target.lerpVectors(tween.from.target, tween.to.target, k);
@@ -740,7 +771,7 @@ function tick(t0) {
     for (const [key, to] of Object.entries(tween.layout)) for (const p of Object.keys(to)) anim[key][p] = lerp(tween.from.layout[key][p], to[p], k);
     ORDER.forEach((id, i) => { if (floors[id]) floors[id].uniforms.focus.value = lerp(tween.from.focus[i], tween.focus[i], k); });
     dirty = travelling = true;
-    if (t >= 1) { tween = null; go.ran = controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
+    if (t >= 1) { tween = null; landed = t0; go.ran = controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
   }
   if (controls.enabled) controls.update();
   if (room && face()) dirty = true;
@@ -751,6 +782,7 @@ function tick(t0) {
     streak = 0;
     return;
   }
+  const mode = travelling ? "camera" : "alive";
   if (!travelling) { ratio(SHARP); streak = 0; }
   else if (++streak > 2) {
     slow = gap > 34 ? slow + 1 : 0;
@@ -760,7 +792,10 @@ function tick(t0) {
     ratio(moving);
   }
   dirty = travelling = false;
-  draw(time, Math.min(0.25, (t0 - painted) / 1000) || dt);
+  const start = performance.now(), { render, programs } = renderer.info, known = programs.length;
+  meter.timed("draw", () => draw(time, Math.min(0.25, (t0 - painted) / 1000) || dt));
+  if (programs.length > known) meter.note("shaders", { made: programs.length - known, ms: Math.round(performance.now() - start) });
+  Object.assign(drew, { mode, cpu: performance.now() - start, ratio: +renderer.getPixelRatio().toFixed(2), triangles: render.triangles, calls: render.calls });
   painted = t0;
 }
 /** Folds down whichever walls of the open room the viewer looks over, by how far over they look. Returns whether any moved. */
@@ -809,9 +844,11 @@ function draw(time, dt) {
   calm = drifting && !live;
   live ||= drifting;
   weather.uniforms.scale.value = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
+  for (const m of modeled) if (m.probe && floors[house.rooms[m.room].floor].group.visible) m.probe(renderer);
+  scene.traverseVisible(settle);
   renderer.render(scene, camera);
-  placeTags();
-  if (!draws++) { Object.assign(pace, { ms: 4, bytes: 8e6 }); performance.mark("drawn"); }
+  if (skin) skin.place(); else placeTags();
+  if (!draws++) { Object.assign(pace, { ms: 4, bytes: 8e6 }); performance.mark("drawn"); const { transferSize } = performance.getEntriesByType("navigation")[0]; meter.note("start", { ms: Math.round(performance.now()), page: Math.round(performance.getEntriesByType("navigation")[0].responseEnd), fetched: Math.round(performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, transferSize) / 1000), kept: !!navigator.serviceWorker?.controller }); }
 }
 function resize() {
   const { clientWidth: w, clientHeight: h } = $("#stage");
@@ -827,51 +864,53 @@ refresh();
 const coming = Object.fromEntries(ORDER.filter((id) => id !== "main").map((id) => [id, finish(id)])), finished = Promise.all(Object.values(coming));
 if (params.has("view")) setView(params.get("view"), params.get("room"));
 if (params.has("awake")) awake = Infinity;
-/** ?bench: orbits at full sharpness with no frame cap, then opens a few rooms, shows how this device coped, and leaves the numbers in the server's log. */
+/** ?bench: a fixed tour, so two builds or two devices can be compared. For each view it times whole frames, the graphics card's part included, which says more than a frame rate held at the screen's own; then it orbits as a hand would and opens rooms, and `meter` counts what a viewer would have seen. */
 async function bench() {
-  const box = document.createElement("pre"), frame = () => new Promise(requestAnimationFrame), found = [], loaded = Math.round(performance.now()), gl = renderer.getContext();
-  box.id = "bench"; box.textContent = "Measuring for half a minute. Keep this open."; document.body.append(box);
-  ratio(SHARP);
-  for (const [name, at, distance, hour] of [["room, sun", [770, 20, 280], 45, 14.5], ["room, lamps", [770, 20, 280], 45, 20], ["whole floor", [600, 0, 380], 150, 20]]) {
-    Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); await Promise.all([aiming, dress(name === "whole floor" ? null : "living_room")]);
-    for (const l of house.rooms.living_room.lights) states[l].state = hour > 18 ? "on" : "off";
-    const gaps = []; let was = 0;
-    for (let i = 0, start = performance.now(); performance.now() - start < 6000; i++) {
-      window.atlas.look(...at, 0.85, 0.5 + 0.4 * Math.sin((performance.now() - start) / 900), distance);
-      draw(performance.now() / 1000, 0.016);
-      const t = await frame(); if (i > 5) gaps.push(t - was); was = t;
-    }
-    gaps.sort((a, b) => a - b);
-    found.push(`${name}: ${Math.round(1000 / gaps[gaps.length >> 1])} fps typical, ${Math.round(1000 / gaps[Math.floor(gaps.length * 0.95)])} fps at worst`);
+  const box = document.createElement("pre"), frame = () => new Promise(requestAnimationFrame), found = [], gl = renderer.getContext(), pixel = new Uint8Array(4), pause = async (ms) => { for (const end = performance.now() + ms; performance.now() < end; ) await frame(); };
+  const shine = (hour) => { Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); for (const id of Object.keys(roomOf)) states[id].state = hour > 18 ? "on" : "off"; refresh(); return aiming; };
+  box.id = "bench"; box.textContent = "Measuring for about a minute. Keep this open."; document.body.append(box);
+  await warmed;
+  for (const hour of [14.5, 21]) for (const id of [null, "living_room", "kitchen", "garage", "main_bedroom", "screened_porch"]) {
+    await shine(hour); setView("main", id); await pause(400); await dressing;
+    while (tween || streaming()) await frame();
+    await pause(500);
+    const times = [], theta = controls.getAzimuthalAngle();
+    ratio(SHARP);
+    for (let i = 0; i < 5; i++) { const once = () => { draw(performance.now() / 1000, 0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); }; once(); once(); const start = performance.now(); for (let k = 0; k < 10; k++) once(); times.push((performance.now() - start) / 10); await frame(); } // ten at a time, since Safari's clock has steps of a millisecond
+    for (const start = performance.now(); performance.now() - start < 2500; ) { const swing = theta + 0.5 * Math.sin((performance.now() - start) / 400), o = camera.position.clone().sub(controls.target), s = new THREE.Spherical().setFromVector3(o); s.theta = swing; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); dirty = travelling = true; await frame(); }
+    times.sort((a, b) => a - b);
+    const { render } = renderer.info, one = { view: id ?? "floor", hour, ms: +times[2].toFixed(1), triangles: render.triangles, calls: render.calls };
+    meter.note("cost", one); found.push(`${one.view} ${hour > 18 ? "night" : "day"}: ${one.ms} ms a frame`);
   }
-  ratio(Math.min(1, SHARP)); requestAnimationFrame(tick);
-  for (const id of ["kitchen", "garage", "main_floor_w_i_c"]) {
-    const start = performance.now(); let was = start, freeze = 0;
-    setView("main", id);
-    while (dressed?.id !== id) { const t = await frame(); freeze = Math.max(freeze, t - was); was = t; }
-    found.push(`${id}: open in ${((performance.now() - start) / 1000).toFixed(1)} s, longest pause ${Math.round(freeze)} ms`);
-  }
-  const card = gl.getExtension("WEBGL_debug_renderer_info"), lines = [...found, `${renderer.domElement.width} x ${renderer.domElement.height}, ready in ${(loaded / 1000).toFixed(1)} s`, card ? gl.getParameter(card.UNMASKED_RENDERER_WEBGL) : "unknown GPU"];
-  box.textContent = lines.join("\n");
-  await fetch(`bench?${new URLSearchParams({ result: lines.join(" | ") })}`);
+  box.textContent = found.join("\n");
+  meter.send();
 }
-if (params.has("bench")) finished.then(() => aiming).then(bench);
-else requestAnimationFrame(tick);
+requestAnimationFrame(tick);
 /** Draws once with each shader nothing has needed yet, with a rest between, so that opening a room does not wait for them: in Safari a new one takes up to half a second, and the work is only done by drawing. Browsers keep them, so a later visit goes through this in no time. */
 async function warm() {
   const kinds = new Map();
   scene.traverse((o) => { if (o.material) { const { type, vertexShader, fragmentShader, defines, side } = o.material; kinds.set(JSON.stringify([type, o.isInstancedMesh, vertexShader, fragmentShader, defines, side]), o); } });
   for (const o of kinds.values()) {
     do await new Promise((done) => setTimeout(done, 50)); while (tween || pointers.size);
+    meter.timed("warm up", () => {
     const one = Object.assign(o.clone(false), { visible: true, frustumCulled: false });
     one.layers.enableAll();
     renderer.render(one, camera);
     draw(performance.now() / 1000, 0); // the browser shows only this
+    });
   }
 }
-finished.then(warm);
+const warmed = finished.then(warm);
+/** With nothing else to do, fetches what each room needs to open, this floor's first, so that opening one never waits for the connection. It takes no graphics memory. */
+warmed.then(async () => {
+  if (navigator.connection?.saveData) return;
+  for (const m of modeled.toSorted((a, b) => (house.rooms[b.room].floor === view) - (house.rooms[a.room].floor === view))) { while (tween || streaming() || pointers.size) await new Promise((done) => setTimeout(done, 200)); await m.ready(); }
+  meter.note("ahead", { ms: Math.round(performance.now()) });
+});
+if (params.has("bench")) aiming.then(bench);
 const screen = (v) => { const r = canvas.getBoundingClientRect(); v.project(camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
 window.atlas = {
+  lab: { THREE, anchors, scene, camera, controls, renderer, shared, floors, modeled, yard, states, draw, ratio, SHARP, roomOf, shine(hour) { Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); for (const id of Object.keys(roomOf)) states[id].state = hour > 18 ? "on" : "off"; refresh(); return aiming; }, dressed: () => dressing, tween: () => tween },
   look(x, y, z, polar, azimuth, distance) { tween = null; controls.enabled = false; controls.target.set(x / 12, y / 12, z / 12); camera.position.setFromSphericalCoords(distance, polar, azimuth).add(controls.target); camera.lookAt(controls.target); dirty = true; },
   /** Looks from one spot in the room to another, in plan inches, the way a photo was taken. */
   stand(eye, target, fov) { tween = null; inside = true; controls.enabled = false; camera.fov = fov; camera.near = 0.3; camera.updateProjectionMatrix(); const [a, b] = [eye, target].map(([x, y, z]) => new THREE.Vector3(x / 12, y / 12, z / 12)); controls.target.copy(b); camera.position.copy(a); camera.lookAt(b); dirty = true; },

@@ -562,7 +562,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
         const own = (versions[kind] ??= {});
         own.coming ??= expected(Promise.all([loadPet(pets[name][kind]), petCoat(who, kind, coats[who][kind])]).then(([{ body, shade, bytes }, { coat, relief, leave }]) => {
           const { uniforms, relight } = kindle(inside, inside.near[name]);
-          const pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...inside.uniforms, ...uniforms, opacity, coat: { value: coat }, relief: { value: relief } }, vertexShader: FUR.vertexShader, fragmentShader: FUR.fragmentShader.replace("SUNLIGHT", SUNLIGHT), transparent: true, side: THREE.DoubleSide, forceSinglePass: true }));
+          const pet = new THREE.Mesh(body, new THREE.ShaderMaterial({ uniforms: { ...inside.uniforms, ...uniforms, opacity, coat: { value: coat }, relief: { value: relief } }, vertexShader: FUR.vertexShader, fragmentShader: FUR.fragmentShader.replace("SUNLIGHT", SUNLIGHT), transparent: true, side: THREE.DoubleSide, forceSinglePass: true, userData: { sheer: true } }));
           pet.add(new THREE.Mesh(shade, new THREE.ShaderMaterial({ uniforms: { opacity }, ...PET_SHADE, transparent: true, depthWrite: false })));
           pet.name = `pet-${name}-${kind}`;
           pet.renderOrder = pet.children[0].renderOrder = 1; // over the room, which is see-through too while it fades
@@ -600,6 +600,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader: `uniform float inFocus, hub;\n${fragmentShader.replace(/}\s*$/, ghost)}`, transparent: true, depthFunc: THREE.LessEqualDepth });
     // depth first, so its own far blades never show through the near ones
     const depth = material.clone(), fan = new THREE.Group(), geometry = this.buildFan({ style, blades, span, rod: ceiling - y });
+    material.userData.sheer = depth.userData.sheer = true;
     Object.assign(depth, { colorWrite: false, uniforms });
     [depth, material].forEach((m, i) => { const mesh = new THREE.Mesh(geometry, m); mesh.renderOrder = 6 + i; fan.add(mesh); });
     fan.position.set(x * FT, y * FT, z * FT);
@@ -772,7 +773,7 @@ void main() { float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * dr
     this.group.getObjectByName(room.id).geometry = detail.surface;
     room.panes.geometry = detail.panes;
     room.reflect?.(detail);
-    for (const [name, value] of [["light", detail.light.texture], ["slots", detail.light.slots], ["shares", detail.shares.texture], ["zoneSlots", detail.shares.slots], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ["probes", detail.probes]] : [])]) room.uniforms[name].value = value;
+    for (const [name, value] of [["light", detail.light.texture], ["slots", detail.light.slots], ["shares", detail.shares.texture], ["zoneSlots", detail.shares.slots], ["bounce", detail.bounce.target.texture], ...(detail.bounce.open ? [["bounceOpen", detail.bounce.open.target.texture], ["spots", detail.probes]] : [])]) room.uniforms[name].value = value;
     for (const [name, { surface, panes }] of Object.entries(detail.moves)) { room.moves[name].geometry = surface; room.moves[name].children[0].geometry = panes; }
     for (const [name, geometry] of Object.entries(detail.loose)) this.group.getObjectByName(name).geometry = geometry;
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }

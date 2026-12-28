@@ -66,11 +66,17 @@ http.createServer({ keepAliveTimeout: 65000 }, async (req, res) => {
     for await (const part of req) if ((offer += part).length > 100000) return res.writeHead(413).end();
     return live(offer, res);
   }
-  if (req.method !== "GET") return res.writeHead(405).end();
-  if (pathname === "/bench") {
-    fs.appendFileSync("bench.log", `${JSON.stringify({ at: new Date().toISOString(), agent: String(req.headers["user-agent"]).slice(0, 200), result: (searchParams.get("result") ?? "").slice(0, 600) })}\n`);
+  // what meter.js counted, one line per message, a file a day for a month
+  if (req.method === "POST" && pathname === "/metrics") {
+    let sent = "";
+    for await (const part of req) if ((sent += part).length > 500000) return res.writeHead(413).end();
+    try { sent = JSON.stringify({ ...JSON.parse(sent), agent: String(req.headers["user-agent"]).slice(0, 200) }); } catch { return res.writeHead(400).end(); }
+    const today = new Date().toISOString().slice(0, 10);
+    if (!fs.existsSync(`metrics/${today}.ndjson`)) { fs.mkdirSync("metrics", { recursive: true }); for (const f of fs.readdirSync("metrics").sort().slice(0, -29)) fs.rmSync(`metrics/${f}`); }
+    fs.appendFileSync(`metrics/${today}.ndjson`, `${sent}\n`);
     return res.writeHead(204).end();
   }
+  if (req.method !== "GET") return res.writeHead(405).end();
   if (Object.hasOwn(FACTS, pathname)) {
     try { res.writeHead(200, { "content-type": TYPES[".json"], "cache-control": "no-store" }).end(await FACTS[pathname]()); }
     catch (error) { console.error(error); if (!res.headersSent) res.writeHead(502); res.end(); }

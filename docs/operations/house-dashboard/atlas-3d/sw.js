@@ -19,7 +19,13 @@ async function named(url) {
   if (answer.ok) await files.put(url, answer.clone());
   return answer;
 }
-self.oninstall = () => skipWaiting();
+/** The page, its scripts and its font, so that the very next visit has them. */
+async function begin() {
+  const page = await (await refresh(new Request("./", { redirect: "manual" }))).text(), names = (text) => text.match(/[0-9a-f]{12}\.(js|woff2)/g) ?? [], here = (name) => new URL(name, location.href).href;
+  const inPage = names(page), bundle = await (await named(here(/src="([^"]+)"/.exec(page)[1]))).text();
+  await Promise.all([...new Set([...inPage, ...names(bundle)])].map((name) => named(here(name))));
+}
+self.oninstall = (e) => { skipWaiting(); e.waitUntil(begin().catch(() => {})); };
 self.onactivate = (e) => e.waitUntil(clients.claim());
 self.onfetch = (e) => {
   const { request } = e, { pathname, origin } = new URL(request.url);
