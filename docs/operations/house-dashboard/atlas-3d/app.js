@@ -144,17 +144,19 @@ function cast(target, scene, matrix, center, half, direction) {
   renderer.render(scene, eye);
   renderer.setRenderTarget(null);
 }
-const castShadow = (direction) => meter.timed("shadows", () => castAll(direction));
-function castAll(direction) {
-  for (const place of strays) place();
-  cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(55, 4, 38), 62, direction);
+/** `closer` redraws only what the open room sees; by night there is nothing to redraw. */
+const castShadow = (direction, closer) => meter.timed("shadows", () => castAll(direction, closer));
+function castAll(direction, closer) {
+  const sunny = now.sun[0] > 0.002;
+  if (sunny) for (const place of strays) place();
+  if (castAll.once ? sunny && !closer : (castAll.once = true)) cast(shadow, casting, shared.shadowMatrix.value, new THREE.Vector3(55, 4, 38), 62, direction);
   if (dressed) {
     const { floor } = house.rooms[dressed.room], box = floors[floor].roomBox(dressed.room), size = box.getSize(new THREE.Vector3());
     roomCaster.geometry = dressed.shown.surface;
     treeCaster.visible = !!dressed.shown.loose.tree;
     if (treeCaster.visible) treeCaster.geometry = dressed.shown.loose.tree;
     roomCaster.position.y = treeCaster.position.y = STOREY[floor];
-    cast(roomShadow, roomCasting, roomShadowMatrix, box.getCenter(new THREE.Vector3()).setY(STOREY[floor] + 4), Math.hypot(size.x, size.z) / 2 + 2.5, direction);
+    if (sunny) cast(roomShadow, roomCasting, roomShadowMatrix, box.getCenter(new THREE.Vector3()).setY(STOREY[floor] + 4), Math.hypot(size.x, size.z) / 2 + 2.5, direction);
   }
   for (const m of modeled) {
     const fine = m === dressed, u = m.uniforms;
@@ -260,7 +262,7 @@ async function dress(id) {
     floors[house.rooms[m.room].floor].show(m, detail);
     if (detail === m.far) m.closed = performance.now();
     dressed = detail === m.far ? null : m;
-    castShadow(now.direction);
+    castShadow(now.direction, true);
     dirty = true;
   };
   for (const m of modeled) if (!next.includes(m) && m.shown === m.far && !m.whole) m.release(); // a room left before it arrived
@@ -280,6 +282,7 @@ async function dress(id) {
 async function finish(id) {
   const started = performance.now(), rooms = await roomsOn(id);
   for (let aimed; aimed !== now;) { aimed = now; await Promise.all(rooms.map((m) => { m.sun = aimed; return m.far.bounce.aim(aimed); })); }
+  await ready; // or its shaders would be built before the first picture's
   const f = stand(id, rooms);
   modeled.push(...rooms);
   shade(f);
@@ -300,6 +303,8 @@ function drawDay(hour, ms) {
 const ORDER = ["second", "main", "basement"];
 const NAMES = { second: "Second", main: "Main", basement: "Basement" };
 let view = "main", room = null, tween = null;
+const starting = Promise.withResolvers(), ready = starting.promise;
+pace.flying = () => !!tween && draws > 0;
 /** Where each floor sits and how much of it shows. Below the floor in view, storeys close up into a solid house. */
 function arrange(view) {
   const hidden = (id) => ({ x: 0, y: STOREY[id], z: 0, opacity: 0, cut: CUT / 12, dim: 1 }), whole = (id, dim) => ({ ...hidden(id), opacity: 1, cut: FULL / 12, dim });
@@ -519,7 +524,7 @@ function placeTags() {
   }
 }
 const spotted = new THREE.Vector3(), skin = params.get("ui") ? interfaces({
-  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL,
+  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"),
   get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
   redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
   project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]; },
@@ -805,7 +810,8 @@ function face() {
   sides.fromArray([-x, x, -z, z].map((d) => (inside ? 1 : 1 - THREE.MathUtils.smoothstep(d / far, 0.25, 0.5))));
   return sides.toArray().some((v, i) => v !== at[i]);
 }
-function draw(time, dt) {
+/** Puts everything where and how it is at this moment. */
+function pose(time, dt) {
   live = view !== "basement" && view !== "all" && (now.rain > 0 || now.snow > 0 || now.flash > 0);
   const flash = now.flash && !STILL && Math.sin(time * 0.9) + Math.sin(time * 0.37) > 1.8 ? 0.5 * Math.abs(Math.sin(time * 23)) : 0;
   shared.skyColor.value.set(...now.ambient.map((v) => v + flash));
@@ -844,11 +850,14 @@ function draw(time, dt) {
   calm = drifting && !live;
   live ||= drifting;
   weather.uniforms.scale.value = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
-  for (const m of modeled) if (m.probe && floors[house.rooms[m.room].floor].group.visible) m.probe(renderer);
   scene.traverseVisible(settle);
+}
+function draw(time, dt) {
+  pose(time, dt);
+  for (const m of modeled) if (m.probe && floors[house.rooms[m.room].floor].group.visible) m.probe(renderer);
   renderer.render(scene, camera);
   if (skin) skin.place(); else placeTags();
-  if (!draws++) { Object.assign(pace, { ms: 4, bytes: 8e6 }); performance.mark("drawn"); const { transferSize } = performance.getEntriesByType("navigation")[0]; meter.note("start", { ms: Math.round(performance.now()), page: Math.round(performance.getEntriesByType("navigation")[0].responseEnd), fetched: Math.round(performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, transferSize) / 1000), kept: !!navigator.serviceWorker?.controller }); }
+  if (!draws++) { Object.assign(pace, { ms: 4, bytes: 8e6 }); performance.mark("drawn"); $("#wait").remove(); const { transferSize } = performance.getEntriesByType("navigation")[0]; meter.note("start", { ms: Math.round(performance.now()), page: Math.round(performance.getEntriesByType("navigation")[0].responseEnd), fetched: Math.round(performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, transferSize) / 1000), kept: !!navigator.serviceWorker?.controller }); }
 }
 function resize() {
   const { clientWidth: w, clientHeight: h } = $("#stage");
@@ -868,38 +877,67 @@ if (params.has("awake")) awake = Infinity;
 async function bench() {
   const box = document.createElement("pre"), frame = () => new Promise(requestAnimationFrame), found = [], gl = renderer.getContext(), pixel = new Uint8Array(4), pause = async (ms) => { for (const end = performance.now() + ms; performance.now() < end; ) await frame(); };
   const shine = (hour) => { Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); for (const id of Object.keys(roomOf)) states[id].state = hour > 18 ? "on" : "off"; refresh(); return aiming; };
-  box.id = "bench"; box.textContent = "Measuring for about a minute. Keep this open."; document.body.append(box);
+  const STOPS = [14.5, 21].flatMap((hour) => [null, "living_room", "kitchen", "garage", "main_bedroom", "screened_porch"].map((id) => ({ hour, id }))), visit = async ({ hour, id }) => { await shine(hour); setView("main", id); await pause(400); await dressing; while (tween || streaming()) await frame(); await pause(500); };
+  box.id = "bench"; box.textContent = "Part 1 of 2: a walk through the house, about a minute. Keep this open."; document.body.append(box);
   await warmed;
-  for (const hour of [14.5, 21]) for (const id of [null, "living_room", "kitchen", "garage", "main_bedroom", "screened_porch"]) {
-    await shine(hour); setView("main", id); await pause(400); await dressing;
-    while (tween || streaming()) await frame();
-    await pause(500);
-    const times = [], theta = controls.getAzimuthalAngle();
+  for (const stop of STOPS) {
+    await visit(stop);
+    const theta = controls.getAzimuthalAngle();
+    for (const start = performance.now(); performance.now() - start < 2500; ) { const swing = theta + 0.5 * Math.sin((performance.now() - start) / 400), o = camera.position.clone().sub(controls.target), s = new THREE.Spherical().setFromVector3(o); s.theta = swing; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); dirty = travelling = true; await frame(); }
+  }
+  box.textContent = "Part 2 of 2: timing each room, half a minute. It will stutter.";
+  meter.send();
+  for (const stop of STOPS) {
+    await visit(stop);
+    const { id, hour } = stop, times = [];
+    meter.rest(true);
     ratio(SHARP);
     for (let i = 0; i < 5; i++) { const once = () => { draw(performance.now() / 1000, 0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); }; once(); once(); const start = performance.now(); for (let k = 0; k < 10; k++) once(); times.push((performance.now() - start) / 10); await frame(); } // ten at a time, since Safari's clock has steps of a millisecond
-    for (const start = performance.now(); performance.now() - start < 2500; ) { const swing = theta + 0.5 * Math.sin((performance.now() - start) / 400), o = camera.position.clone().sub(controls.target), s = new THREE.Spherical().setFromVector3(o); s.theta = swing; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); dirty = travelling = true; await frame(); }
+    meter.rest(false);
     times.sort((a, b) => a - b);
     const { render } = renderer.info, one = { view: id ?? "floor", hour, ms: +times[2].toFixed(1), triangles: render.triangles, calls: render.calls };
     meter.note("cost", one); found.push(`${one.view} ${hour > 18 ? "night" : "day"}: ${one.ms} ms a frame`);
   }
-  box.textContent = found.join("\n");
+  box.textContent = `Done, and sent.\n${found.join("\n")}`;
   meter.send();
 }
-requestAnimationFrame(tick);
-/** Draws once with each shader nothing has needed yet, with a rest between, so that opening a room does not wait for them: in Safari a new one takes up to half a second, and the work is only done by drawing. Browsers keep them, so a later visit goes through this in no time. */
-async function warm() {
-  const kinds = new Map();
-  scene.traverse((o) => { if (o.material) { const { type, vertexShader, fragmentShader, defines, side } = o.material; kinds.set(JSON.stringify([type, o.isInstancedMesh, vertexShader, fragmentShader, defines, side]), o); } });
-  for (const o of kinds.values()) {
-    do await new Promise((done) => setTimeout(done, 50)); while (tween || pointers.size);
-    meter.timed("warm up", () => {
-    const one = Object.assign(o.clone(false), { visible: true, frustumCulled: false });
-    one.layers.enableAll();
-    renderer.render(one, camera);
-    draw(performance.now() / 1000, 0); // the browser shows only this
-    });
-  }
+// ---- shaders. Safari takes up to a second over each, twice: once to build it, and again when something is first drawn with it. It keeps them, but a new version of the page brings new ones.
+const primed = new Set();
+/** One thing to draw for each shader nothing has been drawn with yet: those of the picture as it stands, or all, blended and not, since those count as two. */
+function kinds(all) {
+  const found = new Map();
+  scene[all ? "traverse" : "traverseVisible"]((o) => { if (!o.material) return; const m = o.material, { type, vertexShader, fragmentShader, defines, side } = m; for (const blending of all && m.transparent && m.depthWrite && !m.userData.sheer ? [THREE.NoBlending, THREE.NormalBlending] : [m.blending]) { const key = JSON.stringify([type, o.isInstancedMesh, vertexShader, fragmentShader, defines, side, blending]); if (!primed.has(key)) found.set(key, { key, o, blending }); } });
+  return [...found.values()];
 }
+function prime({ key, o, blending }) {
+  const one = Object.assign(o.clone(false), { visible: true, frustumCulled: false }), was = o.material.blending;
+  one.layers.enableAll();
+  o.material.blending = blending;
+  renderer.render(one, camera);
+  o.material.blending = was;
+  primed.add(key);
+}
+/** Does so a few at a time while nothing moves, so that opening a room does not wait for them. */
+async function warm() {
+  if (renderer.extensions.has("KHR_parallel_shader_compile")) await renderer.compileAsync(scene, camera);
+  for (const kind of kinds(true)) {
+    do await new Promise((done) => setTimeout(done, 50)); while (tween || pointers.size);
+    meter.timed("warm up", () => { prime(kind); draw(performance.now() / 1000, 0); }); // the browser shows only the last of these
+  }
+  localStorage.setItem("shaders", meter.send.build);
+}
+/** The first visit to a new version: gets the main floor's ready behind a bar that fills, where the page would otherwise stand still on an empty sky. */
+if (localStorage.getItem("shaders") !== meter.send.build && !STILL) {
+  const began = performance.now(), gl = renderer.getContext(), pixel = new Uint8Array(4), bar = $("#wait i"), breath = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  resize(); anim = arrange(view); pose(began / 1000, 1);
+  const list = kinds();
+  await renderer.compileAsync(new THREE.Scene().add(...list.map(({ o }) => o.clone(false))), camera, scene);
+  const built = performance.now();
+  for (const [i, kind] of list.entries()) { prime(kind); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); bar.style.scale = `${(i + 1) / list.length} 1`; await breath(); } // reading waits for the drawing to be done
+  meter.note("cold", { ms: Math.round(performance.now() - began), built: Math.round(built - began), kinds: list.length });
+}
+starting.resolve();
+requestAnimationFrame(tick);
 const warmed = finished.then(warm);
 /** With nothing else to do, fetches what each room needs to open, this floor's first, so that opening one never waits for the connection. It takes no graphics memory. */
 warmed.then(async () => {

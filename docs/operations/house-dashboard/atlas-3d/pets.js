@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { dropPicture, loadMesh, loadPicture } from "./stream.js";
+import { dropPicture, loadMesh, loadPicture, weigh } from "./stream.js";
 
 const AWAY = "away", DOOR = "door", MINUTE = 60000;
 
@@ -145,5 +145,5 @@ export async function petCoat(who, kind, names) {
 /** A posed pet and the shadow under it, already in their place in the house. */
 export async function loadPet(file) {
   const { body, shade } = await loadMesh(file);
-  return { body, shade, bytes: [body, shade].reduce((sum, g) => sum + [g.index, ...Object.values(g.attributes)].reduce((sum, a) => sum + a.array.byteLength, 0), 0) };
+  return { body, shade, bytes: weigh(body) + weigh(shade) };
 }

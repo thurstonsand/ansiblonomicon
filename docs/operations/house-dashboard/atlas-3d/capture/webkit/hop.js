@@ -4,7 +4,7 @@ const say = (m) => webkit.messageHandlers.out.postMessage(m);
   const frame = () => new Promise(requestAnimationFrame), nap = async (ms) => { for (const end = performance.now() + ms; performance.now() < end;) await frame(); };
   while (!window.atlas) await new Promise((r) => setTimeout(r, 200));
   const a = atlas, L = a.lab, { THREE, camera, controls, anchors, floors } = L; await a.aimed(); await nap(7000); await L.shine(21); for (const n of ["Front door", "Garage", "TV", "Music", "Heating"]) if (!a.sims[n].on()) a.sims[n].go(); a.refresh();
-  const names = document.querySelector("#bar .names:not([data-topic])"); names?.click();
+ 
   a.setView("main"); await nap(300); while (a.busy) await frame(); await nap(800); dispatchEvent(new Event("pointerdown"));
   const w = innerWidth, h = innerHeight, v = new THREE.Vector3(), theta = controls.getAzimuthalAngle(); let hops = 0, flips = 0, far = 0, was = new Map(), start = performance.now(), gaps = [], last = start; const rest = [...document.querySelectorAll(".tag.show")].length;
   while (performance.now() - start < 6000) {

@@ -1,7 +1,7 @@
 // Keeps an account of how smoothly the page runs, and why it did not when it did not, and sends it to the server. `node tools/perf.mjs` reads it.
 const EDGES = [9, 12, 18, 26, 34, 50, 100, 250], HITCH = 50, now = () => performance.now(), round = (v) => Math.round(v * 10) / 10;
 const session = Math.random().toString(36).slice(2, 10), log = [];
-let work = [], about = () => ({}), frames, last = 0, tapped, skip = true;
+let work = [], about = () => ({}), frames, last = 0, tapped, skip = true, resting = false;
 
 /** Tells it how to describe the moment: which view, room and light the page is in. */
 export const describe = (how) => { about = how; };
@@ -12,13 +12,15 @@ export function timed(name, does) {
   const start = now();
   try { return does(); } finally { const ms = now() - start; if (ms >= 1) work.push({ name, start, ms }); }
 }
+/** Leaves out what happens while the page is timing itself. */
+export const rest = (on) => { if (on) close(); resting = on; skip = true; };
 /** Marks a tap; the next frame drawn says how long the answer took. */
 export const tap = (event, what) => { tapped ??= { at: event.timeStamp, what }; };
 
 /** Counts every frame the screen could have shown. `mode` is "camera" while the view moves, "alive" while only the scene does, and nothing at rest. */
 export function frame(t, mode, { cpu = 0, ratio, triangles, calls } = {}) {
   const gap = t - last; last = t;
-  if (skip) { skip = false; work = []; return; } // the page was hidden or is just starting
+  if (skip || resting) { skip = resting; work = []; return; } // the page was hidden or is just starting
   const where = about(), key = JSON.stringify([where.view, where.room, mode]);
   if (frames && (frames.key !== key || t - frames.from > 10000)) close();
   if (mode) {

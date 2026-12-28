@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Bounce, Layers, expected, loadMesh, stash } from "./stream.js";
+import { Bounce, Layers, dropMesh, expected, loadMesh, stash, weigh } from "./stream.js";
 import { TREE } from "./tree.js";
 import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SCREENED, SUNLIGHT, paint } from "./house.js";
 
@@ -494,22 +494,24 @@ class Detail {
     const { surface, panes, bare } = made, glass = of("glass"), shades = of("shade");
     if (standing) shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${TREE}`)] = standing.bulbs;
     this.made = Object.values(made);
-    this.weight = this.made.reduce((sum, g) => sum + [g.index, ...Object.values(g.attributes)].reduce((sum, a) => sum + (a?.array.byteLength ?? 0), 0), 0);
+    this.weight = this.made.reduce((sum, g) => sum + weigh(g), 0);
     return Object.assign(this, { surface, panes, bare, moves: Object.fromEntries(Object.entries(of("move")).map(([name, surface]) => [name, { surface, panes: glass[name] }])), loose: { ...of("loose"), ...(standing && { tree: standing.body }) }, shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] });
   }
   /** Asks for the layers of the lights in `ids`, with what the parked cars leave of each and, while the garage door is open, the same traced again with it open. */
-  reach(ids, open, options) {
-    const { layers } = this.meta;
-    return Promise.all(layers.flatMap(({ id, zones }, i) => {
-      const asked = ids.some((of) => [of, ...LEFT.map((car) => `${car}:${of}`)].some((name) => id === name || (open && id === opened(name))));
-      return asked ? [this.light.need(i, options), ...(zones ? [this.shares.need(zones.layer, options)] : [])] : [];
-    }));
+  reach(ids, open, options) { return Promise.all(this.asked(ids, open).flatMap(({ i, zones }) => [this.light.need(i, options), ...(zones ? [this.shares.need(zones.layer, options)] : [])])); }
+  asked(ids, open) { return this.meta.layers.flatMap(({ id, zones }, i) => (ids.some((of) => [of, ...LEFT.map((car) => `${car}:${of}`)].some((name) => id === name || (open && id === opened(name)))) ? [{ i, zones }] : [])); }
+  /** Takes the graphics memory for what is about to be asked for, all in one go. */
+  make(ids, open, sun) {
+    const asked = this.asked(ids, open);
+    this.light.make(asked.length);
+    this.shares.make(new Set(asked.flatMap(({ zones }) => (zones ? [zones.layer] : []))).size);
+    if (sun) { this.bounce.make(sun); if (open) this.bounce.open?.make(sun); }
   }
   aim(sun, open, options) { return Promise.all([this.bounce.aim(sun, options), ...(open && this.bounce.open ? [this.bounce.open.aim(sun, options)] : [])]); }
   /** Whether what the open door lets in is all here. */
   airy() { return !!this.bounce.open.shows && ["ao", "sky"].every((id) => this.light.layers[this.meta.layers.findIndex((l) => l.id === opened(id))].here); }
   get bytes() { return this.weight + this.light.bytes + this.shares.bytes + this.bounce.bytes + (this.bounce.open?.bytes ?? 0); }
-  dispose() { for (const g of this.made ?? []) g.dispose(); for (const l of [this.light, this.shares, this.bounce, this.bounce.open]) l?.dispose(); }
+  dispose() { for (const g of this.made ?? []) dropMesh(g); for (const l of [this.light, this.shares, this.bounce, this.bounce.open]) l?.dispose(); }
 }
 
 /** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when `room`, the one it opens with, is opened, and can be let go again. `tree` fetches the Christmas tree for a room that has it up. */
@@ -527,7 +529,7 @@ export async function loadRoom(meta, id, room, tree) {
     full() {
       if (full) return full;
       const stop = (coming = new AbortController()), options = { signal: stop.signal, priority: "high" }, detail = new Detail(meta, "full");
-      detail.light.reserve = this.lit.length;
+      detail.make(this.lit, this.open, this.sun);
       return (full = expected(Promise.all([detail.load(tree?.("full"), options), detail.reach(this.lit, this.open, options), this.sun && this.aim(this.sun, detail, options)]).then(() => { coming = undefined; return (this.whole = detail); }, (error) => { full = undefined; detail.dispose(); throw error; })));
     },
     /** Has the browser keep a lamp's light at hand before it is lit. */
