@@ -8,25 +8,24 @@ export const name = "Cards";
 
 const MARKS = Array.from({ length: 19 }, (_, i) => 5 * (i + 1)); // every 5%
 const glass = (c) => `rgb(${c.map((v) => Math.round(v * 0.66 + 255 * 0.34))})`;
-/** Several rooms' lamps on one sheet, each in the small form of its control. `rooms` pairs an element to fill with the lamps that go in it, and `glass` lists what else the light should find. */
-export function gather(host, rooms, glass, act) {
-  const light = lighting(host), parts = rooms.map(({ el, items }) => items.map((item) => { const p = (item.dims ? card : button)(item, act, true); el.append(p.el); return p; }));
-  for (const p of parts.flat()) p.wire(light);
-  for (const g of glass) light.glass(g);
-  return { light, update(next) { next.forEach((items, i) => items.forEach((item, k) => parts[i][k].update(item))); }, tint() { for (const p of parts.flat()) p.tint(); } };
+/** A room's lamps on a sheet, each in the small form of its control. */
+export function gather(host, items, act) {
+  const light = lighting(host), parts = items.map((item) => (item.dims ? card : button)(item, act, true));
+  host.append(...parts.map((p) => p.el));
+  for (const p of parts) p.wire(light);
+  return { light, update(next) { next.forEach((item, i) => parts[i].update(item)); }, tint() { for (const p of parts) p.tint(); } };
 }
 export function render(host, room, act) {
-  const parts = room.items.map((item) => (item.kind === "climate" ? dial : item.dims ? card : button)(item, act));
+  const parts = [...(room.scenes.length ? [scenes(room.scenes, act)] : []), ...room.items.map((item) => (item.kind === "climate" ? dial : item.dims ? card : button)(item, act))];
 
   // switches stand two to a line; one left over takes the whole line
   const switches = parts.filter((p) => p.el.classList.contains("switch"));
   if (switches.length % 2) switches.at(-1).el.classList.add("alone");
-  if (room.scenes.length) parts.push(scenes(room.scenes, act));
   host.append(...parts.map((p) => p.el));
   const light = lighting(host);
   for (const p of parts) p.wire(light);
   return {
-    update(next) { [...next.items, ...(next.scenes.length ? [next.scenes] : [])].forEach((value, i) => parts[i].update(value)); },
+    update(next) { [...(next.scenes.length ? [next.scenes] : []), ...next.items].forEach((value, i) => parts[i].update(value)); },
     tint() { for (const p of parts) p.tint?.(); },
     claim: light.claim,
   };

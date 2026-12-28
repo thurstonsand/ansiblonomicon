@@ -28,11 +28,16 @@
 #sheet ul { margin:0; padding:0; list-style:none; display:grid; gap:8px; } #sheet li { display:flex; gap:8px; } #sheet li > :first-child { flex:1; min-height:58px; display:flex; align-items:center; gap:12px; padding:6px 14px 0; border-radius:18px; text-align:left; font-weight:500; }
 #sheet li i { position:absolute; left:14px; top:9px; width:22px; height:3px; border-radius:2px; background:var(--muted); opacity:.45; } #sheet li.on i { background:#fff2dc; opacity:1; box-shadow:0 0 6px var(--light); } #sheet li.alert i { background:#ffd2c8; box-shadow:0 0 6px var(--error); }
 #sheet li .flip { min-width:84px; padding:0 14px; border-radius:18px; font-size:14px; }
-/* Lights: lit rooms side by side, each lamp a bar that holds its own light; dark rooms in one run of names. */
-#sheet[data-of=lights] { width:min(900px,100% - 2*var(--l)); max-height:min(100% - var(--b) - 150px,520px); } #sheet .rooms { display:flex; gap:14px; } #sheet .rooms > div { flex:1; min-width:0; }
-#sheet section[data-of] { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; margin-bottom:16px; } #sheet section header { display:flex; align-items:center; } #sheet section [data-room] { flex:1; min-width:0; min-height:44px; padding-left:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-weight:600; }
-#sheet section header .pane { width:36px; height:36px; display:grid; place-items:center; border-radius:50%; color:var(--muted); } #sheet section.lit header .pane { color:var(--fg); } #sheet section header svg { width:18px; height:18px; }
-#sheet h3 { margin:2px 4px 8px; font-size:13px; font-weight:500; opacity:.8; } #sheet .dark { display:flex; flex-wrap:wrap; gap:8px; } #sheet .dark .pane { min-height:40px; padding:0 15px; border-radius:20px; font-size:14px; }
+/* Lights: every room in its own place, each a pane with a small lamp in it; those with several scenes take a whole line and show them. */
+#sheet[data-of=lights] { width:min(640px,100% - 2*var(--l)); max-height:min(100% - var(--b) - 150px,620px); } #sheet p { margin:-6px 6px 10px; font-size:13px; opacity:.8; }
+#sheet .homes { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:8px; } #sheet section.many { grid-column:1/-1; display:grid; grid-template-columns:minmax(104px,1fr) 3fr; gap:8px; }
+#sheet .home { width:100%; min-height:58px; padding:13px 14px 7px; border-radius:18px; text-align:left; font-weight:500; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-y; } #sheet .home span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#sheet .home i { position:absolute; left:14px; top:8px; width:22px; height:3px; border-radius:2px; background:var(--muted); opacity:.45; transition:.4s; } #sheet .on .home i { background:color-mix(in srgb,var(--glow) 25%,#fff); opacity:1; box-shadow:0 0 6px var(--glow); }
+#sheet .many > div { display:flex; gap:8px; min-width:0; } #sheet [data-scene] { display:flex; align-items:center; justify-content:center; gap:9px; border-radius:18px; font-size:14px; } #sheet .many [data-scene] { flex:1 1 0; min-width:0; flex-direction:column; gap:7px; padding:0 4px; font-size:13px; line-height:1.15; }
+#sheet [data-scene] i { flex:none; width:26px; height:10px; border-radius:5px; opacity:.55; transition:.4s; } #sheet [data-scene][aria-pressed=true] { font-weight:600; } #sheet [data-scene][aria-pressed=true] i { opacity:1; box-shadow:0 0 10px var(--tint); }
+#sheet header h2 { flex:1; } #sheet header [data-all] { color:var(--muted); } #sheet header [data-all][aria-pressed=true] { color:var(--fg); }
+#sheet[data-of=lights] [data-controls] { display:grid; } #sheet .within { display:flex; flex-wrap:wrap; gap:8px; } #sheet .within .pane { flex:1; min-width:max-content; min-height:44px; padding:0 13px; border-radius:22px; }
+#peek small { display:block; font-size:12px; font-weight:400; opacity:.85; }
 .focused :is(#bar,#sheet) { opacity:0; visibility:hidden; }
 [data-ui] #porch { bottom:calc(var(--b) + 64px); }
 @media (max-width:640px) {

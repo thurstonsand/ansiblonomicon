@@ -2,8 +2,10 @@
 import { gather } from "./controls/cards.js";
 import { lighting } from "./controls/light.js";
 import { svg } from "./icons.js";
+import { scenesOf } from "./scenes.js";
 import "./ui.css";
 
+const HOLD = 450;
 const FLOORS = { all: "All", second: "Second", main: "Main", basement: "Basement", yard: "Yard" };
 const layers = (id) => `<svg viewBox="0 0 24 24">${id === "yard" ? '<path d="M12 21v-8M12 17l3.5-2.5M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 9 17h6a4 4 0 0 0 1.6-7A5 5 0 0 0 12 3z"/>' : ['M12 3.5l8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 16.5l8 4 8-4'].map((d, i) => `<path${id === "all" || ["second", "main", "basement"][i] === id ? "" : ' class="off"'} d="${d}"/>`).join("")}</svg>`;
 const BULB = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.1 1 1.9V16h5v-.2c0-.8.3-1.4 1-1.9A6 6 0 0 0 12 3z"/></svg>';
@@ -35,47 +37,68 @@ export function overlay(app) {
   const rowsOf = (key) => anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => { const k = kind(id), n = app.active.get(id); return { id, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: says(id), icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open: () => (k === "camera" || !rooms[room] ? app.tapDevice(id) : app.openRoom(room)), flip: ["lock", "cover", "switch", "media_player", "vacuum"].includes(k) && (() => app.tapDevice(id)) }; }).sort((a, b) => b.alert - a.alert || b.on - a.on);
   const VERB = { lock: (s) => (s === "locked" ? "Unlock" : "Lock"), cover: (s) => (s === "closed" ? "Open" : s.endsWith("ing") ? "Stop" : "Close"), switch: (s) => (s === "on" ? "Turn off" : "Turn on"), media_player: (s) => (s === "playing" ? "Pause" : "Play"), vacuum: (s) => (s === "cleaning" ? "Dock" : "Clean") };
   const list = (key) => `<ul>${rowsOf(key).map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button class="pane" data-open="${r.id}"><i></i>${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button class="pane flip" data-flip="${r.id}">${VERB[kind(r.id)](states[r.id].state)}</button>` : ""}</li>`).join("")}</ul>`;
-  // a lit room stays where it is when its last lamp goes off, until the sheet is opened again
-  let bright = [], columns = [], laid = "", drawnSheet, controls;
-  /** Each goes in the shortest column and keeps its place, so turning a room on moves none of the others. */
-  function deal(id) { bright.push(id); const tall = (c) => c.reduce((sum, one) => sum + 1.4 + app.lamps(one).length, 0); columns.reduce((a, b) => (tall(b) < tall(a) ? b : a)).push(id); }
+  // Lights come as rooms, always in the same places. A tap turns one on in its usual scene for the hour, or off; one with several scenes shows them; holding one opens its lamps.
+  const BRIEF = { screened_porch: "Porch", breakfast_nook: "Nook", thurston_office: "Office", main_bedroom: "Bedroom", main_floor_w_i_c: "Closet" }, brief = (id) => BRIEF[id] ?? short(id);
+  let within, laid = "", controls, wait;
+  const chip = (id, { key, name, swatch, tint }) => `<button class="pane" data-scene="${key}" data-in="${id}"><i style="background:${swatch};--tint:${tint}"></i>${name}</button>`;
+  const homes = Object.keys(rooms).filter((id) => rooms[id].lights.length).map((id) => ({ id, many: scenesOf(id).length > 1 })).sort((a, b) => b.many - a.many);
+  const lights = () => `<p>Tap for on or off, hold for lamps</p><div class="homes">${homes.map(({ id, many }) => `<section data-of="${id}"${many ? ' class="many"' : ""}><button class="pane home" data-home="${id}"><i></i><span>${brief(id)}<small></small></span></button>${many ? `<div>${app.offers(id).scenes.map((s) => chip(id, s)).join("")}</div>` : ""}</section>`).join("")}</div>`;
   const lampsOf = (id) => app.lamps(id).map((l) => ({ ...l, name: l.name.replace(rooms[id].name, "").replace(/^ *(.)/, (_, c) => c.toUpperCase()) || "Light" }));
-  function lights(dark) {
-    const card = (id) => `<section data-of="${id}"><header><button data-room="${id}">${short(id)}</button><button class="pane" data-all="${id}" aria-label="${short(id)} lights">${svg("power")}</button></header></section>`;
-    return `<div class="rooms">${columns.map((c) => `<div>${c.map(card).join("")}</div>`).join("")}</div>${dark.length ? `<h3>${bright.length ? "Off" : "All off"}</h3><div class="dark">${dark.map((id) => `<button class="pane" data-all="${id}">${short(id)}</button>`).join("")}</div>` : ""}`;
+  const state = (id) => (app.lit(id) ? (app.offers(id).scenes.find((s) => s.on)?.name ?? "On") : "Off");
+  const hue = (id) => { const colors = app.lamps(id).find((l) => l.on)?.shows(); return colors?.length ? colors[Math.floor(colors.length / 2)] : [255, 190, 110]; };
+  const inside = (id) => `<div class="within">${app.offers(id).scenes.map((s) => chip(id, s)).join("")}<button class="pane" data-room="${id}">Go to room</button></div>`;
+  /** Lets the small lamp set in each of these panes light the glass while its row is on. */
+  function glow(light, panes, color) {
+    for (const pane of panes) {
+      const home = light.glass(pane), lamp = pane.querySelector("i");
+      if (lamp && !pane.dataset.scene) light.source(() => { if (!pane.closest(".on")) return []; const { x, y } = light.place(pane); return [{ x: x + lamp.offsetLeft + lamp.offsetWidth / 2, y: y + lamp.offsetTop + lamp.offsetHeight / 2, w: lamp.offsetWidth / 2, h: lamp.offsetHeight / 2, rgb: color(pane), power: 1.2, lift: 20, home }]; });
+    }
   }
-  /** Lays the sheet out again only when what is on it changed; lamps otherwise move to their new state where they are. */
+  /** Lays the sheet out again only when what is on it changed; lights otherwise move to their new state where they are. */
   function fill() {
     if (!topic) return;
     sheet.dataset.of = topic;
-    if (!columns.length) columns = Array.from({ length: Math.max(1, Math.floor((sheet.clientWidth - 16) / 172)) }, () => []);
-    if (topic === "lights") for (const id of Object.keys(rooms)) if (app.lit(id) && !bright.includes(id)) deal(id);
-    const dark = Object.keys(rooms).filter((id) => rooms[id].lights.length && !bright.includes(id)), html = topic === "lights" ? lights(dark) : list(topic), top = sheet.scrollTop;
-    if (`${topic}${html}` !== laid) {
-      laid = `${topic}${html}`;
-      sheet.innerHTML = `<header><h2>${TOPICS[topic].name}</h2><button class="shut" aria-label="Close">${svg("close")}</button></header><div data-controls="cards">${html}</div>`;
+    const html = topic !== "lights" ? list(topic) : within ? inside(within) : lights(), top = sheet.scrollTop;
+    if (`${topic} ${within} ${html}` !== laid) {
+      laid = `${topic} ${within} ${html}`;
+      sheet.innerHTML = `<header>${within ? `<button class="shut" data-back aria-label="All rooms"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${short(within)}<small></small></h2><button class="shut" data-all="${within}" aria-label="${short(within)} lights">${svg("power")}</button>` : `<h2>${TOPICS[topic].name}</h2><button class="shut" data-shut aria-label="Close">${svg("close")}</button>`}</header><div data-controls="cards">${html}</div>`;
       const host = sheet.lastChild, panes = [...host.querySelectorAll(".pane")];
-      drawnSheet = topic === "lights" ? columns.flat() : undefined;
-      if (drawnSheet) controls = gather(host, drawnSheet.map((id) => ({ el: host.querySelector(`[data-of="${id}"]`), items: lampsOf(id) })), panes, app.act);
-      else {
-        const light = lighting(host);
-        controls = { light, tint() {}, update() {} };
-        for (const pane of panes) {
-          const home = light.glass(pane), lamp = pane.querySelector("i"), rgb = pane.closest(".alert") ? [255, 92, 70] : [255, 190, 110];
-          if (pane.closest(".on") && lamp) light.source(() => { const { x, y } = light.place(pane); return [{ x: x + lamp.offsetLeft + lamp.offsetWidth / 2, y: y + lamp.offsetTop + lamp.offsetHeight / 2, w: lamp.offsetWidth / 2, h: lamp.offsetHeight / 2, rgb, power: 1.2, lift: 20, home }]; });
-        }
-      }
+      if (within) controls = gather(host, lampsOf(within), app.act);
+      else { const light = lighting(host); controls = { light, tint() { if (topic === "lights") hues(); } }; }
+      glow(controls.light, panes, (pane) => (pane.dataset.home ? hue(pane.dataset.home) : pane.closest(".alert") ? [255, 92, 70] : [255, 190, 110]));
       sheet.scrollTop = top;
-      const row = (id) => rowsOf(topic).find((r) => r.id === id), each = (what, then) => { for (const b of sheet.querySelectorAll(`[data-${what}]`)) b.onclick = () => then(b.dataset[what]); };
-      sheet.querySelector(".shut").onclick = () => show();
+      const row = (id) => rowsOf(topic).find((r) => r.id === id), each = (what, then) => { for (const b of sheet.querySelectorAll(`[data-${what}]`)) b.onclick = () => then(b.dataset[what], b); };
+      each("shut", () => show());
+      each("back", () => { within = undefined; fill(); });
       each("open", (id) => { const { open } = row(id); show(); open(); });
       each("flip", (id) => row(id).flip());
       each("room", (id) => { show(); app.openRoom(id); });
       each("all", (id) => app.toggleRoom(id));
-    } else if (drawnSheet) controls.update(drawnSheet.map(lampsOf));
-    if (drawnSheet) for (const id of drawnSheet) { const on = app.lit(id), el = sheet.querySelector(`[data-of="${id}"]`); el.classList.toggle("lit", on); el.querySelector("[data-all]").setAttribute("aria-pressed", on); }
+      each("home", (id) => app.toggleRoom(id));
+      each("scene", (key, b) => app.act.scene(key, b.dataset.in));
+    } else if (within) controls.update(lampsOf(within));
+    if (topic !== "lights") return;
+    for (const b of sheet.querySelectorAll("[data-scene]")) b.setAttribute("aria-pressed", app.offers(b.dataset.in).scenes.find((s) => s.key === b.dataset.scene).on);
+    for (const el of sheet.querySelectorAll("[data-of]")) { const id = el.dataset.of; el.classList.toggle("on", app.lit(id)); el.querySelector(".home").setAttribute("aria-pressed", app.lit(id)); el.querySelector("small").textContent = state(id); }
+    if (within) { sheet.querySelector("h2 small").textContent = state(within); sheet.querySelector("[data-all]").setAttribute("aria-pressed", app.lit(within)); } else hues();
   }
-  function show(next) { topic = next === topic ? undefined : next; bright = []; columns = []; laid = ""; sheet.hidden = !topic; floorsOpen = false; if (!topic) { sheet.replaceChildren(); controls = undefined; app.relight(); } fill(); draw(); rethink(); }
+  let huedAt = 0;
+  function hues() {
+    if (within || (controls && performance.now() - huedAt < 400)) return;
+    huedAt = performance.now();
+    for (const el of sheet.querySelectorAll("[data-of].on")) el.style.setProperty("--glow", `rgb(${hue(el.dataset.of).map(Math.round)})`);
+    controls?.light.shine();
+  }
+  function show(next, room) { topic = room || next !== topic ? next : undefined; within = room; laid = ""; sheet.hidden = !topic; floorsOpen = false; if (!topic) { sheet.replaceChildren(); controls = undefined; app.relight(); } fill(); draw(); rethink(); }
+  // holding a room on the sheet opens its lamps; so does a right click, or the keyboard's menu key
+  sheet.addEventListener("pointerdown", (e) => {
+    const el = e.target.closest("[data-home]");
+    clearTimeout(wait?.timer);
+    wait = el && !e.button ? { x: e.clientX, y: e.clientY, timer: setTimeout(() => { within = el.dataset.home; fill(); }, HOLD) } : undefined;
+  });
+  sheet.addEventListener("pointermove", (e) => { if (wait && Math.hypot(e.clientX - wait.x, e.clientY - wait.y) > 8) clearTimeout(wait.timer); });
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => clearTimeout(wait?.timer));
+  sheet.addEventListener("contextmenu", (e) => { const el = e.target.closest("[data-home]"); e.preventDefault(); if (el) { clearTimeout(wait?.timer); within = el.dataset.home; fill(); } });
   addEventListener("pointerdown", (e) => { if (!e.target.closest("#sheet, #bar") && (topic || floorsOpen)) show(); }, { capture: true });
   addEventListener("keydown", (e) => { if (e.key === "Escape") show(); });
 
@@ -94,22 +117,26 @@ export function overlay(app) {
 
   // ---- what stands on the house
   const named = new Map(anchors.filter((a) => !a.storey).map((a) => [a.el, a.device ? (kind(a.key) === "climate" ? `${home(a.key)} thermostat` : kind(a.key) === "cover" ? "Garage door" : states[a.key].name) : short(a.key)]));
-  let quiet, touch;
+  const homeOf = new Map(anchors.filter((a) => !a.storey && !a.device && rooms[a.key].lights.length).map((a) => [a.el, a.key]));
+  /** What a button is and, for a room, what a tap would do. */
+  const saying = (el) => { const id = homeOf.get(el); return `${named.get(el)}${id ? `<small>${app.lit(id) ? `${state(id)}. Tap for off` : `Off. Tap for ${app.usual(id) ?? "on"}`}</small>` : ""}`; };
+  let quiet, touch, told;
   /** Says what a button is, beside it and clear of a finger on it. */
   function name(el, far) {
     clearTimeout(quiet);
-    if (peek.textContent !== named.get(el)) peek.textContent = named.get(el);
+    const words = saying(el);
+    if (told !== words) peek.innerHTML = told = words;
     const b = el.getBoundingClientRect(), s = stage.getBoundingClientRect(), w = peek.offsetWidth, h = peek.offsetHeight, above = b.top - s.top - h - far, x = Math.min(s.width - w - 8, Math.max(8, (b.left + b.right - w) / 2 - s.left));
     peek.style.transform = `translate(${x.toFixed(1)}px,${(above > 8 ? above : b.bottom - s.top + far).toFixed(1)}px)`;
     peek.classList.add("show");
   }
   const hush = (after = 0) => { clearTimeout(quiet); quiet = setTimeout(() => peek.classList.remove("show"), after); }, under = (x, y) => { const el = document.elementFromPoint(x, y)?.closest(".tag"); return named.has(el) ? el : undefined; };
-  // A finger gets the name the moment it lands. Lifting it right away presses the button; after a pause, or once it has slid off, it only looks, and names whatever it passes over.
+  // A finger gets the name the moment it lands. Lifting it right away presses the button; resting on a room opens its lamps; once it has slid off, or rested on anything else, it only looks, and names whatever it passes over.
   tags.addEventListener("pointerdown", (e) => {
     const el = under(e.clientX, e.clientY);
     if (e.pointerType === "mouse" || !el) return;
     tags.setPointerCapture(e.pointerId);
-    touch = { el, at: el, timer: setTimeout(() => { touch.looking = true; peek.classList.add("looking"); }, 350) };
+    touch = { el, at: el, timer: setTimeout(() => { const id = homeOf.get(el); if (id && touch.at === el && !touch.looking) { el.classList.remove("held"); touch = undefined; hush(); show("lights", id); } else { touch.looking = true; peek.classList.add("looking"); } }, HOLD) };
     el.classList.add("held");
     name(el, 26);
   });
@@ -134,7 +161,7 @@ export function overlay(app) {
   for (const type of ["pointerup", "pointercancel"]) tags.addEventListener(type, lift);
   // the browser's own click after a touch would press it a second time, or press what was only looked at
   tags.addEventListener("click", (e) => { if (e.isTrusted && e.pointerType !== "mouse" && e.detail) e.stopImmediatePropagation(); }, { capture: true });
-  tags.addEventListener("contextmenu", (e) => e.preventDefault());
+  tags.addEventListener("contextmenu", (e) => { e.preventDefault(); const id = homeOf.get(e.target.closest(".tag")); if (id && !touch) { hush(); show("lights", id); } });
   tags.addEventListener("pointerover", (e) => { const el = e.target.closest(".tag"); if (e.pointerType === "mouse" && named.has(el)) name(el, 8); });
   tags.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse") hush(); });
   let shown = [], was = "", movedAt = 0, stale = true, timer;
@@ -170,7 +197,7 @@ export function overlay(app) {
   /** Gives each lit room's button the color of the light in it. */
   function ring() {
     ringed = performance.now();
-    for (const a of anchors) if (!a.device && !a.storey) { const colors = app.lit(a.key) && app.lamps(a.key).find((l) => l.on)?.shows(); if (colors?.length) a.el.style.setProperty("--light", `rgb(${colors[Math.floor(colors.length / 2)].map((v) => Math.round(v * 0.85 + 38))})`); else a.el.style.removeProperty("--light"); }
+    for (const a of anchors) if (!a.device && !a.storey) { if (app.lit(a.key)) a.el.style.setProperty("--light", `rgb(${hue(a.key).map((v) => Math.round(v * 0.85 + 38))})`); else a.el.style.removeProperty("--light"); }
   }
   return {
     place,
@@ -180,6 +207,7 @@ export function overlay(app) {
       ring();
     },
     tint() { controls?.tint(); if (performance.now() - ringed > 2000) ring(); },
+    lamps: (id) => show("lights", id),
     named: (el) => named.get(el),
   };
 }

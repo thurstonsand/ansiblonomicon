@@ -72,9 +72,9 @@ Opening a room takes its graphics memory at the tap, before the camera moves, be
 
 `?ui` lays the interface in `ui.js` over the house; without it the page is as before. Every room has a small light switch, ringed in the color of its light, and the bar at the bottom opens a sheet on lights, climate, doors or devices. Buttons are pinned to their place on the house, what shows is decided only once the view rests, and nothing glides.
 
-A finger gets a button's name the moment it lands. Lifting right away presses it. After a third of a second, or once the finger has slid off, it only looks, and names whatever it passes over. A mouse gets names by hovering. `node capture/shot.mjs shots ./ui.mjs` tests this with touches.
+A finger gets a button's name the moment it lands, and for a room also what a tap would do. Lifting right away presses it. Resting on a room for half a second opens its scenes and lamps; resting on anything else, or sliding off, only looks, and names whatever the finger passes over. A mouse gets names by hovering and a room's lamps by right click. `node capture/shot.mjs shots ./ui.mjs` tests this with touches.
 
-The lights sheet gathers every lit room's lamps in the small form of their Cards controls, on one sheet of glass that `controls/light.js` lights as it does a room's panel. That works in tiles, each counting only the sources and panes near it, so a sheet can hold any number of lamps.
+The lights sheet lists every room that has lights, always in the same place. A tap turns a room on in its usual scene for the hour, or off; a room with several scenes shows them beside it; holding one opens its scenes and lamps. Picking a scene lasts until the room is turned off. `controls/light.js` lights the sheet as it does a room's panel, in tiles that each count only the sources and panes near them, so a sheet can hold any number.
 
 ## Lights that show several colors
 
@@ -84,7 +84,7 @@ The two floor lights, the wall washer, the strip behind the cloud painting and t
 
 While a dynamic scene plays, the Hue bridge reports its palette and speed but not the colors the lamps have reached, so neither the bridge nor Home Assistant can say what a lamp shows right now. `scenes.js` holds the palettes as the bridge stores them and walks each light through its scene's colors. The palette is right; the moment is a guess, and so is the pace, which was judged from two photos. A light's `scene` state turns this on, and choosing a color turns it off.
 
-A room is offered its own scenes if `scenes.js` gives it any, as the breakfast nook has; other rooms share Tokyo and Pensive. A scene can also hold some of a room's lamps at one color, or keep them off, while the rest drift.
+`ROOMS` in `scenes.js` lists each room's scenes and picks the usual one by the hour and whether the TV is on, as Home Assistant's scripts do. Rooms without scenes just turn on. A scene can also hold some of a room's lamps at one color, turn them on, or keep them off, while the rest drift.
 
 ## Styles of controls
 
