@@ -10,7 +10,7 @@ Gives [grand-trmnl](https://github.com/thurstonsand/grand-trmnl) one connection 
 
 The account tools return only the fields in their schemas. TRMNL's device object can also carry Bluetooth pairing credentials and the ID that claims a device, so add fields one at a time rather than passing the response through.
 
-`IntegrationsRefreshDataTool` always requests approval. `AsyncStartTool` runs another tool by name, so it requests approval for anything but a screenshot; approving one that names a write tool would let it write. Nothing else asks. Executor's **Automatic** mode approves on the client's behalf, so connect clients in **Browser** mode.
+`IntegrationsRefreshDataTool` always requests approval. `AsyncStartTool` runs another tool by name, so it requests approval for anything but a screenshot; approving one that names a write tool would let it write. Nothing else asks. The client's approval mode decides who answers. grand-trmnl connects in **Automatic**, where Executor approves every request itself; use **In your browser** for a client that should wait for a person.
 
 TRMNL refuses account keys on its playlist image endpoint, so `current_screen` uses each device's own key. A device key can also fetch the next screen, which advances the playlist; the app never calls that endpoint.
 
