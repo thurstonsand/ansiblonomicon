@@ -47,6 +47,7 @@ PALETTE.update(
         "wall": ((0.76, 0.72, 0.65), 0.9),
         "epoxy": ((0.40, 0.40, 0.39), 0.35),
         "door steel": ((0.74, 0.735, 0.71), 0.5),
+        "outer trim": ((0.455, 0.346, 0.245), 0.75),
         "galvanized": ((0.40, 0.41, 0.41), 0.4),
         "aluminum": ((0.50, 0.51, 0.52), 0.35),
         "black steel": ((0.022, 0.022, 0.024), 0.5),
@@ -143,8 +144,11 @@ def structure():
         "south",
         [
             box("header", 353.4, 626.5, 4.6, 192, HEAD + 0.2, TALL, "wall"),
-            *(box("stop", 352.4, z, 2.6, 2, 0.4, HEAD, "trim") for z in (532, 721)),
-            box("stop", 352.4, 626.5, 2.6, 189, HEAD - 2, HEAD, "trim"),
+            *(
+                box("stop", 352.4, z, 2.6, 2, 0.4, HEAD, "outer trim")
+                for z in (532, 721)
+            ),
+            box("stop", 352.4, 626.5, 2.6, 189, HEAD - 2, HEAD, "outer trim"),
         ],
     )
     for x, _, w, _ in WINDOWS:
