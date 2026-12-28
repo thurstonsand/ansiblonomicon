@@ -23,9 +23,10 @@ resource "unifi_wlan" "yorha" {
   # once more than one device here speaks Wi-Fi 7, with a 30-second capture of
   # udp/5353 on a legacy-side client as the verdict.
   mlo_enabled = false
-  # U7 Pro Max 8.7.11 drops broadcast ARP toward clients while unicast works.
-  # Let the AP answer address lookups so local transfers do not depend on it.
-  proxy_arp = true
+  # QCA 802.11v Proxy ARP drops broadcast ARP on cache miss whenever a client
+  # roams or recovers from Excessive Retries without renewing DHCP. Firmware
+  # 8.8.16 delivers over-the-air broadcast ARP cleanly without it.
+  proxy_arp = false
 
   lifecycle {
     ignore_changes = [ap_group_ids]
