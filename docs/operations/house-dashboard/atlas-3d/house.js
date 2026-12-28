@@ -356,8 +356,9 @@ export class Floor {
     for (const m of this.modeled.values()) { const { boards } = rooms[m.room]; this.group.add(Object.assign(m.build(boards ? { ...this.uniforms, endwise: { value: +(boards === "z") } } : this.uniforms, { value: 0 }), { name: m.id })); }
     for (const fan of this.data.fans) this.ceilingFan(fan);
 
-    const panes = windows.map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff, "header"));
-    this.group.add(this.windows = new THREE.Mesh(raisable(mergeGeometries(panes)), new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader: "uniform float opacity; void main() { gl_FragColor = vec4(0.61, 0.77, 0.87, 0.2 * opacity); }", transparent: true, depthWrite: false })));
+    const own = ([x1, z1, x2, z2]) => slabs.some(({ room, rect: [x, z, w, d] }) => this.modeled.has(room) && Math.max(x1, x) - Math.min(x2, x + w) < 8 && Math.max(z1, z) - Math.min(z2, z + d) < 8); // a modeled room has its own glass
+    const panes = windows.filter((w) => !own(w)).map(([x1, z1, x2, z2, low = SILL]) => box((x1 + x2) / 2, (z1 + z2) / 2, Math.max(Math.abs(x2 - x1), 2), Math.max(Math.abs(z2 - z1), 2), low, CUT, 0xffffff, "header"));
+    if (panes.length) this.group.add(this.windows = new THREE.Mesh(raisable(mergeGeometries(panes)), new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader: "uniform float opacity; void main() { gl_FragColor = vec4(0.61, 0.77, 0.87, 0.2 * opacity); }", transparent: true, depthWrite: false })));
 
     this.targets = new THREE.Group();
     this.targets.visible = false;
