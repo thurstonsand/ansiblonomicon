@@ -156,14 +156,21 @@ export class Yard {
     for (const b of data.buildings) parts.push(...this.neighbor(b));
     this.group.add(new THREE.Mesh(mergeGeometries(parts), material));
 
+    this.stands = [];
+    for (const t of trees) {
+      const y = this.heightAt(t.x, t.z);
+      t.stem = [t.x, y, t.z, t.h];
+      t.round = new THREE.Sphere(new THREE.Vector3(t.x, y + t.h / 2, t.z), 0.75 * t.h);
+      t.matrix = new THREE.Matrix4().compose(new THREE.Vector3(t.x, y - 0.3, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.turn), new THREE.Vector3(t.h * t.wide, t.h, t.h * t.wide));
+    }
     const kinds = { leaves: surface({ LEAF: 1 }), wood: material, tree: surface({ TREE: 1, BARK: 1 }), canopy: surface({ TREE: 1, LEAF: 1 }) };
     for (const [kind, { bark, leaves }] of Object.entries(wood(month))) {
       const some = trees.filter((t) => t.kind === kind);
       for (const [geometry, drawn] of [[bark, kinds.tree], [leaves, kinds.canopy]]) if (geometry) {
         const mesh = new THREE.InstancedMesh(geometry, drawn, some.length);
-        some.forEach((t, i) => mesh.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(t.x, this.heightAt(t.x, t.z) - 0.3, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.turn), new THREE.Vector3(t.h * t.wide, t.h, t.h * t.wide))));
-        mesh.geometry.setAttribute("stem", new THREE.InstancedBufferAttribute(Float32Array.from(some.flatMap((t) => [t.x, this.heightAt(t.x, t.z), t.z, t.h])), 4));
-        mesh.frustumCulled = false;
+        geometry.setAttribute("stem", new THREE.InstancedBufferAttribute(new Float32Array(4 * some.length), 4));
+        mesh.frustumCulled = false; // `look` does it tree by tree
+        this.stands.push({ mesh, some });
         this.group.add(mesh);
       }
     }
@@ -175,6 +182,22 @@ export class Yard {
   open(x, z) {
     const inside = ([a, b, c, d]) => x > a / 12 && z > b / 12 && x < c / 12 && z < d / 12;
     return [[345, 0, 1200, 712], [345, 700, 612, 764], [604, 700, 752, 862], [740, 700, 1200, 792], [296, 30, 360, 214]].some(inside) ? undefined : this.heightAt(x, z) + (contains(this.front.drive, x * 12, z * 12) ? 0.06 : 0.02);
+  }
+
+  /** Readies it for a camera: draws only the trees beyond the lot that are in its view. */
+  look(camera, target) {
+    this.uniforms.target.value.copy(target);
+    camera.updateMatrixWorld();
+    const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const stand of this.stands) {
+      const { mesh, some } = stand, { stem } = mesh.geometry.attributes, seen = some.filter((t) => view.intersectsSphere(t.round));
+      if (seen.length === stand.seen?.length && seen.every((t, i) => t === stand.seen[i])) continue;
+      stand.seen = seen;
+      mesh.visible = seen.length > 0;
+      mesh.count = seen.length;
+      seen.forEach((t, i) => { mesh.setMatrixAt(i, t.matrix); stem.setXYZW(i, ...t.stem); });
+      mesh.instanceMatrix.needsUpdate = stem.needsUpdate = true;
+    }
   }
 
   /** Gives it the sky and the main floor, whose map says where the house stands. */

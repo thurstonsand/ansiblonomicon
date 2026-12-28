@@ -30,8 +30,8 @@ const HABIT = {
 const FALLEN = [0x7a4a2c, 0x8f5f3c, 0x5c3a26, 0x86502e, 0x4c3426, 0xa08060, 0x743620];
 
 const colored = (g, color) => { const n = g.attributes.position.count, out = new Float32Array(n * 3); for (let i = 0; i < n; i++) color.toArray(out, i * 3); g.setAttribute("color", new THREE.BufferAttribute(out, 3)); return g; };
-/** A few leaves growing from one point, up from it. Their normals lean the way the sprig does, so a bush shades as one round thing. */
-function sprig({ count, long, wide, rise, droop }, seed) {
+/** A few leaves growing from one point, up from it, each folded along its middle unless it is `flat`. Their normals lean the way the sprig does, so a bush shades as one round thing. */
+function sprig({ count, long, wide, rise, droop, flat }, seed) {
   const random = seeded(seed), position = [], normal = [], color = [];
   for (let i = 0; i < count; i++) {
     const turn = (i / count) * 6.283 + random() * 0.8, lift = rise * (0.5 + random()), l = long * FT * (0.75 + 0.5 * random()), w = (wide * FT * (0.85 + 0.3 * random())) / 2;
@@ -40,7 +40,7 @@ function sprig({ count, long, wide, rise, droop }, seed) {
     const root = v3(0, 0, 0).addScaledVector(out, 0.12 * l), mid = root.clone().addScaledVector(out, 0.5 * l), tip = root.clone().addScaledVector(out, l).add(v3(0, -droop * l * 0.6, 0)), a = mid.clone().addScaledVector(side, w).addScaledVector(over, w * 0.35), b = mid.clone().addScaledVector(side, -w).addScaledVector(over, w * 0.35);
     mid.addScaledVector(over, -w * 0.1);
     const n = over.clone().multiplyScalar(0.55).add(v3(0, 0.75, 0)).addScaledVector(out, 0.25).normalize(), tone = 0.82 + 0.36 * random();
-    for (const [p, k] of [[root, 0.72], [a, 1], [mid, 0.9], [mid, 0.9], [a, 1], [tip, 1.12], [root, 0.72], [mid, 0.9], [b, 1], [mid, 0.9], [tip, 1.12], [b, 1]]) { position.push(p.x, p.y, p.z); normal.push(n.x, n.y, n.z); color.push(tone * k, tone * k, tone * k); }
+    for (const [p, k] of flat ? [[root, 0.72], [a, 1], [tip, 1.12], [root, 0.72], [tip, 1.12], [b, 1]] : [[root, 0.72], [a, 1], [mid, 0.9], [mid, 0.9], [a, 1], [tip, 1.12], [root, 0.72], [mid, 0.9], [b, 1], [mid, 0.9], [tip, 1.12], [b, 1]]) { position.push(p.x, p.y, p.z); normal.push(n.x, n.y, n.z); color.push(tone * k, tone * k, tone * k); }
   }
   const g = new THREE.BufferGeometry();
   for (const [name, list] of [["position", position], ["normal", normal], ["color", color]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
@@ -95,7 +95,7 @@ function oak(high, r, seed, kids = [11, 6, 4, 4], bends = 4) {
 
 /** The trees of the wood beyond, a foot tall and light enough to stand by the hundred: their bark, and their leaves in the months they have any. */
 export function wood(month) {
-  const random = seeded(23), winter = month < 2 || month > 10, turning = month === 9 || month === 10, tree = (put) => { const leaves = []; put((at, way, size, kind, tones, light) => { const g = sprig({ ...LEAVES[kind], count: 4 }, 3 + leaves.length % 7), c = linear(tones[Math.floor(random() * tones.length)]).multiplyScalar(light), k = g.attributes.color; g.applyMatrix4(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(UP, way), v3(size, size, size))); for (let i = 0; i < k.count; i++) k.setXYZ(i, k.getX(i) * c.r, k.getY(i) * c.g, k.getZ(i) * c.b); leaves.push(g); }); return leaves.length ? mergeGeometries(leaves) : undefined; };
+  const random = seeded(23), winter = month < 2 || month > 10, turning = month === 9 || month === 10, tree = (put) => { const leaves = []; put((at, way, size, kind, tones, light) => { const g = sprig({ ...LEAVES[kind], count: 4, flat: true }, 3 + leaves.length % 7), c = linear(tones[Math.floor(random() * tones.length)]).multiplyScalar(light), k = g.attributes.color; g.applyMatrix4(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(UP, way), v3(size, size, size))); for (let i = 0; i < k.count; i++) k.setXYZ(i, k.getX(i) * c.r, k.getY(i) * c.g, k.getZ(i) * c.b); leaves.push(g); }); return leaves.length ? mergeGeometries(leaves) : undefined; };
   const small = (g) => g?.scale(1 / 40, 1 / 40, 1 / 40), { wood: bark, tips } = oak(40, 0.62, 9, [9, 5, 3], 2);
   const pine = stick([v3(0, -1, 0), v3(0.1, 14, 0), v3(-0.1, 27, 0.1), v3(0, 38, 0)], 0.62, 0.08, 7, linear(0x5d4a3c));
   return {
@@ -161,7 +161,6 @@ export class Planting {
       const mesh = new THREE.InstancedMesh(geometry, material(kind), some.length);
       some.forEach(([matrix, color], i) => { mesh.setMatrixAt(i, matrix); mesh.setColorAt(i, color); });
       if (some[0][2]) geometry.setAttribute("stem", new THREE.InstancedBufferAttribute(Float32Array.from(some.flatMap(([, , stem]) => stem)), 4));
-      mesh.frustumCulled = false;
       this.group.add(mesh);
       return mesh;
     };

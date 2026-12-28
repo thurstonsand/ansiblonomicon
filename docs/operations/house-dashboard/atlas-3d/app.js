@@ -842,7 +842,7 @@ function pose(time, dt) {
     if (s.recast && now.sun[0] > 0.002) castShadow(now.direction);
   }
   for (const m of modeled) if (m.grounds) { const f = floors[house.rooms[m.room].floor]; m.uniforms.opacity.value = f.uniforms.opacity.value * anim.yard.opacity; f.group.getObjectByName(m.id).visible = m.uniforms.opacity.value > 0.01; }
-  yard.uniforms.target.value.copy(controls.target);
+  yard.look(camera, controls.target);
   yard.group.visible = anim.yard.opacity > 0.01;
   yard.uniforms.opacity.value = anim.yard.opacity;
   yard.uniforms.dim.value = anim.yard.dim;
