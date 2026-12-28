@@ -13,11 +13,11 @@ async function state(entity) {
   if (!r.ok) throw new Error(`Home Assistant answered ${r.status}`);
   return r.json();
 }
-/** What `read` finds out, asked for again once it is `ttl` ms old. */
+/** What `read` finds out, asked for again once it is `ttl` ms old. When Home Assistant does not answer, what it said in the last ten minutes stands. */
 const fact = (ttl, read) => {
   let at = 0, body;
   return async () => {
-    if (Date.now() - at >= ttl) { body = JSON.stringify(await read()); at = Date.now(); }
+    if (Date.now() - at >= ttl) try { body = JSON.stringify(await read()); at = Date.now(); } catch (error) { if (Date.now() - at > 600000) throw error; console.error(error); }
     return body;
   };
 };

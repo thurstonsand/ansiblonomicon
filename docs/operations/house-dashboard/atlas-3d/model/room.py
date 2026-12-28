@@ -270,7 +270,7 @@ def cull(o):
         return normal is None or normal.dot(d) < 0
 
     for f in bm.faces:
-        if names[f.material_index].startswith("cut"):
+        if "cut" in names[f.material_index].split(", ")[0].split():
             continue  # drawn where something is cut away, so it may lie inside
         c, n = f.calc_center_median(), f.normal
         free = tried = 0

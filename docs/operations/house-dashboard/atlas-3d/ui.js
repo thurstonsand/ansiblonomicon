@@ -1,18 +1,19 @@
-// Four ways to lay the interface over the house, tried with ?ui=quiet, dock, center or lens. All of them pin what stands on the house to its place there, decide what shows only once the view rests, and fade rather than move.
+// Two ways to lay the interface over the house, tried with ?ui=dock or lens. Both pin what stands on the house to its place there, decide what shows only once the view rests, and fade rather than move.
 import { svg } from "./icons.js";
 import "./ui.css";
 
 const FLOORS = { all: "All", second: "Second", main: "Main", basement: "Basement", yard: "Yard" };
 const layers = (id) => `<svg viewBox="0 0 24 24">${id === "yard" ? '<path d="M12 21v-8M12 17l3.5-2.5M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 9 17h6a4 4 0 0 0 1.6-7A5 5 0 0 0 12 3z"/>' : ['M12 3.5l8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 16.5l8 4 8-4'].map((d, i) => `<path${id === "all" || ["second", "main", "basement"][i] === id ? "" : ' class="off"'} d="${d}"/>`).join("")}</svg>`;
-const BULB = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.1 1 1.9V16h5v-.2c0-.8.3-1.4 1-1.9A6 6 0 0 0 12 3z"/></svg>', TAGS = '<svg viewBox="0 0 24 24"><path d="M4 5h7l9 9-6.5 6.5L4.5 11.5zM8 9v.01"/></svg>', LIST = '<svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6v.01M4 12v.01M4 18v.01"/></svg>';
+const BULB = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.1 1 1.9V16h5v-.2c0-.8.3-1.4 1-1.9A6 6 0 0 0 12 3z"/></svg>';
 
 /** `app` is the page: its states, its rooms and what can be done to them. */
 export function interfaces(app, chosen) {
   const { states, rooms, anchors, stage } = app, make = (tag, id, html = "") => { const el = Object.assign(document.createElement(tag), { id, innerHTML: html }); stage.append(el); return el; };
   document.body.dataset.ui = chosen;
-  const bar = make("div", "bar"), sheet = make("aside", "sheet"), ring = make("div", "ring"), tags = document.querySelector("#tags");
-  sheet.hidden = ring.hidden = true;
-  let topic, floorsOpen = false, names = false, lens = "lights", near, message = "";
+  const bar = make("div", "bar"), sheet = make("aside", "sheet"), tags = document.querySelector("#tags");
+  sheet.hidden = true;
+  let topic, floorsOpen = false, lens = "lights";
+  const short = (id) => rooms[id].name.replace(/^(Main|Second) Floor /, "");
 
   // ---- what there is to know, by subject. Every state the old tags showed is in one of these.
   const kind = (id) => id.split(".")[0], device = (id) => anchors.find((a) => a.key === id), of = (...kinds) => anchors.filter((a) => a.device && kinds.includes(kind(a.key))).map((a) => a.key), home = (id) => rooms[device(id).room]?.name;
@@ -28,54 +29,76 @@ export function interfaces(app, chosen) {
   };
   const ICONS = { lock: (s) => (s.state === "locked" ? "locked" : "unlocked"), cover: () => "cover", camera: () => "camera", media_player: () => "media", vacuum: () => "robot", switch: () => "switch", sensor: () => "charge", climate: () => "heat" };
 
-  // ---- the sheet: one list, opened by whichever button asks for it
-  const rowsOf = (key) => {
-    if (key === "lights") return Object.entries(rooms).filter(([, r]) => r.lights.length).map(([id, r]) => { const n = r.lights.filter((l) => states[l].state === "on").length; return { id, name: r.name.replace(/^(Main|Second) Floor /, ""), say: n ? `${n} of ${r.lights.length} on` : "Off", icon: BULB, on: n > 0, floor: r.floor, open: () => app.openRoom(id), flip: () => app.toggleRoom(id) }; }).sort((a, b) => b.on - a.on || a.name.localeCompare(b.name));
-    return anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => { const k = kind(id), n = app.active.get(id); return { id, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: says(id), icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open: () => (k === "camera" || !rooms[room] ? app.tapDevice(id) : app.openRoom(room)), flip: ["lock", "cover", "switch", "media_player", "vacuum"].includes(k) && (() => app.tapDevice(id)) }; }).sort((a, b) => b.alert - a.alert || b.on - a.on);
-  };
+  // ---- the sheet, opened by whichever button asks for it. Lights come as rooms side by side: the lit ones with their lamps, the dark ones as one short line.
+  const rowsOf = (key) => anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => { const k = kind(id), n = app.active.get(id); return { id, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: says(id), icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open: () => (k === "camera" || !rooms[room] ? app.tapDevice(id) : app.openRoom(room)), flip: ["lock", "cover", "switch", "media_player", "vacuum"].includes(k) && (() => app.tapDevice(id)) }; }).sort((a, b) => b.alert - a.alert || b.on - a.on);
   const VERB = { lock: (s) => (s === "locked" ? "Unlock" : "Lock"), cover: (s) => (s === "closed" ? "Open" : s.endsWith("ing") ? "Stop" : "Close"), switch: (s) => (s === "on" ? "Turn off" : "Turn on"), media_player: (s) => (s === "playing" ? "Pause" : "Play"), vacuum: (s) => (s === "cleaning" ? "Dock" : "Clean") };
+  const list = (key) => `<ul>${rowsOf(key).map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button data-open="${r.id}">${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button class="flip" data-flip="${r.id}">${VERB[kind(r.id)](states[r.id].state)}</button>` : ""}</li>`).join("")}</ul>`;
+  const hues = (shows) => { const all = shows().map((c) => c.join(" ")); return { "--glow": `rgb(${all.at(-1)})`, "--fill": `linear-gradient(90deg,${[all[0], ...all].map((c) => `rgb(${c}/.42)`).join()})` }; };
+  const glow = ({ on, level, dims, shows }) => on ? `style="${Object.entries({ "--at": `${dims === false ? 100 : Math.round((level / 255) * 100)}%`, ...hues(shows) }).map((p) => p.join(":")).join(";")}"` : "";
+  // a lit room stays where it is when its last lamp goes off, until the sheet is opened again
+  let bright = [], columns = [];
+  /** Each goes in the shortest column and keeps its place, so turning a room on moves none of the others. */
+  function deal(id) { bright.push(id); const tall = (c) => c.reduce((sum, one) => sum + 1.6 + app.lamps(one).length, 0); columns.reduce((a, b) => (tall(b) < tall(a) ? b : a)).push(id); }
+  function lights() {
+    const all = Object.keys(rooms).filter((id) => rooms[id].lights.length), dark = all.filter((id) => !bright.includes(id));
+    const card = (id) => `<section class="${app.lit(id) ? "on" : ""}"><header><button data-room="${id}">${short(id)}</button><button class="flip" data-all="${id}" aria-pressed="${app.lit(id)}" aria-label="${short(id)} lights">${svg("power")}</button></header><div>${app.lamps(id).map((l) => `<button class="lamp" data-lamp="${l.id}" data-in="${id}" aria-pressed="${l.on}" ${glow(l)}><span>${l.name.replace(rooms[id].name, "").replace(/^ *(.)/, (_, c) => c.toUpperCase()) || "Light"}</span></button>`).join("")}</div></section>`;
+    return `${bright.length ? `<div class="cards">${columns.map((c) => `<div>${c.map(card).join("")}</div>`).join("")}</div>` : ""}${dark.length ? `<h3>${bright.length ? "Off" : "All off"}</h3><div class="dark">${dark.map((id) => `<button data-all="${id}">${short(id)}</button>`).join("")}</div>` : ""}`;
+  }
   function fill() {
     if (!topic) return;
-    const top = sheet.scrollTop, keys = topic === "all" ? ["doors", "climate", "devices", "lights"] : [topic];
-    sheet.innerHTML = `<header><h2>${topic === "all" ? "House" : TOPICS[topic].name}</h2><button class="shut" aria-label="Close">${svg("close")}</button></header>${keys.map((k) => `${topic === "all" ? `<h3>${TOPICS[k].name}</h3>` : ""}<ul>${rowsOf(k).map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button data-open="${r.id}">${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button class="flip" data-flip="${r.id}" ${k === "lights" ? `aria-label="Turn ${r.name} ${r.on ? "off" : "on"}" aria-pressed="${r.on}">${svg("power")}` : `>${VERB[kind(r.id)](states[r.id].state)}`}</button>` : ""}</li>`).join("")}</ul>`).join("")}`;
+    const top = sheet.scrollTop;
+    sheet.dataset.of = topic;
+    if (!columns.length) columns = Array.from({ length: Math.max(1, Math.floor((sheet.clientWidth - 16) / 172)) }, () => []);
+    for (const id of Object.keys(rooms)) if (topic === "lights" && app.lit(id) && !bright.includes(id)) deal(id);
+    sheet.innerHTML = `<header><h2>${TOPICS[topic].name}</h2><button class="shut" aria-label="Close">${svg("close")}</button></header>${topic === "lights" ? lights() : list(topic)}`;
     sheet.scrollTop = top;
-    const row = (id) => keys.flatMap(rowsOf).find((r) => r.id === id);
+    const row = (id) => rowsOf(topic).find((r) => r.id === id), each = (what, then) => { for (const b of sheet.querySelectorAll(`[data-${what}]`)) b.onclick = () => then(b.dataset[what], b); };
     sheet.querySelector(".shut").onclick = () => show();
-    for (const b of sheet.querySelectorAll("[data-open]")) b.onclick = () => { const { open } = row(b.dataset.open); show(); open(); };
-    for (const b of sheet.querySelectorAll("[data-flip]")) b.onclick = () => row(b.dataset.flip).flip();
+    each("open", (id) => { const { open } = row(id); show(); open(); });
+    each("flip", (id) => row(id).flip());
+    each("room", (id) => { show(); app.openRoom(id); });
+    each("all", (id) => app.toggleRoom(id));
+    for (const b of sheet.querySelectorAll(".lamp")) dimmer(b);
   }
-  function show(next) { topic = next === topic ? undefined : next; sheet.hidden = !topic; floorsOpen = false; fill(); draw(); }
+  /** A lamp is its own slider: a tap turns it on or off, a sideways drag sets how bright it is. */
+  function dimmer(b) {
+    const { lamp: id, in: room } = b.dataset, { dims } = app.lamps(room).find((l) => l.id === id);
+    let from;
+    b.onpointerdown = (e) => { from = { x: e.clientX, at: parseFloat(b.style.getPropertyValue("--at")) || 0, level: undefined }; b.setPointerCapture(e.pointerId); };
+    b.onpointermove = (e) => {
+      if (!from || dims === false || (from.level === undefined && Math.abs(e.clientX - from.x) < 8)) return;
+      const at = Math.min(100, Math.max(1, from.at + ((e.clientX - from.x) / b.offsetWidth) * 100));
+      from.level = Math.round(at * 2.55); app.act.dim(id, from.level);
+      const { shows } = app.lamps(room).find((l) => l.id === id);
+      for (const [key, value] of Object.entries({ "--at": `${at}%`, ...hues(shows) })) b.style.setProperty(key, value); b.setAttribute("aria-pressed", true);
+    };
+    b.onpointercancel = () => { from = undefined; fill(); };
+    b.onpointerup = () => { const set = from?.level !== undefined; from = undefined; if (set) { b.dataset.set = ""; app.act.commit(id); } };
+    b.onclick = () => { if (b.dataset.set === undefined) app.act.toggle(id); };
+  }
+  function show(next) { topic = next === topic ? undefined : next; bright = []; columns = []; sheet.hidden = !topic; floorsOpen = false; fill(); draw(); }
   addEventListener("pointerdown", (e) => { if (!e.target.closest("#sheet, #bar") && (topic || floorsOpen)) show(); }, { capture: true });
   addEventListener("keydown", (e) => { if (e.key === "Escape") show(); });
 
-  // ---- the bar
+  // ---- the bar: every subject has a button that never moves and says how things stand. In Dock it opens the subject's sheet, in Lens it puts the subject's buttons on the house.
   const floorButton = () => `<div class="floors"${floorsOpen ? " data-open" : ""}>${Object.entries(FLOORS).map(([id, name]) => `<button data-floor="${id}" aria-current="${app.view === id}">${layers(id)}${name}</button>`).join("")}</div><button class="floor" aria-expanded="${floorsOpen}" aria-label="Floor: ${FLOORS[app.view]}">${layers(app.view)}<span>${FLOORS[app.view]}</span></button>`;
-  const piece = (key, { icon, name, value }, extra = "") => `<button data-topic="${key}" class="topic ${key === "doors" && alerts().length ? "alert" : ""}" ${extra}>${icon}<span>${name}<small>${value()}</small></span></button>`;
-  const FACES = {
-    // nothing over the house but what needs someone; a line says the rest in words, and names come when asked for
-    quiet: { body: () => { const n = alerts(); return `<button class="line ${n.length ? "alert" : ""}" data-topic="all">${n.length ? n.map((a) => a.text).slice(0, 2).join(" · ") : `${lit().length ? `${lit().length} rooms lit` : "All dark"}`}${n.length > 2 ? ` +${n.length - 2}` : ""}<small>${[...app.active.values()].filter((a) => !a.alert).map((a) => a.text).slice(0, 2).join(" · ") || "Everything else is quiet"}</small></button><button class="names" aria-pressed="${names}" aria-label="Names on the house">${TAGS}</button>`; }, pins: (a) => names && !a.storey },
-    // every subject has a button that never moves and says how things stand; its list does the rest
-    dock: { body: () => Object.entries(TOPICS).map(([k, t]) => piece(k, t, `aria-expanded="${topic === k}"`)).join(""), pins: () => false },
-    // the room in the middle of the view has the controls
-    center: { body: () => { const r = rooms[near]; if (!r) return `<button class="line" data-topic="all">House<small>${lit().length} rooms lit</small></button>`; const here = anchors.filter((a) => a.device && a.room === near), n = r.lights.filter((l) => states[l].state === "on").length; return `<button class="line" data-room="${near}">${r.name.replace(/^(Main|Second) Floor /, "")}<small>${[r.lights.length ? (n ? `${n} of ${r.lights.length} lights on` : "Lights off") : "", ...here.map((a) => (kind(a.key) === "climate" ? says(a.key) : app.active.get(a.key)?.text)).filter(Boolean)].filter(Boolean).slice(0, 3).join(" · ") || "Nothing to control"}</small></button>${r.lights.length ? `<button class="flip" data-flip-room aria-pressed="${n > 0}" aria-label="Lights">${svg("power")}</button>` : ""}<button class="names ${alerts().length ? "alert" : ""}" data-topic="all" aria-label="Whole house">${LIST}</button>`; }, pins: () => false },
-    // one subject at a time stands on the house
-    lens: { body: () => Object.entries(TOPICS).map(([k, t]) => piece(k, t, `aria-pressed="${lens === k}"`)).join(""), pins: (a) => lens && !a.storey && TOPICS[lens].shows(a) },
-  };
-  const face = FACES[chosen];
+  const pins = (a) => chosen === "lens" && lens && !a.storey && TOPICS[lens].shows(a);
   let drawn = "";
   function draw() {
-    const html = `${floorButton()}<div class="body">${face.body()}</div>`;
+    const html = `${floorButton()}<div class="body">${Object.entries(TOPICS).map(([k, { icon, name, value }]) => `<button data-topic="${k}" class="topic ${k === "doors" && alerts().length ? "alert" : ""}" ${chosen === "lens" ? `aria-pressed="${lens === k}"` : `aria-expanded="${topic === k}"`}>${icon}<span>${name}<small>${value()}</small></span></button>`).join("")}</div>`;
     if (html === drawn) return;
     drawn = html; bar.innerHTML = html;
     bar.querySelector(".floor").onclick = () => { floorsOpen = !floorsOpen; topic = undefined; sheet.hidden = true; draw(); };
     for (const b of bar.querySelectorAll("[data-floor]")) b.onclick = () => { floorsOpen = false; app.setView(b.dataset.floor); };
     for (const b of bar.querySelectorAll("[data-topic]")) b.onclick = () => { if (chosen !== "lens") return show(b.dataset.topic); lens = lens === b.dataset.topic ? undefined : b.dataset.topic; rethink(); draw(); };
-    const n = bar.querySelector(".names:not([data-topic])"); if (n) n.onclick = () => { names = !names; rethink(); draw(); };
-    const r = bar.querySelector("[data-room]"); if (r) r.onclick = () => app.openRoom(near);
-    const f = bar.querySelector("[data-flip-room]"); if (f) f.onclick = () => app.toggleRoom(near);
   }
 
   // ---- what stands on the house
+  for (const a of anchors.filter((a) => !a.storey)) {
+    let quiet;
+    a.el.dataset.name = a.device ? (kind(a.key) === "climate" ? `${home(a.key)} thermostat` : kind(a.key) === "cover" ? "Garage door" : states[a.key].name) : short(a.key);
+    a.el.addEventListener("click", () => { a.el.classList.add("said"); clearTimeout(quiet); quiet = setTimeout(() => a.el.classList.remove("said"), 1600); });
+  }
   let shown = [], was = "", movedAt = 0, stale = true, timer;
   const rethink = () => { stale = true; app.redraw(); }, here = (a) => app.view === a.floor || (app.view === "yard" && a.floor === "main");
   const loud = (a) => app.active.get(a.key)?.alert;
@@ -83,11 +106,9 @@ export function interfaces(app, chosen) {
   function choose(width, height) {
     const taken = [...stage.querySelectorAll("#top, #bar, #tools, #sheet:not([hidden]), #porch:not([hidden])")].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]), kept = new Set(shown.map((s) => s.a)), score = (a) => (loud(a) ? 1e6 : 0) + (kept.has(a) ? 1e3 : 0) + (a.device ? 100 : 0) + (a.area ?? 0) / 1e4;
     shown = [];
-    for (const a of anchors.filter((a) => (a.storey ? app.view === "all" : app.room ? loud(a) && a.room === app.room : here(a) || (app.view === "all" && loud(a))) && (a.storey || loud(a) || (!app.room && app.view !== "all" && face.pins(a)))).sort((m, n) => score(n) - score(m))) {
-      const [x, y] = app.project(a, width, height); let w, h;
-      // a label with no room for its words keeps its button
-      const fits = [false, ...(a.device || a.storey || !rooms[a.room].lights.length ? [] : [true])].some((small) => { a.el.classList.toggle("small", small); w = a.el.offsetWidth / 2; h = a.el.offsetHeight / 2; return x > w + 4 && x < width - w - 4 && y > h + 4 && y < height - h - 4 && !taken.some((t) => x - w < t[2] && x + w > t[0] && y - h < t[3] && y + h > t[1]); });
-      if (!fits) continue;
+    for (const a of anchors.filter((a) => (a.storey ? app.view === "all" : app.room ? loud(a) && a.room === app.room : here(a) || (app.view === "all" && loud(a))) && (a.storey || loud(a) || (!app.room && app.view !== "all" && pins(a)))).sort((m, n) => score(n) - score(m))) {
+      const [x, y] = app.project(a, width, height), w = a.el.offsetWidth / 2, h = a.el.offsetHeight / 2;
+      if (!(x > w + 4 && x < width - w - 4 && y > h + 4 && y < height - h - 4) || taken.some((t) => x - w < t[2] && x + w > t[0] && y - h < t[3] && y + h > t[1])) continue;
       taken.push([x - w - 4, y - h - 4, x + w + 4, y + h + 4]);
       shown.push({ a, w, h });
     }
@@ -105,22 +126,12 @@ export function interfaces(app, chosen) {
     tags.classList.toggle("moving", !rests);
     if (rests && (stale || moved || tags.dataset.at !== at)) { choose(width, height); tags.dataset.at = at; }
     for (const { a, w, h } of shown) { const [x, y] = app.project(a, width, height); a.el.style.transform = `translate(${(x - w).toFixed(1)}px,${(y - h).toFixed(1)}px)`; }
-    if (chosen === "center") {
-      const free = [width / 2, height * 0.46], far = (a) => { const [x, y] = app.project(a, width, height); return Math.hypot(x - free[0], y - free[1]); };
-      if (app.room || app.view === "all" || app.view === "yard" || going) ring.hidden = true;
-      else {
-        const list = anchors.filter((a) => !a.device && !a.storey && here(a)), best = list.reduce((m, a) => (far(a) < far(m) ? a : m)), held = list.find((a) => a.key === near);
-        if (!held || far(best) < 0.75 * far(held)) { near = best.key; draw(); }
-        const [x, y] = app.project(list.find((a) => a.key === near), width, height);
-        ring.hidden = false; ring.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
-      }
-    }
     document.body.classList.toggle("strayed", app.strayed());
   }
-  return { place, refresh() { if (app.view === "all" || app.view === "yard") near = undefined; stale = true; draw(); fill(); } };
+  return { place, refresh() { stale = true; draw(); fill(); } };
 }
 /** For trying them side by side: a row of buttons that switches between them. */
 export function chooser(chosen, link) {
-  const row = Object.assign(document.createElement("div"), { id: "chooser", innerHTML: [["", "Now"], ["quiet", "Quiet"], ["dock", "Dock"], ["center", "Center"], ["lens", "Lens"]].map(([k, n]) => `<a href="${link(k)}"${k === chosen ? ' aria-current="true"' : ""}>${n}</a>`).join("") });
+  const row = Object.assign(document.createElement("div"), { id: "chooser", innerHTML: [["", "Now"], ["dock", "Dock"], ["lens", "Lens"]].map(([k, n]) => `<a href="${link(k)}"${k === chosen ? ' aria-current="true"' : ""}>${n}</a>`).join("") });
   document.querySelector("#stage").append(row);
 }

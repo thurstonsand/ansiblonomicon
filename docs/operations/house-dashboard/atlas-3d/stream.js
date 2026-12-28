@@ -44,43 +44,65 @@ async function unpacked(kind, name, options) {
   return new Promise((resolve, reject) => { answers.set(id, [resolve, reject]); helper.worker.postMessage({ id, kind, buffer }, [buffer]); });
 }
 
-/** A packed mesh file's geometries by name. What only the graphics card reads leaves the page's memory once it is there; `keep` names the kinds the page itself still reads. */
+/** What a mesh takes on the graphics card, in bytes. */
+export const weigh = (g) => [g.index, ...Object.values(g.attributes)].reduce((sum, a) => sum + (a ? (a.array?.byteLength ?? a.count * a.itemSize * a.elementSize) : 0), 0);
+/** Lets a mesh go, also one that was never drawn, which three knows nothing of. */
+export function dropMesh(g) { g.dispose(); for (const a of [g.index, ...Object.values(g.attributes)]) if (a?.buffer) gl.deleteBuffer(a.buffer); }
+const typeOf = (data) => ({ Float32Array: gl.FLOAT, Float16Array: gl.HALF_FLOAT, Uint32Array: gl.UNSIGNED_INT, Uint16Array: gl.UNSIGNED_SHORT, Int16Array: gl.SHORT, Uint8Array: gl.UNSIGNED_BYTE })[data.constructor.name];
+/** Hands over meshes one list of numbers at a time, instead of all of them in the frame that first draws them. */
+function* seat(meshes) {
+  const put = (a, target) => {
+    const buffer = gl.createBuffer();
+    gl.bindVertexArray(null); // or whatever was drawn last would take this for its own
+    gl.bindBuffer(target, buffer);
+    gl.bufferData(target, a.array, gl.STATIC_DRAW);
+    return new THREE.GLBufferAttribute(buffer, typeOf(a.array), a.itemSize, a.array.BYTES_PER_ELEMENT, a.count, a.normalized);
+  };
+  for (const g of meshes) {
+    if (!g.index) continue;
+    g.setIndex(put(g.index, gl.ELEMENT_ARRAY_BUFFER));
+    for (const [name, a] of Object.entries(g.attributes)) { g.setAttribute(name, put(a, gl.ARRAY_BUFFER)); yield a.array.byteLength; }
+  }
+}
+/** A packed mesh file's geometries by name. All but the kinds the page itself still reads go straight to the graphics card and leave the page's memory. */
 export async function loadMesh(name, options) {
-  const parts = await unpacked("mesh", name, options), made = {};
+  const parts = await unpacked("mesh", name, options), made = {}, sent = [];
   for (const { name, paper, sphere, box, index, attributes } of parts) {
-    const g = (made[name] = new THREE.BufferGeometry()), kept = /^(loose|shade) /.test(name);
+    const g = (made[name] = new THREE.BufferGeometry());
+    if (!/^(loose|shade) /.test(name)) sent.push(g);
     if (!index) continue;
-    const drop = (a) => (kept ? a : a.onUpload(function () { this.array = new this.array.constructor(0); }));
-    g.setIndex(drop(new THREE.BufferAttribute(index, 1)));
-    for (const { name, type, data, size } of attributes) g.setAttribute(name, drop(new THREE.BufferAttribute(data, size, type !== "f32" && type !== "f16" && name !== "walls")));
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    for (const { name, type, data, size } of attributes) g.setAttribute(name, new THREE.BufferAttribute(data, size, type !== "f32" && type !== "f16" && name !== "walls"));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(...sphere), sphere[3]);
     g.boundingBox = new THREE.Box3(...box.map((v) => new THREE.Vector3(...v)));
     g.userData = { paper };
   }
+  await inSteps(seat(sent), options?.signal).catch((error) => { sent.forEach(dropMesh); throw error; });
   return made;
 }
 
 // ---- handing over, in slices
 const jobs = [], SLICE = 1 << 21;
-/** Milliseconds and bytes a frame may spend on it. Until the first picture is up nothing can stutter. */
-export const pace = { ms: Infinity, bytes: Infinity };
+/** Milliseconds and bytes a frame may spend on it. Until the first picture is up nothing can stutter. `flying` says the camera is on its way somewhere, when nothing may be handed over that takes longer than a frame. */
+export const pace = { ms: Infinity, bytes: Infinity, flying: () => false };
 let pumping = false;
 const pump = () => timed("upload", hand);
 function hand() {
   pumping = false;
   const start = performance.now(), { ms, bytes } = pace; let sent = 0;
-  while (jobs.length && performance.now() - start < ms && sent < bytes) {
-    const [job] = jobs;
-    if (job.signal?.aborted) { jobs.shift(); job.steps.return(); job.reject(job.signal.reason); continue; }
+  while (performance.now() - start < ms && sent < bytes) {
+    const i = jobs.findIndex((j) => !j.heavy || j.signal?.aborted || !pace.flying()), job = jobs[i], over = () => jobs.splice(i, 1);
+    if (!job) break;
+    if (job.signal?.aborted) { over(); job.steps.return(); job.reject(job.signal.reason); continue; }
     const { value, done } = job.steps.next();
-    if (done) { jobs.shift(); job.resolve(value); } else sent += value;
+    if (done) { over(); job.resolve(value); } else sent += value;
   }
   renderer.resetState();
   wake();
 }
 function wake() { if (jobs.length && !pumping) { pumping = true; if (pace.ms === Infinity) queueMicrotask(pump); else requestAnimationFrame(pump); } }
-/** Runs a generator that yields how many bytes each step sent, a few steps a frame. */
-const inSteps = (steps, signal) => new Promise((resolve, reject) => { jobs.push({ steps, signal, resolve, reject }); wake(); });
+/** Runs a generator that yields how many bytes each step sent, a few steps a frame. A `heavy` one waits for the camera to land. */
+const inSteps = (steps, signal, heavy) => new Promise((resolve, reject) => { jobs.push({ steps, signal, heavy, resolve, reject }); wake(); });
 
 const plain = (target, min) => { for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, min], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v); };
 const tidy = (align) => { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); gl.pixelStorei(gl.UNPACK_ALIGNMENT, align); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0); gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0); };
@@ -123,11 +145,20 @@ export class Layers {
     let at = Array.from({ length: this.room }, (_, k) => k).find((k) => this.holder[k] === undefined);
     if (at === undefined) {
       const idle = this.holder.filter((k) => this.layers[k].here && !this.slots[k].y && performance.now() - this.layers[k].wanted > 3000).sort((a, b) => this.layers[a].wanted - this.layers[b].wanted)[0];
-      if (idle === undefined) { at = this.room; this.grow(this.reserve > this.room ? this.reserve : this.room + 2); }
+      if (idle === undefined) { at = this.room; this.grow(this.room + 2); }
       else { at = this.slots[idle].x; this.slots[idle].set(-1, 0); this.layers[idle] = {}; }
     }
     this.holder[at] = i;
     return at;
+  }
+  /** Makes places for `count` layers before any of them comes. The browser blanks the whole array when it is first written to, which takes a frame or two, so this is for a moment when nothing moves. */
+  make(count) {
+    if (!count) return;
+    this.grow(count);
+    tidy(1);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture.sourceTexture);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, this.channels === 1 ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(this.channels));
+    renderer.resetState();
   }
   grow(room) {
     const { size, channels, texture } = this, old = texture.sourceTexture, made = gl.createTexture(), more = Math.min(room, this.files.length);
@@ -168,7 +199,7 @@ export async function loadPicture(name, options) {
     }
     gl.bindTexture(gl.TEXTURE_2D, texture.sourceTexture);
     gl.generateMipmap(gl.TEXTURE_2D);
-  })(), options?.signal).catch((error) => { gl.deleteTexture(texture.sourceTexture); throw error; });
+  })(), options?.signal, true).catch((error) => { gl.deleteTexture(texture.sourceTexture); throw error; });
   return texture;
 }
 export const dropPicture = (texture) => { gl.deleteTexture(texture.sourceTexture); texture.dispose(); };
@@ -203,6 +234,12 @@ export class Bounce {
     if (!this.going && like(this.shows)) return Promise.resolve(true);
     const going = (this.going = { to: dark ? "night" : { hour: sun.hour, declination: sun.declination } });
     return (going.done = this.turnTo(sun, dark, options).finally(() => { if (this.going === going) this.going = undefined; }));
+  }
+  /** Makes the texture ahead of the sun it will show, for a moment when nothing moves. */
+  make(sun) {
+    if (!sun.sun.some((v) => v > 0)) return;
+    this.target.setSize(this.size, this.size);
+    renderer.setRenderTarget(this.target); renderer.clear(); renderer.setRenderTarget(null);
   }
   async turnTo(sun, dark, options) {
     const turn = (this.turn = (this.turn ?? 0) + 1);

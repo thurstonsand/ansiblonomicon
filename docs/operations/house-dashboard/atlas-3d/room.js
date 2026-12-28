@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Bounce, Layers, expected, loadMesh, stash } from "./stream.js";
+import { Bounce, Layers, dropMesh, expected, loadMesh, stash, weigh } from "./stream.js";
 import { TREE } from "./tree.js";
 import { MAX_LIGHTS, OUTLINE, PLAN, PLANKS, SCREENED, SUNLIGHT, paint } from "./house.js";
 import { GROUND } from "./yard.js";
@@ -23,7 +23,7 @@ uniform vec4 edges, roof, sides, well; uniform float sunk, ridge, ridgeFrom, cro
 float topAt(vec3 at, bool hung) {
   float lip = at.y > 87.5 ? crown : 0.0; // crown molding goes with its wall
   vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
-  float down = max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)), full = (well.x > 0.0 || at.z < ridgeFrom ? roof.x : min(roof.x, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w))) / 12.0;
+  float down = max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)), full = (well.x > 0.0 || at.z < ridgeFrom ? roof.x : min(roof.x, max(roof.y - 1.0, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w)))) / 12.0;
   float top = mix(mix(cut, ${PLAN} - sunk, focus), mix(full, ${OUTLINE}, down), focus * inFocus);
   return mix(top, mix(well.x + 4.17, mix(full, well.x + 1.6, down), well.z), well.y);
 }`;
@@ -245,6 +245,30 @@ vec3 carpet(vec3 c, vec2 p) {
   vec3 loops = c * (h < 0.4 ? vec3(1.22, 1.20, 1.16) : h < 0.72 ? vec3(0.86, 0.90, 0.97) : vec3(0.80, 0.72, 0.62)) * (1.12 - 1.3 * dot(f, f));
   return mix(c, loops, near) * (0.93 + 0.14 * cloudy(p * 0.06)) * (0.96 + 0.08 * smoothNoise(p * 0.45));
 }
+/** How open to the weather a spot on the deck is: nothing falls under the eaves, whose edge the wind blurs. */
+float exposed(vec3 p) { return 1.0 - smoothstep(158.0, 166.0, p.z + 5.0 * (smoothNoise(p.xz * 0.4) - 0.5)) * smoothstep(950.0, 942.0, p.x + 5.0 * (smoothNoise(p.xz * 0.4) - 0.5)); }
+/** Painted deck boards worn by weather, 5.72 inches from one to the next, nailed to a joist every 16. They run along x beside the living room and along z beside the kitchen. */
+vec3 decking(vec3 c, vec2 p) {
+  bool turned = p.x > 927.7; vec2 q = turned ? vec2(p.y, p.x - 927.7) : vec2(p.x, p.y - 179.8), w = fwidth(p); float across = (turned ? w.x : w.y) + 0.001, along = (turned ? w.y : w.x) + 0.001;
+  float r = q.y / 5.72, row = floor(r), off = (0.5 - abs(fract(r) - 0.5)) * 5.72, u = q.x / 144.0 + floor(hash(vec2(row, 8.0)) * 9.0) / 9.0, n = floor(u), own = hash(vec2(row, n + (turned ? 40.0 : 0.0))), near = clamp(1.4 - 1.2 * across, 0.0, 1.0);
+  float grain = mix(0.5, 0.55 * smoothNoise(vec2(q.x * 0.07 + 60.0 * own, q.y * 2.4 + 1.6 * smoothNoise(vec2(q.x * 0.04, row)))) + 0.45 * smoothNoise(vec2(q.x * 0.3, q.y * 7.0)), near), worn = smoothstep(0.50, 0.78, cloudy(p * 0.075 + 12.0));
+  c *= (0.90 + 0.20 * own) * (0.84 + 0.32 * grain) * mix(vec3(1.0), vec3(1.13, 1.11, 1.08), worn);
+  float butt = (0.5 - abs(fract(u) - 0.5)) * 144.0; vec2 nail = vec2((fract(q.x / 16.0) - 0.5) * 16.0 + 0.7 * (hash(vec2(row, floor(q.x / 16.0))) - 0.5), off - 1.2);
+  c *= 1.0 - 0.6 * near * smoothstep(0.17 + along, 0.11, length(nail)) * step(0.12, hash(vec2(floor(q.x / 16.0), row + 5.0)));
+  float gap = max(1.0 - smoothstep(0.10, 0.10 + across, off), max(near * (1.0 - smoothstep(0.05, 0.05 + along, butt)), 1.0 - smoothstep(0.08, 0.08 + w.x, abs(p.x - 927.7))));
+  return c * (1.0 - 0.84 * gap * min(1.0, 0.22 / across + 0.12));
+}
+/** Painted or bare wood left out in the weather, checked along its grain: up its balusters, posts and legs, and along its rails, wherever each stretch of the deck's runs, and its slats. */
+vec3 weathered(vec3 c, vec3 p, float kind) {
+  vec2 run = p.x > 973.5 || p.x > 774.5 && p.z < 60.0 ? vec2(0.0, 1.0) : p.x > 774.5 && p.x < 853.0 ? vec2(0.7071) : vec2(1.0, 0.0);
+  bool upright = kind > 2.5 || kind < 1.5 && p.y < 33.8 && abs(p.y - 3.4) > 1.9; if (kind > 1.5) run = vec2(0.0, 1.0);
+  float side = dot(p.xz, vec2(-run.y, run.x)), along = upright ? p.y : dot(p.xz, run), near = clamp(1.5 - 1.6 * (fwidth(side) + fwidth(p.y)), 0.0, 1.0);
+  vec2 q = vec2(along * 0.11, (upright ? p.x + p.z : side + p.y) * 2.3 + 0.4 * smoothNoise(vec2(along * 0.06, side * 0.4)));
+  float grain = mix(0.5, 0.6 * smoothNoise(q) + 0.4 * smoothNoise(q * vec2(2.6, 3.1) + 9.0), near);
+  return c * (0.90 + 0.20 * cloudy(p.xz * 0.07 + p.y * 0.05)) * (kind > 1.5 ? mix(0.74, 1.26, grain) : mix(0.82, 1.18, grain));
+}
+/** Two rows of slots punched through a soffit's vent. */
+vec3 vented(vec3 c, vec3 p) { bool turned = p.x - 927.7 > 179.8 - p.z; float u = (turned ? p.z : p.x) / 0.62, v = (turned ? p.x - 927.7 : 179.8 - p.z) - 5.0, s = fwidth(u) + 0.001; return c * (1.0 - 0.85 * smoothstep(0.30, 0.22, abs(abs(v - 1.0) - 0.45)) * mix(0.55, smoothstep(0.30 + s, 0.30, abs(fract(u) - 0.5)), clamp(1.4 - s, 0.0, 1.0))); }
 /** The Spun chair's grooves, rings round the axis it leans on. */
 vec3 grooved(vec3 c, vec3 p) {
   const vec3 foot = vec3(538.0, 0.3, 103.2), axis = vec3(-0.0373, 0.9272, -0.3727); float up = dot(p - foot, axis), t = (length(p - foot - axis * up) + 0.7 * abs(up - 15.5)) / 0.62;
@@ -338,6 +362,8 @@ void main() {
   int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : finish.x > 19.5 ? int(fract(finish.x) * 10.0 + 0.5) - 1 : -1;
   if (hungOn >= 0 && vPos.y > mix(roof.x / 12.0, ${OUTLINE}, (1.0 - sides[hungOn]) * focus * inFocus)) discard;
   if (finish.x > 0.235 && finish.x < 0.245 && min(sides.y, sides.w) < 0.99 && max(focus * inFocus, well.y * well.z) > 0.0) discard;
+  // the eaves over an open deck fade out as the viewer comes to look straight down
+  if (finish.x > 28.5 && finish.x < 30.5 && smoothstep(0.76, 0.86, viewMatrix[1][2]) > 0.98 * hash(floor(gl_FragCoord.xy)) + 0.01) discard;
   if ((abs(finish.x - 0.255) < 0.004 || finish.x > 23.5 && finish.x < 24.5 && abs(finish.x - 24.2) > 0.15) && eye.y > 0.0 || finish.x > 20.5 && finish.x < 21.5 && dot(n, eye) < 0.0) discard;
   vec2 face = abs(n.x) > 0.5 ? at.zy : at.xy;
 #ifdef CARS
@@ -349,6 +375,12 @@ void main() {
     float open = 1.0 - step(614.0, at.x) * step(at.x, 744.0) * (1.0 - smoothstep(716.0, 734.0, at.z + 9.0 * (smoothNoise(at.xz * 0.3) - 0.5))); // the eaves keep the doorstep dry
     float lying = snow * open * smoothstep(0.35, 0.75, n.y); base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), lying);
     if (finish.x > 40.5) shine = 0.5 * skyColor * wet * open * step(0.5, n.y) * (1.0 - snow) * pow(1.0 - abs(dot(n, eye)), 3.0);
+  } else if (finish.x > 29.5) base = vented(albedo, at);
+  else if (finish.x > 28.5) base = albedo;
+  else if (finish.x > 26.5) { // out in the weather
+    base = finish.x > 27.5 ? weathered(albedo, at, finish.y) : decking(albedo, at.xz);
+    float open = exposed(at); base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), snow * open * smoothstep(0.35, 0.75, n.y));
+    shine = 0.5 * skyColor * wet * open * step(0.5, n.y) * (1.0 - snow) * pow(1.0 - abs(dot(n, eye)), 3.0);
   } else if (finish.x > 25.5) base = grooved(albedo, at);
   else if (finish.x > 24.5) base = carpet(albedo, at.xz);
   else if (finish.x > 24.35) base = albedo * (0.86 + 0.28 * cloudy(at.xz * 0.12 + at.y * 0.5));
@@ -395,7 +427,7 @@ void main() {
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
 #endif
-  if (finish.x > 7.5 && finish.x < 8.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
+  if (finish.x > 7.5 && finish.x < 8.5 || finish.x > 28.5 && finish.x < 29.5 && finish.y > 1.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
 #if defined(CARS) && !defined(BARE)
   if (finish.x > 32.5) {
     vec3 front = dot(n, eye) < 0.0 ? -n : n; float f = finish.x > 33.6 ? 0.35 * fresnel(dot(front, eye), 0.03) : fresnel(dot(front, eye), finish.y / 100.0);
@@ -559,22 +591,24 @@ class Detail {
     const { surface, panes, bare } = made, glass = of("glass"), shades = of("shade");
     if (standing) shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${TREE}`)] = standing.bulbs;
     this.made = Object.values(made);
-    this.weight = this.made.reduce((sum, g) => sum + [g.index, ...Object.values(g.attributes)].reduce((sum, a) => sum + (a?.array.byteLength ?? 0), 0), 0);
+    this.weight = this.made.reduce((sum, g) => sum + weigh(g), 0);
     return Object.assign(this, { surface, panes, bare, moves: Object.fromEntries(Object.entries(of("move")).map(([name, surface]) => [name, { surface, panes: glass[name] }])), loose: { ...of("loose"), ...(standing && { tree: standing.body }) }, shade: (entity) => shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${entity}`)] });
   }
   /** Asks for the layers of the lights in `ids`, with what the parked cars leave of each and, while the garage door is open, the same traced again with it open. */
-  reach(ids, open, options) {
-    const { layers } = this.meta;
-    return Promise.all(layers.flatMap(({ id, zones }, i) => {
-      const asked = ids.some((of) => [of, ...LEFT.map((car) => `${car}:${of}`)].some((name) => id === name || (open && id === opened(name))));
-      return asked ? [this.light.need(i, options), ...(zones ? [this.shares.need(zones.layer, options)] : [])] : [];
-    }));
+  reach(ids, open, options) { return Promise.all(this.asked(ids, open).flatMap(({ i, zones }) => [this.light.need(i, options), ...(zones ? [this.shares.need(zones.layer, options)] : [])])); }
+  asked(ids, open) { return this.meta.layers.flatMap(({ id, zones }, i) => (ids.some((of) => [of, ...LEFT.map((car) => `${car}:${of}`)].some((name) => id === name || (open && id === opened(name)))) ? [{ i, zones }] : [])); }
+  /** Takes the graphics memory for what is about to be asked for, all in one go. */
+  make(ids, open, sun) {
+    const asked = this.asked(ids, open);
+    this.light.make(asked.length);
+    this.shares.make(new Set(asked.flatMap(({ zones }) => (zones ? [zones.layer] : []))).size);
+    if (sun) { this.bounce.make(sun); if (open) this.bounce.open?.make(sun); }
   }
   aim(sun, open, options) { return Promise.all([this.bounce.aim(sun, options), ...(open && this.bounce.open ? [this.bounce.open.aim(sun, options)] : [])]); }
   /** Whether what the open door lets in is all here. */
   airy() { return !!this.bounce.open.shows && ["ao", "sky"].every((id) => this.light.layers[this.meta.layers.findIndex((l) => l.id === opened(id))].here); }
   get bytes() { return this.weight + this.light.bytes + this.shares.bytes + this.bounce.bytes + (this.bounce.open?.bytes ?? 0); }
-  dispose() { for (const g of this.made ?? []) g.dispose(); for (const l of [this.light, this.shares, this.bounce, this.bounce.open]) l?.dispose(); }
+  dispose() { for (const g of this.made ?? []) dropMesh(g); for (const l of [this.light, this.shares, this.bounce, this.bounce.open]) l?.dispose(); }
 }
 
 /** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when `room`, the one it opens with, is opened, and can be let go again. `tree` fetches the Christmas tree for a room that has it up. */
@@ -592,7 +626,7 @@ export async function loadRoom(meta, id, room, tree) {
     full() {
       if (full) return full;
       const stop = (coming = new AbortController()), options = { signal: stop.signal, priority: "high" }, detail = new Detail(meta, "full");
-      detail.light.reserve = this.lit.length;
+      detail.make(this.lit, this.open, this.sun);
       return (full = expected(Promise.all([detail.load(tree?.("full"), options), detail.reach(this.lit, this.open, options), this.sun && this.aim(this.sun, detail, options)]).then(() => { coming = undefined; return (this.whole = detail); }, (error) => { full = undefined; detail.dispose(); throw error; })));
     },
     /** Has the browser keep a lamp's light at hand before it is lit. */
