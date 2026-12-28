@@ -53,7 +53,7 @@ export const FRONT = {
     { kind: "liriope", x: 372, z: 846, w: 26, d: 16, high: 11 }, { kind: "liriope", x: 345, z: 834, w: 30, d: 18, high: 11 }, { kind: "liriope", x: 318, z: 812, w: 30, d: 18, high: 11 }, { kind: "liriope", x: 292, z: 800, w: 24, d: 16, high: 10 },
     { kind: "holly", x: 234, z: 868, w: 62, d: 40, high: 38, turn: 48, low: 1 }, { kind: "holly", x: 196, z: 830, w: 60, d: 40, high: 42, turn: 48, low: 1 }, { kind: "holly", x: 164, z: 782, w: 62, d: 42, high: 42, turn: 60, low: 1 },
     { kind: "sunny", x: 331, z: 384, w: 30, d: 40, high: 44 }, { kind: "sunny", x: 332, z: 340, w: 28, d: 36, high: 40 }, { kind: "sunny", x: 330, z: 296, w: 34, d: 32, high: 46 }, { kind: "sunny", x: 300, z: 252, w: 34, d: 24, high: 40 },
-    { kind: "azalea", x: 52, z: 392, w: 96, d: 72, high: 46 }, { kind: "azalea", x: 112, z: 352, w: 64, d: 56, high: 42 }, { kind: "azalea", x: -6, z: 404, w: 60, d: 56, high: 42 },
+    { kind: "azalea", x: 52, z: 392, w: 116, d: 84, high: 48 }, { kind: "azalea", x: 108, z: 356, w: 84, d: 72, high: 44 }, { kind: "azalea", x: -6, z: 402, w: 80, d: 66, high: 44 },
   ],
   /** Trees Thurston photographed, their heights in feet. The rest of the wood round the house is scattered by yard.js. */
   trees: [

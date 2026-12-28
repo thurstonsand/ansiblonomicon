@@ -31,7 +31,6 @@ PALETTE.update(
         "porch timber": ((0.44, 0.34, 0.242), 0.8),
         "stair timber": ((0.15, 0.108, 0.08), 0.8),
         "fence pine": ((0.64, 0.475, 0.235), 0.85),
-        "void": ((0.006, 0.005, 0.004), 1),
         "door frame": ((0.014, 0.014, 0.015), 0.4),
         "gate iron": ((0.012, 0.012, 0.013), 0.5),
         "brick": ((0.34, 0.20, 0.13), 0.95),
@@ -553,10 +552,6 @@ def porch():
         base = height(*far) - 3
         o.append(post("post", *far, 5.4, base, levels[-2] + 34.4, "porch timber", 51))
         o += railing((*p, TOP), (*far, TOP + fall), first=3, last=3)
-    # it is dark under there
-    for p, q in ((a, b), (c, d)):
-        inner = [(x + (676 - x) * 0.12, z + (740 - z) * 0.12) for x, z in (p, q)]
-        o.append(beam("dark", (*inner[0], -60), (*inner[1], -60), 0.5, 48, "void"))
     return o
 
 
@@ -985,8 +980,8 @@ def facades():
 
     # ---- its side toward the front door, and the eave over it
     s = Wall("x", 614.7, 1, NORTHWARD)
-    o.append(s.skin([(709, 92), (762.3, 92), (762.3, -40), (709, -40)], [], "shingles"))
-    o.append(s.slab(758, 762.2, -40, 88, 1.4, off=0.4))
+    o.append(s.skin([(709, 92), (762.3, 92), (762.3, -60), (709, -60)], [], "shingles"))
+    o.append(s.slab(758, 762.2, -60, 88, 1.4, off=0.4))
     o.append(box("soffit", 621.8, 741, 14.4, 64, 87, 88, s.named("soffit")))
     o.append(box("fascia", 628.6, 741, 1.4, 64, 87, 94, s.named("outer trim")))
     o += gutter((629.4, 709.6), (629.4, 773), 90, (1, 0), s.down)
@@ -1026,6 +1021,15 @@ def facades():
                 (614.6, eaves),
             ],
             [great, door],
+            "shingles",
+        )
+    )
+    # under the porch the basement's wall stands out past it
+    u = Wall("z", 712.6, 1, EAST)
+    o.append(
+        u.skin(
+            [(614.6, -60), (744.2, -60), (744.2, TOP - 2), (614.6, TOP - 2)],
+            [],
             "shingles",
         )
     )

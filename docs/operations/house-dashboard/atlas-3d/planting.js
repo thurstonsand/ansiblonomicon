@@ -15,7 +15,7 @@ const LEAVES = {
   loropetalum: { count: 5, long: 1.7, wide: 1.0, rise: 0.3, droop: 0.1, tones: [0x4a2c38, 0x5c3a45, 0x38242e, 0x6d4a4c] },
   rose: { count: 5, long: 1.7, wide: 1.0, rise: 0.4, droop: 0.15, tones: [0x5c7038, 0x76863f, 0x455a30, 0x8f8a48] },
   sunny: { count: 6, long: 1.8, wide: 1.1, rise: 0.5, droop: 0.05, tones: [0xa2a448, 0xbab852, 0x7c8638, 0x8a9440] },
-  azalea: { count: 6, long: 1.5, wide: 0.8, rise: 0.5, droop: 0.05, tones: [0x5a5232, 0x6d4e33, 0x4a4a2c, 0x7b5a3c], summer: [0x3f5c2c, 0x55713a, 0x334b26, 0x688248] },
+  azalea: { count: 8, long: 2.0, wide: 1.05, rise: 0.4, droop: 0.05, tones: [0x5f5a34, 0x67492f, 0x55592f, 0x745238, 0x6c6638], summer: [0x3f5c2c, 0x55713a, 0x334b26, 0x688248] },
   liriope: { count: 9, long: 11, wide: 0.55, rise: 0.9, droop: 0.6, tones: [0x55692f, 0x6f8240, 0x465a2a, 0x9a9a58] },
   magnolia: { count: 7, long: 7.5, wide: 3.0, rise: 0.4, droop: 0.1, tones: [0x33452a, 0x43552f, 0x5d4a2c, 0x26351f] },
   hemlock: { count: 9, long: 9, wide: 2.4, rise: 0.15, droop: 0.45, tones: [0x4f6a35, 0x65803f, 0x3b5430, 0x839348] },
@@ -23,7 +23,7 @@ const LEAVES = {
 };
 /** How each bush grows: `dense` ones as a dark heart under so many sprigs to the square foot, the others as canes. */
 const HABIT = {
-  holly: { sprigs: 24, square: 2.7, rough: 0.09 }, rhododendron: { sprigs: 13, square: 2.6, rough: 0.14 }, laurel: { sprigs: 18, square: 2.1, rough: 0.18 }, cypress: { sprigs: 14, square: 1.7, rough: 0.34, heart: 0.66 }, azalea: { sprigs: 26, square: 2.4, rough: 0.2, heart: 0.8, wood: 0x2c221a },
+  holly: { sprigs: 24, square: 2.7, rough: 0.09 }, rhododendron: { sprigs: 13, square: 2.6, rough: 0.14 }, laurel: { sprigs: 18, square: 2.1, rough: 0.18 }, cypress: { sprigs: 14, square: 1.7, rough: 0.34, heart: 0.66 }, azalea: { sprigs: 42, square: 2.4, rough: 0.2, heart: 0.86, wood: 0x6e5a3c },
   loropetalum: { canes: 26, along: 15, lean: 0.75 }, rose: { canes: 22, along: 9, lean: 0.95 }, sunny: { canes: 24, along: 22, lean: 0.6 },
 };
 /** The leaves still lying on hedges and walks. */
