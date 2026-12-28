@@ -1,0 +1,11 @@
+#!/bin/bash
+
+build() {
+  add_file /var/lib/omarchy/login/colors /.extra/global_credentials/omarchy-splash.cred
+}
+
+help() {
+  cat <<HELPEOF
+Puts the theme's colors where the omarchy-splash hook reads them.
+HELPEOF
+}

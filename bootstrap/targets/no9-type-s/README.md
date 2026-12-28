@@ -16,6 +16,8 @@ Agents drive this desktop with hypruse and web pages with Browse; [Desktop autom
 
 `omarchy-config` declares the NetworkManager Wi-Fi profiles as templated keyfiles with fnox passphrases, so a reconcile reverts changes made through `nmcli` or the network panel.
 
+The unlock screen, login screen, and startup cover share one logo, [`omarchy/splash/Logo.qml`](omarchy/splash/Logo.qml), tinted by the theme's `splash_accent`. The unlock screen keeps the logo and colors its boot image was built with, so after a theme switch run `mise omarchy -t omarchy-config` to update it.
+
 Hold **Caps Lock** and press **V** to open Omarchy's clipboard history. **Caps Lock + Brightness Down** powers off all displays without suspending once both keys are released; any keypress or pointer movement wakes them. Tap **Caps Lock** on its own to start a Compose sequence.
 
 On a fresh login setup, open Hex and enable its own **Launch at Login** setting if you want dictation available automatically. Hold **Right Alt** to dictate, or double-tap it to latch recording until the next press. Hold **Caps Lock** and press **Right Alt** for Hex Annotate. Hex saves preferences through a symlink to [`omarchy/hex/settings.json`](omarchy/hex/settings.json); keep routing credentials out of that file and set `OPENCODE_API_KEY` in the environment if needed.

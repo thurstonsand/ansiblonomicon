@@ -146,6 +146,28 @@ mode = "0644"
 [bootstrap.files."/etc/mkinitcpio.conf.d/nvidia.conf"]
 state = "absent"
 
+# The unlock screen, login screen, and startup cover all load this file, and the boot image copies it. NoExtract in
+# custom-repos.conf stops omarchy-settings upgrades from putting the stock wordmark back.
+[bootstrap.files."/usr/share/omarchy/default/splash/ui/Logo.qml"]
+source = "omarchy/splash/Logo.qml"
+owner = "root"
+group = "root"
+mode = "0644"
+
+# Under Secure Boot the kernel starts without systemd-stub, which would hand the unlock screen the theme's colors, so it falls
+# back to Tokyo Night's (omacom/omarchy#22048). Mark both files absent once Omarchy ships a fix.
+[bootstrap.files."/etc/initcpio/install/splash-colors"]
+source = "omarchy/initcpio/splash-colors"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/mkinitcpio.conf.d/splash-colors.conf"]
+content = "HOOKS+=(splash-colors)\n"
+owner = "root"
+group = "root"
+mode = "0644"
+
 [bootstrap.files."/etc/limine-entry-tool.d/egpu.conf"]
 state = "absent"
 
@@ -206,11 +228,6 @@ sudo -n udevadm trigger --subsystem-match=usb --property-match=DEVTYPE=usb_devic
 sudo -n systemctl daemon-reload
 sudo -n systemctl reload systemd-logind
 sudo -n systemd-tmpfiles --create /etc/tmpfiles.d/sleep-diagnostics.conf
-# Omarchy's boot entry index records the last successful publication. Check directories too so removals trigger a rebuild.
-changed=$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/cmdline.d -newer /var/lib/omarchy/boot/entries -print -quit) || exit
-if [ -n "$changed" ]; then
-  sudo -n omarchy-boot-rebuild || exit
-fi
 '''
 
 # Omarchy's `omarchy bar` and similar commands save shell.json by moving a new file over it, which replaces the link with a plain
@@ -281,6 +298,13 @@ changed=$(find -L ~/.config/omarchy/themed ~/.config/omarchy/themes -newer ~/.lo
 if [ -n "$changed" ] || [ ! -f ~/.codex/themes/omarchy.tmTheme ] || [ ! -f ~/.config/bat/themes/omarchy.tmTheme ] || [ ! -f ~/.claude/themes/omarchy.json ] || [ ! -f ~/.config/Sidra/custom-theme.json ] ||
   [ ! -f ~/.config/opencode/themes/omarchy.json ]; then
   omarchy-theme-refresh
+fi
+# Last, since a theme refresh can change the splash colors. Omarchy's boot entry index records the last successful publication.
+# Check directories too so removals trigger a rebuild.
+changed=$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/cmdline.d /etc/initcpio/install/splash-colors \
+  /var/lib/omarchy/login/colors /usr/share/omarchy/default/splash/ui/Logo.qml -newer /var/lib/omarchy/boot/entries -print -quit) || exit
+if [ -n "$changed" ]; then
+  sudo -n omarchy-boot-rebuild || exit
 fi
 '''
 

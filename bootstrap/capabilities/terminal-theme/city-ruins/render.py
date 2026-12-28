@@ -229,6 +229,7 @@ def city_ruins(base: Mapping[str, str], signals: Mapping[str, str]) -> Palette:
     accent = signals["accent"]
     return dict(base) | {
         "accent": accent,
+        "splash_accent": base["foreground"],
         "active_tab_background": accent,
         "hyprland_active_border": f"rgba({accent[1:]}ee) rgba({base['foreground'][1:]}ee)",
         "blue": accent,
