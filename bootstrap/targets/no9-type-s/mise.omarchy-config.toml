@@ -299,9 +299,14 @@ if [ -n "$changed" ] || [ ! -f ~/.codex/themes/omarchy.tmTheme ] || [ ! -f ~/.co
   [ ! -f ~/.config/opencode/themes/omarchy.json ]; then
   omarchy-theme-refresh
 fi
+# The options Omarchy's installer has given encrypted NVMe roots since 4.6.3: TRIM, and no dm-crypt queues, whose write queue
+# makes a small fsync wait behind a background writer.
+if grep -qE '^cryptdevice=UUID=[^: ]+:omarchy_root ' /etc/kernel/cmdline; then
+  sudo -n sed -i 's/:omarchy_root /:omarchy_root:allow-discards,no-read-workqueue,no-write-workqueue /' /etc/kernel/cmdline
+fi
 # Last, since a theme refresh can change the splash colors. Omarchy's boot entry index records the last successful publication.
 # Check directories too so removals trigger a rebuild.
-changed=$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/cmdline.d /etc/initcpio/install/splash-colors \
+changed=$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/cmdline.d /etc/kernel/cmdline /etc/initcpio/install/splash-colors \
   /var/lib/omarchy/login/colors /usr/share/omarchy/default/splash/ui/Logo.qml -newer /var/lib/omarchy/boot/entries -print -quit) || exit
 if [ -n "$changed" ]; then
   sudo -n omarchy-boot-rebuild || exit
