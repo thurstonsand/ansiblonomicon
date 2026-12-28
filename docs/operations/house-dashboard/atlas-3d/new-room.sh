@@ -11,7 +11,6 @@ git worktree add -q -b "atlas/$ROOM" "$NEW" HEAD
 git config "branch.atlas/$ROOM.pushRemote" no-push-until-release
 APP=$NEW/$HERE
 for link in site photos scan; do ln -s "$(readlink -f $link)" "$APP$link"; done
-ln -s "$(readlink -f tools/bpy)" "${APP}tools/bpy"
 cp -r --reflink=auto dist node_modules "$APP"
 mkdir -p "photos/$ROOM" "scan/$ROOM"
 (cd "$NEW" && mise trust -q)

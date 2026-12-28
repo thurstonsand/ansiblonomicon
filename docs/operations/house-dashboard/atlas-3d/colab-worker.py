@@ -15,12 +15,7 @@ import urllib.request
 KEY, IDLE = "KEY_HASH", 15 * 60
 ROOT = pathlib.Path("/content/atlas")
 ROOT.mkdir(exist_ok=True)
-subprocess.run(
-    "pip install -q uv; uv venv -q --clear --python 3.13 venv && uv pip install -q --python venv bpy==5.3.1 numpy scipy pillow",
-    shell=True,
-    check=True,
-    cwd=ROOT,
-)
+subprocess.run(["pip", "install", "-q", "uv"], check=True)
 jobs, last = {}, time.time()
 
 
@@ -37,7 +32,9 @@ class Worker(http.server.BaseHTTPRequestHandler):
         ok = hashlib.sha256(self.headers.get("X-Token", "").encode()).hexdigest() == KEY
         return ok or self.reply(403)
 
-    def do_POST(self):  # /ROOM/SIZE/SAMPLES[/--few], with the model code as a tar
+    def do_POST(
+        self,
+    ):  # /ROOM/SIZE/SAMPLES[/--few], with the model code and uv.lock as a tar
         if not self.allowed():
             return
         args = self.path.strip("/").split("/")
@@ -50,7 +47,7 @@ class Worker(http.server.BaseHTTPRequestHandler):
         jobs[name] = (
             args[0],
             subprocess.Popen(
-                [ROOT / "venv/bin/python", "-u", "model/room.py", *args],
+                ["sh", "py.sh", "model/room.py", *args],
                 cwd=at,
                 stdout=open(at / "log", "w"),
                 stderr=subprocess.STDOUT,

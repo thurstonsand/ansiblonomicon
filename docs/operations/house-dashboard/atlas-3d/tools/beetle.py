@@ -1,5 +1,5 @@
 """Fits a smooth, symmetric Beetle body to the garage scan and writes model/cars/beetle.npz.
-tools/bpy/bin/python tools/beetle.py CAR.npz
+sh py.sh tools/beetle.py CAR.npz
 
 CAR.npz holds the scan's triangles near the car in the car's own axes. Here everything is in inches back from the nose (s), off the middle (w) and off the ground (v). A shell round the car is drawn in along rays to where the scan has paint, bending as little as it can: where the scan has none, as at the glass, that alone shapes it. It creases only along the lines where the real panels do. Each face ends up named for the panel, lamp or window it is part of."""
 

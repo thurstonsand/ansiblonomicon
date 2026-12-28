@@ -1,9 +1,7 @@
 """Models one room inside the whole house shell and bakes one light map per lamp.
 room.py ROOM [size] [samples]. Writes dist/ROOM/: full.glb, full.light, full.zones, room.json, sun/, and far.* and sun/far/, the lighter version floor views draw."""
 
-import ctypes
 import fcntl
-import glob
 import importlib
 import json
 import math
@@ -17,6 +15,7 @@ sys.path.insert(0, "model")
 import bpy  # first: it puts addon_utils and mathutils on the path
 
 import addon_utils
+from denoise import denoised
 import house
 from kit import *
 from lights import lamps, papers, switch, zones
@@ -427,35 +426,8 @@ def shifted(a, dy, dx):
     return np.roll(a, (dy, dx), (0, 1))
 
 
-lib = max(
-    p
-    for n in ("libOpenImageDenoise.so*", "libOpenImageDenoise.dylib")
-    for p in glob.glob(os.path.join(sys.prefix, "lib/python*/site-packages/bpy/lib", n))
-)
-D = ctypes.CDLL(lib)
-P = ctypes.c_void_p
-for n, res, args in (
-    ("NewDevice", P, [ctypes.c_int]),
-    ("CommitDevice", None, [P]),
-    ("NewFilter", P, [P, ctypes.c_char_p]),
-    (
-        "SetSharedFilterImage",
-        None,
-        [P, ctypes.c_char_p, P, ctypes.c_int] + [ctypes.c_size_t] * 5,
-    ),
-    ("SetFilterBool", None, [P, ctypes.c_char_p, ctypes.c_bool]),
-    ("CommitFilter", None, [P]),
-    ("ExecuteFilter", None, [P]),
-    ("GetDeviceError", ctypes.c_int, [P, ctypes.POINTER(ctypes.c_char_p)]),
-):
-    f = getattr(D, "oidn" + n)
-    f.restype, f.argtypes = res, args
-device = D.oidnNewDevice(1)
-D.oidnCommitDevice(device)
-
-
 def smooth(a, colour=False):
-    """Open Image Denoise, straight from the library Blender ships; baking has no denoise step of its own."""
+    """Baking has no denoise step of its own."""
     src = np.ascontiguousarray(
         np.stack(
             [spread(a[..., i], 24) for i in range(3)]
@@ -465,16 +437,7 @@ def smooth(a, colour=False):
         ),
         np.float32,
     )
-    out = np.empty_like(src)
-    f = D.oidnNewFilter(device, b"RT")
-    D.oidnSetFilterBool(f, b"hdr", True)
-    for n, i in ((b"color", src), (b"output", out)):
-        D.oidnSetSharedFilterImage(f, n, i.ctypes.data, 3, SIZE, SIZE, 0, 0, 0)
-    D.oidnCommitFilter(f)
-    D.oidnExecuteFilter(f)
-    why = ctypes.c_char_p()
-    if D.oidnGetDeviceError(device, ctypes.byref(why)):
-        raise RuntimeError(why.value)
+    out = denoised(src)
     return (
         np.stack([spread(soften(out[..., i])) for i in range(3)], -1)
         if colour

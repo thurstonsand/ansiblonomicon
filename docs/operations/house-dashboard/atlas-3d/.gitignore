@@ -6,7 +6,7 @@
 /dist/
 /shots/
 /node_modules/
-/tools/bpy
+/.venv/
 __pycache__/
 *.log
 measured.jsonl

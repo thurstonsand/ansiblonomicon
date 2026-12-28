@@ -103,6 +103,19 @@
       "allowedVersions": "<3.15"
     },
     {
+      "description": "Every bpy release runs on exactly one Python, named in its wheels, so the 3D house's Python moves only with bpy and never on its own. When a bpy PR cannot refresh uv.lock, the new Blender wants another Python; docs/operations/house-dashboard/atlas-3d/README.md has the steps.",
+      "matchManagers": ["pep621"],
+      "matchFileNames": ["docs/operations/house-dashboard/atlas-3d/pyproject.toml"],
+      "matchDepTypes": ["requires-python"],
+      "enabled": false
+    },
+    {
+      "description": "Blender changes how rooms are baked, so it gets a PR of its own and its README check first.",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["bpy"],
+      "groupName": "Blender"
+    },
+    {
       "description": "`required_version` in versions.tf is a floor, not a pin, and nothing here needs it raised. The version that actually runs is the opentofu pinned in mise.toml, which Renovate tracks properly. Bumping the floor only narrows what can run the config in exchange for nothing.",
       "matchManagers": ["terraform"],
       "matchPackageNames": ["hashicorp/terraform"],

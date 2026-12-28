@@ -1,5 +1,5 @@
 """Readies the Tesla: takes wintrez's "Tesla M3 model" (https://sketchfab.com/3d-models/tesla-m3-model-3a602469d7874d1397efa67182198705, CC BY 4.0), fits it to the maker's dimensions, drops its plates, tires and wheels, and writes model/cars/tesla.npz.
-tools/bpy/bin/python tools/tesla.py MODEL.glb
+sh py.sh tools/tesla.py MODEL.glb
 
 Like the Beetle, it is in inches back from the nose, to the car's right, and off the ground."""
 

@@ -2,7 +2,7 @@
 
 One rigged model per animal, built the way film creatures are: bones, muscles hung between them, skin that slides over both, then a groom. A pose is a small JSON file, so a new spot in the house needs a new pose and never a new sculpture. Each animal has a full-resolution master, and everything the page shows is derived from it.
 
-Everything runs in Blender as a Python module, on pod153's GPU. `sh fetch.sh` gets the anatomy the models are built on, once. `sh remote.sh SCRIPT …` copies this folder over, runs the script there and brings back `out/`, `live/` and `poses/`. It borrows the room bakes' Python in `~/scratch/atlas-bake/venv`, which has `bpy`, `scipy` and `pillow`.
+Everything runs in Blender as a Python module, on pod153's GPU. `sh fetch.sh` gets the anatomy the models are built on, once. `sh remote.sh SCRIPT …` copies this folder over, runs the script there and brings back `out/`, `live/` and `poses/`. Its Python packages are the room bakes', from `../uv.lock`.
 
 ## Masters
 

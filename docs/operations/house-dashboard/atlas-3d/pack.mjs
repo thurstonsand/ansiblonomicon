@@ -189,7 +189,7 @@ for (const name of Object.keys(haunts)) {
   }
 }
 for (const who of new Set(Object.keys(haunts).map((n) => n.split("-")[0]))) {
-  const picture = (name) => put(fs.readFileSync(name), "webp"), small = (name) => { const to = `dist/pets/${name}.small.webp`; execFileSync("tools/bpy/bin/python", ["-c", "import sys; from PIL import Image; i = Image.open(sys.argv[1]); i.resize((1024, 1024), Image.BOX).save(sys.argv[2], quality=92, method=6)", `dist/pets/${name}.webp`, to]); return picture(to); };
+  const picture = (name) => put(fs.readFileSync(name), "webp"), small = (name) => { const to = `dist/pets/${name}.small.webp`; execFileSync("sh", ["py.sh", "-c", "import sys; from PIL import Image; i = Image.open(sys.argv[1]); i.resize((1024, 1024), Image.BOX).save(sys.argv[2], quality=92, method=6)", `dist/pets/${name}.webp`, to]); return picture(to); };
   coats[who] = { full: [await picture(`dist/pets/${who}.webp`), await picture(`dist/pets/${who}-relief.webp`)], far: [await small(who), await small(`${who}-relief`)] };
 }
 await Promise.all(Object.keys(house.modeled).map(async (id) => {

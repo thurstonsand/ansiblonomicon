@@ -10,6 +10,6 @@ if [ "$1" = masters ]; then
 	exit
 fi
 ssh pod153 "mkdir -p $W"
-rsync -a --exclude __pycache__ --exclude out --exclude master ./ "pod153:$W/"
-ssh pod153 "cd $W && mkdir -p out live master && ../atlas-bake/venv/bin/python -u $*"
+rsync -a --exclude __pycache__ --exclude out --exclude master ./ ../py.sh ../pyproject.toml ../uv.lock "pod153:$W/"
+ssh pod153 "cd $W && mkdir -p out live master && sh py.sh $*"
 rsync -a --exclude '*.pickle' "pod153:$W/out" "pod153:$W/live" "pod153:$W/poses" ./

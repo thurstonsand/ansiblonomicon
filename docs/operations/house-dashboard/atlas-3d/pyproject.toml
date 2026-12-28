@@ -1,0 +1,23 @@
+[project]
+name = "house-atlas-3d"
+version = "0"
+description = "Blender and what the bakes use beside it, on pod042, pod153 and Colab"
+# Each bpy runs on exactly one Python, so this follows bpy and nothing else.
+requires-python = "==3.13.*"
+dependencies = [
+    # Exact, so a release for another Python fails to lock where Renovate can say so. A range would stay on the old one without a word.
+    "bpy==5.3.1",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "scipy>=1.18.1",
+]
+
+[tool.uv]
+package = false
+# Resolve only releases at least 3 days old, like Renovate's minimumReleaseAge, which Renovate
+# does not pass to uv when it refreshes uv.lock.
+exclude-newer = "3 days"
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+]

@@ -1,6 +1,6 @@
 """Writes dist/tree/full.glb and far.glb: the Christmas tree, its star, its ornaments and the leaded nativity screen at its foot.
 
-The tree stands in the breakfast nook for part of the year, so it is not in the room's bake. The page draws it, lit live, and tree.js says when. Needs only numpy: tools/bpy/bin/python model/tree.py.
+The tree stands in the breakfast nook for part of the year, so it is not in the room's bake. The page draws it, lit live, and tree.js says when. Needs only numpy: sh py.sh model/tree.py.
 
 Lengths are inches from the tree's foot in plan axes (x, z, up). Ornaments are his, tidied: the photo and name ones are left out."""
 
