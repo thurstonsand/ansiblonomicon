@@ -1,14 +1,19 @@
 # no9-type-s eGPU
 
-I use the Sonnet Breakaway Box 850T5 to pass Thunderbolt through to the CalDigit Element 5 Hub. Intel drives the laptop panel and the Dell AW3423DW over HDMI. Leave the Dell on HDMI for 3440×1440 at 100 Hz.
+I use the Sonnet Breakaway Box 850T5 for an RTX 5080 and to pass Thunderbolt through to the CalDigit Element 5 Hub. The Dell AW3423DW has two cables: DisplayPort from the RTX and HDMI from the laptop.
+
+| Dock attached | Renderer | Dell input                |
+| ------------- | -------- | ------------------------- |
+| Before login  | RTX      | DisplayPort               |
+| Never         | Intel    | HDMI, 3440×1440 at 100 Hz |
+
+Attach the dock before login, and log out before unplugging it. Aquamarine 0.16.0 adds a hot-plugged GPU to a running session even when `AQ_DRM_DEVICES` doesn't list it, and crashed in `restateConnectors()` when the Thunderbolt link later dropped. The link dropped about three seconds after the lid closed, without a suspend. I don't know what caused the drop or whether closing the lid triggered it. Aquamarine merged fixes on December 13, 2026, after 0.16.0: `cc52ac6` ignores hot-plugged GPUs missing from `AQ_DRM_DEVICES`, and `080cf41` fixes the teardown.
 
 ## Hub-only mode
 
-On a docked boot the firmware picked the RTX as the boot display. Its DisplayPort cable carried a 1024×768 firmware framebuffer even without the NVIDIA driver. Hyprland ignores that output (`Unknown-1` in `omarchy/hypr/monitors.lua`), but it can't switch the Dell's input. If the desktop looks stretched or goes blank after login, open the lid and select HDMI on the monitor.
+To use the Sonnet as a hub only, add `module_blacklist=nvidia,nouveau,nova_core` to `omarchy/cmdline.d/egpu.conf`, run `mise omarchy -t omarchy-config` and reboot. A `blacklist nvidia` or `install nvidia /bin/false` rule in modprobe.d isn't enough: the driver still loaded on hotplug. The card still shows up in `lspci`, but `lspci -nnk -d 10de:2c02` should have no `Kernel driver in use` line.
 
-`module_blacklist=nvidia,nouveau,nova_core` in `omarchy/cmdline.d/egpu.conf` keeps the kernel from loading a graphics driver for the RTX. The card still shows up in `lspci`. Check `lspci -nnk -d 10de:2c02` after docking: there should be no `Kernel driver in use` line. `Kernel modules` just lists candidates.
-
-The NVIDIA driver loaded on hotplug despite both `blacklist nvidia` and `install nvidia /bin/false` in modprobe.d. When the Thunderbolt link dropped, the USB hubs reconnected but Hyprland crashed in Aquamarine 0.16.0's `restateConnectors()` while removing the card. Keeping the RTX out of Hyprland avoids that crash path. The link dropped about three seconds after the lid closed, without a suspend. I don't know what caused the drop or whether closing the lid triggered it.
+With the driver blocked, a docked boot can leave a firmware image on the Dell's DisplayPort input. Hyprland ignores that output (`Unknown-1` in `omarchy/hypr/monitors.lua`), but it can't switch the Dell's input. Select HDMI on the monitor.
 
 ## Boot
 
@@ -16,7 +21,7 @@ The NVIDIA driver loaded on hotplug despite both `blacklist nvidia` and `install
 - `omarchy/cmdline.d/egpu.conf` sets `thunderbolt.host_reset=0`. The firmware tunnels an enclosure attached at power-on, and the kernel's default USB4 host router reset tears that tunnel down after the driver has the card ([NVIDIA/open-gpu-kernel-modules#974](https://github.com/NVIDIA/open-gpu-kernel-modules/issues/974)). An AMD USB4 host saw soft lockups with this setting ([kernel bugzilla 221319](https://bugzilla.kernel.org/show_bug.cgi?id=221319)), so suspect it first if boot starts hanging.
 - `omarchy/cmdline.d/crash-diagnostics.conf` turns soft and hard lockups into a panic and a reboot 15 seconds later, keeps the panic's last messages in EFI variables (read them from `/sys/fs/pstore` on the next boot), and enlarges the kernel log so a driver's error flood does not push out the start of the boot.
 - `omarchy-config` uses `omarchy-boot-rebuild` to publish systemd-boot images when `/etc/cmdline.d`, `/etc/mkinitcpio.conf.d`, or `/etc/modprobe.d` changes after the boot entry index was last published.
-- Hold Space at startup and choose **Omarchy (previous)** to boot the image from before the last rebuild. If both entries use the same kernel and that kernel won't boot, choose a pre-upgrade snapshot instead. To re-enable the RTX permanently, remove the `module_blacklist` line from the repo, run `mise omarchy -t omarchy-config` and reboot.
+- Hold Space at startup and choose **Omarchy (previous)** to boot the image from before the last rebuild. If both entries use the same kernel and that kernel won't boot, choose a pre-upgrade snapshot instead.
 
 ## Superwhisper
 
