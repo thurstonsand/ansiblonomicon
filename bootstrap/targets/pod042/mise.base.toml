@@ -74,6 +74,15 @@ group = "root"
 mode = "0644"
 notify = ["systemd-journald"]
 
+# Debian's default tmpfs puts agents' multi-gigabyte scratch files in RAM and swap.
+# An empty unit file masks it from the next boot. `masked = true` would also stop
+# the mount, unmounting /tmp under running services.
+[bootstrap.files."/etc/systemd/system/tmp.mount"]
+content = ""
+owner = "root"
+group = "root"
+mode = "0644"
+
 [bootstrap.files."/etc/locale.conf"]
 # Unquoted to match what the locales package's update-locale writes, so a
 # dpkg-reconfigure fallback leaves this converged.
