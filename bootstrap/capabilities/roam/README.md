@@ -53,7 +53,7 @@ A session reads the global `AGENTS.md` of the machine it runs on, with that mach
 
 After that, `mise omarchy -t roam` keeps the agent current. The laptop is reachable only while it is awake.
 
-**eve** runs the same agent from its global mise tools. `mise windows -t mise,roam` installs it, prints a Radius link to approve the machine in a browser the first time, and runs it as the `mise\pi-env` Scheduled Task from logon. Each `mise windows` also upgrades the agent, `wt` and `librarian`, to keep them level with pod042. The running agent carries on, and the next logon runs the new one. The same tag adds Roam to the Start menu as an Edge app; [`web-app.ps1`](../../targets/eve/roam/web-app.ps1) and no9-type-s's `Pi Roam.desktop` both hold pod042's Radius address.
+**eve** runs the same agent from its global mise tools. `mise windows -t mise,roam` installs it, prints a Radius link to approve the machine in a browser the first time, and runs it as the `mise\pi-env` Scheduled Task from logon. Each `mise windows` also upgrades the agent, `wt` and `librarian`, to keep them level with pod042. The running agent carries on, and the next logon runs the new one. The same tag adds Roam to the Start menu as an Edge app via [`web-app.ps1`](../../targets/eve/windows-apps/web-app.ps1); [`mise.roam.toml`](../../targets/eve/mise.roam.toml) and no9-type-s's `Pi Roam.desktop` both hold pod042's Radius address.
 
 Commands on eve run in Git Bash. [`pi-env-agent.ps1`](../../targets/eve/roam/pi-env-agent.ps1) gives the agent a `PATH` with `sh` and the `wt` binary itself. Through mise's shim, removing a worktree would leave its empty folder behind.
 

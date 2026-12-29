@@ -23,6 +23,13 @@ script="$HOME/.local/bin/pi-env-agent.ps1"
 script_changed=false
 cmp -s "$MISE_PROJECT_ROOT/roam/pi-env-agent.ps1" "$script" || script_changed=true
 enrolled() { "$agent" status | grep -q '"enrolled":true'; }
+web_app() {
+  powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File windows-apps/web-app.ps1 \
+    -Name 'Pi Roam' \
+    -Url 'https://radius.earendil.com/pi/org_35iMEyjPOII4raasWx9Sb/01a29bd0-8732-73ed-a00a-12863a9d3148' \
+    -Description 'Pi Roam on pod042, through Radius' \
+    -Icon 'pi-roam.ico' "$@"
+}
 
 if [ -n "${usage_check:-}" ]; then
   if [ ! -x "$agent" ]; then
@@ -30,13 +37,13 @@ if [ -n "${usage_check:-}" ]; then
   elif ! enrolled; then
     echo "eve would be enrolled with Radius, which asks you to approve it in a browser"
   fi
-  [ -f "$APPDATA/Microsoft/Windows/Start Menu/Programs/Pi Roam.lnk" ] || echo "Pi Roam would be added to the Start menu"
+  web_app -Check
   exec mise bootstrap --only dotfiles,services --dry-run
 fi
 
 [ -x "$agent" ] || { echo "Radius's agent is absent; run mise windows -t mise first" >&2; exit 1; }
 mise bootstrap --only dotfiles --yes
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File roam/web-app.ps1
+web_app
 enrolled || "$agent" enroll
 mise bootstrap services apply --yes
 if $script_changed; then
