@@ -25,6 +25,8 @@ void main() {
       vec3 to = stem.xyz + vec3(0.0, stem.w * k, 0.0) - cameraPosition; float t = dot(to, way), off = max(0.0, length(to - way * t) - 0.2 * k * stem.w);
       vHides = max(vHides, (1.0 - smoothstep(far - 6.0, far - 4.0, t)) * (1.0 - smoothstep(0.98, 1.02, off / max(t, 1.0) / min(0.8, 40.0 / far))));
     }
+    float high = (cameraPosition.y - stem.y) / stem.w; // up among a tree's limbs, some cross the view though its trunk is beside or behind the viewer
+    vHides = max(vHides, (1.0 - smoothstep(0.55, 0.6, distance(cameraPosition.xz, stem.xz) / stem.w)) * smoothstep(0.3, 0.35, high) * (1.0 - smoothstep(1.3, 1.4, high)));
   #endif
 }`;
 /** Random numbers in a picture: reading one, or a smooth blend of four, takes a card far less time than working them out, and the ground needs dozens at every spot. */
