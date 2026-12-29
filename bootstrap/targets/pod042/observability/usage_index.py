@@ -86,7 +86,7 @@ CLIENT_ORDER = (
 )
 # Bump when a change alters what the index derives; everything but notes, titles,
 # and quota_snapshot is rebuilt from Loki.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 DERIVED_TABLES = (
     "request",
     "runtime_close",
@@ -238,7 +238,7 @@ def _bridge_fallback_client(source: str) -> str:
     if source in ("amp", "derived"):
         return "amp"
     if source == "opencode":
-        return "agents"
+        return "legacy"
     return "unattributed"
 
 

@@ -67,6 +67,18 @@ a { color: inherit; text-decoration: none; }
 }
 .pill:hover { border-color: #b7c0ba; }
 .pill[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); font-weight: 500; }
+.key-filter {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid var(--rule); background: var(--sheet); border-radius: 999px;
+  padding: 3px 10px; font-size: 13px; transition: border-color 0.12s, background 0.12s;
+}
+.key-filter:hover { border-color: #b7c0ba; }
+.key-filter.active { border-color: var(--ink); background: #f0f3f1; }
+.key-filter-label { font-size: 12px; color: var(--ink-3); }
+.key-filter select {
+  border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 500;
+  cursor: pointer; outline: none; padding-right: 2px;
+}
 .health {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12.5px; color: var(--ink-2); padding: 4px 10px;
@@ -272,6 +284,13 @@ tbody tr.selected td { background: #e9eff8; }
       </nav>
     </div>
     <div class="controls">
+      <label class="key-filter" id="clientFilterWrap" for="clientSelect" title="Filter dashboard by API key label">
+        <span class="swatch" id="clientSwatch" style="background:#aeb8b1"></span>
+        <span class="key-filter-label">API key</span>
+        <select id="clientSelect" aria-label="Filter by API key">
+          <option value="">All keys</option>
+        </select>
+      </label>
       <div class="seg" id="windowPills" role="group" aria-label="Time window">
         <button class="pill" data-win="weekly" aria-pressed="true">Active week</button>
         <button class="pill" data-win="24h" aria-pressed="false">24h</button>
@@ -414,10 +433,30 @@ tbody tr.selected td { background: #e9eff8; }
     team: "Team",
   };
 
+  const STORAGE_CLIENT_KEY = "usage.overview.client";
+
+  function readStoredClient() {
+    try {
+      const val = window.localStorage.getItem(STORAGE_CLIENT_KEY);
+      return val && val.trim() ? val.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeStoredClient(val) {
+    try {
+      if (val) window.localStorage.setItem(STORAGE_CLIENT_KEY, val);
+      else window.localStorage.removeItem(STORAGE_CLIENT_KEY);
+    } catch {
+      // Ignore storage failures in restricted browsing contexts.
+    }
+  }
+
   const state = {
     window: "weekly",
     provider: null,
-    client: null,
+    client: readStoredClient(),
     model: null,
     service: null,
     pivot: "client",
@@ -425,6 +464,11 @@ tbody tr.selected td { background: #e9eff8; }
     selectedSession: null,
     data: null,
   };
+
+  function setClient(val) {
+    state.client = val || null;
+    writeStoredClient(state.client);
+  }
 
   const $ = (sel) => document.querySelector(sel);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -508,6 +552,11 @@ tbody tr.selected td { background: #e9eff8; }
       const res = await fetch("/api/usage?" + params.toString());
       if (!res.ok) throw new Error(await res.text());
       state.data = await res.json();
+      const validIds = new Set((state.data.clients || []).map((c) => c.id));
+      if (state.client && validIds.size && !validIds.has(state.client)) {
+        setClient(null);
+        return load();
+      }
       render();
     } catch (err) {
       $("#healthBadge").innerHTML = `<span class="dot err"></span><span>Error: ${esc(err.message)}</span>`;
@@ -639,7 +688,7 @@ tbody tr.selected td { background: #e9eff8; }
         return `<span class="stack-seg" data-prov="${prov}" data-client="${esc(c.client)}" style="width:${w}%;background:${clientColor(c.client)}" title="${esc(c.label)}: ${fmtTok(c[mKey])} (${fmtPct((c[sKey] || 0) * 100)})"></span>`;
       }).join("");
     const chips = clients.map((c) => {
-      const active = state.provider === prov && state.client === c.client;
+      const active = (!state.provider || state.provider === prov) && state.client === c.client;
       return `<button class="client-chip ${active ? "active" : ""}" data-prov="${prov}" data-client="${esc(c.client)}">
         <span class="swatch" style="background:${clientColor(c.client)}"></span>
         <span>${esc(c.label)}</span>
@@ -700,17 +749,33 @@ tbody tr.selected td { background: #e9eff8; }
         e.stopPropagation();
         const cli = node.getAttribute("data-client");
         if (state.provider === prov && state.client === cli) {
-          state.client = null;
+          setClient(null);
         } else {
           state.provider = prov;
-          state.client = cli;
+          setClient(cli);
         }
         load();
       });
     });
   }
 
+  function renderClientSelect(d) {
+    const sel = $("#clientSelect");
+    const wrap = $("#clientFilterWrap");
+    const swatch = $("#clientSwatch");
+    const clients = d.clients || [];
+    const opts = [`<option value="">All keys</option>`].concat(
+      clients.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`)
+    );
+    const nextHtml = opts.join("");
+    if (sel.innerHTML !== nextHtml) sel.innerHTML = nextHtml;
+    sel.value = state.client || "";
+    wrap.classList.toggle("active", Boolean(state.client));
+    swatch.style.background = state.client ? clientColor(state.client) : "#aeb8b1";
+  }
+
   function renderFilters(d) {
+    renderClientSelect(d);
     const bar = $("#activeFilters");
     const parts = [];
     const labelMap = Object.fromEntries((d.clients || []).map((c) => [c.id, c.label]));
@@ -718,7 +783,7 @@ tbody tr.selected td { background: #e9eff8; }
       parts.push(`<button class="filter-chip" data-clear="provider">Provider: ${esc(PROVIDER_META[state.provider]?.name || state.provider)} ×</button>`);
     }
     if (state.client) {
-      parts.push(`<button class="filter-chip" data-clear="client">Bucket: ${esc(labelMap[state.client] || state.client)} ×</button>`);
+      parts.push(`<button class="filter-chip" data-clear="client">API key: ${esc(labelMap[state.client] || state.client)} ×</button>`);
     }
     if (state.model) {
       parts.push(`<button class="filter-chip" data-clear="model">Model: ${esc(state.model)} ×</button>`);
@@ -730,13 +795,14 @@ tbody tr.selected td { background: #e9eff8; }
       parts.push(`<button class="filter-clear" data-clear="all">Clear all</button>`);
     }
     if (!parts.length) {
-      bar.innerHTML = `<span class="faint" style="font-size:12.5px;">Showing all providers &amp; buckets — click a card, bucket chip, or table row to filter.</span>`;
+      bar.innerHTML = `<span class="faint" style="font-size:12.5px;">Showing all providers &amp; API keys — pick an API key above or click a card, chip, or row to filter.</span>`;
     } else {
       bar.innerHTML = parts.join("");
       bar.querySelectorAll("[data-clear]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const what = btn.getAttribute("data-clear");
-          if (what === "all") { state.provider = state.client = state.model = state.service = null; }
+          if (what === "all") { state.provider = state.model = state.service = null; setClient(null); }
+          else if (what === "client") setClient(null);
           else state[what] = null;
           load();
         });
@@ -915,7 +981,7 @@ tbody tr.selected td { background: #e9eff8; }
     tbody.querySelectorAll("tr[data-val]").forEach((tr) => {
       tr.addEventListener("click", () => {
         const val = tr.getAttribute("data-val");
-        if (pivot === "client") state.client = state.client === val ? null : val;
+        if (pivot === "client") setClient(state.client === val ? null : val);
         else if (pivot === "provider") state.provider = state.provider === val ? null : val;
         else if (pivot === "model") state.model = state.model === val ? null : val;
         else if (pivot === "service") state.service = state.service === val ? null : val;
@@ -1012,6 +1078,11 @@ tbody tr.selected td { background: #e9eff8; }
       </tr>`;
     }).join("");
   }
+
+  $("#clientSelect").addEventListener("change", (e) => {
+    setClient(e.target.value || null);
+    load();
+  });
 
   $("#windowPills").addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-win]");
