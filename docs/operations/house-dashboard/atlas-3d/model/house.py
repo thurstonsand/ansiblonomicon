@@ -334,7 +334,7 @@ def build(room):
                 continue
             if y and w[0] == 920.3:
                 rect([w[0], 179.8, w[2], 65.2], y, y + UP, "wall")
-                rect([w[0], 307, w[2], 263.9], y, y + UP, "wall")
+                rect([w[0], 307, w[2], w[1] + w[3] - 307], y, y + UP, "wall")
                 rect([w[0], 245, w[2], 62], y, 120, "wall")
                 shell.append(
                     slope(
@@ -439,11 +439,16 @@ def build(room):
                 "ceiling",
             )
     # outside, the roof stops at the walls it is seen from
-    for r in (
+    roof = (
         [[351, 180, 263, 580], [614, 376, 312, 332]]
         if room == "front_yard"
         else [[340, 175, 286, 620], [626, 376, 314, 419]]
-    ):
+    )
+    for shaft in second.get("shafts", []):
+        roof = [p for r in roof for p in without(r, shaft["rect"])]
+        for points, z0, z1 in shaft["walls"]:
+            shell.append(prism([(x, y + UP) for x, y in points], z0, z1, "wall"))
+    for r in roof:
         rect(r, 2 * UP, 2 * UP + 6, "ceiling")
     edges = [626, *(v for s in SKYLIGHTS for v in s[:2]), 928]
     for i, (a, b) in enumerate(zip(edges, edges[1:])):

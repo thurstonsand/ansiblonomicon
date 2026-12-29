@@ -396,7 +396,9 @@ void main() {
 #else
   const bool lies = false;
 #endif
-  if (!lies && vPos.y > topAt(at, hung) + (finish.x > 24.35 && finish.x < 24.45 ? 0.9 : 0.0)) discard; // a skylight's sides stand above the ceiling
+  // From inside, look up through the ceiling into the shaft without raising the room's walls to the glass.
+  bool shaft = abs(finish.x - 0.255) < 0.004 && at.y > roof.x && (vPos.y + vEye.y) * 12.0 < roof.x && focus * inFocus > 0.99;
+  if (!lies && !shaft && vPos.y > topAt(at, hung) + (finish.x > 24.35 && finish.x < 24.45 ? 0.9 : 0.0)) discard;
   vec3 n = normalize(vNormal), eye = normalize(vEye), base = albedo, shine = vec3(0.0);
   if (finish.x > 0.2 && finish.x < 0.275 && dot(n, eye) < 0.0) discard;
   int hungOn = finish.x > 0.26 && finish.x < 0.3 ? int((finish.x - 0.2665) / 0.007) : finish.x > 8.05 && finish.x < 8.45 ? int((finish.x - 8.05) / 0.1) : finish.x > 19.5 ? int(fract(finish.x) * 10.0 + 0.5) - 1 : -1;

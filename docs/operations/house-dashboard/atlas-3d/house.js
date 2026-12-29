@@ -697,7 +697,10 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       for (const { rect: [a, b, c, e] } of gables) if (x - 9 < a + c && right > a && z - 9 < b + e && end > b) { if (z < b) end = b; else if (x < a) right = a; }
       return slab([x - 9, z - 9, right - x + 9, end - z + 9], FULL, FULL + 9, 0);
     };
-    for (const s of slabs) if (!s.open && !["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow, wells));
+    const shafts = this.data.shafts ?? [];
+    for (const shaft of shafts) for (const [section, a, b] of shaft.walls) parts.push(prism(section, a, b, 0));
+    const openings = [...wells, ...shafts];
+    for (const s of slabs) if (!s.open && !["wood_deck", "covered_deck"].includes(s.room)) parts.push(...this.ceiling(s, grow, openings));
     for (const v of voids) if (v[0] !== 630.9) parts.push(grow(v));
     return mergeGeometries(parts);
   }
