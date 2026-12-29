@@ -13,8 +13,8 @@ export const OUTLINE = 0.15;
 const SILL = 30;
 const HEAD = 84;
 const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
-/** How many lights can be on at once on one floor; the TV takes two. */
-export const MAX_LIGHTS = 40;
+/** Main floor: 34 fixtures, two passing lights, four media lights and both pickup reminders. */
+export const MAX_LIGHTS = 42;
 const BRIGHTNESS = 2.1;
 /** The share of its full light a lamp gives at a brightness of 0 to 255. Its measured `curve`, where it has one, pairs settings with the watts drawn there. */
 const output = (curve, level) => {
@@ -763,7 +763,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
     const hung = room && (picture || low > 71 * FT) && { room, well: low > room.rise * FT, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
     // a string's globes each bloom in their own color
-    const blooms = hung ? [] : f.glare ? (globes ? f.bulbs : [[f.x, f.y, f.high]]).map(([x, z, y], i) => ({ at: [x * FT, y * FT, z * FT], size: [f.glare, f.glare], glow: { value: new THREE.Color() }, zone: globes && f.zones[i] })) : paper ? [{ at: [f.x * FT, (low + high) / 2, f.y * FT], size: [(max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65], glow }] : [];
+    const blooms = f.glare ? (globes ? f.bulbs : [[f.x, f.y, f.high]]).map(([x, z, y], i) => ({ at: [x * FT, y * FT, z * FT], size: [f.glare, f.glare], glow: { value: new THREE.Color() }, zone: globes && f.zones[i] })) : paper && !hung ? [{ at: [f.x * FT, (low + high) / 2, f.y * FT], size: [(max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65], glow }] : [];
     for (const { at, size, glow } of blooms) {
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2(...size) } } }));
       halo.position.set(...at);

@@ -19,8 +19,11 @@ export default {
     slabs([[[357.7, 499.5], slab("garage", 355.8, 499.5, 252.3, 256)]]);
   },
   at: { "cover.garage_door": [357.2, 626.5] },
-  // Home Assistant has only the opener's two bulbs; the bare bulbs and the lanterns are modeled unlit
-  lights: [{ entity: "light.garage_door_light", name: "Opener light", icon: "mdi:garage", x: 470, y: 626, rgb: [255, 214, 170], bulb: { high: 85.5, watts: 28, size: 2.4 } }],
+  // Home Assistant has only the opener's two bulbs. The lanterns by the house door do not work
+  lights: [
+    { entity: "light.garage_door_light", name: "Opener light", icon: "mdi:garage", x: 470, y: 626, rgb: [255, 230, 205], bulb: { high: 85.5, watts: 28, size: 2.4, glass: [0.92, 0.89, 0.82] } },
+    ...[585, 668].map((y) => ({ entity: "light.garage_bare_bulbs", name: "Bare bulbs", icon: "mdi:lightbulb", x: 452, y, rgb: [255, 248, 238], bulb: { high: 91.4, watts: 20, size: 1.2, glare: 1.1, glass: [0.95, 0.94, 0.92] } })),
+  ],
   entities: {
     "binary_sensor.nausea_charge_cable": { state: "off", name: "Nausea Charge cable" },
     "cover.nausea_charge_port_door": { state: "closed", name: "Nausea Charge port door" },

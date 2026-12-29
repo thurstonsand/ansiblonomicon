@@ -41,13 +41,13 @@ const TRACED = `
 uniform sampler2DArray light, shares; uniform sampler2D bounce; uniform float outside, indoors, fill, aoScale, skyScale; uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform float bakedScale[${MAX}]; uniform vec3 lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform vec2 slots[${LAYERS}], zoneSlots[${ZONED}]; // where in the arrays each layer is, and how far it has faded in since it arrived
 float stored(vec2 uv, int i) { vec2 s = slots[i]; if (s.y <= 0.0) return 0.0; float v = texture(light, vec3(uv, s.x)).r; return v * v * s.y; }
 #ifdef MOVES
-// a layer traced again with the door open is its \`twin\`; \`shade\` lists the layers that say what each parked car leaves of the ambient, the sky, the sky with the door open, and the lamps
-uniform float ajar, aired, twinScale[${LAYERS}]; uniform vec2 parked; uniform int twin[${LAYERS}]; uniform ivec4 shade[2]; uniform sampler2D bounceOpen;
+// a layer traced again with the door open is its \`twin\`; \`left\` has the two layers that say what each parked car leaves of it
+uniform float ajar, aired, twinScale[${LAYERS}]; uniform vec2 parked; uniform int twin[${LAYERS}]; uniform ivec2 left[${LAYERS}]; uniform sampler2D bounceOpen;
 float kept(vec2 uv, int i) { return mix(1.0, stored(uv, i) * 1.5 / max(slots[i].y, 0.001), slots[i].y); }
 #ifdef CARS
-float left(vec2 uv, int kind) { return mix(1.0, kept(uv, shade[0][kind]), parked.x) * mix(1.0, kept(uv, shade[1][kind]), parked.y); }
+float past(vec2 uv, int i) { return mix(1.0, kept(uv, left[i].x), parked.x) * mix(1.0, kept(uv, left[i].y), parked.y); }
 #else
-float left(vec2 uv, int kind) { return 1.0; }
+float past(vec2 uv, int i) { return 1.0; }
 #endif
 float layer(vec2 uv, int i) { float shut = stored(uv, i), wide = ajar * aired; return wide > 0.0 && twin[i] >= 0 ? mix(shut, stored(uv, twin[i]) * twinScale[i], wide) : shut; } // aired is 0 until the light of the open door is here
 #else
@@ -63,7 +63,7 @@ vec3 daylight(vec2 uv) {
 #ifdef GROUNDS
   { float ao = layer(uv, 0) * aoScale, wide = ajar * aired; return skyColor * (0.3 * ao + 0.7 * layer(uv, 1) * skyScale) + sunColor * mix(texture(bounce, uv).rgb, texture(bounceOpen, uv).rgb, wide); } // open ground is as bright as the yard it runs on into
 #else
-  float wide = ajar * aired, under = left(uv, 0), open = stored(uv, twin[1]) * twinScale[1] * wide, shut = stored(uv, 1) * (1.0 - wide), l1 = left(uv, 1), l2 = left(uv, 2), all = layer(uv, 0) * aoScale * under;
+  float wide = ajar * aired, under = past(uv, 0), open = stored(uv, twin[1]) * twinScale[1] * wide, shut = stored(uv, 1) * (1.0 - wide), l1 = past(uv, 1), l2 = past(uv, twin[1]), all = layer(uv, 0) * aoScale * under;
   return vec3(0.034, 0.038, 0.045) * all * fill + skyColor * indoors * fill * (0.16 * all + (shut * l1 + open * l2) * skyScale * 2.1) + sunColor * indoors * (texture(bounce, uv).rgb * l1 * (1.0 - wide) + texture(bounceOpen, uv).rgb * l2 * wide);
 #endif
 #endif
@@ -72,13 +72,13 @@ vec3 daylight(vec2 uv) {
 }
 vec3 lamplight(vec2 uv, int i) { return (zoned[i] < 0 ? lightColor[i] : blend(uv, zoned[i])) * layer(uv, baked[i]) * bakedScale[i]
 #ifdef MOVES
-  * (twin[baked[i]] >= 0 ? left(uv, 3) : 1.0)
+  * (twin[baked[i]] >= 0 ? past(uv, baked[i]) : 1.0)
 #endif
   ; }`;
-/** What a polished surface sees: the box of the room round it, each side as bright as it is lit now, with its windows, the open door and the opener's lamps. */
+/** What a polished surface sees: the box of the room round it, each side as bright as it is lit now, with its windows, the open door, the opener's lamps and the bare bulbs. */
 const POLISH = `
 #ifdef CARS
-uniform vec3 boxLow, boxHigh, lampColor; uniform sampler2D probes;
+uniform vec3 boxLow, boxHigh, openerColor, bulbsColor; uniform sampler2D probes;
 vec3 probed(int side) { return texelFetch(probes, ivec2(side, 0), 0).rgb; }
 float within(vec2 p, vec4 r, float soft) { vec2 d = max(r.xy - p, p - r.zw); return 1.0 - smoothstep(-soft, soft, max(d.x, d.y)); }
 vec3 mirrored(vec3 at, vec3 way) {
@@ -87,7 +87,8 @@ vec3 mirrored(vec3 at, vec3 way) {
   if (t == far.y) {
     if (way.y < 0.0) return probed(0) * 0.40;
     float lamp = max(within(hit.xz, vec4(462.0, 612.0, 478.0, 621.0), 1.5), within(hit.xz, vec4(462.0, 631.0, 478.0, 640.0), 1.5));
-    return probed(1) * 0.74 + lampColor * lamp * 9.0;
+    float bulb = max(within(hit.xz, vec4(451.5, 584.5, 452.5, 585.5), 2.0), within(hit.xz, vec4(451.5, 667.5, 452.5, 668.5), 2.0));
+    return probed(1) * 0.74 + (openerColor * lamp + bulbsColor * bulb) * 9.0;
   }
   if (t == far.x && way.x < 0.0) {
     vec3 door = probed(2) * 0.72; float foot = boxLow.y + ajar * 83.0, z = hit.z, panes = 0.0;
@@ -739,14 +740,14 @@ export async function loadRoom(meta, id, room, tree) {
         });
       }
       if (meta.motion?.box) {
-        const { box: [low, high] } = meta.motion, lamp = meta.layers.map((l) => l.id).find((id) => id.startsWith("light.") && !id.includes(":"));
+        const { box: [low, high] } = meta.motion;
         const target = new THREE.WebGLRenderTarget(6, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), sides = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...PROBE, defines, uniforms, depthTest: false, depthWrite: false })), eye = new THREE.Camera();
         sides.frustumCulled = false;
         this.probe = (renderer) => { renderer.setRenderTarget(target); renderer.render(sides, eye); renderer.setRenderTarget(null); };
         Object.assign(uniforms, {
           sides: { value: new THREE.Vector4(1, 1, 1, 1) }, indoors: { value: 1 }, // its own, since the front yard shows it from outside
-          parked: { value: new THREE.Vector2() }, spots: { value: far.probes }, probes: { value: target.texture }, boxLow: { value: new THREE.Vector3(...low) }, boxHigh: { value: new THREE.Vector3(...high) }, lampColor: { value: new THREE.Vector3() },
-          shade: { value: ["beetle", "tesla"].flatMap((car) => ["ao", "sky", "sky:open", lamp].map((id) => index(`${car}:${id}`))) },
+          parked: { value: new THREE.Vector2() }, spots: { value: far.probes }, probes: { value: target.texture }, boxLow: { value: new THREE.Vector3(...low) }, boxHigh: { value: new THREE.Vector3(...high) }, openerColor: { value: new THREE.Vector3() }, bulbsColor: { value: new THREE.Vector3() },
+          left: { value: meta.layers.flatMap(({ id }) => LEFT.map((car) => index(`${car}:${id}`))) },
         });
       }
       const mesh = new THREE.Mesh(far.surface, solid(uniforms));

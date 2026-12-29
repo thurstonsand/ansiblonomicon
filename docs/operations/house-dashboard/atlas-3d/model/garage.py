@@ -44,7 +44,7 @@ FAR_MOVES = {
 
 PALETTE.update(
     {
-        "wall": ((0.76, 0.72, 0.65), 0.9),
+        "wall": ((0.82, 0.78, 0.73), 0.9),
         "epoxy": ((0.40, 0.40, 0.39), 0.35),
         "door steel": ((0.74, 0.735, 0.71), 0.5),
         "outer trim": ((0.455, 0.346, 0.245), 0.75),
@@ -646,10 +646,15 @@ def opener():
     return keep, lenses
 
 
-def bulbs():
-    """Two bare bulbs and two lanterns by the house door. Home Assistant has none of them, so none of them lights."""
-    o, glass = [], []
-    for x, z in ((452, 585), (452, 668)):
+BARE = "light.garage_bare_bulbs"
+
+
+def bulbs(main):
+    """Two bare bulbs, and two lanterns by the house door that do not work."""
+    o, glass, lit = [], [], []
+    for f in (f for f in main["fixtures"] if f["entity"] == BARE):
+        x, z = f["x"], f["y"]
+        L.lamps.setdefault(BARE, []).append(L.measured({**f, "high": f["high"] + SUNK}))
         o.append(
             lathe(
                 "holder",
@@ -666,9 +671,9 @@ def bulbs():
                 20,
             )
         )
-        o.append(
+        lit.append(
             lathe(
-                "bulb",
+                "glow:" + BARE,
                 x,
                 z,
                 [
@@ -742,7 +747,7 @@ def bulbs():
                     "pane",
                 )
             )
-    return o, glass
+    return o, glass, lit
 
 
 # ---- on the walls
@@ -1914,9 +1919,9 @@ def furnish(main):
     for name in CARTS:
         keep += cart(name)
     held, lenses = opener()
-    fittings, glass = bulbs()
+    fittings, glass, bare = bulbs(main)
     CLEAR.extend(glass)
-    return keep + held + fittings, lenses + signals(), [], {}
+    return keep + held + fittings, lenses + bare + signals(), [], {}
 
 
 def panes():

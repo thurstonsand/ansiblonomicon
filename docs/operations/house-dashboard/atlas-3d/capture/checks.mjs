@@ -29,4 +29,12 @@ export default async ({ open, tap, run, settle, sleep, expect }) => {
   await open("still=1&view=main&room=front_yard&hour=13", 1280, 800); const press = () => run(`document.querySelector('.tag.show[aria-label^="Door"], .tag.show[aria-label^="Garage"]').click()`);
   await press(); await settle(); expect("the front yard's button opens the garage door", await run("atlas.floors.main.ajar()"), 100);
   await press(); await settle(); expect("and shuts it", await run("atlas.floors.main.ajar()"), 0);
+  await open("still=1&view=main&hour=21&date=12-26&sim=Both+tomorrow", 950, 640);
+  await run(`for (const [id, s] of Object.entries(atlas.states)) {
+    if (id.startsWith('light.')) Object.assign(s, { state: 'on', brightness: 255 });
+    if (id.startsWith('media_player.')) s.state = 'playing';
+  } atlas.refresh()`);
+  await settle();
+  await tap(await at("atlas.spot(480, 260)")); await settle();
+  expect("the house still responds with every lamp, screen, tree and pickup reminder lit", await run("atlas.room"), "main_bedroom");
 };

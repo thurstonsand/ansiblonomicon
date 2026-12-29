@@ -2,7 +2,7 @@
 import * as THREE from "three";
 
 const FT = 1 / 12, FLOOR = -9.4;
-const DOOR = "cover.garage_door", OPENER = "light.garage_door_light", TRASH = "sensor.trash_pickup_reminder";
+const DOOR = "cover.garage_door", LAMPS = { openerColor: "light.garage_door_light", bulbsColor: "light.garage_bare_bulbs" }, TRASH = "sensor.trash_pickup_reminder";
 const CARS = { beetle: "binary_sensor.garage_beetle_parked", tesla: "binary_sensor.garage_tesla_parked" };
 /** Seconds for the whole way, from the two numbers Home Assistant keeps for it. */
 const OPENS = 13, CLOSES = 14.3;
@@ -105,8 +105,7 @@ export function garage(floor) {
       floor.uniforms.layer.value[count] = -1;
       floor.pour(count++, `trash:${type}`, used);
     });
-    const lit = floor.glows.find((g) => g.fixture.entity === OPENER);
-    u.lampColor.value.set(lit.color.r, lit.color.g, lit.color.b).multiplyScalar(lit.level);
+    for (const [name, entity] of Object.entries(LAMPS)) { const { color, level } = floor.glows.find((g) => g.fixture.entity === entity); u[name].value.set(color.r, color.g, color.b).multiplyScalar(level); }
     return count;
   });
 }

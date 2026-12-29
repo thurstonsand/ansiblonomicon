@@ -9,6 +9,8 @@ export const VIEWS = {
   panel: ["main", "kitchen", [[850, 60, 470], [905, 60, 560], 53], "kitchen_ceiling_light"],
   pendants: ["main", "kitchen", [[850, 60, 600], [905, 62, 510], 53], "kitchen_pendants"],
   door: ["main", "front_yard", [[679, 58, 815], [679, 48, 709], 53], "front_door_lanterns"],
+  opener: ["main", "garage", [[606, 58, 676], [511, 35.6, 654], 55], "garage_door_light"],
+  bulbs: ["main", "garage", [[606, 58, 676], [511, 44, 654], 55], "garage_bare_bulbs"],
 };
 export default async ({ open, shot, run, settle }) => {
   for (const n of (process.env.ONLY ?? Object.keys(VIEWS).join()).split(",")) {

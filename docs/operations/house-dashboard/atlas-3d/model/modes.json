@@ -385,5 +385,8 @@
   ],
   "light.front_door_lanterns": [
     "onoff"
+  ],
+  "light.garage_bare_bulbs": [
+    "onoff"
   ]
 }

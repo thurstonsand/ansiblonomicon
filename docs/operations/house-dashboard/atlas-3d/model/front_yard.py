@@ -93,7 +93,7 @@ ROOF = [240, 240, 0, 0]
 CANVAS, CROWN = None, 0
 OUTDOORS = GROUNDS = True
 FAINT = 1e-5
-SPILLS = ("light.garage_door_light",)
+SPILLS = ("light.garage_door_light", garage.BARE)
 FAR, FAR_TRIANGLES = 1024, 60000
 FAR_MOVES = {f"door{i}": 1500 for i in range(4)}
 MOTION = {"door": True}
