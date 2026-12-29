@@ -459,10 +459,12 @@ def build(room):
     if own is not basement:
         y = -140 if room == "front_yard" else -45
         shell.append(box("shell", 640, 450, 9000, 9000, y, y + 5, "ground"))
-    shell.append(tray((353, 602, 183, 351), TRAYS))
     rect([574, 351, 107, 73], 96, UP, "ceiling")
     rect([602, 313, 12, 38], 96, UP, "ceiling")
-    rect([350, 182, 256, 172], TRAY_TOP + 0.5, TRAY_TOP + 6, "ceiling")
+    # The tray's outer shell reaches 13 inches above the floor under Yanie's shelves.
+    if room != "yanie_office":
+        shell.append(tray((353, 602, 183, 351), TRAYS))
+        rect([350, 182, 256, 172], TRAY_TOP + 0.5, TRAY_TOP + 6, "ceiling")
     for o in shell:
         o.data.transform(Matrix.Translation((0, 0, -base * IN)))
     return own, shell
