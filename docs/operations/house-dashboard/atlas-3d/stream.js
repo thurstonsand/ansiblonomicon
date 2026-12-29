@@ -145,7 +145,11 @@ export class Layers {
     let at = Array.from({ length: this.room }, (_, k) => k).find((k) => this.holder[k] === undefined);
     if (at === undefined) {
       const idle = this.holder.filter((k) => this.layers[k].here && !this.slots[k].y && performance.now() - this.layers[k].wanted > 3000).sort((a, b) => this.layers[a].wanted - this.layers[b].wanted)[0];
-      if (idle === undefined) { at = this.room; this.grow(this.room + 2); }
+      if (idle === undefined) {
+        // Growing copies every resident layer. Reserve the whole incoming batch in one copy.
+        at = this.room;
+        this.grow(Math.max(this.room + 2, this.layers.filter((l) => l.coming).length));
+      }
       else { at = this.slots[idle].x; this.slots[idle].set(-1, 0); this.layers[idle] = {}; }
     }
     this.holder[at] = i;

@@ -1026,12 +1026,21 @@ async function warm() {
 }
 /** The first visit to a new version: gets the main floor's ready behind a bar that fills, where the page would otherwise stand still on an empty sky. */
 if (localStorage.getItem("shaders") !== meter.send.build && !STILL) {
-  const began = performance.now(), gl = renderer.getContext(), pixel = new Uint8Array(4), bar = $("#wait i"), breath = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  const began = performance.now(), gl = renderer.getContext(), bar = $("#wait i");
   resize(); anim = arrange(view); pose(began / 1000, 1);
   const list = kinds();
+  bar.style.scale = "0.2 1";
   await build(new THREE.Scene().add(...list.map(({ o }) => o.clone(false))));
   const built = performance.now();
-  for (const [i, kind] of list.entries()) { prime(kind); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); bar.style.scale = `${(i + 1) / list.length} 1`; await breath(); } // reading waits for the drawing to be done
+  bar.style.scale = "0.7 1";
+  await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  // Keep the real framebuffer and blending modes, but only shade one CSS pixel and wait for the batch once.
+  renderer.setScissorTest(true);
+  renderer.setScissor(0, 0, 1, 1);
+  for (const kind of list) prime(kind);
+  renderer.setScissorTest(false);
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  bar.style.scale = "1 1";
   meter.note("cold", { ms: Math.round(performance.now() - began), built: Math.round(built - began), kinds: list.length });
 }
 starting.resolve();

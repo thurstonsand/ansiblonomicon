@@ -732,9 +732,10 @@ class Detail {
     const asked = this.asked(ids, open);
     this.light.make(asked.length);
     this.shares.make(new Set(asked.flatMap(({ zones }) => (zones ? [zones.layer] : []))).size);
-    if (sun) { this.bounce.make(sun); if (open) this.bounce.open?.make(sun); }
+    if (sun) for (const grid of this.grids(open)) grid.make(sun);
   }
-  aim(sun, open, options) { return Promise.all([this.bounce.aim(sun, options), ...(open && this.bounce.open ? [this.bounce.open.aim(sun, options)] : [])]); }
+  grids(open) { return open && this.bounce.open ? [this.bounce, this.bounce.open] : [this.bounce]; }
+  aim(sun, open, options) { return Promise.all(this.grids(open).map((grid) => grid.aim(sun, options))); }
   /** Whether what the open door lets in is all here. */
   airy() { return !!this.bounce.open.shows && ["ao", "sky"].every((id) => this.light.layers[this.meta.layers.findIndex((l) => l.id === opened(id))].here); }
   get bytes() { return this.weight + this.light.bytes + this.shares.bytes + this.bounce.bytes + (this.bounce.open?.bytes ?? 0); }
@@ -760,9 +761,19 @@ export async function loadRoom(meta, id, room, tree) {
       return (full = expected(Promise.all([detail.load(tree?.("full"), options), detail.reach(this.lit, this.open, options), this.sun && this.aim(this.sun, detail, options)]).then(() => { coming = undefined; return (this.whole = detail); }, (error) => { full = undefined; detail.dispose(); throw error; })));
     },
     /** Has the browser keep a lamp's light at hand before it is lit. */
-    stash(lamp) { const { index, zones } = layers.get(lamp) ?? {}; if (index !== undefined) for (const name of [meta.full.layers[index], ...(zones ? [meta.full.zones[zones.layer]] : [])]) stash(name); },
+    stash(lamp) {
+      for (const { i, zones } of far.asked([lamp], this.open)) {
+        stash(meta.full.layers[i]);
+        if (zones) stash(meta.full.zones[zones.layer]);
+      }
+    },
     /** Has the browser keep what opening the room takes, one file after another. */
-    async ready() { const { mesh, layers: files } = meta.full, { bounce } = this.whole ?? new Detail(meta, "full"), sun = this.sun?.sun.some((v) => v > 0) ? bounce.around(this.sun).map(({ cell }) => cell.full) : []; for (const name of [mesh, ...["ao", "sky"].map((id) => files[layers.get(id).index]), ...sun]) await stash(name); },
+    async ready() {
+      const { mesh, layers: files, zones } = meta.full, detail = this.whole ?? new Detail(meta, "full");
+      const lights = far.asked(this.lit, this.open).flatMap(({ i, zones: z }) => z ? [files[i], zones[z.layer]] : [files[i]]);
+      const sun = this.sun?.sun.some((v) => v > 0) ? detail.grids(this.open).flatMap((grid) => grid.around(this.sun).map(({ cell }) => cell.full)) : [];
+      for (const name of new Set([mesh, ...lights, ...sun])) await stash(name);
+    },
     /** Gives back what the full version holds, or stops fetching it. */
     release() {
       if (this.shown !== far) throw new Error(`${id} is in use`);
