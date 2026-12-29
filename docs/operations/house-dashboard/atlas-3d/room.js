@@ -399,7 +399,8 @@ void main() {
     if (finish.x > 40.5) shine = 0.5 * skyColor * wet * open * step(0.5, n.y) * (1.0 - snow) * pow(1.0 - abs(dot(n, eye)), 3.0);
   }
 #else
-  if (finish.x > 29.5) base = vented(albedo, at);
+  if (finish.x > 30.5) base = albedo;
+  else if (finish.x > 29.5) base = vented(albedo, at);
   else if (finish.x > 28.5) base = albedo;
   else if (finish.x > 26.5) { // out in the weather
     base = finish.x > 27.5 ? weathered(albedo, at, finish.y) : decking(albedo, at.xz);
@@ -441,11 +442,46 @@ void main() {
   float sun = dot(n, sunDir) <= 0.0 || sunColor.r < 0.002 ? 0.0 : dot(n, sunDir) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
   vec3 lit = sunColor * sun * (sun > 0.0 ? stained(at) * screened(vWorld) : vec3(1.0));
   lit += daylight(vUv);
+#ifdef SATIN
+  bool coated = finish.x > 30.5 && finish.x < 32.5, chrome = finish.x > 31.5;
+  float rough = finish.y, nv = clamp(abs(dot(n, eye)), 0.0, 1.0), f = 0.0;
+  if (coated) {
+    vec3 ray = reflect(-eye, n);
+    float f0 = chrome ? finish.z : 0.04;
+    f = f0 + (1.0 - rough - f0) * pow(1.0 - nv, 5.0);
+    float ceiling = smoothstep(-rough, rough, ray.y);
+    if (chrome) {
+      // The nook's front window, blurred by the finish of the tubing.
+      vec2 hit = at.xy + ray.xy * (781.4 - at.z) / max(ray.z, 0.001);
+      float edge = min(36.75 - abs(hit.x - 834.75), min(hit.y - 9.0, 137.0 - hit.y));
+      base = f * mix(vec3(0.36, 0.25, 0.16), vec3(0.86, 0.83, 0.78), ceiling) * (0.48 + 0.65 * abs(ray.y));
+      sheen = f * smoothstep(-60.0 * rough, 60.0 * rough, edge) * step(0.0, ray.z) * skyColor * 0.55;
+    } else {
+      vec2 grain = finish.z > 0.5 && at.x < 661.0 ? at.xz : at.zx;
+      base = mix(base, oak(base, grain), 0.62) * (1.0 - f);
+      sheen = lit * f * (0.16 + 0.32 * ceiling + 0.75 * smoothstep(0.99 - rough, 0.99, ray.z));
+    }
+  }
+#endif
   for (int one = 0; one < ${MAX}; one++) {
     if (one >= lamps) break;
     int i = on[one];
     vec3 e = lamplight(vUv, i);
     lit += e;
+#ifdef SATIN
+    if (coated) {
+      vec3 l = normalize(lightPos[i] - vPos), h = normalize(l + eye);
+      float nh = clamp(dot(n, h), 0.0, 1.0), a = rough * rough, d = 1.0 + nh * nh * (a * a - 1.0);
+      float highlight = 0.25 * a * a / (d * d);
+      if (chrome) sheen += e * f * min(6.0, highlight);
+      else {
+        float nl = max(dot(n, l), 0.0), g = 0.5 * a;
+        float spec = 0.04 + 0.96 * pow(1.0 - clamp(dot(eye, h), 0.0, 1.0), 5.0);
+        if (nl > 0.0) sheen += e * spec * highlight / (mix(max(nv, 0.001), 1.0, g) * mix(nl, 1.0, g));
+        sheen += e * 0.01;
+      }
+    } else
+#endif
     if (finish.z > 0.0) { vec3 h = normalize(normalize(lightPos[i] - vPos) + eye); sheen += e * pow(max(dot(n, h), 0.0), finish.y) * finish.z; }
   }
   if (finish.x > 7.5 && finish.x < 8.5 || finish.x > 28.5 && finish.x < 29.5 && finish.y > 1.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
@@ -693,7 +729,7 @@ export async function loadRoom(meta, id, room, tree) {
         ...(meta.outdoors && { indoors: { value: 1 } }), // seen by the same eye as the yard round it, not one used to a room
         ...(meta.grounds && { opacity: { value: 1 } }), // it comes and goes with the yard
       };
-      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
+      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }), ...((id === "foyer" || id === "breakfast_nook") && { SATIN: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
       const index = (id) => layers.get(id)?.index ?? -1;
       if (meta.motion) {
         const pads = (make) => Array.from({ length: LAYERS }, (_, i) => make(meta.layers[i]?.id));
@@ -731,7 +767,7 @@ export async function loadRoom(meta, id, room, tree) {
       if (meta.mirrors) {
         const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
         const reflected = { ...uniforms, opacity, light: { value: far.light.texture }, slots: { value: far.light.slots }, shares: { value: far.shares.texture }, zoneSlots: { value: far.shares.slots }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } };
-        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED.solid, uniforms: reflected }));
+        const reflection = new THREE.Mesh(far.surface, new THREE.ShaderMaterial({ ...REFLECTED.solid, defines, uniforms: reflected }));
         const glass = new THREE.Mesh(far.panes, new THREE.ShaderMaterial({ ...REFLECTED.clear, uniforms: reflected }));
         reflection.renderOrder = 2;
         glass.renderOrder = 3;

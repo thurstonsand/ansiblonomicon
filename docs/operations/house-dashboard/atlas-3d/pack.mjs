@@ -139,8 +139,8 @@ function pack(geometries) {
 const load = async (file) => { const b = fs.readFileSync(file); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), ""); };
 
 /** A baked room's file as the pieces the page draws. */
-async function pieces(file) {
-  const gltf = await load(file);
+async function pieces(id, version) {
+  const gltf = await load(`dist/${id}/${version}.glb`);
   gltf.scene.updateMatrixWorld(true);
   const surfaces = [], panes = [], shades = {}, loose = {}, moves = {};
   gltf.scene.traverse((o) => {
@@ -151,7 +151,14 @@ async function pieces(file) {
     else {
       const mover = [o.parent, o].map((p) => /^move(glass)?_(.+?)(_\d+)?$/.exec(p.name)).find(Boolean);
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = mover ? [o.material.name.split(", ")[0]] : o.material.name.split(", "), glass = GLASS[like]; // what moves leaves the wall it stood in
-      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : LOOK[like] ?? +(like === "lantern")] : finishOf(wall ? `${like}, ${wall}` : like)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
+      let gloss = glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : LOOK[like] ?? +(like === "lantern")] : finishOf(wall ? `${like}, ${wall}` : like);
+      if (id === "foyer" && (like === "tread" || like === "cap")) gloss = [31, 0.43, +(like === "cap")];
+      for (const [name, v] of [["tint", [r, g, b]], ["gloss", gloss]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
+      if (id === "breakfast_nook" && like === "chrome") {
+        const position = geometry.attributes.position, finish = geometry.attributes.gloss;
+        // The chairs share chrome with the Hisense badge across the room.
+        for (let i = 0; i < n; i++) if (position.getX(i) * 12 > 840) finish.setXYZ(i, 32, 0.21, 0.55);
+      }
       if (mover) (moves[mover[2]] ??= { surface: [], panes: [] })[mover[1] ? "panes" : "surface"].push(geometry);
       else if (o.material.name === "stain") panes.unshift(geometry); // glass writes no depth, so the opaque window goes first or it would cover the crystals in front of it
       else (glass ? panes : surfaces).push(geometry);
@@ -195,7 +202,7 @@ for (const who of new Set(Object.keys(haunts).map((n) => n.split("-")[0]))) {
 await Promise.all(Object.keys(house.modeled).map(async (id) => {
   const meta = JSON.parse(fs.readFileSync(`dist/${id}/room.json`)), depth = meta.layers.length, zones = meta.layers.filter((l) => l.zones).length, versions = {}, near = {};
   for (const [version, size, zoned] of [["far", meta.far, meta.far], ["full", meta.size, meta.size / 2]]) {
-    const parts = await pieces(`dist/${id}/${version}.glb`), light = stack(`dist/${id}/${version}.light`, size, depth, 1), shares = stack(`dist/${id}/${version}.zones`, zoned, Math.max(1, zones), 4);
+    const parts = await pieces(id, version), light = stack(`dist/${id}/${version}.light`, size, depth, 1), shares = stack(`dist/${id}/${version}.zones`, zoned, Math.max(1, zones), 4);
     for (const [name, room] of Object.entries(haunts)) if (room === id) (near[name] ??= {})[version] = surroundings({ surface: parts.surface, light: { image: { data: light, width: size, depth } }, shares: { image: { data: shares, width: zoned, depth: Math.max(1, zones) } } }, posed[name]);
     const probes = meta.motion?.probes?.map((p) => probe([parts.surface, ...Object.values(parts.moves).map((m) => m.surface)], p).toArray());
     const moves = Object.fromEntries(Object.entries(parts.moves).flatMap(([name, m]) => [[`move ${name}`, m.surface], [`glass ${name}`, m.panes]]));
