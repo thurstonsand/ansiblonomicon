@@ -5,6 +5,7 @@ config_roots = [
   "setup",
   "multicast-querier",
   "nextdns",
+  "split-horizon-dns",
 ]
 
 [bootstrap.secrets]

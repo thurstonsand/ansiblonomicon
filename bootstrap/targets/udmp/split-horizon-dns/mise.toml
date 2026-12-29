@@ -1,0 +1,48 @@
+[bootstrap.files."/data/split-horizon-dns.py"]
+source = "split-horizon-dns.py"
+owner = "root"
+group = "root"
+mode = "0755"
+notify = ["split-horizon-dns.path"]
+
+[bootstrap.files."/etc/systemd/system/split-horizon-dns.service"]
+content = '''
+[Unit]
+Description=Sync local dnsmasq HTTPS (TYPE65) records for split-horizon hosts
+After=udapi-server.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/run/dnsmasq.dns.conf.d/main.conf
+ConditionPathIsDirectory=/run/dnsmasq.dhcp.conf.d
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /data/split-horizon-dns.py
+'''
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["split-horizon-dns.path"]
+
+[bootstrap.files."/etc/systemd/system/split-horizon-dns.path"]
+content = '''
+[Unit]
+Description=Watch UniFi dnsmasq main.conf for split-horizon host changes
+After=udapi-server.service
+Wants=split-horizon-dns.service
+
+[Path]
+PathChanged=/run/dnsmasq.dns.conf.d/main.conf
+Unit=split-horizon-dns.service
+
+[Install]
+WantedBy=multi-user.target
+'''
+owner = "root"
+group = "root"
+mode = "0644"
+notify = ["split-horizon-dns.path"]
+
+[bootstrap.services."split-horizon-dns.path"]
+state = "running"
+enabled = true
+on_change = "restart"

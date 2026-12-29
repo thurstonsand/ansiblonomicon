@@ -12,7 +12,7 @@ ssh_options = ["SendEnv=IMSGBUS_*"]
 remote_mise = "/Users/admin/.local/bin/mise"
 
 [bootstrap.remote.hosts.udmp]
-host = "10.10.20.1"
+host = "udmp"
 user = "root"
 source = "targets/udmp"
 tags = ["network"]
