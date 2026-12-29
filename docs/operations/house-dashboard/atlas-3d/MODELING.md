@@ -93,7 +93,7 @@ What light can be baked on is a place like the rooms: `rooms/front_yard.mjs` and
 - **Heights**: `bake-yard.mjs` lays a foot-by-foot grid through the measured `spots`. The model, the plants, the rain and the land beyond all read it, so nothing floats or sinks.
 - **Ground**: `GROUND` in `yard.js` draws leaves, mulch and grass on the modeled ground and the land alike, by month. Finishes 40 to 47 in `pack.mjs` get wet and gather snow, except under the eaves at the door.
 - **Outside walls**: siding, trim, windows and gables hang on their wall and go down with it. They stand two inches clear of the plain house, which would otherwise show through.
-- **The garage door's outer face** is one of the place's own `moves()` and follows the garage's door.
+- **The garage door's outer face** is one of the place's own `moves()` and follows the garage's door. It runs up under the garage's ceiling, so opening the front yard raises the garage too, and the garage's own cutaway decides what of the door shows.
 - **Trees**: one that stands between the viewer and the house is cut off low, whole tree at a time. It keeps its shadow.
 - **Lights to replace**: `lanterns` in the room file says where the two at the door stand.
 

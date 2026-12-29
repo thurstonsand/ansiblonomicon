@@ -149,9 +149,9 @@ async function pieces(file) {
     if (own) (loose[own] ??= []).push(own.startsWith("leaf") ? hinged(paint(geometry, o.material.color, "wall")) : paint(geometry, o.material.color));
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
-      const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = o.material.name.split(", "), glass = GLASS[like];
-      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : LOOK[like] ?? +(like === "lantern")] : finishOf(o.material.name)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
       const mover = [o.parent, o].map((p) => /^move(glass)?_(.+?)(_\d+)?$/.exec(p.name)).find(Boolean);
+      const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = mover ? [o.material.name.split(", ")[0]] : o.material.name.split(", "), glass = GLASS[like]; // what moves leaves the wall it stood in
+      for (const [name, v] of [["tint", [r, g, b]], ["gloss", glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : LOOK[like] ?? +(like === "lantern")] : finishOf(wall ? `${like}, ${wall}` : like)]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
       if (mover) (moves[mover[2]] ??= { surface: [], panes: [] })[mover[1] ? "panes" : "surface"].push(geometry);
       else if (o.material.name === "stain") panes.unshift(geometry); // glass writes no depth, so the opaque window goes first or it would cover the crystals in front of it
       else (glass ? panes : surfaces).push(geometry);

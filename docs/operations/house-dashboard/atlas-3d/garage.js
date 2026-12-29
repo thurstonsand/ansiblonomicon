@@ -11,6 +11,8 @@ const HUES = { Garbage: [255, 178, 92], Recycling: [128, 255, 150] };
 
 export function garage(floor) {
   const room = floor.modeled.get("garage"), outside = floor.modeled.get("front_yard"), { moves, motion, uniforms: u } = room, { face, turn, bend, lift, seams, bracket, arm, rail } = motion;
+  // the door's outside is cut away with the garage it runs up into, whichever of the two is open. It keeps the light it has when shut: once up, it is seen only from above, where the ceiling that would darken it is not drawn
+  for (const m of Object.values(outside.moves)) { for (const name of ["edges", "roof", "ridge", "ridgeFrom", "crown", "well", "sides", "inFocus"]) m.material.uniforms[name] = u[name]; m.material.uniforms.ajar = { value: 0 }; }
   const inch = (x, y) => new THREE.Matrix4().makeTranslation(x * FT, y * FT, 0), about = (from, to, lean) => inch(...to).multiply(new THREE.Matrix4().makeRotationZ(-lean)).multiply(inch(-from[0], -from[1]));
   /** Where a point of the door is, once it has run s inches up its track from the floor. */
   const track = (s) => {
@@ -47,6 +49,10 @@ export function garage(floor) {
   const there = {};
   floor.updates.push((states, time, dt) => {
     let live = false, recast = false;
+    const { x, y, z, w } = floor.uniforms.sides.value;
+    const from = outside.uniforms.inFocus.value;
+    u.sides.value.set(...(from ? [y, y, z, z] : [x, y, z, w])); // from the yard its near walls stay up, as floor.raise says
+    u.indoors.value = from ? 1 : floor.uniforms.indoors.value; // and it is seen by an eye used to daylight
     const plugged = states["binary_sensor.nausea_charge_cable"].state === "on" && states[CARS.tesla].state === "on";
     const port = states[CARS.tesla].state === "on" && (plugged || states["cover.nausea_charge_port_door"].state === "open");
     const goals = { beetle: states[CARS.beetle].state === "on", tesla: states[CARS.tesla].state === "on", cable_across: plugged, cable_away: !plugged, port };
@@ -72,7 +78,7 @@ export function garage(floor) {
     const charging = states["sensor.nausea_charging"].state === "charging" && moves.cable_across.visible, beat = charging ? 0.6 + 0.4 * Math.sin(time * 2.4) : 1;
     // it goes down with the wall it hangs on
     const open = floor.uniforms.focus.value > 0.5;
-    lamp.visible = open ? u.inFocus.value * floor.uniforms.sides.value.z > 0.5 : true;
+    lamp.visible = open ? u.inFocus.value * u.sides.value.z > 0.5 : true;
     ring.visible = moves.port.visible && (!open || u.inFocus.value > 0.5);
     for (const m of [lamp, ring]) m.material.color.set(charging ? 0x43e07a : 0x4f7dff).multiplyScalar(beat);
     return { live: charging };

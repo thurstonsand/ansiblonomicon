@@ -171,7 +171,7 @@ export function overlay(app) {
   function choose(width, height) {
     const taken = [...stage.querySelectorAll("#top, #bar, #tools, #sheet:not([hidden]), #porch:not([hidden])")].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]), kept = new Set(shown.map((s) => s.a)), score = (a) => (loud(a) ? 1e6 : 0) + (kept.has(a) ? 1e3 : 0) + (a.device ? 100 : 0) + (a.area ?? 0) / 1e4;
     shown = [];
-    for (const a of anchors.filter((a) => (a.storey ? app.view === "all" : app.room ? loud(a) && a.room === app.room : here(a) || (app.view === "all" && loud(a))) && (a.storey || loud(a) || (!app.room && app.view !== "all" && pins(a)))).sort((m, n) => score(n) - score(m))) {
+    for (const a of anchors.filter((a) => (a.storey ? app.view === "all" : app.room ? a.also === app.room || (loud(a) && a.room === app.room) : here(a) || (app.view === "all" && loud(a))) && (a.storey || loud(a) || a.also === app.room || (!app.room && app.view !== "all" && pins(a)))).sort((m, n) => score(n) - score(m))) {
       const [x, y] = app.project(a, width, height), w = a.el.offsetWidth / 2, h = a.el.offsetHeight / 2;
       if (!(x > w + 4 && x < width - w - 4 && y > h + 4 && y < height - h - 4) || taken.some((t) => x - w < t[2] && x + w > t[0] && y - h < t[3] && y + h > t[1])) continue;
       taken.push([x - w - 4, y - h - 4, x + w + 4, y + h + 4]);
