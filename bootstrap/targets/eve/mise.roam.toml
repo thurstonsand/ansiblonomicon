@@ -1,6 +1,9 @@
 [dotfiles]
 # Pilot loads this file for every Roam session here.
 "~/.config/pi/AGENTS.md" = { source = "../../capabilities/agent-harness/instructions/AGENTS.md.tera", mode = "template" }
+# Librarian runs this command in cmd.exe, which can't start a Python script by its path, and from the session's
+# folder, where a project can pin another Python.
+"~/.config/agents/librarian/config.json" = { content = '{"web": {"parallel": {"apiKeyCommand": "\"C:/Users/thurs/Code/ansiblonomicon/.venv/Scripts/python.exe\" C:/Users/thurs/Code/ansiblonomicon/scripts/fnox-host get PARALLEL_API_KEY"}}}' }
 "~/.local/share/icons/pi-roam.ico" = { source = "roam/pi-roam.ico", mode = "symlink" }
 # Keep the agent startable when this checkout is unavailable.
 "~/.local/bin/pi-env-agent.ps1" = { source = "roam/pi-env-agent.ps1", mode = "copy" }

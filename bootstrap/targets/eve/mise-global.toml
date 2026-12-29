@@ -10,6 +10,8 @@ node = "lts"
 "npm:@opencode/browse" = { version = "latest", allow_low_downloads = true }
 # The agent that lets Pi Roam work here, as current as the Windows support it needs.
 "npm:@earendil-works/pi-env" = { version = "latest", minimum_release_age = "0s" }
+# Roam's Librarian plugin runs this on the session's machine, and the two versions have to match.
+"npm:@thurstonsand/pi-librarian" = { version = "latest", minimum_release_age = "0s" }
 # Only git-wt reaches PATH, where wt.exe would hide Windows Terminal's.
 "github:thurstonsand/wt" = { version = "latest", minimum_release_age = "0s", filter_bins = "git-wt.exe" }
 

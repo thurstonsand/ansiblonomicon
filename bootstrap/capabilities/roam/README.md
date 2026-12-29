@@ -39,7 +39,7 @@ To add one, extend `PACKAGES` in `roam.py` if it is on npm, or else `SOURCES`. E
 
 ## Machines
 
-The Worktrees and Librarian plugins run `wt` and `librarian` on the session's machine. agent-harness installs `librarian` everywhere but eve, which has none; `wt` comes from the global mise tools on pod042, no9-type-s and eve and from Homebrew on pod153.
+The Worktrees and Librarian plugins run `wt` and `librarian` on the session's machine. agent-harness installs `librarian` everywhere but eve, which gets it from its global mise tools; `wt` comes from the global mise tools on pod042, no9-type-s and eve and from Homebrew on pod153.
 
 A session reads the global `AGENTS.md` of the machine it runs on, with that machine's `~/.agents/local.md`, and no other machine's. [Pilot](../agent-harness/configuration/assets/pi/roam/README.md) loads these and the project's files, so `pi.json` turns off Roam's AGENTS.md switches. Leave them off in Settings too.
 
@@ -56,6 +56,8 @@ After that, `mise omarchy -t roam` keeps the agent current. The laptop is reacha
 **eve** runs the same agent from its global mise tools. `mise windows -t mise,roam` installs it, prints a Radius link to approve the machine in a browser the first time, and runs it as the `mise\pi-env` Scheduled Task from logon. `mise upgrade` updates the agent, and the next logon runs the new one. The same tag adds Roam to the Start menu as an Edge app; [`web-app.ps1`](../../targets/eve/roam/web-app.ps1) and no9-type-s's `Pi Roam.desktop` both hold pod042's Radius address.
 
 Commands on eve run in Git Bash. [`pi-env-agent.ps1`](../../targets/eve/roam/pi-env-agent.ps1) gives the agent a `PATH` with `sh` and the `wt` binary itself. Through mise's shim, removing a worktree would leave its empty folder behind.
+
+`librarian` does run through mise's shim, the only `.exe` it has and so the only form the agent can start. The shim refuses to run in a folder whose `mise.toml` isn't trusted, so run `mise trust` there first. eve has no GitHub sign-in, which `librarian github code` needs; public code search through grep.app works without one.
 
 ## How a reconcile runs
 
