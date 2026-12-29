@@ -223,6 +223,12 @@ resource "unifi_client" "hue_bridge" {
   allow_existing = true
 }
 
+resource "unifi_client" "hue_sync_box" {
+  mac            = "c4:29:96:e5:5f:40"
+  name           = "Hue Play HDMI Sync Box 8K"
+  allow_existing = true
+}
+
 resource "unifi_client" "superlink_gateway" {
   mac            = "a4:f8:ff:de:d6:be"
   name           = "SuperLink Gateway"

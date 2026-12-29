@@ -63,6 +63,10 @@ resource "unifi_setting" "site" {
         address = "_hue._tcp.local"
       },
       {
+        name    = "Philips Hue Sync"
+        address = "_huesync._tcp.local"
+      },
+      {
         name    = "HomeKit Accessory"
         address = "_hap._tcp.local"
       },

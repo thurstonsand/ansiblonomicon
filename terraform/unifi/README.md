@@ -20,7 +20,7 @@ OpenTofu owns:
 - the enabled Internet 1 failover and primary WAS-110 DHCP WAN, including priority, failover mode, and the sensitive cloned MAC
 - the `192.168.11.0/24` WAS-110 LCT interface route
 - the Plex TCP `32400` WAN port forward to pod042
-- Gateway mDNS Proxy Custom mode for YoRHa, Lunar Tear, Scanners, and The Village, restricted to Apple AirPlay, HomeKit, and the `_ipp._tcp.local`, `_ipps._tcp.local`, `_uscan._tcp.local`, `_uscans._tcp.local`, `_hue._tcp.local`, and `_hap._tcp.local` custom services
+- Gateway mDNS Proxy Custom mode for YoRHa, Lunar Tear, Scanners, and The Village, restricted to Apple AirPlay, HomeKit, and the `_ipp._tcp.local`, `_ipps._tcp.local`, `_uscan._tcp.local`, `_uscans._tcp.local`, `_hue._tcp.local`, `_huesync._tcp.local`, and `_hap._tcp.local` custom services
 - Network-device automatic update policy and Device SSH authentication (username and authorized keys; password auth kept enabled because USP PDU Pro stops listening on TCP/22 when disabled)
 - Protect sensor names and the Main Closet Motion Sensor's motion enablement and sensitivity
 
@@ -55,7 +55,7 @@ The controller was factory-reset and bootstrapped behind the BGW620 on UDM port 
 - Lunar Tear may initiate toward Scanners, with automatic return traffic
 - Bunker initiation toward YoRHa has an explicit logged block; the zone matrix denies other unapproved inter-zone initiation
 - pod153 is the one Bunker host that also sits on YoRHa. Xcode discovers a paired iPhone by Bonjour and connects to its IPv6 link-local address, so nothing routed, reflected, or permitted by a zone policy can stand in for sharing the phone's segment. Switch port 18 carries YoRHa tagged beside native Bunker through the `pod153` port profile, and the Mac's VLAN interface holds a link-local address only, with IPv4 off. It has no routable address on YoRHa, so the zone block still governs everything pod153 sends by IPv4; what it gains is link-local reach to YoRHa clients
-- Gateway mDNS Proxy uses Custom mode for YoRHa, Lunar Tear, Scanners, and The Village; Bunker remains excluded. Service scope contains the predefined Apple AirPlay and HomeKit groups plus the AirPrint, AirScan, Philips Hue, and explicit `_hap._tcp.local` HomeKit Accessory custom services. The gateway browses only service types a network lists when asked, and the Canon printer never answers, so `pod042 mDNS Beacon` on Scanners answers on its behalf. The printer also ignores multicast while asleep, so the beacon answers its records too while it still answers ping.
+- Gateway mDNS Proxy uses Custom mode for YoRHa, Lunar Tear, Scanners, and The Village; Bunker remains excluded. Service scope contains the predefined Apple AirPlay and HomeKit groups plus the AirPrint, AirScan, Philips Hue, Philips Hue Sync, and explicit `_hap._tcp.local` HomeKit Accessory custom services. The gateway browses only service types a network lists when asked, and the Canon printer never answers, so `pod042 mDNS Beacon` on Scanners answers on its behalf. The printer also ignores multicast while asleep, so the beacon answers its records too while it still answers ping.
 
 The full physical cutover and rollback gates live in [`docs/wayfinding/new-house-internet-cutover/tickets/03-cutover-safety-gates.md`](../../docs/wayfinding/new-house-internet-cutover/tickets/03-cutover-safety-gates.md).
 
