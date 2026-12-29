@@ -16,7 +16,6 @@ PERSONAL_PACKAGES = [
     "pi-sessions",
     "@thurstonsand/pi-librarian",
     "@thurstonsand/pi-wt",
-    "@thurstonsand/pi-agent-switchboard",
     "pi-doppelclaude",
     "pi-powerline-footer",
     "glimpseui",
@@ -32,7 +31,6 @@ WORK_PACKAGES = [
     "git:github.com/thurstonsand/pi-sessions",
     "git:github.com/thurstonsand/pi-librarian@downgrade",
     "git:github.com/thurstonsand/wt",
-    "git:github.com/thurstonsand/agent-switchboard@pi",
     "git:github.com/nicobailon/pi-interview-tool",
     "git:github.com/hazat/glimpse",
 ]
