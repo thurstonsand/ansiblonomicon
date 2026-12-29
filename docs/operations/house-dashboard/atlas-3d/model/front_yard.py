@@ -5,6 +5,7 @@ import json
 import math
 import random
 
+import lights as L
 from kit import *
 from mathutils import Matrix
 from mathutils.geometry import delaunay_2d_cdt
@@ -51,7 +52,6 @@ PALETTE.update(
         "juniper tip": ((0.15, 0.24, 0.12), 1),
         "slat": ((0.52, 0.30, 0.12), 0.5),
         "lantern black": ((0.014, 0.014, 0.015), 0.4),
-        "bulb": ((0.72, 0.50, 0.26), 0.3),
         "bell": ((0.62, 0.64, 0.64), 0.4),
         "bell face": ((0.02, 0.02, 0.022), 0.2),
         "shutters": ((0.80, 0.79, 0.75), 0.5),
@@ -80,7 +80,6 @@ for name in (
     "bell face",
     "door frame",
     "lantern black",
-    "bulb",
     "pane",
 ):
     for wall in WALLS:
@@ -648,8 +647,11 @@ def bench():
     return o
 
 
+LANTERNS = "light.front_door_lanterns"
+
+
 def lantern(spot):
-    """One black box lantern, its glass and its long bulb, unlit. Its place is in rooms/front_yard.mjs."""
+    """One black box lantern, its glass and its long bulb. Its place is in rooms/front_yard.mjs."""
     x, face, mid = spot["x"], spot["z"] + 0.8, spot["y"]
     m = f"lantern black, {EAST}"
     z = face + 4.4
@@ -660,7 +662,6 @@ def lantern(spot):
         box("lantern", x, z, 2 * w + 0.7, 2 * w + 0.7, y1, y1 + 0.8, m),
         box("lantern", x, z, 2 * w - 1, 2 * w - 1, y1 + 0.8, y1 + 1.3, m),
         strut("lantern", (x, z, y1), (x, z, y1 - 3), 0.7, 0.7, m, 12),
-        *rounded_bulb(x, z, y1 - 3),
     ]
     for a in (-1, 1):
         for b in (-1, 1):
@@ -686,7 +687,7 @@ def lantern(spot):
 
 def rounded_bulb(x, z, y):
     line = [(0.35, y), (0.75, y - 0.8), (0.8, y - 4.4), (0.5, y - 5.1), (0.05, y - 5.3)]
-    return [lathe("bulb", x, z, line, f"bulb, {EAST}", 14)]
+    return lathe("glow:" + LANTERNS, x, z, line, "shade", 14)
 
 
 def doorbell():
@@ -1660,9 +1661,14 @@ def furnish(main):
     )
     for i, (x, z) in enumerate(F["pots"]):
         keep += juniper(x, z, i + 7)
+    glows = []
     for spot in F["lanterns"]:
         keep += lantern(spot)
-    return keep, [], [], {}
+        glows.append(rounded_bulb(spot["x"], spot["z"] + 5.2, spot["y"] + 3))
+    L.lamps[LANTERNS] = [
+        L.measured(f) for f in main["fixtures"] if f["entity"] == LANTERNS
+    ]
+    return keep, glows, [], {}
 
 
 def panes():

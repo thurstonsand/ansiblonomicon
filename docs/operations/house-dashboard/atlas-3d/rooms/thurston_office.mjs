@@ -30,6 +30,8 @@ export default {
     "light.thurston_office_floor_lamp": [530.5, 585.1], "light.thurston_office_desk_lamp_right": [525, 598.2], "light.thurston_office_iris": [468.3, 605.5], "light.thurston_office_desk_lamp_left": [413.4, 556.8],
     "light.thurston_office_wall_wash_left": [429.8, 739.2], "light.thurston_office_wall_wash_right": [524.5, 744], "media_player.thurston_office_nest_hub": [467.6, 612],
   },
+  // from photos at 35% and at full
+  lamps: Object.fromEntries(["left", "right"].map((side) => [`light.thurston_office_wall_wash_${side}`, { curve: [[0, 0.3], [89, 2.2], [255, 9]] }])),
   fans: [{ entity: "fan.thurston_office_ceiling_fan", name: "Ceiling fan", x: 470, z: 571, y: 84.4, blades: 5, span: 44, ceiling: 95.4, style: "chains" }],
   views: {
     open: [14, "none"], night: [20, "thurston_office"], morning: [9, "none"], evening: [16.5, "none"],

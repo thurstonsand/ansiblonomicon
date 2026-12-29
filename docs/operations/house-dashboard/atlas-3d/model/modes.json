@@ -376,5 +376,14 @@
   ],
   "light.laundry_ceiling_light": [
     "onoff"
+  ],
+  "light.kitchen_ceiling_light": [
+    "onoff"
+  ],
+  "light.kitchen_pendants": [
+    "onoff"
+  ],
+  "light.front_door_lanterns": [
+    "onoff"
   ]
 }

@@ -36,8 +36,8 @@ export default {
     (floor.porches ??= []).push(PORCH);
   },
   lamps: {
-    // Hue's Festavia Globe, the 22 foot string of eight: x, z and height of each bulb
-    "light.screened_porch_string_lights": { x: 628, y: 105.2, high: 61, watts: 1.6, bulbs: [[593, 106, 61.6], [604.8, 104.6, 59.7], [613.2, 105.8, 61.6], [627.4, 104.4, 63], [633.6, 106, 58.5], [643, 104.8, 62.2], [657.6, 105.7, 61.2], [664, 104.8, 59]] },
+    // Hue's Festavia Globe, the 22 foot string of eight: x, z and height of each bulb, and which of its five reported colors each showed in the night photo
+    "light.screened_porch_string_lights": { x: 628, y: 105.2, high: 61, watts: 2.3, glare: 0.5, balance: [1, 1.7, 2.9], zones: [3, 0, 4, 1, 2, 2, 3, 0], bulbs: [[593, 106, 61.6], [604.8, 104.6, 59.7], [613.2, 105.8, 61.6], [627.4, 104.4, 63], [633.6, 106, 58.5], [643, 104.8, 62.2], [657.6, 105.7, 61.2], [664, 104.8, 59]] },
   },
   fans: [
     { entity: "fan.screened_porch_fan_road", name: "Fan by the road", x: 500, z: 114.5, y: 90.7, blades: 5, span: 52, ceiling: 101.7, style: "bowl" },

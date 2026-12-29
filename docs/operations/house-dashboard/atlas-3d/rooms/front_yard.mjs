@@ -21,6 +21,9 @@ const WALKS = [
 ];
 const DOOR = { half: 28, x: 680 };
 
+/** Beside the front door: where each lantern hangs along the wall at z 709, and the middle of its glass. */
+const LANTERNS = [{ x: 629.5, z: 710.6, y: 66 }, { x: 728, z: 710.6, y: 66 }];
+
 export const FRONT = {
   land: LAND, spots: SPOTS, drive: DRIVE, walks: WALKS,
   /** What the ground is covered with: everywhere else on the lot lies in leaves. */
@@ -37,8 +40,7 @@ export const FRONT = {
   /** The porch: its outline, how its steps descend, and what stands on it. */
   porch: { top: -3.6, outline: [[614.6, 709], [614.6, 763], [652.6, 789], [699.4, 827], [744, 855], [744, 709]], steps: { from: [[652.6, 789], [699.4, 827]], way: [-0.63, 0.776], treads: [-11.2, -18.9, -26.6], deep: 11.4, landing: -34 } },
   pots: [[634, 723.5], [714, 720.5]], bench: [721, 757],
-  // the two beside the front door, unlit until Home Assistant has them: where each hangs along the wall at z 709, and the middle of its glass
-  lanterns: [{ x: 629.5, z: 710.6, y: 66 }, { x: 728, z: 710.6, y: 66 }],
+  lanterns: LANTERNS,
   doorbell: [719, 45],
   mailbox: [-263, 435],
   fence: { posts: [[345, 281], [281, 261], [229, 246], [140, 219], [55, 192], [-32, 176], [-120, 160], [-208, 146]], gate: 1 },
@@ -72,6 +74,8 @@ export default {
   outdoor: true,
   angle: [0.94, -0.62, 40],
   after: "screened_porch",
+  // on a plain switch Home Assistant does not have yet
+  lights: LANTERNS.map(({ x, z, y }) => ({ entity: "light.front_door_lanterns", name: "Front door lanterns", icon: "mdi:coach-lamp", x, y: z + 5.2, rgb: [255, 221, 176], bulb: { high: y + 0.4, watts: 9, size: 0.8, glare: 1.3 } })),
   plan({ floor, slab }) {
     floor.front = FRONT;
     // open ground: it can be tapped, named and framed like a room, but has no floor, walls or ceiling of the house's making

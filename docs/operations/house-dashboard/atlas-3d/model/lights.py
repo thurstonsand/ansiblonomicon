@@ -103,27 +103,35 @@ def signe(f):
     return F.signe(e, f["x"], f["y"], a)
 
 
+# Where each of a washer's three lamps aims, in degrees up, and its share of the power: the foot of the wall, the wall above it, and the ceiling. Each spreads wide along the wall, which takes three emitters side by side.
+BEAMS = ((3, 0.16), (42, 0.54), (80, 0.3))
+
+
 def wall_wash(f, watts=40):
     e, a = f["entity"], f["beam"]["angle"]
     c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-    lamps[e] = [
-        aim(
-            emitter(
-                "AREA",
-                {**f, "x": f["x"] + u * c, "y": f["y"] + u * s},
-                y,
-                energy=watts / 3,
-                shape="RECTANGLE",
-                size=1.7 * IN,
-                size_y=0.5 * IN,
-            ),
-            a,
-            up,
-            0.15,
-        )
-        for u, y, up in F.washer_lights()
+    zones[e] = [
+        [
+            aim(
+                emitter(
+                    "AREA",
+                    {**f, "x": f["x"] + u * c, "y": f["y"] + u * s},
+                    y,
+                    energy=watts * share / 3,
+                    shape="RECTANGLE",
+                    size=1.7 * IN,
+                    size_y=0.5 * IN,
+                    spread=math.radians(80),
+                ),
+                a + turn,
+                up,
+                0.15,
+            )
+            for turn in (-48, 0, 48)
+        ]
+        for (u, y, _), (up, share) in zip(F.washer_lights(), BEAMS)
     ]
-    zones[e] = [[o] for o in lamps[e]]
+    lamps[e] = [o for z in zones[e] for o in z]
     return F.wall_wash(e, f["x"], f["y"], a)
 
 
@@ -283,7 +291,7 @@ def disc(f, ceiling, watts=2 * WATTS):
 
 
 def strung(f):
-    """A string of small globes, one emitter to a bulb. Home Assistant reports a color for each fifth of the string, the first at its low-x end."""
+    """A string of small globes, one emitter to a bulb. The bridge scatters its five colors over the bulbs, so `zones` says which of them each bulb shows."""
     bulbs = [
         emitter(
             "POINT",
@@ -295,8 +303,8 @@ def strung(f):
         for x, z, y in f["bulbs"]
     ]
     zones[f["entity"]] = [[] for _ in range(5)]
-    for i, o in enumerate(bulbs):
-        zones[f["entity"]][round(4 * i / (len(bulbs) - 1))].append(o)
+    for o, zone in zip(bulbs, f["zones"]):
+        zones[f["entity"]][zone].append(o)
     return bulbs
 
 

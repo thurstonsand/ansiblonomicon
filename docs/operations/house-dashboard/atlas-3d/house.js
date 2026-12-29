@@ -34,11 +34,22 @@ void main() {
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 }`.replace("PAPER_EXPOSURE", "150.0"),
 };
-/** A gradient light's own tube or glass: the zone colors it reports, blended along its height, or along x for a string of bulbs. */
+/** A gradient light's own tube or glass: the zone colors it reports, blended along its height. */
 const BANDS = {
-  vertexShader: "uniform vec2 span; uniform vec3 run; varying float along; void main() { along = clamp((dot(position, run) - span.x) / (span.y - span.x), 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  vertexShader: "uniform vec2 span; varying float along; void main() { along = clamp((position.y - span.x) / (span.y - span.x), 0.0, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
   fragmentShader: "uniform vec3 bands[5]; uniform float opacity; varying float along; void main() { float t = along * 4.0; int i = int(min(floor(t), 3.0)); gl_FragColor = vec4(mix(bands[i], bands[i + 1], t - float(i)), opacity); }",
 };
+/** A milky glass shade: tinted by its own color and lit by the room's other lamps until its bulb is on, then nearly white. */
+const MILK = {
+  vertexShader: PAPER.vertexShader.replace("attribute vec4 color; varying vec3 vGlow, vNormal, vEye;", "varying vec3 vNormal, vEye;").replace("vGlow = color.rgb; ", ""),
+  fragmentShader: "uniform vec3 glass, lamp; uniform float lit, opacity; varying vec3 vNormal, vEye; void main() { float facing = abs(dot(normalize(vNormal), normalize(vEye))); gl_FragColor = vec4(mix(glass * mix(0.5, 1.0, facing), lamp, lit), opacity); }",
+};
+/** A string of globes: each bulb holds one of the five colors the string reports, and `bulbs` has where it hangs and which. */
+const GLOBES = (bulbs) => ({
+  uniforms: { bulbs: { value: bulbs } },
+  vertexShader: `uniform vec4 bulbs[${bulbs.length}]; uniform vec3 bands[5]; varying vec3 vColor; void main() { float near = 1e6; for (int i = 0; i < ${bulbs.length}; i++) { float d = distance(position, bulbs[i].xyz); if (d < near) { near = d; vColor = bands[int(bulbs[i].w + 0.5)]; } } gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: "uniform float opacity; varying vec3 vColor; void main() { gl_FragColor = vec4(vColor, opacity); }",
+});
 /** The Christmas tree's bulbs. Each is a card that faces the viewer: a white heart in a glow of one of the string's five colors. */
 const STRING = {
   vertexShader: "attribute float which; uniform vec3 bands[5]; varying vec3 vColor; varying vec2 q; void main() { vColor = bands[int(which + 0.5)]; q = uv * 2.0 - 1.0; vec4 p = modelViewMatrix * vec4(position, 1.0); p.xyz *= 1.0 - 0.06 / length(p.xyz); p.xy += q * 0.11; gl_Position = projectionMatrix * p; }",
@@ -395,7 +406,8 @@ export class Floor {
     const glass = new THREE.ShaderMaterial({ uniforms: { ...uniforms, fill: foyer.uniforms.fill }, vertexShader: material.vertexShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: `${SUNLIGHT} uniform float opacity, fill; uniform int count; uniform vec3 lightPos[${MAX_LIGHTS}], lightColor[${MAX_LIGHTS}]; varying vec3 vPos, vWorld;
 float drop(vec2 p) { vec2 i = floor(p); p -= i; p = p * p * (3.0 - 2.0 * p); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23)), dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); return mix(mix(h.x, h.y, p.x), mix(h.z, h.w, p.x), p.y); }
 void main() { vec3 lit = vec3(0.0); if (cameraPosition.z > vWorld.z) for (int i = 0; i < ${MAX_LIGHTS}; i++) { if (i >= count) break; vec3 d = lightPos[i] - vPos; lit += lightColor[i] * step(d.z, 0.0) * 8.0 / (dot(d, d) + 9.0); } // from outside, whatever burns in the foyer
-float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * vec2(19.0, 9.0)), 0.5, clamp(4.0 * fwidth(vPos.x), 0.0, 1.0)); vec3 c = 1.0 - exp(-(skyColor * fill * mix(vec3(0.6, 0.72, 0.62), vec3(1.6), smoothstep(2.0, 7.0, vPos.y + wave)) * (0.7 + 0.6 * wave) + sunColor * 0.04 + 0.02 + lit) * 1.35); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 0.78 * opacity); }` });
+float dusk = cameraPosition.z > vWorld.z ? min(1.0, 1.4 * skyColor.b) : 1.0; // and at night next to nothing of the sky
+float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * vec2(19.0, 9.0)), 0.5, clamp(4.0 * fwidth(vPos.x), 0.0, 1.0)); vec3 c = 1.0 - exp(-(dusk * skyColor * fill * mix(vec3(0.6, 0.72, 0.62), vec3(1.6), smoothstep(2.0, 7.0, vPos.y + wave)) * (0.7 + 0.6 * wave) + sunColor * 0.04 + 0.02 + lit) * 1.35); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 0.78 * opacity); }` });
     const hang = (name, x, way) => {
       const door = new THREE.Mesh(foyer.shown.loose[name], material), pane = new THREE.Mesh(hinged(box((-way * wide) / 2, 0, wide - 5, 0.5, 8, 89, 0xffffff, "wall")), glass);
       door.name = name;
@@ -741,21 +753,24 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
   lightUp(f, geometry) {
     const { paper } = geometry.userData, glow = { value: new THREE.Color() }, around = { value: new THREE.Color() }, { opacity } = this.uniforms;
     const zones = this.modeled.get(f.room)?.layers.get(f.entity)?.zones, strung = !!geometry.attributes.which, bands = zones || strung ? Array.from({ length: 5 }, () => new THREE.Color(1, 1, 1)) : undefined;
+    const globes = zones && f.bulbs && GLOBES(f.bulbs.map(([x, z, y], i) => new THREE.Vector4(x * FT, y * FT, z * FT, f.zones[i])));
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox, { y: low } = min, { y: high } = max;
-    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : bands ? new THREE.ShaderMaterial({ ...(strung ? { ...STRING, premultipliedAlpha: true, depthWrite: false } : BANDS), transparent: true, side: THREE.DoubleSide, uniforms: { level: { value: 0 }, bands: { value: bands.map(() => new THREE.Color()) }, run: { value: new THREE.Vector3(+!!f.bulbs, +!f.bulbs, 0) }, span: { value: f.bulbs ? new THREE.Vector2(min.x, max.x) : new THREE.Vector2(low, high) }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: f.down ? THREE.FrontSide : THREE.DoubleSide })); // a lens in a ceiling is no more seen from above than the ceiling is
+    const mesh = new THREE.Mesh(geometry, paper ? new THREE.ShaderMaterial({ ...PAPER, transparent: true, side: THREE.DoubleSide, uniforms: { glow, around, opacity } }) : bands ? new THREE.ShaderMaterial({ ...(strung ? { ...STRING, premultipliedAlpha: true, depthWrite: false } : globes ?? BANDS), transparent: true, side: THREE.DoubleSide, uniforms: { ...globes?.uniforms, level: { value: 0 }, bands: { value: bands.map(() => new THREE.Color()) }, span: { value: new THREE.Vector2(low, high) }, opacity } }) : f.glass ? new THREE.ShaderMaterial({ ...MILK, transparent: true, uniforms: { glass: { value: new THREE.Color() }, lamp: { value: new THREE.Color() }, lit: { value: 0 }, opacity } }) : new THREE.MeshBasicMaterial({ transparent: true, side: f.down ? THREE.FrontSide : THREE.DoubleSide })); // a lens in a ceiling is no more seen from above than the ceiling is
     if (strung) mesh.renderOrder = 2; // after the tree
     this.group.add(mesh);
     // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
     const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
     const hung = room && (picture || low > 71 * FT) && { room, well: low > room.rise * FT, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
-    if (paper && !hung) {
-      const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2((max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65) } } }));
-      halo.position.set(f.x * FT, (low + high) / 2, f.y * FT);
+    // a string's globes each bloom in their own color
+    const blooms = hung ? [] : f.glare ? (globes ? f.bulbs : [[f.x, f.y, f.high]]).map(([x, z, y], i) => ({ at: [x * FT, y * FT, z * FT], size: [f.glare, f.glare], glow: { value: new THREE.Color() }, zone: globes && f.zones[i] })) : paper ? [{ at: [f.x * FT, (low + high) / 2, f.y * FT], size: [(max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65], glow }] : [];
+    for (const { at, size, glow } of blooms) {
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, uniforms: { glow, opacity, size: { value: new THREE.Vector2(...size) } } }));
+      halo.position.set(...at);
       halo.renderOrder = 5;
       mesh.add(halo);
     }
-    this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, bands, strung, level: 0, color: new THREE.Color(1, 1, 1) });
+    this.glows.push({ hung, fixture: f, mesh, paper: paper && { glow, around }, glare: f.glare && blooms, bands, strung, level: 0, color: new THREE.Color(1, 1, 1) });
   }
 
   /** Point on the floor plan, in world feet wherever the floor currently sits. */
@@ -846,8 +861,8 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     c.multiplyScalar(0.8 * 1.35 * k);
   }
 
-  /** Points a light slot at its path-traced layer in each modeled room its light reaches. An entity with several bulbs was traced as one. `bands` are a gradient light's colors, from the lowest zone up. */
-  pour(slot, entity, used, bands, power) {
+  /** Points a light slot at its path-traced layer in each modeled room its light reaches. An entity with several bulbs was traced as one. `bands` are a gradient light's colors, from the lowest zone up, and `scatter` which of them each globe on a string shows. */
+  pour(slot, entity, used, bands, power, scatter) {
     const first = !used.has(entity);
     used.add(entity);
     for (const { layers, uniforms: u } of this.modeled.values()) {
@@ -855,6 +870,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       u.baked.value[slot] = l ? l.index : -1;
       u.bakedScale.value[slot] = l ? l.scale * BRIGHTNESS : 0;
       u.zoned.value[slot] = l?.zones ? l.zones.layer : -1;
+      if (scatter) u.scatter.value.set(scatter);
       for (let i = 0; i < l?.zones?.count; i++) { const c = bands[Math.round((i / (l.zones.count - 1)) * 4)]; u.zoneColor.value[l.zones.layer * 5 + i].set(c.r, c.g, c.b).multiplyScalar(power); }
     }
   }
@@ -881,7 +897,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     for (const g of this.glows) {
       const s = states[g.fixture.entity];
       const target = s.state === "on" ? output(g.fixture.curve, s.brightness ?? 255) : 0, segments = s.segments ?? g.fixture.segments;
-      const tint = (rgb) => new THREE.Color().setRGB(...rgb.map((v) => v / 255), THREE.SRGBColorSpace), color = tint(s.rgb || [255, 221, 176]);
+      const tint = (rgb) => { const c = new THREE.Color().setRGB(...rgb.map((v) => v / 255), THREE.SRGBColorSpace); return g.fixture.balance ? c.multiply({ r: g.fixture.balance[0], g: g.fixture.balance[1], b: g.fixture.balance[2] }) : c; }, color = tint(s.rgb || [255, 221, 176]);
       const k = 1 - Math.exp(-dt * 9);
       if (Math.abs(target - g.level) > 0.004 || (target && g.color.distanceTo?.(color) > 0.01)) moving = true;
       g.level += (target - g.level) * k;
@@ -892,12 +908,21 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
         if (target && !s.scene && Math.hypot(c.r - goal.r, c.g - goal.g, c.b - goal.b) > 0.01) moving = true;
         c.lerp(goal, k);
       });
-      const lamplit = (out, c) => out.copy(unlit).lerp(new THREE.Color(1, 1, 1).lerp(c, g.strung ? 0.95 : 0.55).convertLinearToSRGB(), Math.min(1, 1.4 * g.level ** 0.3));
+      const lamplit = (out, c) => out.copy(unlit).lerp(new THREE.Color(1, 1, 1).lerp(c, g.strung ? 0.95 : 0.55).convertLinearToSRGB(), lit), lit = Math.min(1, 1.4 * g.level ** 0.3);
+      g.glare?.forEach(({ glow, zone }) => glow.value.copy(zone === undefined ? g.color : g.bands[zone]).multiplyScalar(g.level * 3));
       if (g.paper) {
         g.paper.glow.value.copy(g.color).multiplyScalar(g.level);
       } else if (g.bands) {
         g.mesh.material.uniforms.bands.value.forEach((c, i) => lamplit(c, g.bands[i]));
         g.mesh.material.uniforms.level.value = g.level;
+      }
+      else if (g.fixture.glass) {
+        const { glass, lamp, lit: own } = g.mesh.material.uniforms, { room, entity, x, y } = g.fixture;
+        // what the other lamps in the room throw on it
+        const cast = this.glows.reduce((sum, o) => sum + (o.fixture.room === room && o.fixture.entity !== entity ? (22 * o.level) / (((o.fixture.x - x) * FT) ** 2 + ((o.fixture.y - y) * FT) ** 2 + 9) : 0), 0);
+        lamplit(lamp.value, g.color);
+        own.value = lit;
+        glass.value.setRGB(...g.fixture.glass).multiplyScalar(Math.min(0.95, unlit.g + cast));
       }
       else {
         lamplit(g.mesh.material.color, g.color);
@@ -911,7 +936,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       const b = g.fixture.beam, a = b ? (b.angle * Math.PI) / 180 : 0;
       u.beam.value[count].set(Math.cos(a), Math.sin(a), b ? Math.max(0.02, Math.cos((b.spread * Math.PI) / 360)) : 0, 0);
       u.layer.value[count] = g.fixture.layer;
-      this.pour(count, g.fixture.entity, used, g.bands, power);
+      this.pour(count, g.fixture.entity, used, g.bands, power, g.fixture.zones);
       if (g.bands) {
         const mean = u.lightColor.value[count].set(0, 0, 0);
         for (const c of g.bands) mean.addScaledVector(new THREE.Vector3(c.r, c.g, c.b), g.strung ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) ** -4 : power / g.bands.length);

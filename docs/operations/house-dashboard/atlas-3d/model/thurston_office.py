@@ -1579,7 +1579,7 @@ def floor_lamp(f):
 
 
 # watts, matched to his photos of each lamp alone at night
-FLOOR, TABLE, IRIS, MUSHROOM, WASH = 100, 6, 14, 6, 5
+FLOOR, TABLE, IRIS, MUSHROOM, WASH = 100, 6, 14, 6, 9
 
 
 def signe_table(f):

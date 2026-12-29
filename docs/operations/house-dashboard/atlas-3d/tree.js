@@ -35,7 +35,7 @@ export async function loadTree(house, file) {
     const x = p[i * stride], y = p[i * stride + 1], z = p[i * stride + 2];
     for (const [a, b, c, k] of lights) {
       const far = (x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2;
-      if (far < 1) near[i * 5 + k] += Math.exp(-5 * Math.sqrt(far)) / (far + 0.006) / 400;
+      if (far < 1) near[i * 5 + k] += Math.exp(-5 * Math.sqrt(far)) / (far + 0.006) / 180;
     }
   }
   const strands = new THREE.InterleavedBuffer(near, 5);

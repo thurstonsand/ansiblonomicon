@@ -834,7 +834,7 @@ def furnish(main):
             {**f, "x": x, "y": z},
             y,
             shadow_soft_size=1 * IN,
-            energy=0.45 * L.WATTS / 48,
+            energy=1.25 * L.WATTS / 48,
         )
         for x, z, y in tree.sparks(f["x"], f["y"], 48, 1.06)
     ]

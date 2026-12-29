@@ -60,7 +60,7 @@ def sparks(cx, cz, n, out=1.0):
     spots = []
     for i in range(n):
         t = (i + 0.5) / n
-        y = 15 + 67 * (1 - math.sqrt(1 - 0.97 * t))
+        y = 15 + 67 * (1 - (1 - 0.995 * t) ** 0.8)
         a = i * GOLDEN
         r = reach(y) * out
         spots.append((cx + r * math.cos(a), cz + r * math.sin(a), y))
@@ -626,7 +626,7 @@ def build(full):
     if full:
         charms(m)
         stand(m)
-    return {"tree": m, "lights": bulbs(400 if full else 160)}
+    return {"tree": m, "lights": bulbs(500 if full else 200)}
 
 
 def write(path, parts):

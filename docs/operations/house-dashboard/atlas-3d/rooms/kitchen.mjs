@@ -20,6 +20,11 @@ export default {
     (floor.heads ??= {})[[829.3, 371.3]] = "kitchen"; // the living room does not raise the wall this stands in
     (floor.wells ??= []).push(WELL);
   },
+  // on plain switches Home Assistant does not have yet
+  lights: [
+    { entity: "light.kitchen_ceiling_light", name: "Ceiling light", icon: "mdi:ceiling-light", x: 893.5, y: 561.5, rgb: [255, 226, 204], bulb: { high: 92.1, watts: 38, size: 11, down: true } },
+    ...[[879.7, 510], [934.7, 509.3]].map(([x, y]) => ({ entity: "light.kitchen_pendants", name: "Pendants", icon: "mdi:ceiling-light", x, y, rgb: [255, 221, 176], bulb: { high: 69, watts: 12, size: 3, glass: [0.84, 0.92, 0.74] } })),
+  ],
   at: { "switch.espresso_machine_power": [809.7, 598.9], "media_player.kitchen_homeview": [945, 508] },
   views: {
     open: [14, "none"], morning: [9, "none"], evening: [17, "none"], night: [20, ""],

@@ -32,6 +32,7 @@ export default {
     });
   },
   at: { "light.breakfast_nook_blue_lamp": [911.5, 774.5], "light.breakfast_nook_yellow_lamp": [757.3, 734], "light.breakfast_nook_christmas_tree_lights": [834.5, 745] },
+  lamps: { "light.breakfast_nook_christmas_tree_lights": { balance: [1, 0.85, 1.1] } },
   views: {
     open: [14, "none"], night: [20, ""], morning: [9, "none"], evening: [17, ""],
     "p-table": [18.5, "", { stand: [[729, 67, 654], [827, 54, 664], 67.3] }], "p-tree": [17.4, "", { stand: [[896, 68, 658], [828, 54, 730], 67.3] }],

@@ -1,11 +1,12 @@
 """The kitchen and its pantry, from Thurston's scans and photos: a U of putty cabinets under veined stone, a wall of glass that runs on up into the ceiling, and Chance's bowls beside it.
 
-Its lights are all modeled unlit until Home Assistant has them. LAMPS says where each one is, and each is built by a function of its own that keeps what will glow apart from what holds it."""
+LAMPS says where each light is, and each is built by a function of its own that keeps what glows apart from what holds it. The ceiling panel and the pendants shine; the chandelier and the sink light are modeled unlit."""
 
 import random
 
 from breakfast_nook import rounded, spin
 import furniture as F
+import lights as L
 from foyer import casing, sheet, switches
 from kit import *
 from laundry import hung
@@ -981,7 +982,7 @@ def n_vent(run, u0, u1):
     ]
 
 
-# ---- the lights, which are not in Home Assistant yet: each returns what holds it, what will glow, and its glass
+# ---- the lights: each returns what holds it, what glows, and its glass
 def chandelier():
     """Six brass arms with candle sleeves, on a rod and a chain. It is about to be replaced."""
     x, z, _ = LAMPS["chandelier"]
@@ -1113,7 +1114,7 @@ def pendant(x, z):
     for a, b in zip(rows, rows[1:]):
         for i in range(n):
             bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
-    shade = finish(bm, "shade", "jade", True)
+    shade = finish(bm, "glow:light.kitchen_pendants", "jade", True)
     return (
         [
             lathe(
@@ -1178,7 +1179,22 @@ def ceiling_panel():
         (x + w / 2 - 0.7, z, 1.4, d - 2.8),
     ):
         o.append(box("frame", px, pz, a, b, low, FLAT - 0.1, "nickel"))
-    return o, [box("lens", x, z, w - 2.8, d - 2.8, y, FLAT - 0.3, "opal")], []
+    return (
+        o,
+        [
+            box(
+                "glow:light.kitchen_ceiling_light",
+                x,
+                z,
+                w - 2.8,
+                d - 2.8,
+                y,
+                FLAT - 0.3,
+                "opal",
+            )
+        ],
+        [],
+    )
 
 
 def sink_light():
@@ -2920,15 +2936,33 @@ def furnish(main):
     for spot in STOOLS:
         keep += stool(*spot)
     keep += food_station()
-    for held, glowing, clear in (
-        chandelier(),
+    for held, dark, clear in (chandelier(), sink_light()):
+        keep += held + dark
+        CLEAR.extend(clear)
+    glows = []
+    for held, glowing, _ in (
         *(pendant(x, z) for x, z, _ in LAMPS["pendants"]),
         ceiling_panel(),
-        sink_light(),
     ):
-        keep += held + glowing
-        CLEAR.extend(clear)
-    return keep, [], [], {}
+        keep += held
+        glows += glowing
+    mine = lambda name: [
+        f for f in main["fixtures"] if f["entity"] == "light.kitchen_" + name
+    ]
+    L.lamps["light.kitchen_pendants"] = [L.measured(f) for f in mine("pendants")]
+    (panel,) = mine("ceiling_light")
+    L.lamps[panel["entity"]] = [
+        L.emitter(
+            "AREA",
+            panel,
+            panel["high"],
+            energy=panel["watts"],
+            shape="RECTANGLE",
+            size=46 * IN,
+            size_y=8 * IN,
+        )
+    ]
+    return keep, glows, [], {}
 
 
 def panes():

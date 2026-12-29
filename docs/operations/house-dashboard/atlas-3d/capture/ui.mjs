@@ -15,7 +15,7 @@ export default async ({ open, shot, run, settle, sleep, send, expect, logs }) =>
     await touch("touchEnd"); await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200); expect("lifting right away turns it off", await lit("living_room"), false);
     await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200); expect("and again plays Evening lights, as the TV is off", [await scene(), await on("light.living_room_front_right_floor_lamp")].join(), "Evening lights,on");
     await touch("touchStart", x, y); await sleep(650); await touch("touchEnd"); await sleep(200); expect("resting on it opens its lamps and changes nothing", [await inside(), await scene()].join(), "Living Room,Evening lights");
-    await run(`document.querySelector("[data-back]").click()`); expect("back shows every room", await run(`document.querySelectorAll("[data-home]").length`), 13); await run(`document.querySelector("[data-shut]").click()`); await settle();
+    await run(`document.querySelector("[data-back]").click()`); expect("back shows every room", await run(`document.querySelectorAll("[data-home]").length`), 15); await run(`document.querySelector("[data-shut]").click()`); await settle();
     const [x2, y2] = await pin("Main Bedroom");
     await touch("touchStart", x, y); for (let i = 1; i <= 6; i++) await touch("touchMove", x + ((x2 - x) * i) / 6, y + ((y2 - y) * i) / 6); await sleep(100);
     expect("sliding on names what it passes", (await peek())[0].startsWith("Main Bedroom"), true); await touch("touchEnd"); await sleep(200);
