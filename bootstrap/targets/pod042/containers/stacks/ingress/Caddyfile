@@ -155,7 +155,7 @@ http://usage.thurstons.house:8274 {
 	respond @outside 403
 	@unsigned not header Cf-Access-Jwt-Assertion *
 	respond @unsigned 403
-	@internal_push path /api/titles /api/quotas
+	@internal_push path /api/titles /api/quotas /api/direct-usage
 	respond @internal_push 403
 	reverse_proxy usage-index:8080 {
 		header_up -Cf-Access-*

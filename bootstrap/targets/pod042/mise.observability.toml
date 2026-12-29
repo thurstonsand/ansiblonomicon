@@ -161,6 +161,21 @@ description = "Refresh Amp thread titles for the usage index"
 unit = "dev.mise.amp-titles.service"
 on_calendar = "*:0/15"
 
+# Amp's native ChatGPT/Codex connection bypasses cli-proxy-api; sync hourly totals via amp CLI.
+[bootstrap.linux.systemd.units.amp-codex-usage]
+description = "Sync Amp direct ChatGPT/Codex hourly token usage to the usage index"
+exec_start = "%h/code/ansiblonomicon/bootstrap/targets/pod042/observability/amp_codex_usage.py http://127.0.0.1:3031/api/direct-usage"
+working_directory = "~"
+environment = { PATH = "/home/thurstonsand/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+type = "oneshot"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.amp-codex-usage-refresh]
+description = "Refresh Amp direct ChatGPT/Codex usage for the usage index"
+unit = "dev.mise.amp-codex-usage.service"
+on_calendar = "*:0/2"
+
 # Upstream allowances live behind host-side Claude OAuth credentials and CPA's management API,
 # so this user timer polls both every 5 minutes without mounting ~/.claude into Docker.
 [bootstrap.linux.systemd.units.usage-quotas]

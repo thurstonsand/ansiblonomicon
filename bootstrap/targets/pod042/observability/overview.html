@@ -167,6 +167,7 @@ a { color: inherit; text-decoration: none; }
 .stack-seg { height: 100%; cursor: pointer; min-width: 2px; transition: opacity 0.15s; }
 .stack-seg:hover { opacity: 0.8; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.scope-note { font-size: 11.5px; color: var(--ink-3); margin-top: 8px; line-height: 1.35; }
 .client-chip {
   display: inline-flex; align-items: center; gap: 6px;
   border: 1px solid var(--rule); background: var(--sheet);
@@ -297,8 +298,8 @@ tbody tr.selected td { background: #e9eff8; }
         <button class="pill" data-win="7d" aria-pressed="false">7d</button>
         <button class="pill" data-win="30d" aria-pressed="false">30d</button>
       </div>
-      <button class="pill" id="refreshBtn" title="Refresh data">Refresh</button>
-      <span class="health" id="healthBadge"><span class="dot"></span><span>Loading…</span></span>
+      <button class="pill" id="refreshBtn" title="Refresh now (auto-refreshes every 15s)">Refresh</button>
+      <span class="health" id="healthBadge" title="Auto-refreshes every 15s while this tab is visible"><span class="dot"></span><span>Loading…</span></span>
     </div>
   </header>
 
@@ -318,7 +319,7 @@ tbody tr.selected td { background: #e9eff8; }
   <section class="card section" aria-label="Burn timeline and upstream allowance">
     <div class="section-head">
       <div>
-        <h2 id="timelineTitle">Proxy burn &amp; upstream allowance</h2>
+        <h2 id="timelineTitle">Tracked burn &amp; upstream allowance</h2>
         <p class="muted" id="timelineSub" style="font-size:12.5px;margin-top:2px;"></p>
       </div>
       <div class="legend" id="timelineLegend"></div>
@@ -327,9 +328,9 @@ tbody tr.selected td { background: #e9eff8; }
   </section>
 
   <div class="grid-main">
-    <section class="card" aria-label="Proxy breakdown">
+    <section class="card" aria-label="Usage breakdown">
       <div class="section-head">
-        <h2>Proxy breakdown</h2>
+        <h2>Usage breakdown</h2>
         <div class="seg" id="pivotPills" role="group" aria-label="Group by">
           <button class="pill" data-pivot="client" aria-pressed="true">Bucket</button>
           <button class="pill" data-pivot="model" aria-pressed="false">Model</button>
@@ -542,24 +543,69 @@ tbody tr.selected td { background: #e9eff8; }
     return state.metric === "total" ? "share_total" : "share_non_cached";
   }
 
-  async function load() {
+  const REFRESH_MS = 15_000;
+  let loadSeq = 0;
+  let inFlight = 0;
+  let pollTimer = null;
+  let lastLoadedAt = 0;
+
+  function scheduleRefresh(delay = REFRESH_MS) {
+    if (pollTimer !== null) {
+      window.clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    if (document.hidden) return;
+    pollTimer = window.setTimeout(() => {
+      pollTimer = null;
+      load({ background: true });
+    }, delay);
+  }
+
+  async function load({ background = false } = {}) {
+    if (background && (inFlight > 0 || document.hidden)) {
+      scheduleRefresh();
+      return;
+    }
+    if (pollTimer !== null) {
+      window.clearTimeout(pollTimer);
+      pollTimer = null;
+    }
+    const seq = ++loadSeq;
+    inFlight += 1;
     const params = new URLSearchParams({ window: state.window });
     if (state.provider) params.set("provider", state.provider);
     if (state.client) params.set("client", state.client);
     if (state.model) params.set("model", state.model);
     if (state.service) params.set("service", state.service);
+    let retrying = false;
     try {
-      const res = await fetch("/api/usage?" + params.toString());
+      const res = await fetch("/api/usage?" + params.toString(), { cache: "no-store" });
       if (!res.ok) throw new Error(await res.text());
-      state.data = await res.json();
+      const nextData = await res.json();
+      if (seq !== loadSeq) return;
+      state.data = nextData;
+      lastLoadedAt = Date.now();
       const validIds = new Set((state.data.clients || []).map((c) => c.id));
       if (state.client && validIds.size && !validIds.has(state.client)) {
         setClient(null);
-        return load();
+        retrying = true;
+        return;
       }
       render();
+      if (state.selectedSession) {
+        openConversation(state.selectedSession.session, state.selectedSession.key, { background: true });
+      }
     } catch (err) {
-      $("#healthBadge").innerHTML = `<span class="dot err"></span><span>Error: ${esc(err.message)}</span>`;
+      if (seq === loadSeq) {
+        $("#healthBadge").innerHTML = `<span class="dot err"></span><span>Error: ${esc(err.message)}</span>`;
+      }
+    } finally {
+      inFlight -= 1;
+      if (retrying) {
+        load();
+      } else if (seq === loadSeq) {
+        scheduleRefresh();
+      }
     }
   }
 
@@ -681,6 +727,17 @@ tbody tr.selected td { background: #e9eff8; }
     const clients = info.by_client || [];
     const totals = info.totals || {};
     const proxyVal = totals[mKey] || 0;
+    const hasDirect = (info.by_service || []).some((s) => s.service === "amp-direct");
+    const serviceBadge = hasDirect ? `${meta.service} + amp` : meta.service;
+    const sharePrefix = hasDirect ? "Tracked share" : "Proxy share";
+    const scopeNote = prov === "codex"
+      ? (hasDirect
+        ? "cli-proxy-api + Amp direct · excludes standalone CLI, Pi, Roam & web (counted in weekly % above)"
+        : "cli-proxy-api only · excludes direct Amp, CLI, Pi, Roam & web (counted in weekly % above)")
+      : "doppelclaude only · excludes direct CLI, Pi, Roam & web (counted in weekly % above)";
+    const reqNote = (totals.n || 0) > 0
+      ? (hasDirect ? ` · ${fmtInt(totals.n)} proxy reqs` : ` · ${fmtInt(totals.n)} reqs`)
+      : (proxyVal > 0 ? " · hourly" : " · 0 reqs");
     const segs = clients
       .filter((c) => (c[mKey] || 0) > 0)
       .map((c) => {
@@ -702,7 +759,7 @@ tbody tr.selected td { background: #e9eff8; }
           <span class="prov-badge" style="background:${meta.color}"></span>
           <h2>${meta.name}</h2>
           <span class="tag">${esc(planLabel)}</span>
-          <span class="mono faint">${esc(meta.service)}</span>
+          <span class="mono faint">${esc(serviceBadge)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           ${pace ? `<span class="tag ${pace.cls}">${esc(pace.text)}</span>` : ""}
@@ -732,11 +789,12 @@ tbody tr.selected td { background: #e9eff8; }
       ${subMeters}
       <div class="proxy-share">
         <div class="proxy-share-head">
-          <span>Proxy attributed (${state.window === "weekly" && info.window && info.window.source === "quota" ? "active week" : esc(state.window)})</span>
-          <span class="num"><b>${fmtTok(proxyVal)}</b> ${state.metric === "total" ? "total" : "burn"} · ${fmtInt(totals.n || 0)} reqs</span>
+          <span>${sharePrefix} (${state.window === "weekly" && info.window && info.window.source === "quota" ? "active week" : esc(state.window)})</span>
+          <span class="num"><b>${fmtTok(proxyVal)}</b> ${state.metric === "total" ? "total" : "burn"}${reqNote}</span>
         </div>
         <div class="stack-bar">${segs || ""}</div>
-        <div class="chip-row">${chips || `<span class="faint" style="font-size:12px;">No proxy requests in this window</span>`}</div>
+        <div class="chip-row">${chips || `<span class="faint" style="font-size:12px;">No ${hasDirect ? "tracked usage" : "proxy requests"} in this window</span>`}</div>
+        <p class="scope-note">${esc(scopeNote)}</p>
       </div>
     `;
 
@@ -835,7 +893,7 @@ tbody tr.selected td { background: #e9eff8; }
     }
 
     const winLabel = `${fmtTimeShort(winStart, d.tz)} → ${fmtTimeShort(Math.min(d.now, winEnd), d.tz)}`;
-    $("#timelineSub").textContent = `${winLabel} · ${tl.unit === "day" ? "daily" : "hourly"} proxy ${useTotal ? "all" : "burn"} tokens` + (curves.length ? " overlaid with upstream weekly %" : "");
+    $("#timelineSub").textContent = `${winLabel} · ${tl.unit === "day" ? "daily" : "hourly"} ${useTotal ? "all" : "burn"} tokens` + (curves.length ? " overlaid with upstream weekly %" : "");
 
     const legHtml = [
       ...activeClientIds.map((cid) => `<span class="legend-item"><span class="swatch" style="background:${clientColor(cid)}"></span>${esc(labelMap[cid] || cid)}</span>`),
@@ -906,10 +964,13 @@ tbody tr.selected td { background: #e9eff8; }
       parts.push(`<circle cx="${xOf(last[0]).toFixed(1)}" cy="${yPct(last[1]).toFixed(1)}" r="3.5" fill="${c.color}" stroke="#fff" stroke-width="1.5"/>`);
     }
 
-    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Proxy burn timeline">${parts.join("")}</svg>`;
-    wrap.scrollLeft = wrap.scrollWidth;
+    const prevScroll = wrap.scrollLeft;
+    const wasAtEnd = !wrap.firstChild || (wrap.scrollWidth - wrap.clientWidth - prevScroll) <= 4;
+    wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Tracked burn timeline">${parts.join("")}</svg>`;
+    wrap.scrollLeft = wasAtEnd ? wrap.scrollWidth : prevScroll;
 
     const tip = $("#tooltip");
+    tip.hidden = true;
     wrap.querySelectorAll(".bar-hit").forEach((rect) => {
       rect.addEventListener("mouseenter", (e) => {
         const p = tl.points[Number(rect.getAttribute("data-idx"))];
@@ -923,7 +984,7 @@ tbody tr.selected td { background: #e9eff8; }
           <div class="tt-title">${esc(fmtTimeShort(p.t, d.tz))}</div>
           ${rows}
           <div class="tt-row" style="border-top:1px solid rgba(255,255,255,0.16);margin-top:5px;padding-top:4px;">
-            <span>Total (${fmtInt(p.n)} reqs)</span><strong class="num">${fmtTok(p[totalField])}</strong>
+            <span>Total (${p.n > 0 ? `${fmtInt(p.n)} reqs` : "hourly"})</span><strong class="num">${fmtTok(p[totalField])}</strong>
           </div>`;
         tip.hidden = false;
         positionTip(e);
@@ -974,7 +1035,7 @@ tbody tr.selected td { background: #e9eff8; }
         <td>${fmtTok(r.cache_creation)}</td>
         <td class="muted">${fmtTok(r.cache_read)}</td>
         <td>${fmtTok(r.output)}${r.reasoning > 0 ? `<div class="faint" style="font-size:11px;">${fmtTok(r.reasoning)} rsn</div>` : ""}</td>
-        <td>${fmtInt(r.n)}${r.errors > 0 ? `<span class="err-pill">${r.errors} err</span>` : ""}</td>
+        <td>${r.n > 0 ? fmtInt(r.n) : (r.total_tokens > 0 ? `<span class="faint" title="Hourly rollup (no per-request count)">—</span>` : "0")}${r.errors > 0 ? `<span class="err-pill">${r.errors} err</span>` : ""}</td>
       </tr>`;
     }).join("");
 
@@ -995,7 +1056,11 @@ tbody tr.selected td { background: #e9eff8; }
     $("#sessionsSub").textContent = sessions.length ? `Top ${sessions.length} by burn tokens — click a row to inspect requests` : "";
     const tbody = $("#sessionsTable tbody");
     if (!sessions.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="empty">No sessions in this window.</td></tr>`;
+      const totals = d.combined?.totals || {};
+      const emptyMsg = totals.total_tokens > 0 && (totals.n || 0) === 0
+        ? "Hourly direct-usage rollups have no per-session logs."
+        : "No sessions in this window.";
+      tbody.innerHTML = `<tr><td colspan="5" class="empty">${emptyMsg}</td></tr>`;
       return;
     }
     const mKey = metricKey();
@@ -1027,15 +1092,20 @@ tbody tr.selected td { background: #e9eff8; }
     });
   }
 
-  async function openConversation(s, key) {
-    state.selectedSession = { key };
+  let convSeq = 0;
+
+  async function openConversation(s, key, { background = false } = {}) {
+    state.selectedSession = { key, session: s };
+    const seq = ++convSeq;
     $("#sessionsTable tbody").querySelectorAll("tr").forEach((tr) => {
       tr.classList.toggle("selected", tr.getAttribute("data-skey") === key);
     });
     const drawer = $("#convDrawer");
     drawer.hidden = false;
-    $("#convTitle").textContent = "Loading…";
-    $("#convId").textContent = s.id;
+    if (!background) {
+      $("#convTitle").textContent = "Loading…";
+      $("#convId").textContent = s.id;
+    }
     const win = (state.window === "weekly" && state.data?.providers?.[s.provider]?.window)
       || state.data?.combined?.window;
     const params = new URLSearchParams({
@@ -1050,33 +1120,43 @@ tbody tr.selected td { background: #e9eff8; }
       params.set("end", String(win.end));
     }
     if (state.model) params.set("models", state.model);
-    const res = await fetch("/api/conversation?" + params.toString());
-    if (!res.ok) {
-      $("#convTitle").textContent = "Failed to load session";
-      return;
+    try {
+      const res = await fetch("/api/conversation?" + params.toString(), { cache: "no-store" });
+      if (seq !== convSeq || !state.selectedSession || state.selectedSession.key !== key) return;
+      if (!res.ok) {
+        if (!background) $("#convTitle").textContent = "Failed to load session";
+        return;
+      }
+      const conv = await res.json();
+      if (seq !== convSeq || !state.selectedSession || state.selectedSession.key !== key) return;
+      const tz = state.data?.tz || "America/New_York";
+      $("#convTitle").textContent = conv.title || "Session requests";
+      $("#convId").textContent = s.id;
+      const scrollEl = drawer.querySelector(".drawer-scroll");
+      const prevTop = scrollEl ? scrollEl.scrollTop : 0;
+      const tbody = $("#convTable tbody");
+      if (!conv.rows || !conv.rows.length) {
+        tbody.innerHTML = `<tr><td colspan="7" class="empty">No requests found.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = conv.rows.slice().reverse().map((r) => {
+        const [t, cause, outcome, inp, read, write, out, , , , model, detail] = r;
+        const ms = detail && (detail.duration_ms ?? detail.latency_ms);
+        const statusText = [cause, outcome !== "success" ? outcome : null, ms ? `${(ms / 1000).toFixed(1)}s` : null].filter(Boolean).join(" · ");
+        return `<tr>
+          <td class="mono muted">${esc(fmtTimeShort(t, tz))}</td>
+          <td class="mono" style="text-align:left;">${esc(model)}</td>
+          <td>${fmtTok(inp)}</td>
+          <td>${fmtTok(write)}</td>
+          <td class="muted">${fmtTok(read)}</td>
+          <td>${fmtTok(out)}</td>
+          <td class="muted">${esc(statusText || "ok")}</td>
+        </tr>`;
+      }).join("");
+      if (scrollEl && background) scrollEl.scrollTop = prevTop;
+    } catch {
+      if (!background && seq === convSeq) $("#convTitle").textContent = "Failed to load session";
     }
-    const conv = await res.json();
-    const tz = state.data?.tz || "America/New_York";
-    $("#convTitle").textContent = conv.title || "Session requests";
-    const tbody = $("#convTable tbody");
-    if (!conv.rows || !conv.rows.length) {
-      tbody.innerHTML = `<tr><td colspan="7" class="empty">No requests found.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = conv.rows.slice().reverse().map((r) => {
-      const [t, cause, outcome, inp, read, write, out, , , , model, detail] = r;
-      const ms = detail && (detail.duration_ms ?? detail.latency_ms);
-      const statusText = [cause, outcome !== "success" ? outcome : null, ms ? `${(ms / 1000).toFixed(1)}s` : null].filter(Boolean).join(" · ");
-      return `<tr>
-        <td class="mono muted">${esc(fmtTimeShort(t, tz))}</td>
-        <td class="mono" style="text-align:left;">${esc(model)}</td>
-        <td>${fmtTok(inp)}</td>
-        <td>${fmtTok(write)}</td>
-        <td class="muted">${fmtTok(read)}</td>
-        <td>${fmtTok(out)}</td>
-        <td class="muted">${esc(statusText || "ok")}</td>
-      </tr>`;
-    }).join("");
   }
 
   $("#clientSelect").addEventListener("change", (e) => {
@@ -1108,7 +1188,19 @@ tbody tr.selected td { background: #e9eff8; }
     renderBreakdown(state.data);
   });
 
-  $("#refreshBtn").addEventListener("click", load);
+  $("#refreshBtn").addEventListener("click", () => load());
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      if (pollTimer !== null) {
+        window.clearTimeout(pollTimer);
+        pollTimer = null;
+      }
+    } else {
+      const remaining = REFRESH_MS - (Date.now() - lastLoadedAt);
+      if (remaining <= 0) load({ background: true });
+      else scheduleRefresh(remaining);
+    }
+  });
   $("#convClose").addEventListener("click", () => {
     state.selectedSession = null;
     $("#convDrawer").hidden = true;

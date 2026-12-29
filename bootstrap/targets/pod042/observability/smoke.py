@@ -359,6 +359,74 @@ def main() -> None:
         cpa_conv = get_json(usage + "/api/conversation?id=session-1&by=thread")
         assert len(cpa_conv["rows"]) == 2, cpa_conv
 
+        direct_state = get_json(
+            usage + "/api/direct-usage?service=amp-direct&provider=codex&client=amp"
+        )
+        assert direct_state["finalized_hours"] == [], direct_state
+        assert direct_state["unfinalized_hours"] == [], direct_state
+        assert isinstance(direct_state["window_start"], int | float), direct_state
+        direct_hour = int((now_ts - 3600) // 3600) * 3600
+        direct_payload = {
+            "service": "amp-direct",
+            "provider": "codex",
+            "client": "amp",
+            "hours": [
+                {
+                    "hour": direct_hour,
+                    "finalized": True,
+                    "models": [
+                        {
+                            "model": "GPT-6.3 Astra",
+                            "input": 500,
+                            "cache_read": 9000,
+                            "cache_creation": 400,
+                            "output": 100,
+                            "reasoning": 0,
+                        }
+                    ],
+                }
+            ],
+        }
+        with urlopen(
+            Request(
+                usage + "/api/direct-usage",
+                data=json.dumps(direct_payload).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            ),
+            timeout=10,
+        ):
+            pass
+        direct_state_after = get_json(
+            usage + "/api/direct-usage?service=amp-direct&provider=codex&client=amp"
+        )
+        assert direct_state_after["finalized_hours"] == [direct_hour], (
+            direct_state_after
+        )
+        overview_direct = get_json(usage + "/api/usage")
+        codex_clients = {
+            entry["client"]: entry
+            for entry in overview_direct["providers"]["codex"]["by_client"]
+        }
+        assert codex_clients["amp"]["non_cached_tokens"] == 1000, codex_clients
+        assert codex_clients["amp"]["total_tokens"] == 10000, codex_clients
+        assert codex_clients["amp"]["n"] == 0, codex_clients
+        combined_clients = {
+            entry["client"]: entry for entry in overview_direct["combined"]["by_client"]
+        }
+        assert combined_clients["amp"]["n"] == 3, combined_clients
+        assert (
+            combined_clients["amp"]["non_cached_tokens"]
+            == by_client["amp"]["non_cached_tokens"] + 1000
+        ), combined_clients
+        assert combined_clients["anypod"]["n"] == 2, combined_clients
+        codex_services = {
+            entry["service"]: entry
+            for entry in overview_direct["providers"]["codex"]["by_service"]
+        }
+        assert codex_services["amp-direct"]["non_cached_tokens"] == 1000, codex_services
+        assert get_json(usage + "/api/view")["lanes"]["amp"]["a"] == smoke_lane
+
         with urlopen(usage + "/", timeout=10) as response:
             assert b"Usage &amp; Allowance" in response.read()
         with urlopen(usage + "/cache", timeout=10) as response:

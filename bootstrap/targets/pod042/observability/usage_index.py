@@ -66,6 +66,7 @@ RESCAN_SECONDS = 3600
 CONVERSATION_LIMIT = 2000
 TITLE_LIMIT = 2 * 1024 * 1024
 QUOTA_LIMIT = 512 * 1024
+DIRECT_USAGE_LIMIT = 1024 * 1024
 DEFAULT_CLIENT_LABELS = {
     "amp": "Amp",
     "legacy": "Legacy",
@@ -153,6 +154,19 @@ CREATE TABLE IF NOT EXISTS quota_snapshot (
   PRIMARY KEY (provider, t)
 );
 CREATE INDEX IF NOT EXISTS quota_snapshot_provider_t ON quota_snapshot (provider, t);
+CREATE TABLE IF NOT EXISTS direct_usage (
+  hour INTEGER NOT NULL, day TEXT NOT NULL, service TEXT NOT NULL, provider TEXT NOT NULL,
+  client TEXT NOT NULL, model TEXT NOT NULL,
+  input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_creation INTEGER NOT NULL,
+  output INTEGER NOT NULL, reasoning INTEGER NOT NULL, updated_t REAL NOT NULL,
+  PRIMARY KEY (hour, service, provider, client, model)
+);
+CREATE INDEX IF NOT EXISTS direct_usage_provider_hour ON direct_usage (provider, hour);
+CREATE TABLE IF NOT EXISTS direct_usage_hour (
+  hour INTEGER NOT NULL, service TEXT NOT NULL, provider TEXT NOT NULL, client TEXT NOT NULL,
+  finalized INTEGER NOT NULL, updated_t REAL NOT NULL,
+  PRIMARY KEY (hour, service, provider, client)
+);
 """
 META = "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)"
 
@@ -923,6 +937,139 @@ class Views:
             )
             self.db.execute("DELETE FROM quota_snapshot WHERE t < ?", (cutoff,))
 
+    def direct_usage_state(
+        self, service: str, provider: str, client: str
+    ) -> dict[str, Json]:
+        svc = text_value(service)
+        prov = text_value(provider)
+        if prov not in ("claude", "codex"):
+            raise ValueError(f"unknown provider {prov!r}")
+        cli = text_value(client)
+        self.db.execute("BEGIN")
+        hour_rows = self.db.execute(
+            "SELECT hour, finalized FROM direct_usage_hour"
+            " WHERE service = ? AND provider = ? AND client = ?"
+            " ORDER BY hour",
+            (svc, prov, cli),
+        ).fetchall()
+        hours = [int(row[0]) for row in hour_rows if int(row[1]) == 1]
+        unfinalized_hours = [int(row[0]) for row in hour_rows if int(row[1]) == 0]
+        now = time.time()
+        _, last_ok = self._latest_quota(prov)
+        quota_weekly = (
+            cast(dict[str, Json], last_ok["weekly"])
+            if last_ok and isinstance(last_ok.get("weekly"), dict)
+            else None
+        )
+        window_start: float | None = None
+        if (
+            quota_weekly is not None
+            and isinstance(quota_weekly.get("window_started_at"), int | float)
+            and isinstance(quota_weekly.get("resets_at"), int | float)
+            and float(cast(int | float, quota_weekly["resets_at"])) > now
+        ):
+            window_start = float(cast(int | float, quota_weekly["window_started_at"]))
+        return {
+            "service": svc,
+            "provider": prov,
+            "client": cli,
+            "finalized_hours": cast(Json, hours),
+            "unfinalized_hours": cast(Json, unfinalized_hours),
+            "window_start": window_start,
+        }
+
+    def add_direct_usage(self, value: Json) -> dict[str, Json]:
+        body = object_value(value)
+        service = text_value(body.get("service"))
+        provider = text_value(body.get("provider"))
+        if provider not in ("claude", "codex"):
+            raise ValueError(f"unknown provider {provider!r}")
+        client = text_value(body.get("client"))
+        raw_hours = body.get("hours")
+        if not isinstance(raw_hours, list) or not raw_hours:
+            raise ValueError("expected nonempty hours list")
+
+        def _nonneg_int(field: str, raw: Json) -> int:
+            if isinstance(raw, bool) or not isinstance(raw, int) or raw < 0:
+                raise ValueError(f"expected non-negative integer for {field}")
+            return raw
+
+        parsed_hours: list[
+            tuple[int, bool, list[tuple[str, int, int, int, int, int]]]
+        ] = []
+        for entry in raw_hours:
+            obj = object_value(entry)
+            hour_val = obj.get("hour")
+            if (
+                isinstance(hour_val, bool)
+                or not isinstance(hour_val, int)
+                or hour_val <= 0
+                or hour_val % 3600 != 0
+            ):
+                raise ValueError(
+                    "hour must be a positive UTC hour epoch multiple of 3600"
+                )
+            finalized = obj.get("finalized")
+            if not isinstance(finalized, bool):
+                raise ValueError("finalized must be a boolean")
+            raw_models = obj.get("models")
+            if not isinstance(raw_models, list):
+                raise ValueError("models must be a list")
+            models: list[tuple[str, int, int, int, int, int]] = []
+            for model_entry in raw_models:
+                m_obj = object_value(model_entry)
+                model_name = text_value(m_obj.get("model"))
+                inp = _nonneg_int("input", m_obj.get("input"))
+                read = _nonneg_int("cache_read", m_obj.get("cache_read"))
+                write = _nonneg_int("cache_creation", m_obj.get("cache_creation"))
+                out = _nonneg_int("output", m_obj.get("output"))
+                raw_rsn = m_obj.get("reasoning", 0)
+                rsn = _nonneg_int("reasoning", raw_rsn)
+                if inp + read + write + out + rsn > 0:
+                    models.append((model_name, inp, read, write, out, rsn))
+            parsed_hours.append((hour_val, finalized, models))
+
+        now = time.time()
+        with self.db:
+            for hour_val, finalized, models in parsed_hours:
+                day = local_day(float(hour_val), self.zone)
+                self.db.execute(
+                    "DELETE FROM direct_usage"
+                    " WHERE hour = ? AND service = ? AND provider = ? AND client = ?",
+                    (hour_val, service, provider, client),
+                )
+                if models:
+                    self.db.executemany(
+                        "INSERT INTO direct_usage"
+                        " (hour, day, service, provider, client, model,"
+                        "  input, cache_read, cache_creation, output, reasoning, updated_t)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        [
+                            (
+                                hour_val,
+                                day,
+                                service,
+                                provider,
+                                client,
+                                model_name,
+                                inp,
+                                read,
+                                write,
+                                out,
+                                rsn,
+                                now,
+                            )
+                            for model_name, inp, read, write, out, rsn in models
+                        ],
+                    )
+                self.db.execute(
+                    "INSERT OR REPLACE INTO direct_usage_hour"
+                    " (hour, service, provider, client, finalized, updated_t)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    (hour_val, service, provider, client, int(finalized), now),
+                )
+        return {"ok": True, "hours": len(parsed_hours)}
+
     def delete_note(self, note: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM note WHERE id = ?", (note,))
@@ -1039,21 +1186,22 @@ class Views:
         model: str | None = None,
         service: str | None = None,
         provider_windows: dict[str, tuple[float, float]] | None = None,
+        time_bounds: str = "t >= ? AND t < ?",
     ) -> tuple[str, list[object]]:
         clauses: list[str] = []
         params: list[object] = []
         if provider_windows and not provider:
             branches: list[str] = []
             for prov, (p_start, p_end) in provider_windows.items():
-                branches.append("(provider = ? AND t >= ? AND t < ?)")
+                branches.append(f"(provider = ? AND {time_bounds})")
                 params.extend((prov, p_start, p_end))
             known = ",".join("?" * len(provider_windows))
-            branches.append(f"(provider NOT IN ({known}) AND t >= ? AND t < ?)")
+            branches.append(f"(provider NOT IN ({known}) AND {time_bounds})")
             params.extend(provider_windows.keys())
             params.extend((start, end))
             clauses.append(f"({' OR '.join(branches)})")
         else:
-            clauses.extend(("t >= ?", "t < ?"))
+            clauses.append(f"({time_bounds})")
             params.extend((start, end))
         if provider:
             clauses.append("provider = ?")
@@ -1097,14 +1245,41 @@ class Views:
             f" GROUP BY {column}",
             params,
         ).fetchall()
+        d_where, d_params = self._filter_where(
+            start,
+            end,
+            provider=provider,
+            client=client,
+            model=model,
+            service=service,
+            provider_windows=provider_windows,
+            time_bounds="hour + 3600 > ? AND hour < ?",
+        )
+        direct_agg = self.db.execute(
+            f"SELECT {column}, COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+            f" COALESCE(sum(reasoning), 0) FROM direct_usage WHERE {d_where}"
+            f" GROUP BY {column}",
+            d_params,
+        ).fetchall()
+        merged: dict[str, list[int]] = {}
+        for key, *counts in agg:
+            merged[str(key)] = [int(cast(int | float, val or 0)) for val in counts]
+        for key, inp, read, write, out, rsn in direct_agg:
+            bucket = merged.setdefault(str(key), [0, 0, 0, 0, 0, 0, 0, 0])
+            bucket[3] += int(inp or 0)
+            bucket[4] += int(read or 0)
+            bucket[5] += int(write or 0)
+            bucket[6] += int(out or 0)
+            bucket[7] += int(rsn or 0)
         items: list[dict[str, Json]] = []
         grand_total = 0
         grand_non_cached = 0
-        for key, *counts in agg:
+        for key, counts in merged.items():
             stats = self._token_stats(tuple(counts))
             stats[column] = cast(Json, key)
             if column == "client":
-                stats["label"] = self._client_label(str(key))
+                stats["label"] = self._client_label(key)
             grand_total += cast(int, stats["total_tokens"])
             grand_non_cached += cast(int, stats["non_cached_tokens"])
             items.append(stats)
@@ -1154,7 +1329,26 @@ class Views:
             f" COALESCE(sum(reasoning), 0) FROM request WHERE {where}",
             params,
         ).fetchone()
-        return self._token_stats(tuple(row))
+        d_where, d_params = self._filter_where(
+            start,
+            end,
+            provider=provider,
+            client=client,
+            model=model,
+            service=service,
+            provider_windows=provider_windows,
+            time_bounds="hour + 3600 > ? AND hour < ?",
+        )
+        d_row = self.db.execute(
+            "SELECT COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+            f" COALESCE(sum(reasoning), 0) FROM direct_usage WHERE {d_where}",
+            d_params,
+        ).fetchone()
+        counts = [int(cast(int | float, val or 0)) for val in row]
+        for idx, val in enumerate(d_row):
+            counts[3 + idx] += int(cast(int | float, val or 0))
+        return self._token_stats(tuple(counts))
 
     def _query_timeline(
         self,
@@ -1186,24 +1380,57 @@ class Views:
             f" GROUP BY {bucket_col}, client ORDER BY {bucket_col}",
             params,
         ).fetchall()
+        d_where, d_params = self._filter_where(
+            start,
+            end,
+            provider=provider,
+            client=client,
+            model=model,
+            service=service,
+            provider_windows=provider_windows,
+            time_bounds="hour + 3600 > ? AND hour < ?",
+        )
+        direct_rows = self.db.execute(
+            f"SELECT {bucket_col}, client, 0,"
+            " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+            f" COALESCE(sum(reasoning), 0) FROM direct_usage WHERE {d_where}"
+            f" GROUP BY {bucket_col}, client ORDER BY {bucket_col}",
+            d_params,
+        ).fetchall()
         buckets: dict[int, dict[str, dict[str, int]]] = {}
-        for raw_bucket, cli, n, inp, read, write, out, reasoning in raw_rows:
+        for raw_bucket, cli, n, inp, read, write, out, reasoning in (
+            *raw_rows,
+            *direct_rows,
+        ):
             ts = (
                 self.midnight(date.fromisoformat(str(raw_bucket)))
                 if use_day
                 else int(raw_bucket)
             )
             entry = buckets.setdefault(ts, {})
-            entry[str(cli)] = {
-                "n": int(n),
-                "input": int(inp),
-                "cache_read": int(read),
-                "cache_creation": int(write),
-                "output": int(out),
-                "reasoning": int(reasoning),
-                "total": int(inp + read + write + out),
-                "non_cached": int(inp + write + out),
-            }
+            cli_key = str(cli)
+            prev = entry.get(cli_key)
+            if prev is None:
+                entry[cli_key] = {
+                    "n": int(n),
+                    "input": int(inp),
+                    "cache_read": int(read),
+                    "cache_creation": int(write),
+                    "output": int(out),
+                    "reasoning": int(reasoning),
+                    "total": int(inp + read + write + out),
+                    "non_cached": int(inp + write + out),
+                }
+            else:
+                prev["n"] += int(n)
+                prev["input"] += int(inp)
+                prev["cache_read"] += int(read)
+                prev["cache_creation"] += int(write)
+                prev["output"] += int(out)
+                prev["reasoning"] += int(reasoning)
+                prev["total"] += int(inp + read + write + out)
+                prev["non_cached"] += int(inp + write + out)
         step = 86400 if use_day else 3600
         points: list[dict[str, Json]] = []
         for ts in sorted(buckets):
@@ -1387,7 +1614,10 @@ class Views:
 
         seen_clients = {
             str(row[0])
-            for row in self.db.execute("SELECT DISTINCT client FROM request").fetchall()
+            for row in self.db.execute(
+                "SELECT DISTINCT client FROM request"
+                " UNION SELECT DISTINCT client FROM direct_usage"
+            ).fetchall()
         }
         ordered_ids: list[str] = [
             cid
@@ -1402,6 +1632,9 @@ class Views:
             "SELECT value FROM meta WHERE key = 'cursor'"
         ).fetchone()
         last_req = self.db.execute("SELECT max(t), count(*) FROM request").fetchone()
+        direct_updated = self.db.execute(
+            "SELECT max(updated_t) FROM direct_usage_hour"
+        ).fetchone()
         cov_count = self.db.execute("SELECT count(*) FROM coverage").fetchone()[0]
 
         return {
@@ -1509,6 +1742,7 @@ class Views:
                 "last_request_t": last_req[0],
                 "total_requests": int(last_req[1] or 0),
                 "coverage_gaps": int(cov_count or 0),
+                "direct_usage_updated_t": direct_updated[0] if direct_updated else None,
             },
         }
 
@@ -1694,6 +1928,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/notes": (4096, Views.add_note),
             "/api/titles": (TITLE_LIMIT, Views.add_titles),
             "/api/quotas": (QUOTA_LIMIT, Views.add_quotas),
+            "/api/direct-usage": (DIRECT_USAGE_LIMIT, Views.add_direct_usage),
         }
         path = urlsplit(self.path).path
         if path not in actions:
@@ -1740,6 +1975,14 @@ class Handler(BaseHTTPRequestHandler):
                     client_filter=query.get("client"),
                     model_filter_val=query.get("model"),
                     service_filter=query.get("service"),
+                )
+            )
+        elif path == "/api/direct-usage":
+            self.with_views(
+                lambda views: views.direct_usage_state(
+                    query["service"],
+                    query["provider"],
+                    query["client"],
                 )
             )
         elif path == "/api/conversation":
