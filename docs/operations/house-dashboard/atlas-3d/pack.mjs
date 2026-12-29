@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
+import { coatings } from "./finishes.js";
 import { MeshoptEncoder } from "meshoptimizer";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -152,12 +153,22 @@ async function pieces(id, version) {
       const mover = [o.parent, o].map((p) => /^move(glass)?_(.+?)(_\d+)?$/.exec(p.name)).find(Boolean);
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = mover ? [o.material.name.split(", ")[0]] : o.material.name.split(", "), glass = GLASS[like]; // what moves leaves the wall it stood in
       let gloss = glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : LOOK[like] ?? +(like === "lantern")] : finishOf(wall ? `${like}, ${wall}` : like);
-      if (id === "foyer" && (like === "tread" || like === "cap")) gloss = [31, 0.43, +(like === "cap")];
+      if (!glass && !wall) gloss = coatings[id]?.[like] ?? gloss;
       for (const [name, v] of [["tint", [r, g, b]], ["gloss", gloss]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
       if (id === "breakfast_nook" && like === "chrome") {
         const position = geometry.attributes.position, finish = geometry.attributes.gloss;
         // The chairs share chrome with the Hisense badge across the room.
         for (let i = 0; i < n; i++) if (position.getX(i) * 12 > 840) finish.setXYZ(i, 32, 0.21, 0.55);
+      }
+      if (id === "laundry" && version === "full") {
+        // The drum behind the glass shares its finish. Negative reflectance leaves the ordinary lamp highlight off.
+        const { position, gloss } = geometry.attributes;
+        for (let i = 0; i < n; i++) {
+          if (like === "tinted" || (like === "drum" && position.getY(i) * 12 < 30)) gloss.setXYZ(i, 35, 0.14, -0.04);
+          else if (like === "graphite" || like === "graphite top") gloss.setXYZ(i, 36, 0.38, -0.04);
+          else if (like === "steel") gloss.setXYZ(i, 36, 0.29, -0.42);
+          else if (like === "chrome" && position.getZ(i) * 12 < 416) gloss.setXYZ(i, 36, 0.25, -0.57);
+        }
       }
       if (mover) (moves[mover[2]] ??= { surface: [], panes: [] })[mover[1] ? "panes" : "surface"].push(geometry);
       else if (o.material.name === "stain") panes.unshift(geometry); // glass writes no depth, so the opaque window goes first or it would cover the crystals in front of it
@@ -177,6 +188,21 @@ const named = (kind, of) => Object.fromEntries(Object.entries(of).map(([name, g]
 // ---- light
 /** A light map's layers, as the bake wrote them: `depth` pictures `size` across, each row stored as its difference from the one above. */
 const stack = (file, size, depth, channels) => { const data = new Uint8Array(fs.readFileSync(file)), row = size * channels; if (data.length !== row * size * depth) throw new Error(`${file} is not ${depth} layers of ${size}`); for (let i = row; i < data.length; i++) data[i] += data[i - row]; return data; };
+// Average the dim garage spill in linear light. Reject large steps across shadows and UV seams.
+function smoothSpill(layer, size) {
+  const source = layer.slice();
+  for (let y = 2; y < size - 2; y++) for (let x = 2; x < size - 2; x++) {
+    const i = y * size + x, center = source[i];
+    if (!center) continue;
+    let sum = 0, weight = 0;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const v = source[i + dy * size + dx], w = Math.max(0, Math.min(6, 9 - Math.abs(v - center)));
+      sum += v * v * w;
+      weight += w;
+    }
+    layer[i] = Math.round(Math.sqrt(sum / weight));
+  }
+}
 /** Each layer as a file of its own, so a page fetches only the lamps that are lit. */
 const split = (data, size, depth, channels) => Promise.all(Array.from({ length: depth }, (_, l) => {
   const row = size * channels, from = l * row * size, out = data.slice(from, from + row * size);
@@ -203,6 +229,9 @@ await Promise.all(Object.keys(house.modeled).map(async (id) => {
   const meta = JSON.parse(fs.readFileSync(`dist/${id}/room.json`)), depth = meta.layers.length, zones = meta.layers.filter((l) => l.zones).length, versions = {}, near = {};
   for (const [version, size, zoned] of [["far", meta.far, meta.far], ["full", meta.size, meta.size / 2]]) {
     const parts = await pieces(id, version), light = stack(`dist/${id}/${version}.light`, size, depth, 1), shares = stack(`dist/${id}/${version}.zones`, zoned, Math.max(1, zones), 4);
+    if (id === "garage") meta.layers.forEach((layer, i) => {
+      if (layer.id.startsWith("light.")) smoothSpill(light.subarray(i * size * size, (i + 1) * size * size), size);
+    });
     for (const [name, room] of Object.entries(haunts)) if (room === id) (near[name] ??= {})[version] = surroundings({ surface: parts.surface, light: { image: { data: light, width: size, depth } }, shares: { image: { data: shares, width: zoned, depth: Math.max(1, zones) } } }, posed[name]);
     const probes = meta.motion?.probes?.map((p) => probe([parts.surface, ...Object.values(parts.moves).map((m) => m.surface)], p).toArray());
     const moves = Object.fromEntries(Object.entries(parts.moves).flatMap(([name, m]) => [[`move ${name}`, m.surface], [`glass ${name}`, m.panes]]));

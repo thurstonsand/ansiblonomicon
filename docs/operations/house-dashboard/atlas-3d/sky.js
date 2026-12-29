@@ -28,7 +28,7 @@ export const CONDITIONS = {
 };
 
 /** Everything the scene needs to know about the sky, from where the sun is and what the weather reports. */
-export function sky(ms, { lat, lon }, { condition, cloud }) {
+export function sky(ms, { lat, lon }, { condition, cloud, temperature, dewPoint, humidity }, lastRain) {
   const { elevation, azimuth, declination, hour } = sunAt(ms, lat, lon), { rain = 0, snow = 0, fog = 0, flash = 0 } = CONDITIONS[condition] || {};
   const c = Math.max(cloud / 100, rain ? 0.85 : 0, snow ? 0.8 : 0, fog ? 0.9 : 0);
   const day = step(-7, 14, elevation), dusk = step(-9, -1, elevation) * (1 - step(3, 14, elevation)) * (1 - 0.75 * c);
@@ -41,7 +41,15 @@ export function sky(ms, { lat, lon }, { condition, cloud }) {
   high = mix(high, [92, 84, 122], dusk * 0.6);
   low = mix(low, [214, 142, 112], dusk * 0.6);
   const [x, z] = bearing(azimuth), h = Math.cos(elevation * RAD);
-  return { elevation, azimuth, declination, hour, day, dusk, cloud: c, rain, snow, fog, flash, ambient, sun: warm.map((v) => v * direct), direction: new THREE.Vector3(x * h, Math.sin(elevation * RAD), z * h), high, low };
+  const light = rain || snow || fog || flash ? 0 : step(0, 12, elevation);
+  const minutes = lastRain == null ? Infinity : (ms - lastRain) / 60000;
+  const drying = minutes >= 0 ? light * (1 - step(0, 60, minutes)) : 0;
+  const cloudBreaks = condition === "partlycloudy" ? step(0, 0.3, c) * (1 - step(0.7, 1, c)) * light * (1 - drying) : 0;
+  const backlight = dewPoint > 60 ? light * step(60, 70, dewPoint) * (1 - step(0.2, 0.8, c)) * (1 - drying) : 0;
+  // A seasonal cue, not a pollen count. Spring rain washes it off the paving.
+  const month = new Date(ms).getMonth();
+  const pollen = (month === 2 || month === 3) && minutes >= 360 && humidity != null && humidity < 60 && temperature > 65 ? light * step(65, 75, temperature) : 0;
+  return { elevation, azimuth, declination, hour, day, dusk, cloud: c, rain, snow, fog, flash, backlight, cloudBreaks, drying, pollen, ambient, sun: warm.map((v) => v * direct), direction: new THREE.Vector3(x * h, Math.sin(elevation * RAD), z * h), high, low };
 }
 
 /** Rain and snow over the yard. Drops that would land on the house are never made, so cut-open rooms stay dry. */

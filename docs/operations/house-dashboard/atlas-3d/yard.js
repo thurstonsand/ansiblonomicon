@@ -73,6 +73,22 @@ vec3 ground(vec2 p) {
   lawn = mix(mix(lawn, stray.rgb, stray.a * 0.9), mean, strays * 0.6); vec4 more = fallen(q + 11.0, 6.0, 0.62 * season.x, 5.0) * near; mulch = mix(mix(mulch, more.rgb, more.a), mean, 0.42 * season.x * (1.0 - near));
   return mix(painted, leaves * share.r + mulch * share.g + lawn * share.b, all_);
 }`;
+export const AIR = `
+uniform float backlight, cloudBreaks, cloudCover, drying, pollen, focusDistance;
+vec3 yardSun(vec3 p) {
+  vec3 direct = sunColor * mix(vec3(1.0), vec3(1.32, 1.08, 0.86), drying);
+  if (cloudBreaks <= 0.0) return direct;
+  vec2 q = (p.xz - p.y * sunDir.xz / max(0.1, sunDir.y)) * 0.016;
+  float bank = 0.72 * drift(q + 6.0) + 0.28 * drift(q * 2.4 + 3.0);
+  float light = smoothstep(0.14 + 0.46 * cloudCover, 0.38 + 0.46 * cloudCover, bank);
+  return mix(direct, mix(vec3(0.04, 0.055, 0.09), vec3(1.8, 1.59, 1.29), light), cloudBreaks);
+}
+vec3 throughAir(vec3 color, vec3 toEye) {
+  if (backlight <= 0.0) return color;
+  float backlit = max(0.0, dot(-normalize(toEye.xz), normalize(sunDir.xz)));
+  float far = smoothstep(focusDistance + 6.0, focusDistance + 95.0, length(toEye));
+  return mix(color, vec3(1.0, 0.9, 0.73), 0.09 * backlit * backlit * far * backlight);
+}`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
 ${SUNLIGHT}
@@ -81,6 +97,7 @@ ${GROUND}
 #else
 ${NOISE}
 #endif
+${AIR}
 uniform sampler2DArray maps; uniform vec4 grid; uniform float dayLayer, opacity, dim, reach; uniform vec2 center;
 varying vec3 vColor, vWorld, vN; varying float vPainted;
 #ifdef TREE
@@ -107,15 +124,16 @@ void main() {
 #endif
   float lying = snow * smoothstep(0.35, 0.75, n.y);
   albedo = mix(albedo * (1.0 - 0.38 * wet * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), lying);
+  albedo *= 1.0 - 0.23 * drying * smoothstep(0.4, 0.85, n.y);
+  float exposure = max(dot(n, sunDir), 0.0);
   #ifdef LEAF
-    #define LEAFLIT (0.22 + 0.78 * max(dot(n, sunDir), 0.0)) // leaves let some of the sun through
-  #else
-    #define LEAFLIT max(dot(n, sunDir), 0.0)
+    float through = max(0.0, dot(normalize(vWorld - cameraPosition), sunDir));
+    exposure = 0.22 + 0.78 * exposure + 0.85 * through * max(0.0, -dot(n, sunDir)) * backlight;
   #endif
-  vec3 lit = skyColor * (0.7 + 0.3 * n.y) * ao + sunColor * LEAFLIT * sunlight(vWorld, n);
+  vec3 lit = skyColor * (0.7 + 0.3 * n.y) * ao + yardSun(vWorld) * exposure * sunlight(vWorld, n);
   vec3 c = 1.0 - exp(-albedo * lit * dim * 1.35);
   float d = length(vWorld.xz - center);
-  float a = opacity * (1.0 - smoothstep(reach * 0.62, reach, d)); gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)) * a, a);
+  float a = opacity * (1.0 - smoothstep(reach * 0.62, reach, d)); gl_FragColor = vec4(throughAir(pow(c, vec3(1.0 / 2.2)), cameraPosition - vWorld) * a, a);
 }`;
 
 /** How far from the house the yard shows, in feet, and the point it is measured from. */

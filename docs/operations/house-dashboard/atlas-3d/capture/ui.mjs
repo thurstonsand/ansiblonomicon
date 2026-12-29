@@ -23,7 +23,15 @@ export default async ({ open, shot, run, settle, sleep, send, expect, logs }) =>
 
     await start(w, h);
     await run(`document.querySelector("[data-topic=lights]").click()`); await sleep(700); await shot(`ui-lights-${size}`);
-    const home = async (id) => { const [l, t, w, h] = await box(`[data-home="${id}"]`); return [l + w / 2, t + h / 2]; }, press = async (id, ms = 0) => { await run(`document.querySelector('[data-home="${id}"]').scrollIntoView({block:"center"})`); await touch("touchStart", ...(await home(id))); if (ms) await sleep(ms); await touch("touchEnd"); await sleep(250); };
+    const press = async (id, ms = 0) => {
+      await run(`document.querySelector('[data-home="${id}"]').scrollIntoView({block:"center"})`);
+      const [l, t, w, h] = await box(`[data-home="${id}"]`);
+      // Waiting for Chromium to acknowledge touchStart can turn a tap into a hold under GPU load.
+      const down = touch("touchStart", l + w / 2, t + h / 2);
+      if (ms) { await down; await sleep(ms); }
+      await Promise.all([down, touch("touchEnd")]);
+      await sleep(250);
+    };
     await run(`document.querySelector('[data-in="living_room"][data-scene="late"]').click()`); await sleep(200); expect("a scene button plays it", await scene(), "Late night");
     await press("laundry"); expect("a tap turns on a room without scenes", await lit("laundry"), true); await press("laundry"); expect("and off", await lit("laundry"), false);
     await press("thurston_office"); await press("thurston_office"); expect("the office comes on in its evening scene", await run(`atlas.states["light.thurston_office_desk_lamp_left"].scene`), "neon");

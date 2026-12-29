@@ -4,11 +4,13 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Bounce, Layers, dropMesh, expected, loadMesh, stash, weigh } from "./stream.js";
 import { TREE } from "./tree.js";
 import { MAX_LIGHTS, OUTLINE, PLANKS, SCREENED, SUNLIGHT, paint } from "./house.js";
-import { GROUND } from "./yard.js";
+import { AIR, GROUND } from "./yard.js";
+import { COATING, coatings } from "./finishes.js";
+import { REFLECTION, roomProbe } from "./room-probe.js";
 
 const MAX = MAX_LIGHTS, ZONED = 4, MIRRORS = 4;
 const vertexShader = `
-attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
+attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo; flat varying vec3 finish; varying vec2 vUv;
 void main() {
   albedo = tint; finish = gloss;
   vec4 p = modelMatrix * vec4(position, 1.0);
@@ -80,27 +82,33 @@ const POLISH = `
 #ifdef CARS
 uniform vec3 boxLow, boxHigh, openerColor, bulbsColor; uniform sampler2D probes;
 vec3 probed(int side) { return texelFetch(probes, ivec2(side, 0), 0).rgb; }
-float within(vec2 p, vec4 r, float soft) { vec2 d = max(r.xy - p, p - r.zw); return 1.0 - smoothstep(-soft, soft, max(d.x, d.y)); }
-vec3 mirrored(vec3 at, vec3 way) {
+// Integrate a separable GGX footprint over each rectangle, so a wider reflection also gets dimmer.
+vec2 cumulative(vec2 d, float width) { return 0.5 + 0.5 * d * inversesqrt(d * d + width * width); }
+float within(vec2 p, vec4 r, float width) {
+  vec2 mass = cumulative(p - r.xy, width) - cumulative(p - r.zw, width);
+  return max(mass.x, 0.0) * max(mass.y, 0.0);
+}
+vec3 mirrored(vec3 at, vec3 way, float rough) {
   vec3 far = max((boxLow - at) / way, (boxHigh - at) / way); float t = min(far.x, min(far.y, far.z)); vec3 hit = at + way * t;
+  float spread = 2.0 * rough * rough * t;
   vec3 day = skyColor * indoors * fill * 2.1;
   if (t == far.y) {
     if (way.y < 0.0) return probed(0) * 0.40;
-    float lamp = max(within(hit.xz, vec4(462.0, 612.0, 478.0, 621.0), 1.5), within(hit.xz, vec4(462.0, 631.0, 478.0, 640.0), 1.5));
-    float bulb = max(within(hit.xz, vec4(451.5, 584.5, 452.5, 585.5), 2.0), within(hit.xz, vec4(451.5, 667.5, 452.5, 668.5), 2.0));
+    float lamp = within(hit.xz, vec4(462.0, 612.0, 478.0, 621.0), max(spread, 0.75)) + within(hit.xz, vec4(462.0, 631.0, 478.0, 640.0), max(spread, 0.75));
+    float bulb = within(hit.xz, vec4(451.5, 584.5, 452.5, 585.5), max(spread, 1.0)) + within(hit.xz, vec4(451.5, 667.5, 452.5, 668.5), max(spread, 1.0));
     return probed(1) * 0.74 + (openerColor * lamp + bulbsColor * bulb) * 9.0;
   }
   if (t == far.x && way.x < 0.0) {
     vec3 door = probed(2) * 0.72; float foot = boxLow.y + ajar * 83.0, z = hit.z, panes = 0.0;
     vec4 a = vec4(537.0, 582.0, 634.0, 681.0), b = vec4(572.0, 618.0, 670.0, 715.0);
-    for (int i = 0; i < 4; i++) panes = max(panes, within(vec2(z, hit.y - ajar * 83.0), vec4(a[i], 61.0, b[i], 71.6), 0.5));
+    for (int i = 0; i < 4; i++) panes += within(vec2(z, hit.y - ajar * 83.0), vec4(a[i], 61.0, b[i], 71.6), max(spread, 0.25));
     door = mix(door, day, panes * 0.8);
     vec3 yard = mix(day * 0.32 + sunColor * indoors * 0.12, day, smoothstep(14.0, 60.0, hit.y));
-    return mix(door, yard, within(vec2(z, hit.y), vec4(531.0, boxLow.y - 9.0, 722.0, min(foot, 76.6)), 0.6));
+    return mix(door, yard, within(vec2(z, hit.y), vec4(531.0, boxLow.y - 9.0, 722.0, min(foot, 76.6)), max(spread, 0.3)));
   }
   if (t == far.x) return probed(3) * 0.72;
   if (way.z < 0.0) return probed(4) * 0.72;
-  float panes = max(within(hit.xy, vec4(372.0, 12.0, 410.0, 79.0), 5.0), within(hit.xy, vec4(552.6, 12.0, 591.0, 79.0), 5.0)); // their shutters as one soft light: slats mirrored in a curved panel look like hatching
+  float panes = within(hit.xy, vec4(372.0, 12.0, 410.0, 79.0), max(spread, 2.5)) + within(hit.xy, vec4(552.6, 12.0, 591.0, 79.0), max(spread, 2.5)); // their shutters as one soft light: slats mirrored in a curved panel look like hatching
   return mix(probed(5) * 0.72, day * 0.29, panes);
 }
 float fresnel(float facing, float square) { return square + (1.0 - square) * pow(1.0 - facing, 5.0); }
@@ -118,14 +126,15 @@ ${SUNLIGHT}
 uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix;
 uniform vec2 shadowEase; uniform float opacity, dim;
 uniform vec4 canvas; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane; uniform int canvasZone; uniform vec3 lightPos[${MAX}];
-varying vec3 vPos, vNormal, vWorld, vEye, albedo, finish; varying vec2 vUv;
+varying vec3 vPos, vNormal, vWorld, vEye, albedo; flat varying vec3 finish; varying vec2 vUv;
 ${TRACED}
 ${CUTAWAY}
 ${PLANKS}
 #ifdef GROUNDS
-${GROUND}
+${GROUND}${AIR}
 #endif
 ${POLISH}
+${REFLECTION}
 vec3 rug(vec2 p) {
   float field = length(vec2(max(p.x - 693.0, 0.0), p.y - 282.0)), other = length(vec2(max(786.0 - p.x, 0.0), p.y - 282.0)), r = min(field, other), s = max(fwidth(r), 0.3);
   vec3 c = vec3(0.022, 0.095, 0.15);
@@ -190,13 +199,13 @@ vec3 marble(vec3 c, vec2 p) {
   c *= 0.97 + 0.05 * h; c = mix(c, c * vec3(0.86, 0.84, 0.815), here * smoothstep(0.30, 0.0, v)); c = mix(c, c * vec3(0.76, 0.735, 0.70), here * smoothstep(0.035, 0.0, v)); c = mix(c, c * vec3(0.88, 0.865, 0.84), 0.7 * (1.0 - here) * smoothstep(0.03, 0.0, fine));
   float line = 1.0 - smoothstep(0.09, 0.09 + s, min(e.x, e.y)); return c * (1.0 - 0.4 * line * min(1.0, 0.18 / s + 0.25));
 }
-/** Cream granite, drawn through the slab so its edges and splashes match its top: fine wavering lines, grey and wine clouds, and black flecks gathered in drifts. */
-vec3 granite(vec3 c, vec3 p) {
-  vec2 q = p.xz + p.y * vec2(0.73, 0.91); float s = fwidth(q.x) + fwidth(q.y), near = clamp(1.4 - 1.6 * s, 0.0, 1.0);
-  float drift = smoothNoise(q * 0.21 + 3.0) * 0.65 + smoothNoise(q * 0.5 + 9.0) * 0.35, line = abs(fract(q.y * 1.1 + 0.5 * q.x + 1.9 * smoothNoise(q * vec2(0.6, 1.0)) + 0.5 * smoothNoise(q * 2.3)) - 0.5);
-  c *= 0.88 + 0.22 * smoothNoise(q * 0.8 + 21.0); c = mix(c, c * vec3(0.66, 0.60, 0.53), 0.9 * near * smoothstep(0.13, 0.0, line) * smoothstep(0.25, 0.55, smoothNoise(q * 1.3 + 40.0)));
-  c = mix(c, vec3(0.20, 0.135, 0.13), 0.75 * smoothstep(0.56, 0.72, drift) * smoothstep(0.42, 0.66, cloudy(q * 0.9 + 14.0)));
-  float fleck = cloudy(q * vec2(2.1, 1.5) + 60.0); return mix(c, vec3(0.03, 0.028, 0.03), smoothstep(0.655, 0.70 + 0.1 * s, fleck + 0.42 * (drift - 0.5)) * 0.92);
+vec3 vanity(vec3 c, vec3 p, bool solidSurface) {
+  vec2 q = p.xz + p.y * vec2(0.73, 0.91);
+  float detail = 1.0 - smoothstep(0.06, 0.32, length(fwidth(q)));
+  float grit = smoothNoise(q * 6.0) - 0.5;
+  if (solidSurface) return c * (1.0 + detail * (0.12 * grit - 0.28 * smoothstep(0.3, 0.48, grit)));
+  float vein = abs(cloudy(q * vec2(0.06, 0.15)) - 0.5);
+  return c * (0.9 + 0.16 * cloudy(q * 0.28) + 0.25 * detail * grit + 0.09 * smoothstep(0.0, 0.064, vein));
 }
 /** The kitchen's stone: cream clouded with grey, with drifts of broken brown streaks that run with the counter. Drawn through the slab, so its edges carry on from its top. */
 vec3 brownstone(vec3 c, vec3 p) {
@@ -263,8 +272,12 @@ vec3 carpet(vec3 c, vec2 p) {
 }
 /** How open to the weather a spot on the deck is: nothing falls under the eaves, whose edge the wind blurs. */
 float exposed(vec3 p) { return 1.0 - smoothstep(158.0, 166.0, p.z + 5.0 * (smoothNoise(p.xz * 0.4) - 0.5)) * smoothstep(950.0, 942.0, p.x + 5.0 * (smoothNoise(p.xz * 0.4) - 0.5)); }
+#ifdef PUDDLES
+uniform sampler2D reflectedDeck;
+uniform vec2 screenSize;
+#endif
 /** Painted deck boards worn by weather, 5.72 inches from one to the next, nailed to a joist every 16. They run along x beside the living room and along z beside the kitchen. */
-vec3 decking(vec3 c, vec2 p) {
+vec3 decking(vec3 c, vec2 p, out vec4 film) {
   bool turned = p.x > 927.7; vec2 q = turned ? vec2(p.y, p.x - 927.7) : vec2(p.x, p.y - 179.8), w = fwidth(p); float across = (turned ? w.x : w.y) + 0.001, along = (turned ? w.y : w.x) + 0.001;
   float r = q.y / 5.72, row = floor(r), off = (0.5 - abs(fract(r) - 0.5)) * 5.72, u = q.x / 144.0 + floor(hash(vec2(row, 8.0)) * 9.0) / 9.0, n = floor(u), own = hash(vec2(row, n + (turned ? 40.0 : 0.0))), near = clamp(1.4 - 1.2 * across, 0.0, 1.0);
   float grain = mix(0.5, 0.55 * smoothNoise(vec2(q.x * 0.07 + 60.0 * own, q.y * 2.4 + 1.6 * smoothNoise(vec2(q.x * 0.04, row)))) + 0.45 * smoothNoise(vec2(q.x * 0.3, q.y * 7.0)), near), worn = smoothstep(0.50, 0.78, cloudy(p * 0.075 + 12.0));
@@ -272,6 +285,14 @@ vec3 decking(vec3 c, vec2 p) {
   float butt = (0.5 - abs(fract(u) - 0.5)) * 144.0; vec2 nail = vec2((fract(q.x / 16.0) - 0.5) * 16.0 + 0.7 * (hash(vec2(row, floor(q.x / 16.0))) - 0.5), off - 1.2);
   c *= 1.0 - 0.6 * near * smoothstep(0.17 + along, 0.11, length(nail)) * step(0.12, hash(vec2(floor(q.x / 16.0), row + 5.0)));
   float gap = max(1.0 - smoothstep(0.10, 0.10 + across, off), max(near * (1.0 - smoothstep(0.05, 0.05 + along, butt)), 1.0 - smoothstep(0.08, 0.08 + w.x, abs(p.x - 927.7))));
+#ifdef PUDDLES
+  // Water gathers in worn hollows along the grain and drains through the sides and ends.
+  float hollow = cloudy(q * vec2(0.046, 0.135) + vec2(own * 8.0, row)) + 0.13 * worn;
+  float depth = hollow - 0.56 - 0.25 * pow(1.0 - off / 2.86, 2.0);
+  float edge = 0.035 + min(0.14, 0.022 * along + 0.06 * across);
+  float pool = smoothstep(-edge, edge, depth) * smoothstep(0.22, 0.88 + across, off) * smoothstep(0.3, 1.6 + along, butt);
+  film = vec4((1.0 - gap) * (0.65 + 0.35 * own), worn, grain - 0.5, pool);
+#endif
   return c * (1.0 - 0.84 * gap * min(1.0, 0.22 / across + 0.12));
 }
 /** Painted or bare wood left out in the weather, checked along its grain: up its balusters, posts and legs, and along its rails, wherever each stretch of the deck's runs, and its slats. */
@@ -393,20 +414,54 @@ void main() {
   else
 #endif
 #ifdef GROUNDS
+  float film = 0.0;
   if (finish.x > 39.5) {
     base = finish.x < 40.5 ? ground(vWorld.xz) : finish.x < 41.5 ? concrete(albedo, at.xz, finish.y) : finish.x < 43.5 ? timber(albedo, at, n, 0.0) : finish.x < 44.5 ? timber(albedo, at, n, 1.0) : finish.x < 45.5 ? albedo * (0.86 + 0.28 * cloudy(at.xz * 0.3 + at.y * 0.2)) : finish.x < 46.5 ? cladding(albedo, face) : shingled(albedo, face);
     float open = 1.0 - step(614.0, at.x) * step(at.x, 744.0) * (1.0 - smoothstep(716.0, 734.0, at.z + 9.0 * (smoothNoise(at.xz * 0.3) - 0.5))); // the eaves keep the doorstep dry
     float lying = snow * open * smoothstep(0.35, 0.75, n.y); base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), lying);
-    if (finish.x > 40.5) shine = 0.5 * skyColor * wet * open * step(0.5, n.y) * (1.0 - snow) * pow(1.0 - abs(dot(n, eye)), 3.0);
+    if (finish.x > 40.5) {
+      film = wet * open * step(0.5, n.y) * (1.0 - snow);
+      if (film > 0.0 && finish.x == 42.0) {
+        vec2 q = at.xz - vec2(652.6, 789.0);
+        vec2 grain = at.y < -7.0 ? vec2(dot(q, vec2(0.776, 0.63)), dot(q, vec2(-0.63, 0.776)) - 1.3) : at.xz - vec2(614.6, 709.0);
+        float board = floor(grain.y / (at.y < -7.0 ? 5.7 : 5.75));
+        float pools = 0.6 * smoothNoise(grain * vec2(0.069, 0.31)) + 0.25 * smoothNoise(grain * vec2(0.18, 1.05)) + 0.15 * hash(vec2(board, 17.0));
+        film *= mix(0.22, 1.0, smoothstep(0.31, 0.7, pools));
+      }
+      shine = 0.5 * skyColor * film * pow(1.0 - abs(dot(n, eye)), 3.0);
+    }
+    float damp = drying * open * smoothstep(0.4, 0.85, n.y);
+    base *= 1.0 - damp * (finish.x < 40.5 ? 0.23 : 0.44);
+    if (damp > 0.0 && finish.x > 40.5 && finish.x < 43.5) {
+      float patchiness = smoothstep(0.49, 0.61, cloudy(at.xz * 0.035));
+      float gloss = pow(max(0.0, dot(n, normalize(eye + sunDir))), 70.0);
+      base *= 1.0 - 0.27 * damp * patchiness;
+      shine += damp * (0.08 + 0.92 * patchiness) * (0.42 * skyColor * pow(max(0.0, 1.0 - abs(dot(n, eye))), 2.0) + 0.64 * gloss * sunColor * sunlight(vWorld, n));
+    }
+    if (pollen > 0.0 && finish.x > 40.5 && finish.x < 42.5 && n.y > 0.9) {
+      float dust = 0.65 * drift(at.xz * 0.045) + 0.35 * drift(at.xz * 0.35);
+      float edge = 1.0 - smoothstep(2.0, 15.0, abs(abs(at.z - 617.0) - 101.0));
+      float deposit = 0.04 + 0.27 * smoothstep(0.34, 0.76, dust) + 0.20 * edge;
+      base = mix(base, vec3(0.78, 0.62, 0.115), pollen * open * deposit);
+    }
   }
 #else
   if (finish.x > 30.5) base = albedo;
   else if (finish.x > 29.5) base = vented(albedo, at);
   else if (finish.x > 28.5) base = albedo;
   else if (finish.x > 26.5) { // out in the weather
-    base = finish.x > 27.5 ? weathered(albedo, at, finish.y) : decking(albedo, at.xz);
+    vec4 film;
+    base = finish.x > 27.5 ? weathered(albedo, at, finish.y) : decking(albedo, at.xz, film);
     float open = exposed(at); base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), snow * open * smoothstep(0.35, 0.75, n.y));
     shine = 0.5 * skyColor * wet * open * step(0.5, n.y) * (1.0 - snow) * pow(1.0 - abs(dot(n, eye)), 3.0);
+#ifdef PUDDLES
+    if (finish.x < 27.5 && n.y > 0.99 && screenSize.x > 0.0 && wet * open > 0.0) {
+      vec2 uv = gl_FragCoord.xy / screenSize;
+      vec3 image = textureLod(reflectedDeck, vec2(1.0 - uv.x, uv.y + film.z * mix(0.026, 0.006, film.w)), mix(2.0 + film.y * 1.4, 1.15, film.w)).rgb;
+      float strength = (0.12 + 0.27 * pow(1.0 - abs(eye.y), 3.0)) * mix(0.55, 4.5, film.w);
+      shine += (skyColor * 0.022 * film.w + pow(image, vec3(2.2)) * strength) * wet * open * (1.0 - snow) * film.x;
+    }
+#endif
   } else if (finish.x > 25.5) base = grooved(albedo, at);
   else if (finish.x > 24.5) base = carpet(albedo, at.xz);
   else if (finish.x > 24.35) base = albedo * (0.86 + 0.28 * cloudy(at.xz * 0.12 + at.y * 0.5));
@@ -417,7 +472,7 @@ void main() {
   else if (finish.x > 19.5) base = brownstone(albedo, at);
   else if (finish.x > 18.5) shine = albedo * (0.12 + 0.5 * abs(dot(n, eye)));
   else if (finish.x > 17.5) base = plaid(albedo, at);
-  else if (finish.x > 16.5) base = granite(albedo, at);
+  else if (finish.x > 16.5) base = vanity(albedo, at, finish.z > 0.5);
   else if (finish.x > 15.5) base = fur(albedo, vPos);
   else if (finish.x > 14.5) base = slate(albedo, at.xz);
   else if (finish.x > 13.5) base = drilled(albedo, at, n);
@@ -441,42 +496,35 @@ void main() {
 #endif
   vec3 sheen = vec3(0.0);
   float sun = dot(n, sunDir) <= 0.0 || sunColor.r < 0.002 ? 0.0 : dot(n, sunDir) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
-  vec3 lit = sunColor * sun * (sun > 0.0 ? stained(at) * screened(vWorld) : vec3(1.0));
-  lit += daylight(vUv);
-#ifdef SATIN
-  bool coated = finish.x > 30.5 && finish.x < 32.5, chrome = finish.x > 31.5;
-  float rough = finish.y, nv = clamp(abs(dot(n, eye)), 0.0, 1.0), f = 0.0;
-  if (coated) {
-    vec3 ray = reflect(-eye, n);
-    float f0 = chrome ? finish.z : 0.04;
-    f = f0 + (1.0 - rough - f0) * pow(1.0 - nv, 5.0);
-    float ceiling = smoothstep(-rough, rough, ray.y);
-    if (chrome) {
-      // The nook's front window, blurred by the finish of the tubing.
-      vec2 hit = at.xy + ray.xy * (781.4 - at.z) / max(ray.z, 0.001);
-      float edge = min(36.75 - abs(hit.x - 834.75), min(hit.y - 9.0, 137.0 - hit.y));
-      base = f * mix(vec3(0.36, 0.25, 0.16), vec3(0.86, 0.83, 0.78), ceiling) * (0.48 + 0.65 * abs(ray.y));
-      sheen = f * smoothstep(-60.0 * rough, 60.0 * rough, edge) * step(0.0, ray.z) * skyColor * 0.55;
-    } else {
-      vec2 grain = finish.z > 0.5 && at.x < 661.0 ? at.xz : at.zx;
-      base = mix(base, oak(base, grain), 0.62) * (1.0 - f);
-      sheen = lit * f * (0.16 + 0.32 * ceiling + 0.75 * smoothstep(0.99 - rough, 0.99, ray.z));
-    }
-  }
+#ifdef GROUNDS
+  vec3 direct = yardSun(vWorld);
+#else
+  vec3 direct = sunColor;
 #endif
+  vec3 lit = direct * sun * (sun > 0.0 ? stained(at) * screened(vWorld) : vec3(1.0));
+  lit += daylight(vUv);
+  ${COATING}
   for (int one = 0; one < ${MAX}; one++) {
     if (one >= lamps) break;
     int i = on[one];
     vec3 e = lamplight(vUv, i);
     lit += e;
+#ifdef GROUNDS
+    if (film > 0.0) {
+      vec3 h = normalize(normalize(lightPos[i] - vPos) + eye);
+      float nh = max(dot(n, h), 0.0), d = 1.0 - 0.97915 * nh * nh;
+      sheen += e * film * 0.000104 / (d * d);
+    }
+#endif
 #ifdef SATIN
     if (coated) {
       vec3 l = normalize(lightPos[i] - vPos), h = normalize(l + eye);
-      float nh = clamp(dot(n, h), 0.0, 1.0), a = rough * rough, d = 1.0 + nh * nh * (a * a - 1.0);
+      float nh = clamp(dot(surface, h), 0.0, 1.0), a = rough * rough, d = 1.0 + nh * nh * (a * a - 1.0);
       float highlight = 0.25 * a * a / (d * d);
       if (chrome) sheen += e * f * min(6.0, highlight);
+      else if (metal || hardware) sheen += e * f * min(4.0, 0.48 * highlight);
       else {
-        float nl = max(dot(n, l), 0.0), g = 0.5 * a;
+        float nl = max(dot(surface, l), 0.0), g = 0.5 * a;
         float spec = 0.04 + 0.96 * pow(1.0 - clamp(dot(eye, h), 0.0, 1.0), 5.0);
         if (nl > 0.0) sheen += e * spec * highlight / (mix(max(nv, 0.001), 1.0, g) * mix(nl, 1.0, g));
         sheen += e * 0.01;
@@ -488,9 +536,25 @@ void main() {
   if (finish.x > 7.5 && finish.x < 8.5 || finish.x > 28.5 && finish.x < 29.5 && finish.y > 1.5) { lit = vec3(0.034, 0.038, 0.045) + skyColor * 0.6; sheen = vec3(0.0); }
 #ifdef CARS
   if (finish.x > 32.5) {
-    vec3 front = dot(n, eye) < 0.0 ? -n : n; float f = finish.x > 33.6 ? 0.35 * fresnel(dot(front, eye), 0.03) : fresnel(dot(front, eye), finish.y / 100.0);
-    base *= 1.0 - f; sheen += mirrored(at, reflect(-eye, front)) * f * (finish.y > 20.0 ? albedo * 1.5 : vec3(1.0));
+    vec3 front = faceforward(n, -eye, n);
+    float nv = clamp(dot(front, eye), 0.0, 1.0);
+    bool epoxyFloor = finish.x > 33.6, metal = !epoxyFloor && finish.y > 20.0;
+    float rough = epoxyFloor ? 0.35 : metal ? (finish.y < 30.0 ? 0.31 : 0.16) : (albedo.r < 0.08 ? 0.28 : 0.14);
+    // Karis's split-sum environment BRDF. The alloy reflects its own tint; the clear coat reflects white.
+    vec4 r = rough * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+    float a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    vec2 ab = vec2(-1.04, 1.04) * a + r.zw;
+    vec3 f = clamp((metal ? albedo : vec3(0.04)) * ab.x + ab.y, 0.0, 1.0);
+    base *= metal ? vec3(0.0) : 1.0 - f;
+    sheen = mirrored(at, reflect(-eye, front), rough) * f;
   }
+#endif
+#ifdef ROOM_CAPTURE
+  gl_FragColor = vec4(base * lit + sheen + shine, 1.0);
+  return;
+#endif
+#ifdef ROOM_REFLECTION
+  if (finish.x > 34.5 && finish.x < 36.5) polished(at, n, eye, base, sheen);
 #endif
   float k = mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y * smoothstep(0.2, 1.0, vPos.y / max(well.x, 0.1)));
 #ifdef GROUNDS
@@ -498,6 +562,9 @@ void main() {
 #endif
   vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
+#ifdef GROUNDS
+  gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vEye);
+#endif
 }`;
 
 /** Glass is left out of the light map and drawn over the room: clear panes and globes that show mostly at their rims, and stained glass lit by the sky behind it. */
@@ -505,7 +572,7 @@ const glassFragment = `
 precision highp float;
 uniform float fill, indoors, opacity, dim; uniform vec3 skyColor, sunColor, sunDir; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane;
 uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform int scatter[8];
-varying vec3 vPos, vNormal, vEye, albedo, finish;
+varying vec3 vPos, vNormal, vEye, albedo; flat varying vec3 finish;
 ${CUTAWAY}${SCREENED}
 #ifdef CARS
 uniform float ajar;
@@ -574,7 +641,7 @@ void main() {
 #ifdef CARS
   } else if (finish.z < -0.5) { // a car's window: what it lets through darkened, with the room over it
     float f = fresnel(dot(n, eye), 0.05); a = 1.0 - (1.0 - finish.x) * (1.0 - f);
-    c = (albedo * probed(1) * 0.35 * finish.x + mirrored(at, reflect(-eye, n)) * f) / a;
+    c = (albedo * probed(1) * 0.35 * finish.x + mirrored(at, reflect(-eye, n), 0.0) * f) / a;
 #endif
 #ifdef GROUNDS
   } else if (finish.z > 3.5) { // a window seen from the yard: shutters behind it for 4, the dark of the room for 5 and leaded panes for 6. It mirrors the sky over a ragged line of trees, and shows the glow of whatever burns behind it
@@ -730,7 +797,7 @@ export async function loadRoom(meta, id, room, tree) {
         ...(meta.outdoors && { indoors: { value: 1 } }), // seen by the same eye as the yard round it, not one used to a room
         ...(meta.grounds && { opacity: { value: 1 } }), // it comes and goes with the yard
       };
-      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }), ...((id === "foyer" || id === "breakfast_nook") && { SATIN: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
+      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }), ...(coatings[id] && { SATIN: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
       const index = (id) => layers.get(id)?.index ?? -1;
       if (meta.motion) {
         const pads = (make) => Array.from({ length: LAYERS }, (_, i) => make(meta.layers[i]?.id));
@@ -751,6 +818,7 @@ export async function loadRoom(meta, id, room, tree) {
         });
       }
       const mesh = new THREE.Mesh(far.surface, solid(uniforms));
+      if (id === "laundry") roomProbe(this, mesh, [782, 30, 423]);
       if (meta.grounds) mesh.renderOrder = 0.5; // after what stands in front of it, which hides most of it
       this.panes = new THREE.Mesh(far.panes, clear(uniforms));
       this.panes.renderOrder = 4;
@@ -765,6 +833,41 @@ export async function loadRoom(meta, id, room, tree) {
         return [name, body];
       }));
       this.tend = () => {};
+      if (id === "living_room") {
+        // Twelve ribbons per window share one draw. Screen blending keeps the unlit floor lamp from blowing out.
+        const strips = mergeGeometries(Array.from({ length: 36 }, (_, i) => new THREE.PlaneGeometry().translate(i % 3, Math.floor(i / 3), 0)));
+        const beams = new THREE.Mesh(strips, new THREE.ShaderMaterial({
+          uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneMinusDstColorFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide, forceSinglePass: true,
+          vertexShader: `uniform vec3 sunDir; varying vec3 point; varying vec2 q;
+void main() {
+  vec2 cell = position.xy - uv + 0.5;
+  vec3 origin = vec3(752.5 + (cell.x + 0.5) * (95.5 / 3.0) + (uv.x - 0.5) * 25.5, 9.0 + (cell.y + 0.5) * (70.0 / 12.0), 182.4);
+  float reach = min((origin.y - 0.5) / max(sunDir.y, 0.0001), 166.0 / max(-sunDir.z, 0.0001));
+  point = (origin - sunDir * reach * uv.y) / 12.0;
+  q = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(point, 1.0);
+}`,
+          fragmentShader: `precision highp sampler2DShadow;
+uniform vec3 sunDir, sunColor; uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix;
+uniform vec4 edges; uniform float focus, inFocus, opacity; varying vec3 point; varying vec2 q;
+${SCREENED}
+void main() {
+  if (point.x * 12.0 < edges.x || point.x * 12.0 > edges.y || point.z * 12.0 < edges.z) discard;
+  float light = texture(roomShadow, (roomShadowMatrix * vec4(point, 1.0)).xyz) * screened(point);
+  float fade = smoothstep(0.06, 0.42, min(q.x, 1.0 - q.x)) * (1.0 - smoothstep(0.42, 1.0, q.y));
+  gl_FragColor = vec4(sunColor * light * fade * opacity * focus * inFocus * 0.105, 0.0);
+}`,
+        }));
+        beams.frustumCulled = false;
+        beams.renderOrder = 5;
+        mesh.add(beams);
+        this.tend = () => {
+          const { x, y, z } = uniforms.sunDir.value;
+          // Across the 6.5-inch jamb the ray must still fit through the 95.5 by 70 inch opening.
+          const enters = y > 0 && -z > 6.5 * Math.max(Math.abs(x) / 95.5, y / 70);
+          beams.visible = enters && uniforms.sunColor.value.x > 0.002 && uniforms.focus.value * inFocus.value > 0;
+        };
+      }
       if (meta.mirrors) {
         const { normal: [x, z], at, panes, lean = 0, corner = 0 } = meta.mirrors, wall = x > 0 ? 0 : x < 0 ? 1 : z > 0 ? 2 : 3, tip = (lean * Math.PI) / 180, flat = Math.cos(tip), opacity = { value: 0 };
         const reflected = { ...uniforms, opacity, light: { value: far.light.texture }, slots: { value: far.light.slots }, shares: { value: far.shares.texture }, zoneSlots: { value: far.shares.slots }, bounce: { value: far.bounce.target.texture }, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, mirror: { value: new THREE.Vector4(x * flat, Math.sin(tip), z * flat, (at * (x + z) * flat) / 12) }, corner: { value: corner }, panes: { value: Array.from({ length: MIRRORS }, (_, i) => new THREE.Vector4(...(panes[i] ?? [0, 0, 0, 0]))) } };

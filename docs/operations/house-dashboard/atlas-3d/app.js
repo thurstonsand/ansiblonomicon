@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Floor, CUT, FULL, PORCH } from "./house.js";
 import { loadFans, loadRoom } from "./room.js";
@@ -27,8 +28,14 @@ attach(renderer, () => { dirty = true; });
 meter.begin(renderer.getContext());
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 /** The weather now, kept for the next visit so that one can start from it without waiting. */
-const forecast = async () => { const r = await json("weather.json"); localStorage.setItem("weather", JSON.stringify(r)); return r; };
-const remembered = localStorage.getItem("weather");
+const remembered = JSON.parse(localStorage.getItem("weather"));
+let lastRain = remembered?.lastRain;
+const forecast = async () => {
+  const r = await json("weather.json");
+  if (CONDITIONS[r.condition]?.rain) lastRain = Date.now();
+  localStorage.setItem("weather", JSON.stringify({ ...r, lastRain }));
+  return r;
+};
 const params = new URLSearchParams(location.search);
 const today = new Date(), [month, day] = (params.get("date") ?? `${today.getMonth() + 1}-${today.getDate()}`).split("-").map(Number);
 const midnight = new Date(today.getFullYear(), month - 1, day).getTime(), festive = treeStands(new Date(midnight));
@@ -39,7 +46,7 @@ for (const { slabs } of house.floors) for (const s of slabs) s.room = home(s.roo
 for (const id of Object.keys(within)) delete house.rooms[id];
 const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(packed.rooms[id], id, home(id), festive && id === "breakfast_nook" ? (version) => loadTree(house, packed.plain.tree[version]) : undefined)));
 // the page opens on the main floor; `finish` adds each other floor once its rooms arrive
-const plain = fetched(packed.plain.light, "arrayBuffer"), wanted = Promise.all([loadFans(packed.plain.fan), roomsOn("main"), remembered ? JSON.parse(remembered) : forecast()]);
+const plain = fetched(packed.plain.light, "arrayBuffer"), wanted = Promise.all([loadFans(packed.plain.fan), roomsOn("main"), remembered ?? forecast()]);
 await plain;
 const yard = new Yard(yardData, month - 1, house.floors.find((d) => d.id === "main").front); // made while the workers unpack
 const [buildFan, modeled, report] = await wanted, lightmap = new Uint8Array(await plain);
@@ -102,6 +109,7 @@ const shared = {
   shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
   net: { value: new THREE.Vector4() }, mesh: { value: new THREE.Vector2(0, 1) }, // the screened porch's
+  backlight: { value: 0 }, cloudBreaks: { value: 0 }, cloudCover: { value: 0 }, drying: { value: 0 }, pollen: { value: 0 }, focusDistance: { value: 0 },
   ...yard.cover, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
 const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
@@ -168,7 +176,7 @@ function castAll(direction, closer) {
 }
 
 // ---- time and weather: the real ones unless the testing drawer overrides them
-const real = { condition: report.condition, cloud: report.cloud, temperature: report.temperature, wind: report.wind, from: report.from };
+const real = { condition: report.condition, cloud: report.cloud, temperature: report.temperature, dewPoint: report.dewPoint, humidity: report.humidity, wind: report.wind, from: report.from };
 const preview = { live: true, hour: 0, ...real };
 if (params.has("hour")) Object.assign(preview, { live: false, hour: +params.get("hour"), condition: params.get("sky") ?? "sunny", cloud: +(params.get("cloud") ?? 0) });
 const clock = () => (preview.live ? Date.now() : midnight + preview.hour * 3600000);
@@ -204,7 +212,8 @@ const LABEL = { sunny: "Sunny", "clear-night": "Clear", partlycloudy: "Partly cl
 const unlit = new THREE.Color();
 function applySky() {
   const w = preview.live ? real : preview, ms = clock();
-  now = sky(ms, report, w);
+  now = sky(ms, report, w, preview.live ? lastRain : undefined);
+  shared.cloudCover.value = now.cloud;
   shared.skyColor.value.set(...now.ambient);
   shared.sunColor.value.set(...now.sun);
   shared.sunDir.value.copy(now.direction);
@@ -756,6 +765,29 @@ for (const b of document.querySelectorAll("[data-view]")) b.onclick = () => setV
 $("#recenter").onclick = () => { go.facing = undefined; go(); };
 controls.addEventListener("change", () => (dirty = travelling = true));
 
+// The miniature's soft edges belong to the last scene frame, below the controls.
+// Fade the copy independently, but replace it on every new picture until it disappears.
+const miniature = document.createElement("canvas"), small = document.createElement("canvas");
+miniature.className = "veil";
+const ctx = miniature.getContext("2d"), copy = small.getContext("2d");
+let softness = 0, settleAt = 0;
+function soften() {
+  const { width: w, height: h } = miniature;
+  if (!w || !h) return;
+  copy.clearRect(0, 0, small.width, small.height);
+  copy.drawImage(canvas, 0, 0, small.width, small.height);
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  for (const [i, [x, y]] of [[-2, -2], [2, -2], [-2, 2], [2, 2]].entries()) {
+    ctx.globalAlpha = 1 / (i + 1);
+    ctx.drawImage(small, x, y, w, h);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
 // A slow GPU gets fewer pixels while the view moves, never fewer than the page's own, and earns them back once it keeps up.
 let last = performance.now(), landed = 0, painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
@@ -785,6 +817,15 @@ function tick(t0) {
   if (controls.enabled) controls.update();
   if (room && face()) dirty = true;
   if (t0 < easing) dirty = true;
+  const instant = STILL || reduced.matches;
+  if (travelling || (!instant && live && !calm)) settleAt = t0 + 140;
+  const target = room && controls.enabled && (STILL || t0 >= settleAt) ? 1 : 0;
+  if (softness !== target) {
+    if (!softness) { canvas.after(miniature); dirty = true; }
+    softness = instant ? target : THREE.MathUtils.clamp(softness + Math.min(gap, 32) / (target ? 280 : -100), 0, 1);
+    miniature.style.opacity = softness;
+    if (!softness) miniature.remove();
+  }
   const alive = live && !STILL && !reduced.matches;
   if (!dirty && !(alive && t0 - painted > (calm ? 90 : 40))) {
     if (streak && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
@@ -848,7 +889,13 @@ function pose(time, dt) {
   yard.group.visible = anim.yard.opacity > 0.01;
   yard.uniforms.opacity.value = anim.yard.opacity;
   yard.uniforms.dim.value = anim.yard.dim;
-  yard.uniforms.reach.value = now.fog ? 120 : REACH;
+  const outside = view === "yard" || room === "front_yard";
+  yard.uniforms.reach.value = !outside && now.fog ? 120 : REACH;
+  shared.backlight.value = outside ? now.backlight : 0;
+  shared.cloudBreaks.value = outside ? now.cloudBreaks : 0;
+  shared.drying.value = outside ? now.drying : 0;
+  shared.pollen.value = outside ? now.pollen : 0;
+  shared.focusDistance.value = controls.getDistance();
   weather.group.visible = yard.group.visible && now.rain + now.snow > 0;
   weather.rain.visible = weather.splash.visible = now.rain > 0;
   weather.snow.visible = now.snow > 0;
@@ -858,16 +905,61 @@ function pose(time, dt) {
   weather.uniforms.scale.value = renderer.domElement.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
   scene.traverseVisible(settle);
 }
+const deck = floors.main.group.getObjectByName("wood_deck").material;
+let puddles;
+function reflectDeck() {
+  const height = floors.main.group.position.y + 0.31 / 12; // clip just above the boards at 0.3 inches
+  if (room !== "wood_deck" || !shared.wet.value || !floors.main.group.visible || camera.position.y <= height) {
+    if (deck.defines.PUDDLES) {
+      delete deck.defines.PUDDLES;
+      deck.needsUpdate = true;
+      deck.uniforms.reflectedDeck.value = null;
+    }
+    return;
+  }
+  if (!puddles) {
+    puddles = new Reflector(new THREE.PlaneGeometry(), { textureWidth: 384, textureHeight: 256, multisample: 0 });
+    puddles.rotation.x = -Math.PI / 2;
+    puddles.getReflectionCamera(camera).layers.set(1);
+    for (const name of ["wood_deck", "living_room"]) floors.main.group.getObjectByName(name).traverse((o) => o.layers.enable(1));
+    Object.assign(puddles.getRenderTarget().texture, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    deck.defines = { ...deck.defines };
+    Object.assign(deck.uniforms, { reflectedDeck: { value: null }, screenSize: { value: new THREE.Vector2() } });
+  }
+  if (!deck.defines.PUDDLES) {
+    deck.defines.PUDDLES = 1;
+    deck.needsUpdate = true;
+  }
+  // The deck itself is in the reflected view. Unbind its texture while writing it.
+  const { reflectedDeck, screenSize } = deck.uniforms;
+  reflectedDeck.value = null;
+  screenSize.value.set(0, 0);
+  camera.updateMatrixWorld();
+  puddles.position.y = height;
+  puddles.updateMatrixWorld();
+  puddles.onBeforeRender(renderer, scene, camera);
+  renderer.getDrawingBufferSize(screenSize.value);
+  reflectedDeck.value = puddles.getRenderTarget().texture;
+}
 function draw(time, dt) {
   pose(time, dt);
-  for (const m of modeled) if (m.probe && floors[house.rooms[m.room].floor].group.visible) m.probe(renderer);
+  for (const m of modeled) if (m.probe && floors[house.rooms[m.room].floor].group.visible) m.probe(renderer, now.ambient);
+  reflectDeck();
   renderer.render(scene, camera);
+  if (softness) soften();
   if (skin) skin.place(); else placeTags();
   if (!draws++) { Object.assign(pace, { ms: 4, bytes: 8e6 }); performance.mark("drawn"); $("#wait").remove(); const { transferSize } = performance.getEntriesByType("navigation")[0]; meter.note("start", { ms: Math.round(performance.now()), page: Math.round(performance.getEntriesByType("navigation")[0].responseEnd), fetched: Math.round(performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, transferSize) / 1000), kept: !!navigator.serviceWorker?.controller }); }
 }
 function resize() {
   const { clientWidth: w, clientHeight: h } = $("#stage");
   renderer.setSize(w, h, false);
+  miniature.width = w; miniature.height = h;
+  small.width = Math.ceil(w / 4); small.height = Math.ceil(h / 4);
+  ctx.imageSmoothingQuality = copy.imageSmoothingQuality = "high";
+  const mask = ctx.createLinearGradient(0, 0, 0, h);
+  mask.addColorStop(0.04, "black"); mask.addColorStop(0.39, "transparent");
+  mask.addColorStop(0.59, "transparent"); mask.addColorStop(0.96, "black");
+  ctx.fillStyle = mask;
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   go();

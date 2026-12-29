@@ -118,7 +118,7 @@ PALETTE.update(
         "plastic line": ((0.56, 0.56, 0.55), 0.6),
         "cobalt": ((0.015, 0.045, 0.22), 0.4),
         "glaze": ((0.80, 0.77, 0.69), 0.4),
-        "lip pink": ((0.55, 0.22, 0.17), 0.5),
+        "painted jug": ((0.015, 0.045, 0.22), 0.2),
         "acacia": ((0.24, 0.115, 0.05), 0.6),
         "ice": ((0.44, 0.60, 0.67), 0.5),
         "sage": ((0.24, 0.32, 0.20), 1),
@@ -2192,81 +2192,20 @@ def jug(x, z):
         (2.4, 4.6),
         (1.75, 5.6),
         (1.6, 6.4),
+        (1.98, 7.4),
         (2, 7.5),
+        (1.9, 7.55),
+        (1.8, 7.45),
+        (1.4, 6.4),
+        (1.55, 5.6),
+        (2.2, 4.6),
+        (2.55, 3.4),
+        (2.55, 1.8),
+        (2.3, 0.7),
+        (1.8, 0.3),
+        (0.05, 0.3),
     ]
-    r_at = lambda h: next(
-        a + (b - a) * (h - p) / (q - p)
-        for (a, p), (b, q) in zip(body, body[1:])
-        if p <= h <= q
-    )
-    band = lambda p, q: [
-        (r_at(p), y + p),
-        *((r, y + h) for r, h in body if p < h < q),
-        (r_at(q), y + q),
-    ]
-    o = [
-        lathe("jug", x, z, band(p, q), mat, 26)
-        for p, q, mat in (
-            (0, 3.6, "cobalt"),
-            (3.6, 4.2, "glaze"),
-            (4.2, 5.9, "cobalt"),
-            (5.9, 7.1, "glaze"),
-            (7.1, 7.5, "cobalt"),
-        )
-    ]
-    o.append(
-        lathe(
-            "mouth",
-            x,
-            z,
-            [(2, y + 7.5), (1.8, y + 7.45), (1.4, y + 6.2), (0.05, y + 6)],
-            "glaze",
-            26,
-        )
-    )
-    for h, r, count, shift in ((1.7, 1.05, 7, 0), (4.95, 0.62, 7, 0.5)):
-        for k in range(count):
-            a = math.tau * (k + shift) / count
-            c, s = math.cos(a), math.sin(a)
-            d = r_at(h) - (0.12 if h < 3 else 0.02)
-            tilt = 0 if h < 3 else 0.45
-            o.append(
-                spin(
-                    "face",
-                    (x + d * c, z + d * s, y + h),
-                    (c, s, tilt),
-                    [(r, 0), (r * 0.94, 0.2), (0.05, 0.24)],
-                    "glaze",
-                    12,
-                )
-            )
-            if h < 3:
-                e = d + 0.26
-                for u, v, w, t, mat in (
-                    (-0.38, 0.2, 0.26, 0.14, "cobalt"),
-                    (0.38, 0.2, 0.26, 0.14, "cobalt"),
-                    (0, -0.48, 0.34, 0.14, "lip pink"),
-                ):
-                    o.append(
-                        quad(
-                            "features",
-                            [
-                                (
-                                    x + e * c - s * (u + p),
-                                    z + e * s + c * (u + p),
-                                    y + h + v + q,
-                                )
-                                for p, q in (
-                                    (-w / 2, -t / 2),
-                                    (w / 2, -t / 2),
-                                    (w / 2, t / 2),
-                                    (-w / 2, t / 2),
-                                )
-                            ],
-                            (c, s, 0),
-                            mat,
-                        )
-                    )
+    o = [lathe("jug", x, z, [(r, y + h) for r, h in body], "painted jug", 48)]
     return o + tube(
         "handle",
         rounded(
@@ -2767,7 +2706,7 @@ def pantry():
             for x in (x0 + 0.2, x1 - 0.2)
         ]
     rng = random.Random(11)
-    mats = ("tin", "glaze", "kraftish", "slate blue", "garnet", "sage")
+    mats = ("tin", "white", "kraftish", "slate blue", "garnet", "sage")
     for y, spots in (
         (SHELVES[1], (754, 757.6, 761.2, 764.8, 768.4, 774, 778)),
         (SHELVES[3], (756, 760, 772, 776, 780)),

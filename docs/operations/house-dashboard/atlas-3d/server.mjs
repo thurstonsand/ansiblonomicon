@@ -25,7 +25,7 @@ let seen = 0;
 const FACTS = {
   "/weather.json": fact(120000, async () => {
     const { state: condition, attributes: a } = await state("weather.forecast_home");
-    return { lat, lon, condition, cloud: a.cloud_coverage, temperature: a.temperature, wind: a.wind_speed, from: a.wind_bearing };
+    return { lat, lon, condition, cloud: a.cloud_coverage, temperature: a.temperature, dewPoint: a.dew_point, humidity: a.humidity, wind: a.wind_speed, from: a.wind_bearing };
   }),
   // when the doorbell last saw a person, and when it saw a package that is still outside: opening the door is taken as bringing it in
   "/door.json": fact(8000, async () => {
