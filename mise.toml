@@ -802,6 +802,8 @@ if selected omarchy-config; then
 fi
 if selected mise; then
   mise -C "$HOME" bootstrap --only tools "$mode" || exit "$?"
+  # agent-harness updates pi-wt below, and wt, swb and pi-wt have to be updated together.
+  mise -C "$HOME" upgrade "$mode" github:thurstonsand/wt github:thurstonsand/agent-switchboard || exit "$?"
 fi
 for native_capability in shell terminal-tools editor-config vcs ssh-client user-tools neovim berkeley-mono browser; do
   if selected "$native_capability" || { [ "$native_capability" = terminal-tools ] && selected tmux; }; then
