@@ -20,3 +20,8 @@ node = "lts"
 # the WSL launcher; mise ignores this setting outside the global config.
 windows_default_inline_shell_args = "bash -o errexit -c"
 dotfiles.windows_symlinks = true
+# On Windows, a project's `experimental = true` alone installs tools behind links, which
+# `mise upgrade` skips from anywhere else.
+install_layout = "legacy"
+# mise's shared version cache can list a release hours late.
+versions_host_exclude = ["thurstonsand/*"]

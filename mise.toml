@@ -881,8 +881,8 @@ mode=--yes
 if selected mise; then
   mise -C "$target" bootstrap --only dotfiles --force-dotfiles "$mode" || exit "$?"
   mise -C "$HOME" bootstrap --only tools "$mode" || exit "$?"
-  # pod042's daily reconcile updates Roam's Librarian plugin, which needs the same version here.
-  mise -C "$HOME" upgrade "$mode" npm:@thurstonsand/pi-librarian || exit "$?"
+  # pod042 updates Roam and its plugins daily, and these are their counterparts here.
+  mise -C "$HOME" upgrade "$mode" github:thurstonsand/wt npm:@earendil-works/pi-env npm:@thurstonsand/pi-librarian || exit "$?"
 fi
 if selected windows-system; then
   mise run //:windows-system ${usage_check:+--check} || exit "$?"
