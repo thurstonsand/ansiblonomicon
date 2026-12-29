@@ -58,16 +58,35 @@ TOTALS = (
     f" sum(cache_creation), sum(output), sum({REWRITTEN}), sum(cold)"
 )
 LOKI_QUERY = '{service_name=~"doppelclaude|cli-proxy-api"}'
-LOKI_LIMIT = 5000
-LOKI_SPAN_NS = 30 * 86400 * 10**9
+LOKI_LIMIT = 1000
+LOKI_SPAN_NS = 24 * 3600 * 10**9
 OVERLAP_NS = 3600 * 10**9
 RESCAN_NS = 2 * 86400 * 10**9
 RESCAN_SECONDS = 3600
 CONVERSATION_LIMIT = 2000
 TITLE_LIMIT = 2 * 1024 * 1024
-# Bump when a change alters what the index derives; everything but notes and titles
-# is rebuilt from Loki.
-SCHEMA_VERSION = 2
+QUOTA_LIMIT = 512 * 1024
+DEFAULT_CLIENT_LABELS = {
+    "amp": "Amp",
+    "legacy": "Legacy",
+    "agents": "Other agents",
+    "anypod": "Anypod",
+    "products": "Products",
+    "inbox_zero": "Inbox Zero",
+    "unattributed": "Unattributed",
+}
+CLIENT_ORDER = (
+    "amp",
+    "legacy",
+    "agents",
+    "anypod",
+    "products",
+    "inbox_zero",
+    "unattributed",
+)
+# Bump when a change alters what the index derives; everything but notes, titles,
+# and quota_snapshot is rebuilt from Loki.
+SCHEMA_VERSION = 3
 DERIVED_TABLES = (
     "request",
     "runtime_close",
@@ -82,12 +101,16 @@ DERIVED_TABLES = (
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS request (
   key TEXT PRIMARY KEY, t REAL NOT NULL, day TEXT NOT NULL, hour INTEGER NOT NULL,
+  service TEXT NOT NULL, provider TEXT NOT NULL, client TEXT NOT NULL,
   source TEXT NOT NULL, consumer TEXT NOT NULL, thread TEXT, model TEXT NOT NULL,
   cause TEXT, outcome TEXT NOT NULL, version TEXT,
   input INTEGER, cache_read INTEGER, cache_creation INTEGER, output INTEGER,
+  reasoning INTEGER,
   detail TEXT NOT NULL, gap REAL, cold INTEGER, closed_by TEXT
 );
 CREATE INDEX IF NOT EXISTS request_day ON request (day);
+CREATE INDEX IF NOT EXISTS request_t ON request (t);
+CREATE INDEX IF NOT EXISTS request_provider_t ON request (provider, t);
 CREATE INDEX IF NOT EXISTS request_thread ON request (thread, t);
 CREATE INDEX IF NOT EXISTS request_consumer ON request (consumer, t);
 CREATE INDEX IF NOT EXISTS request_version ON request (version, t);
@@ -100,18 +123,22 @@ CREATE TABLE IF NOT EXISTS runtime_close (
 CREATE TABLE IF NOT EXISTS startup (t REAL PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS coverage (key TEXT PRIMARY KEY, t REAL NOT NULL, kind TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS day_rollup (
-  day TEXT NOT NULL, source TEXT NOT NULL, consumer TEXT NOT NULL, model TEXT NOT NULL,
+  day TEXT NOT NULL, service TEXT NOT NULL, provider TEXT NOT NULL, client TEXT NOT NULL,
+  source TEXT NOT NULL, consumer TEXT NOT NULL, model TEXT NOT NULL,
   cause TEXT, version TEXT, n INTEGER NOT NULL, unknown INTEGER NOT NULL,
   errors INTEGER NOT NULL, input INTEGER NOT NULL, cache_read INTEGER NOT NULL,
-  cache_creation INTEGER NOT NULL, output INTEGER NOT NULL, cold INTEGER NOT NULL
+  cache_creation INTEGER NOT NULL, output INTEGER NOT NULL, reasoning INTEGER NOT NULL,
+  cold INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS day_rollup_day ON day_rollup (day);
 CREATE INDEX IF NOT EXISTS day_rollup_version ON day_rollup (version);
 CREATE TABLE IF NOT EXISTS hour_rollup (
-  hour INTEGER NOT NULL, day TEXT NOT NULL, source TEXT NOT NULL, model TEXT NOT NULL,
-  n INTEGER NOT NULL, unknown INTEGER NOT NULL,
+  hour INTEGER NOT NULL, day TEXT NOT NULL, service TEXT NOT NULL, provider TEXT NOT NULL,
+  client TEXT NOT NULL, source TEXT NOT NULL, model TEXT NOT NULL,
+  n INTEGER NOT NULL, unknown INTEGER NOT NULL, errors INTEGER NOT NULL,
   input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_creation INTEGER NOT NULL,
-  PRIMARY KEY (hour, source, model)
+  output INTEGER NOT NULL, reasoning INTEGER NOT NULL,
+  PRIMARY KEY (hour, service, provider, client, source, model)
 );
 CREATE INDEX IF NOT EXISTS hour_rollup_day ON hour_rollup (day);
 CREATE TABLE IF NOT EXISTS note (
@@ -121,6 +148,11 @@ CREATE TABLE IF NOT EXISTS release (
   version TEXT PRIMARY KEY, first REAL NOT NULL, last REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS title (id TEXT PRIMARY KEY, title TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS quota_snapshot (
+  provider TEXT NOT NULL, t REAL NOT NULL, status TEXT NOT NULL, payload TEXT NOT NULL,
+  PRIMARY KEY (provider, t)
+);
+CREATE INDEX IF NOT EXISTS quota_snapshot_provider_t ON quota_snapshot (provider, t);
 """
 META = "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)"
 
@@ -177,9 +209,18 @@ def usage_value(value: Json) -> Usage | None:
 
 
 @dataclass(frozen=True)
+class ClientMeta:
+    id: str
+    label: str
+
+
+@dataclass(frozen=True)
 class Request:
     key: str
     t: float
+    service: str
+    provider: str
+    client: str
     source: str
     consumer: str
     thread: str | None
@@ -189,10 +230,21 @@ class Request:
     outcome: str
     version: str | None
     usage: Usage | None
+    reasoning: int | None
     detail: dict[str, Json]
 
 
-def bridge_request(record: dict[str, Json], t: float) -> Request:
+def _bridge_fallback_client(source: str) -> str:
+    if source in ("amp", "derived"):
+        return "amp"
+    if source == "opencode":
+        return "agents"
+    return "unattributed"
+
+
+def bridge_request(
+    record: dict[str, Json], t: float, clients: dict[str, ClientMeta]
+) -> Request:
     kind = record.get("requestKind")
     source = "unlabelled" if kind is None else REQUEST_KINDS[text_value(kind)]
     thread = optional_text(record.get("threadId"))
@@ -202,6 +254,11 @@ def bridge_request(record: dict[str, Json], t: float) -> Request:
     reason = optional_text(record.get("reason"))
     if reason is not None and reason not in REASONS:
         raise ValueError(f"unclassified bridge reason {reason}")
+    key_hash = optional_text(record.get("clientKeyHash")) or optional_text(
+        record.get("client_key_hash")
+    )
+    meta = clients.get(key_hash.lower()) if key_hash is not None else None
+    client = meta.id if meta is not None else _bridge_fallback_client(source)
     created: dict[str, Json] = {}
     for execution in cast(list[Json], record.get("executions") or []):
         if object_value(execution).get("event") == "query_created":
@@ -224,6 +281,9 @@ def bridge_request(record: dict[str, Json], t: float) -> Request:
     return Request(
         key=text_value(record.get("requestId")),
         t=t,
+        service="doppelclaude",
+        provider="claude",
+        client=client,
         source=source,
         # Requests without a thread, such as anonymous and one-shot calls, pool by kind.
         consumer=thread or optional_text(kind) or source,
@@ -233,33 +293,54 @@ def bridge_request(record: dict[str, Json], t: float) -> Request:
         outcome=text_value(record.get("outcome")),
         version=optional_text(record.get("version")),
         usage=usage_value(record.get("usage")),
+        reasoning=0 if record.get("usage") is not None else None,
         detail={key: value for key, value in detail.items() if value not in (None, [])},
     )
 
 
 def proxy_request(
-    record: dict[str, Json], t: float, inbox_zero: frozenset[str]
+    record: dict[str, Json],
+    t: float,
+    inbox_zero: frozenset[str],
+    clients: dict[str, ClientMeta],
 ) -> Request:
-    source = (
-        "inbox_zero" if record.get("client_key_hash") in inbox_zero else "cpa_shared"
+    key_hash = optional_text(record.get("client_key_hash"))
+    key_hash_lc = key_hash.lower() if key_hash is not None else None
+    source = "inbox_zero" if key_hash_lc in inbox_zero else "cpa_shared"
+    meta = clients.get(key_hash_lc) if key_hash_lc is not None else None
+    client = (
+        meta.id
+        if meta is not None
+        else ("inbox_zero" if source == "inbox_zero" else "unattributed")
     )
+    provider = optional_text(record.get("provider")) or "unknown"
+    session_id = optional_text(record.get("session_id"))
+    raw_reasoning = record.get("reasoning_tokens")
+    reasoning = None if raw_reasoning is None else count_value(raw_reasoning)
     detail: dict[str, Json] = {
         "latency_ms": record.get("latency_ms"),
         "ttft_ms": record.get("ttft_ms"),
         "status": record.get("http_status"),
         "accounting": record.get("accounting_quality"),
+        "provider": provider,
+        "service_tier": record.get("service_tier"),
+        "reasoning_effort": record.get("reasoning_effort"),
     }
     return Request(
         key=text_value(record.get("event_id")),
         t=t,
+        service="cli-proxy-api",
+        provider=provider,
+        client=client,
         source=source,
         consumer=source,
-        thread=None,
+        thread=session_id,
         model=optional_text(record.get("model")) or "unknown",
         cause=None,
         outcome=text_value(record.get("outcome")),
         version=None,
         usage=usage_value(record.get("usage")),
+        reasoning=reasoning,
         detail={key: value for key, value in detail.items() if value is not None},
     )
 
@@ -267,10 +348,54 @@ def proxy_request(
 type Entry = tuple[int, str, dict[str, Json]]
 
 
+def load_clients(
+    path: Path | None, inbox_zero: frozenset[str]
+) -> dict[str, ClientMeta]:
+    clients: dict[str, ClientMeta] = {
+        key_hash: ClientMeta("inbox_zero", DEFAULT_CLIENT_LABELS["inbox_zero"])
+        for key_hash in inbox_zero
+    }
+    if path is None or not path.exists():
+        return clients
+    raw = object_value(cast(Json, json.loads(path.read_text(encoding="utf-8"))))
+    for key_hash, entry in raw.items():
+        if not key_hash:
+            continue
+        if isinstance(entry, str):
+            client_id = entry
+            label = DEFAULT_CLIENT_LABELS.get(client_id, client_id)
+        elif isinstance(entry, dict):
+            entry_obj = object_value(entry)
+            client_id = text_value(entry_obj.get("id"))
+            raw_label = entry_obj.get("label")
+            label = (
+                text_value(raw_label)
+                if raw_label is not None
+                else DEFAULT_CLIENT_LABELS.get(client_id, client_id)
+            )
+        else:
+            raise ValueError(f"invalid client entry for {key_hash}")
+        clients[key_hash.lower()] = ClientMeta(client_id, label)
+    return clients
+
+
+def client_label_map(clients: dict[str, ClientMeta]) -> dict[str, str]:
+    labels = dict(DEFAULT_CLIENT_LABELS)
+    for meta in clients.values():
+        labels[meta.id] = meta.label
+    return labels
+
+
 class Index:
     """Single writer: inserts records, annotates thread chains, and rebuilds touched days."""
 
-    def __init__(self, path: Path, zone: ZoneInfo, inbox_zero: frozenset[str]) -> None:
+    def __init__(
+        self,
+        path: Path,
+        zone: ZoneInfo,
+        inbox_zero: frozenset[str],
+        clients: dict[str, ClientMeta] | None = None,
+    ) -> None:
         self.db = connect(path)
         self.db.execute(META)
         if self.meta("schema") != SCHEMA_VERSION:
@@ -284,6 +409,7 @@ class Index:
         self.db.executescript(SCHEMA)
         self.zone = zone
         self.inbox_zero = inbox_zero
+        self.clients = dict(clients or {})
 
     def meta(self, key: str) -> int | None:
         row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
@@ -303,9 +429,9 @@ class Index:
                 t = ts / 1e9
                 event = record.get("event")
                 if service == "doppelclaude" and event == "request_complete":
-                    request = bridge_request(record, t)
+                    request = bridge_request(record, t, self.clients)
                 elif service == "cli-proxy-api" and event == "usage":
-                    request = proxy_request(record, t, self.inbox_zero)
+                    request = proxy_request(record, t, self.inbox_zero, self.clients)
                 elif service == "doppelclaude" and event == "runtime_close":
                     # Anonymous runtimes close without a thread; they have no chain to annotate.
                     thread = optional_text(record.get("threadId"))
@@ -341,12 +467,13 @@ class Index:
                     continue
                 if self.insert(request):
                     days.add(local_day(t, self.zone))
-                    if request.thread is not None:
+                    if request.service == "doppelclaude" and request.thread is not None:
                         touched[request.thread] = min(touched.get(request.thread, t), t)
             if restarted is not None:
                 since = restarted
                 for (thread,) in self.db.execute(
-                    "SELECT DISTINCT thread FROM request WHERE thread IS NOT NULL AND t >= ?",
+                    "SELECT DISTINCT thread FROM request"
+                    " WHERE service = 'doppelclaude' AND thread IS NOT NULL AND t >= ?",
                     (since,),
                 ).fetchall():
                     touched[thread] = min(touched.get(thread, since), since)
@@ -370,12 +497,15 @@ class Index:
         return bool(
             self.db.execute(
                 "INSERT OR IGNORE INTO request VALUES"
-                " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
+                " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
                 (
                     request.key,
                     request.t,
                     local_day(request.t, self.zone),
                     int(request.t // 3600) * 3600,
+                    request.service,
+                    request.provider,
+                    request.client,
                     request.source,
                     request.consumer,
                     request.thread,
@@ -384,6 +514,7 @@ class Index:
                     request.outcome,
                     request.version,
                     *usage,
+                    request.reasoning,
                     json.dumps(request.detail, separators=(",", ":")),
                 ),
             ).rowcount
@@ -393,7 +524,7 @@ class Index:
         """Recompute idle gap, coldness, and runtime closure from `since` onward."""
         seed = self.db.execute(
             "SELECT t, cache_read + cache_creation FROM request"
-            " WHERE thread = ? AND t < ? AND input IS NOT NULL"
+            " WHERE service = 'doppelclaude' AND thread = ? AND t < ? AND input IS NOT NULL"
             " ORDER BY t DESC, key DESC LIMIT 1",
             (thread, since),
         ).fetchone()
@@ -410,7 +541,7 @@ class Index:
         days: set[str] = set()
         rows = self.db.execute(
             "SELECT key, t, day, cache_read, cache_creation FROM request"
-            " WHERE thread = ? AND t >= ? ORDER BY t, key",
+            " WHERE service = 'doppelclaude' AND thread = ? AND t >= ? ORDER BY t, key",
             (thread, since),
         ).fetchall()
         for key, t, day, read, write in rows:
@@ -438,19 +569,23 @@ class Index:
             marks = ",".join("?" * len(chunk))
             self.db.execute(f"DELETE FROM day_rollup WHERE day IN ({marks})", chunk)
             self.db.execute(
-                "INSERT INTO day_rollup SELECT day, source, consumer, model, cause, version,"
-                " count(*), count(*) - count(input), sum(outcome != 'success'),"
-                " total(input), total(cache_read), total(cache_creation), total(output),"
-                f" total(cold) FROM request WHERE day IN ({marks})"
-                " GROUP BY day, source, consumer, model, cause, version",
+                "INSERT INTO day_rollup SELECT day, service, provider, client, source, consumer,"
+                " model, cause, version, count(*), count(*) - count(input),"
+                " sum(outcome != 'success'), COALESCE(sum(input), 0),"
+                " COALESCE(sum(cache_read), 0), COALESCE(sum(cache_creation), 0),"
+                " COALESCE(sum(output), 0), COALESCE(sum(reasoning), 0),"
+                f" COALESCE(sum(cold), 0) FROM request WHERE day IN ({marks})"
+                " GROUP BY day, service, provider, client, source, consumer, model, cause, version",
                 chunk,
             )
             self.db.execute(f"DELETE FROM hour_rollup WHERE day IN ({marks})", chunk)
             self.db.execute(
-                "INSERT INTO hour_rollup SELECT hour, day, source, model,"
-                " count(*), count(*) - count(input),"
-                " total(input), total(cache_read), total(cache_creation)"
-                f" FROM request WHERE day IN ({marks}) GROUP BY hour, day, source, model",
+                "INSERT INTO hour_rollup SELECT hour, day, service, provider, client, source,"
+                " model, count(*), count(*) - count(input), sum(outcome != 'success'),"
+                " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+                " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+                f" COALESCE(sum(reasoning), 0) FROM request WHERE day IN ({marks})"
+                " GROUP BY hour, day, service, provider, client, source, model",
                 chunk,
             )
 
@@ -466,9 +601,17 @@ def connect(path: Path) -> sqlite3.Connection:
 class Views:
     """Read side: every query reads rollups, except per-request drill-down and gaps."""
 
-    def __init__(self, path: Path, zone: ZoneInfo) -> None:
+    def __init__(
+        self,
+        path: Path,
+        zone: ZoneInfo,
+        client_labels: dict[str, str] | None = None,
+    ) -> None:
         self.db = connect(path)
         self.zone = zone
+        self.client_labels = dict(DEFAULT_CLIENT_LABELS)
+        if client_labels:
+            self.client_labels.update(client_labels)
 
     def close(self) -> None:
         self.db.close()
@@ -623,14 +766,14 @@ class Views:
     ) -> dict[str, Json]:
         """Whole days or one bridge release, with its days and time span for the page."""
         if isinstance(window, Days):
-            end = date.fromisoformat(window.last) + timedelta(days=1)
+            end_day = date.fromisoformat(window.last) + timedelta(days=1)
             return {
                 "id": f"{window.first}..{window.last}",
                 "version": None,
                 "days": [window.first, window.last],
                 "span": [
                     self.midnight(date.fromisoformat(window.first)),
-                    self.midnight(end),
+                    self.midnight(end_day),
                 ],
             }
         start, end = releases[window.version]
@@ -663,14 +806,55 @@ class Views:
         return int(datetime(day.year, day.month, day.day, tzinfo=self.zone).timestamp())
 
     def conversation(
-        self, consumer: str, through: str, models: list[str] | None
+        self,
+        consumer: str,
+        through: str | None,
+        models: list[str] | None,
+        by: str | None = None,
+        service: str | None = None,
+        provider: str | None = None,
+        client: str | None = None,
+        start: float | None = None,
+        end: float | None = None,
     ) -> Json:
         where, args = model_filter(models)
+        clauses: list[str] = []
+        params: list[object] = []
+        if by == "thread":
+            clauses.append("thread = ?")
+            params.append(consumer)
+        elif by == "pool":
+            clauses.append("thread IS NULL AND consumer = ?")
+            params.append(consumer)
+        elif by == "consumer":
+            clauses.append("consumer = ?")
+            params.append(consumer)
+        else:
+            clauses.append("(thread = ? OR consumer = ?)")
+            params.extend((consumer, consumer))
+        if through:
+            clauses.append("day <= ?")
+            params.append(through)
+        if service:
+            clauses.append("service = ?")
+            params.append(service)
+        if provider:
+            clauses.append("provider = ?")
+            params.append(provider)
+        if client:
+            clauses.append("client = ?")
+            params.append(client)
+        if start is not None:
+            clauses.append("t >= ?")
+            params.append(start)
+        if end is not None:
+            clauses.append("t < ?")
+            params.append(end)
         found = self.db.execute(
             "SELECT t, cause, outcome, input, cache_read, cache_creation, output, cold, gap,"
-            f" closed_by, model, detail FROM request WHERE consumer = ? AND day <= ?{where}"
+            f" closed_by, model, detail FROM request WHERE {' AND '.join(clauses)}{where}"
             " ORDER BY t DESC, key DESC LIMIT ?",
-            (consumer, through, *args, CONVERSATION_LIMIT),
+            (*params, *args, CONVERSATION_LIMIT),
         ).fetchall()
         title = self.db.execute(
             "SELECT title FROM title WHERE id = ?", (consumer,)
@@ -712,9 +896,621 @@ class Views:
                 titles.items(),
             )
 
+    def add_quotas(self, value: Json) -> None:
+        body = object_value(value)
+        raw_snapshots = body.get("snapshots")
+        if not isinstance(raw_snapshots, list) or not raw_snapshots:
+            raise ValueError("expected nonempty snapshots list")
+        rows_to_write: list[tuple[str, float, str, str]] = []
+        for entry in raw_snapshots:
+            snap = object_value(entry)
+            provider = text_value(snap.get("provider"))
+            if provider not in ("claude", "codex"):
+                raise ValueError(f"unknown quota provider {provider!r}")
+            ts = snap.get("t")
+            if isinstance(ts, bool) or not isinstance(ts, int | float) or ts <= 0:
+                raise ValueError("quota snapshot requires positive epoch timestamp t")
+            status = text_value(snap.get("status"))
+            rows_to_write.append(
+                (provider, float(ts), status, json.dumps(snap, separators=(",", ":")))
+            )
+        cutoff = time.time() - 90 * 86400
+        with self.db:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO quota_snapshot (provider, t, status, payload)"
+                " VALUES (?, ?, ?, ?)",
+                rows_to_write,
+            )
+            self.db.execute("DELETE FROM quota_snapshot WHERE t < ?", (cutoff,))
+
     def delete_note(self, note: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM note WHERE id = ?", (note,))
+
+    def _client_label(self, client_id: str) -> str:
+        return self.client_labels.get(client_id, client_id)
+
+    def _parse_usage_window(
+        self, window_param: str | None, now: float
+    ) -> tuple[str, tuple[float, float] | None]:
+        if not window_param or window_param == "weekly":
+            return "weekly", None
+        if window_param == "24h":
+            return "24h", (now - 86400, now)
+        if window_param == "7d":
+            return "7d", (now - 7 * 86400, now)
+        if window_param == "30d":
+            return "30d", (now - 30 * 86400, now)
+        if ".." in window_param:
+            low, high = window_param.split("..", 1)
+            start_day = date.fromisoformat(low)
+            end_day = date.fromisoformat(high)
+            if start_day > end_day:
+                raise ValueError("window must run forward")
+            return window_param, (
+                float(self.midnight(start_day)),
+                float(self.midnight(end_day + timedelta(days=1))),
+            )
+        raise ValueError(f"unsupported window {window_param!r}")
+
+    def _latest_quota(
+        self, provider: str
+    ) -> tuple[dict[str, Json] | None, dict[str, Json] | None]:
+        latest_row = self.db.execute(
+            "SELECT status, payload FROM quota_snapshot WHERE provider = ?"
+            " ORDER BY t DESC LIMIT 1",
+            (provider,),
+        ).fetchone()
+        if latest_row is None:
+            return None, None
+        latest = object_value(cast(Json, json.loads(latest_row[1])))
+        if latest_row[0] == "ok":
+            return latest, latest
+        ok_row = self.db.execute(
+            "SELECT payload FROM quota_snapshot WHERE provider = ? AND status = 'ok'"
+            " ORDER BY t DESC LIMIT 1",
+            (provider,),
+        ).fetchone()
+        last_ok = (
+            None if ok_row is None else object_value(cast(Json, json.loads(ok_row[0])))
+        )
+        return latest, last_ok
+
+    def _quota_history(
+        self, provider: str, start: float, end: float
+    ) -> list[list[float | None]]:
+        raw_rows = self.db.execute(
+            "SELECT t, payload FROM quota_snapshot"
+            " WHERE provider = ? AND status = 'ok' AND t >= ? AND t <= ?"
+            " ORDER BY t",
+            (provider, start, end),
+        ).fetchall()
+        points: list[list[float | None]] = []
+        for ts, raw_payload in raw_rows:
+            snap = object_value(cast(Json, json.loads(raw_payload)))
+            weekly = snap.get("weekly")
+            session = snap.get("session")
+            w_pct = (
+                cast(float | None, weekly.get("used_percent"))
+                if isinstance(weekly, dict)
+                else None
+            )
+            s_pct = (
+                cast(float | None, session.get("used_percent"))
+                if isinstance(session, dict)
+                else None
+            )
+            if w_pct is not None or s_pct is not None:
+                points.append([float(ts), w_pct, s_pct])
+        if len(points) > 400:
+            step = max(1, len(points) // 400)
+            sampled = points[::step]
+            if sampled[-1] != points[-1]:
+                sampled.append(points[-1])
+            points = sampled
+        return points
+
+    @staticmethod
+    def _token_stats(row: tuple[object, ...]) -> dict[str, Json]:
+        n, unknown, errors, inp, read, write, out, reasoning = (
+            int(cast(int | float, val or 0)) for val in row
+        )
+        total = inp + read + write + out
+        non_cached = inp + write + out
+        return {
+            "n": n,
+            "unknown": unknown,
+            "errors": errors,
+            "input": inp,
+            "cache_read": read,
+            "cache_creation": write,
+            "output": out,
+            "reasoning": reasoning,
+            "total_tokens": total,
+            "non_cached_tokens": non_cached,
+        }
+
+    @staticmethod
+    def _filter_where(
+        start: float,
+        end: float,
+        provider: str | None = None,
+        client: str | None = None,
+        model: str | None = None,
+        service: str | None = None,
+        provider_windows: dict[str, tuple[float, float]] | None = None,
+    ) -> tuple[str, list[object]]:
+        clauses: list[str] = []
+        params: list[object] = []
+        if provider_windows and not provider:
+            branches: list[str] = []
+            for prov, (p_start, p_end) in provider_windows.items():
+                branches.append("(provider = ? AND t >= ? AND t < ?)")
+                params.extend((prov, p_start, p_end))
+            known = ",".join("?" * len(provider_windows))
+            branches.append(f"(provider NOT IN ({known}) AND t >= ? AND t < ?)")
+            params.extend(provider_windows.keys())
+            params.extend((start, end))
+            clauses.append(f"({' OR '.join(branches)})")
+        else:
+            clauses.extend(("t >= ?", "t < ?"))
+            params.extend((start, end))
+        if provider:
+            clauses.append("provider = ?")
+            params.append(provider)
+        if client:
+            clauses.append("client = ?")
+            params.append(client)
+        if model:
+            clauses.append("model = ?")
+            params.append(model)
+        if service:
+            clauses.append("service = ?")
+            params.append(service)
+        return " AND ".join(clauses), params
+
+    def _query_breakdown(
+        self,
+        column: str,
+        start: float,
+        end: float,
+        provider: str | None = None,
+        client: str | None = None,
+        model: str | None = None,
+        service: str | None = None,
+        provider_windows: dict[str, tuple[float, float]] | None = None,
+    ) -> list[dict[str, Json]]:
+        where, params = self._filter_where(
+            start,
+            end,
+            provider=provider,
+            client=client,
+            model=model,
+            service=service,
+            provider_windows=provider_windows,
+        )
+        agg = self.db.execute(
+            f"SELECT {column}, count(*), count(*) - count(input), sum(outcome != 'success'),"
+            " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+            f" COALESCE(sum(reasoning), 0) FROM request WHERE {where}"
+            f" GROUP BY {column}",
+            params,
+        ).fetchall()
+        items: list[dict[str, Json]] = []
+        grand_total = 0
+        grand_non_cached = 0
+        for key, *counts in agg:
+            stats = self._token_stats(tuple(counts))
+            stats[column] = cast(Json, key)
+            if column == "client":
+                stats["label"] = self._client_label(str(key))
+            grand_total += cast(int, stats["total_tokens"])
+            grand_non_cached += cast(int, stats["non_cached_tokens"])
+            items.append(stats)
+        for item in items:
+            item["share_total"] = (
+                round(cast(int, item["total_tokens"]) / grand_total, 4)
+                if grand_total > 0
+                else 0.0
+            )
+            item["share_non_cached"] = (
+                round(cast(int, item["non_cached_tokens"]) / grand_non_cached, 4)
+                if grand_non_cached > 0
+                else 0.0
+            )
+        items.sort(
+            key=lambda entry: (
+                -cast(int, entry["non_cached_tokens"]),
+                -cast(int, entry["total_tokens"]),
+                str(entry[column]),
+            )
+        )
+        return items
+
+    def _query_totals(
+        self,
+        start: float,
+        end: float,
+        provider: str | None = None,
+        client: str | None = None,
+        model: str | None = None,
+        service: str | None = None,
+        provider_windows: dict[str, tuple[float, float]] | None = None,
+    ) -> dict[str, Json]:
+        where, params = self._filter_where(
+            start,
+            end,
+            provider=provider,
+            client=client,
+            model=model,
+            service=service,
+            provider_windows=provider_windows,
+        )
+        row = self.db.execute(
+            "SELECT count(*), count(*) - count(input), sum(outcome != 'success'),"
+            " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+            f" COALESCE(sum(reasoning), 0) FROM request WHERE {where}",
+            params,
+        ).fetchone()
+        return self._token_stats(tuple(row))
+
+    def _query_timeline(
+        self,
+        start: float,
+        end: float,
+        provider: str | None = None,
+        client: str | None = None,
+        model: str | None = None,
+        service: str | None = None,
+        provider_windows: dict[str, tuple[float, float]] | None = None,
+    ) -> dict[str, Json]:
+        span = max(0.0, end - start)
+        use_day = span > 10 * 86400
+        where, params = self._filter_where(
+            start,
+            end,
+            provider=provider,
+            client=client,
+            model=model,
+            service=service,
+            provider_windows=provider_windows,
+        )
+        bucket_col = "day" if use_day else "hour"
+        raw_rows = self.db.execute(
+            f"SELECT {bucket_col}, client, count(*),"
+            " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+            f" COALESCE(sum(reasoning), 0) FROM request WHERE {where}"
+            f" GROUP BY {bucket_col}, client ORDER BY {bucket_col}",
+            params,
+        ).fetchall()
+        buckets: dict[int, dict[str, dict[str, int]]] = {}
+        for raw_bucket, cli, n, inp, read, write, out, reasoning in raw_rows:
+            ts = (
+                self.midnight(date.fromisoformat(str(raw_bucket)))
+                if use_day
+                else int(raw_bucket)
+            )
+            entry = buckets.setdefault(ts, {})
+            entry[str(cli)] = {
+                "n": int(n),
+                "input": int(inp),
+                "cache_read": int(read),
+                "cache_creation": int(write),
+                "output": int(out),
+                "reasoning": int(reasoning),
+                "total": int(inp + read + write + out),
+                "non_cached": int(inp + write + out),
+            }
+        step = 86400 if use_day else 3600
+        points: list[dict[str, Json]] = []
+        for ts in sorted(buckets):
+            by_client = buckets[ts]
+            points.append(
+                {
+                    "t": ts,
+                    "clients": {
+                        cli: vals["non_cached"] for cli, vals in by_client.items()
+                    },
+                    "clients_total": {
+                        cli: vals["total"] for cli, vals in by_client.items()
+                    },
+                    "n": sum(vals["n"] for vals in by_client.values()),
+                    "non_cached": sum(
+                        vals["non_cached"] for vals in by_client.values()
+                    ),
+                    "total": sum(vals["total"] for vals in by_client.values()),
+                }
+            )
+        return {
+            "unit": "day" if use_day else "hour",
+            "step": step,
+            "points": cast(Json, points),
+        }
+
+    def _query_sessions(
+        self,
+        start: float,
+        end: float,
+        provider: str | None = None,
+        client: str | None = None,
+        model: str | None = None,
+        service: str | None = None,
+        provider_windows: dict[str, tuple[float, float]] | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Json]]:
+        where, params = self._filter_where(
+            start,
+            end,
+            provider=provider,
+            client=client,
+            model=model,
+            service=service,
+            provider_windows=provider_windows,
+        )
+        found = self.db.execute(
+            "SELECT COALESCE(thread, consumer) AS sid, thread IS NOT NULL AS has_thread,"
+            " service, provider, client, max(model), count(*), sum(outcome != 'success'),"
+            " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
+            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
+            " COALESCE(sum(reasoning), 0), min(t), max(t)"
+            f" FROM request WHERE {where}"
+            " GROUP BY sid, has_thread, service, provider, client"
+            " ORDER BY (COALESCE(sum(input), 0) + COALESCE(sum(cache_creation), 0)"
+            " + COALESCE(sum(output), 0)) DESC, max(t) DESC LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+        ids = [str(row[0]) for row in found]
+        titles: dict[str, str] = {}
+        if ids:
+            titles = dict(
+                self.db.execute(
+                    f"SELECT id, title FROM title WHERE id IN ({','.join('?' * len(ids))})",
+                    ids,
+                ).fetchall()
+            )
+        sessions: list[dict[str, Json]] = []
+        for (
+            sid,
+            has_thread,
+            srv,
+            prov,
+            cli,
+            top_model,
+            n,
+            errors,
+            inp,
+            read,
+            write,
+            out,
+            reasoning,
+            first_t,
+            last_t,
+        ) in found:
+            kind = (
+                "thread"
+                if srv == "doppelclaude" and has_thread
+                else ("session" if srv == "cli-proxy-api" and has_thread else "pool")
+            )
+            sessions.append(
+                {
+                    "id": str(sid),
+                    "lookup": "thread" if has_thread else "pool",
+                    "kind": kind,
+                    "title": titles.get(str(sid)),
+                    "service": str(srv),
+                    "provider": str(prov),
+                    "client": str(cli),
+                    "client_label": self._client_label(str(cli)),
+                    "model": str(top_model),
+                    "n": int(n),
+                    "errors": int(errors or 0),
+                    "input": int(inp),
+                    "cache_read": int(read),
+                    "cache_creation": int(write),
+                    "output": int(out),
+                    "reasoning": int(reasoning),
+                    "total_tokens": int(inp + read + write + out),
+                    "non_cached_tokens": int(inp + write + out),
+                    "first_t": float(first_t),
+                    "last_t": float(last_t),
+                }
+            )
+        return sessions
+
+    def usage(
+        self,
+        window_param: str | None = None,
+        provider_filter: str | None = None,
+        client_filter: str | None = None,
+        model_filter_val: str | None = None,
+        service_filter: str | None = None,
+    ) -> Json:
+        self.db.execute("BEGIN")
+        now = time.time()
+        window_id, explicit_bounds = self._parse_usage_window(window_param, now)
+        providers_out: dict[str, Json] = {}
+        provider_windows: dict[str, tuple[float, float]] = {}
+        for prov in ("claude", "codex"):
+            latest, last_ok = self._latest_quota(prov)
+            quota_weekly = (
+                cast(dict[str, Json], last_ok["weekly"])
+                if last_ok and isinstance(last_ok.get("weekly"), dict)
+                else None
+            )
+            if explicit_bounds is not None:
+                p_start, p_end = explicit_bounds
+                win_source = "preset"
+            elif (
+                quota_weekly is not None
+                and isinstance(quota_weekly.get("window_started_at"), int | float)
+                and isinstance(quota_weekly.get("resets_at"), int | float)
+                and float(cast(int | float, quota_weekly["resets_at"])) > now
+            ):
+                p_start = float(cast(int | float, quota_weekly["window_started_at"]))
+                p_end = float(cast(int | float, quota_weekly["resets_at"]))
+                win_source = "quota"
+            else:
+                p_start, p_end = now - 7 * 86400, now
+                win_source = "fallback"
+            provider_windows[prov] = (p_start, p_end)
+            providers_out[prov] = {
+                "quota": latest,
+                "last_ok": last_ok,
+                "window": {"start": p_start, "end": p_end, "source": win_source},
+                "totals": self._query_totals(p_start, p_end, provider=prov),
+                "by_client": cast(
+                    Json, self._query_breakdown("client", p_start, p_end, provider=prov)
+                ),
+                "by_model": cast(
+                    Json, self._query_breakdown("model", p_start, p_end, provider=prov)
+                ),
+                "by_service": cast(
+                    Json,
+                    self._query_breakdown("service", p_start, p_end, provider=prov),
+                ),
+                "quota_history": cast(Json, self._quota_history(prov, p_start, p_end)),
+                "timeline": self._query_timeline(p_start, p_end, provider=prov),
+            }
+
+        active_provider_windows: dict[str, tuple[float, float]] | None = None
+        if explicit_bounds is not None:
+            c_start, c_end = explicit_bounds
+        elif provider_filter in provider_windows:
+            c_start, c_end = provider_windows[provider_filter]
+        else:
+            active_provider_windows = provider_windows
+            c_start = min(bounds[0] for bounds in provider_windows.values())
+            c_end = max(bounds[1] for bounds in provider_windows.values())
+
+        seen_clients = {
+            str(row[0])
+            for row in self.db.execute("SELECT DISTINCT client FROM request").fetchall()
+        }
+        ordered_ids: list[str] = [
+            cid
+            for cid in CLIENT_ORDER
+            if cid in self.client_labels or cid in seen_clients
+        ]
+        for cid in sorted(seen_clients | set(self.client_labels)):
+            if cid not in ordered_ids:
+                ordered_ids.append(cid)
+
+        cursor_ns = self.db.execute(
+            "SELECT value FROM meta WHERE key = 'cursor'"
+        ).fetchone()
+        last_req = self.db.execute("SELECT max(t), count(*) FROM request").fetchone()
+        cov_count = self.db.execute("SELECT count(*) FROM coverage").fetchone()[0]
+
+        return {
+            "now": now,
+            "tz": self.zone.key,
+            "window": window_id,
+            "filters": {
+                "provider": provider_filter,
+                "client": client_filter,
+                "model": model_filter_val,
+                "service": service_filter,
+            },
+            "clients": [
+                {"id": cid, "label": self._client_label(cid)} for cid in ordered_ids
+            ],
+            "providers": providers_out,
+            "combined": {
+                "window": {"start": c_start, "end": c_end},
+                "totals": self._query_totals(
+                    c_start,
+                    c_end,
+                    provider=provider_filter,
+                    client=client_filter,
+                    model=model_filter_val,
+                    service=service_filter,
+                    provider_windows=active_provider_windows,
+                ),
+                "by_client": cast(
+                    Json,
+                    self._query_breakdown(
+                        "client",
+                        c_start,
+                        c_end,
+                        provider=provider_filter,
+                        client=client_filter,
+                        model=model_filter_val,
+                        service=service_filter,
+                        provider_windows=active_provider_windows,
+                    ),
+                ),
+                "by_provider": cast(
+                    Json,
+                    self._query_breakdown(
+                        "provider",
+                        c_start,
+                        c_end,
+                        provider=provider_filter,
+                        client=client_filter,
+                        model=model_filter_val,
+                        service=service_filter,
+                        provider_windows=active_provider_windows,
+                    ),
+                ),
+                "by_service": cast(
+                    Json,
+                    self._query_breakdown(
+                        "service",
+                        c_start,
+                        c_end,
+                        provider=provider_filter,
+                        client=client_filter,
+                        model=model_filter_val,
+                        service=service_filter,
+                        provider_windows=active_provider_windows,
+                    ),
+                ),
+                "by_model": cast(
+                    Json,
+                    self._query_breakdown(
+                        "model",
+                        c_start,
+                        c_end,
+                        provider=provider_filter,
+                        client=client_filter,
+                        model=model_filter_val,
+                        service=service_filter,
+                        provider_windows=active_provider_windows,
+                    ),
+                ),
+                "timeline": self._query_timeline(
+                    c_start,
+                    c_end,
+                    provider=provider_filter,
+                    client=client_filter,
+                    model=model_filter_val,
+                    service=service_filter,
+                    provider_windows=active_provider_windows,
+                ),
+            },
+            "sessions": cast(
+                Json,
+                self._query_sessions(
+                    c_start,
+                    c_end,
+                    provider=provider_filter,
+                    client=client_filter,
+                    model=model_filter_val,
+                    service=service_filter,
+                    provider_windows=active_provider_windows,
+                ),
+            ),
+            "health": {
+                "schema_version": SCHEMA_VERSION,
+                "cursor_t": None if cursor_ns is None else cursor_ns[0] / 1e9,
+                "last_request_t": last_req[0],
+                "total_requests": int(last_req[1] or 0),
+                "coverage_gaps": int(cov_count or 0),
+            },
+        }
 
 
 def rows(cursor: sqlite3.Cursor) -> Json:
@@ -747,14 +1543,18 @@ def parse_window(value: str | None) -> Window | None:
     return Days(low, high)
 
 
+MIN_LOKI_SPAN_NS = 5 * 60 * 10**9
+
+
 class Loki:
     def __init__(self, url: str) -> None:
         self.url = url.rstrip("/")
 
     def read(self, start: int, end: int) -> Iterator[list[Entry]]:
-        """Yield time-ordered pages; a page may repeat entries at its first timestamp."""
+        """Yield time-ordered pages; shrinks the span if Loki rejects a dense window."""
+        span_ns = LOKI_SPAN_NS
         while start < end:
-            stop = min(end, start + LOKI_SPAN_NS)
+            stop = min(end, start + span_ns)
             query = urlencode(
                 {
                     "query": LOKI_QUERY,
@@ -764,10 +1564,28 @@ class Loki:
                     "direction": "forward",
                 }
             )
-            with urlopen(
-                f"{self.url}/loki/api/v1/query_range?{query}", timeout=60
-            ) as response:
-                payload = object_value(cast(Json, json.load(response)))
+            try:
+                with urlopen(
+                    f"{self.url}/loki/api/v1/query_range?{query}", timeout=60
+                ) as response:
+                    payload = object_value(cast(Json, json.load(response)))
+            except (HTTPError, OSError, http.client.HTTPException) as error:
+                if (
+                    isinstance(error, HTTPError)
+                    and error.code < 500
+                    and error.code != 413
+                ):
+                    raise
+                if span_ns > MIN_LOKI_SPAN_NS:
+                    span_ns = max(MIN_LOKI_SPAN_NS, span_ns // 2)
+                    print(
+                        f"usage-index: Loki error ({error!r}); shrinking span to"
+                        f" {span_ns // 10**9}s",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+                    continue
+                raise
             streams = cast(
                 list[dict[str, Json]], object_value(payload["data"])["result"]
             )
@@ -786,8 +1604,15 @@ class Loki:
             yield entries
             if len(entries) < LOKI_LIMIT:
                 start = stop
+                if span_ns < LOKI_SPAN_NS:
+                    span_ns = min(LOKI_SPAN_NS, span_ns * 2)
             elif entries[-1][0] == start:
-                raise RuntimeError("a full Loki page shares one timestamp")
+                print(
+                    f"usage-index: full Loki page shares timestamp {start}; advancing by 1ns",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                start = entries[-1][0] + 1
             else:
                 start = entries[-1][0]
 
@@ -839,11 +1664,13 @@ class Server(ThreadingHTTPServer):
         database: Path,
         pages: dict[str, Path],
         zone: ZoneInfo,
+        client_labels: dict[str, str],
     ) -> None:
         super().__init__(address, Handler)
         self.database = database
         self.pages = pages
         self.zone = zone
+        self.client_labels = client_labels
 
 
 type Action = Callable[[Views], Json | None]
@@ -866,6 +1693,7 @@ class Handler(BaseHTTPRequestHandler):
         actions = {
             "/api/notes": (4096, Views.add_note),
             "/api/titles": (TITLE_LIMIT, Views.add_titles),
+            "/api/quotas": (QUOTA_LIMIT, Views.add_quotas),
         }
         path = urlsplit(self.path).path
         if path not in actions:
@@ -874,7 +1702,11 @@ class Handler(BaseHTTPRequestHandler):
         limit, action = actions[path]
         length = int(self.headers.get("Content-Length", "0"))
         # Requiring JSON forces a CORS preflight, so other sites cannot post.
-        if self.headers.get("Content-Type") != "application/json" or length > limit:
+        if (
+            self.headers.get_content_type() != "application/json"
+            or length <= 0
+            or length > limit
+        ):
             self.send(400, "text/plain", f"send JSON under {limit} bytes".encode())
             return
         body = self.rfile.read(length)
@@ -900,15 +1732,37 @@ class Handler(BaseHTTPRequestHandler):
                     parse_window(query.get("a")), parse_window(query.get("b")), models
                 )
             )
-        elif path == "/api/conversation":
+        elif path == "/api/usage":
             self.with_views(
-                lambda views: views.conversation(query["id"], query["through"], models)
+                lambda views: views.usage(
+                    window_param=query.get("window"),
+                    provider_filter=query.get("provider"),
+                    client_filter=query.get("client"),
+                    model_filter_val=query.get("model"),
+                    service_filter=query.get("service"),
+                )
+            )
+        elif path == "/api/conversation":
+            start = float(query["start"]) if "start" in query else None
+            end = float(query["end"]) if "end" in query else None
+            self.with_views(
+                lambda views: views.conversation(
+                    query["id"],
+                    query.get("through"),
+                    models,
+                    by=query.get("by"),
+                    service=query.get("service"),
+                    provider=query.get("provider"),
+                    client=query.get("client"),
+                    start=start,
+                    end=end,
+                )
             )
         else:
             self.send(404, "text/plain", b"not found")
 
     def with_views(self, action: Action) -> None:
-        views = Views(self.app().database, self.app().zone)
+        views = Views(self.app().database, self.app().zone, self.app().client_labels)
         try:
             result = action(views)
         except (ValueError, KeyError) as error:
@@ -958,10 +1812,13 @@ def main() -> None:
     parser.add_argument("--since", type=date.fromisoformat, required=True)
     parser.add_argument("--timezone", type=ZoneInfo, required=True)
     parser.add_argument("--inbox-zero-key-hash", action="append", default=[])
+    parser.add_argument("--clients-file", type=Path, default=None)
     parser.add_argument("--interval", type=float, default=15)
     args = parser.parse_args()
     zone = cast(ZoneInfo, args.timezone)
-    index = Index(args.database, zone, frozenset(args.inbox_zero_key_hash))
+    inbox_zero = frozenset(h.lower() for h in args.inbox_zero_key_hash)
+    clients = load_clients(args.clients_file, inbox_zero)
+    index = Index(args.database, zone, inbox_zero, clients)
     since = cast(date, args.since)
     start = (
         int(datetime(since.year, since.month, since.day, tzinfo=zone).timestamp())
@@ -974,7 +1831,9 @@ def main() -> None:
     ).start()
     host, port = cast(str, args.listen).rsplit(":", 1)
     pages = dict(cast(list[tuple[str, Path]], args.page))
-    Server((host, int(port)), args.database, pages, zone).serve_forever()
+    Server(
+        (host, int(port)), args.database, pages, zone, client_label_map(clients)
+    ).serve_forever()
 
 
 if __name__ == "__main__":

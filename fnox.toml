@@ -34,6 +34,10 @@ BUNKER_PASSPHRASE = { provider = "agent", value = "op://agent/ocppodmdld7zhwgmjr
 CF_ACCESS_CLIENT_ID = { provider = "agent", value = "op://agent/cpymdnizu6btxnmt7hyfflbaqe/client id" }
 CF_ACCESS_CLIENT_SECRET = { provider = "agent", value = "op://agent/cpymdnizu6btxnmt7hyfflbaqe/client secret" }
 CLI_PROXY_API_KEY = { provider = "agent", value = "op://agent/vf3jsatixwtzauzoebt66xkiqe/apikey" }
+CLI_PROXY_API_KEY_AMP = { provider = "agent", value = "op://agent/vf3jsatixwtzauzoebt66xkiqe/client keys/amp" }
+CLI_PROXY_API_KEY_AGENTS = { provider = "agent", value = "op://agent/vf3jsatixwtzauzoebt66xkiqe/client keys/agents" }
+CLI_PROXY_API_KEY_ANYPOD = { provider = "agent", value = "op://agent/vf3jsatixwtzauzoebt66xkiqe/client keys/anypod" }
+CLI_PROXY_API_KEY_PRODUCTS = { provider = "agent", value = "op://agent/vf3jsatixwtzauzoebt66xkiqe/client keys/products" }
 ANTHROPIC_API_KEY = { provider = "agent", value = "op://agent/5potxkjzmraadwgkflbr4w7554/credential" }
 HOMEASSISTANT_API_KEY = { provider = "agent", value = "op://agent/egreim5x2o4amrderxqg2gaxd4/long-lived token" }
 GOOGLE_MAPS_API_KEY = { provider = "agent", value = "op://agent/vrjyudimwp3wiy7vwivlfwxet4/credential" }

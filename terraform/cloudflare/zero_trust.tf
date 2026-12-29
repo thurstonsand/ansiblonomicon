@@ -54,6 +54,36 @@ resource "cloudflare_zero_trust_access_application" "mail" {
   ]
 }
 
+resource "cloudflare_zero_trust_access_policy" "usage_access" {
+  account_id       = local.account_id
+  name             = "Usage Access"
+  decision         = "allow"
+  session_duration = "24h"
+
+  include = [
+    { email = { email = "thurstonsand@gmail.com" } },
+    { email = { email = "williamjsandberg@gmail.com" } },
+  ]
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "cloudflare_zero_trust_access_application" "usage" {
+  account_id                 = local.account_id
+  name                       = "Usage"
+  type                       = "self_hosted"
+  http_only_cookie_attribute = true
+  session_duration           = "24h"
+  auto_redirect_to_identity  = true
+  allowed_idps               = [cloudflare_zero_trust_access_identity_provider.google.id]
+  destinations               = [{ type = "public", uri = "usage.${local.zone_name}" }]
+  policies = [
+    { id = cloudflare_zero_trust_access_policy.usage_access.id, precedence = 1 },
+  ]
+}
+
 # Bypass Access for home network (by public IP)
 # IP is derived from the home-ip DNS record, which ddclient keeps updated
 resource "cloudflare_zero_trust_access_policy" "home_network_bypass" {

@@ -12,8 +12,15 @@ from typing import NoReturn
 ROOT = Path(__file__).resolve().parent.parent
 TARGET_ROOT = ROOT / "bootstrap" / "targets" / "pod042"
 EXPECTED_HOSTNAME = "pod042"
-CONTAINER_SECRETS = (
+CLIENT_API_KEY_SECRETS = (
     "CLI_PROXY_API_KEY",
+    "CLI_PROXY_API_KEY_AMP",
+    "CLI_PROXY_API_KEY_AGENTS",
+    "CLI_PROXY_API_KEY_ANYPOD",
+    "CLI_PROXY_API_KEY_PRODUCTS",
+)
+CONTAINER_SECRETS = (
+    "CLI_PROXY_API_KEY_ANYPOD",
     "CLOUDFLARE_API_TOKEN",
     "CLOUDFLARE_TOKEN",
     "DDCLIENT_GITHUB_PAT",
@@ -270,14 +277,21 @@ def run_local(capability: str | None, check_mode: bool) -> None:
             secrets.extend(
                 secret
                 for secret in (
-                    "CLI_PROXY_API_KEY",
+                    *CLIENT_API_KEY_SECRETS,
                     "CLAUDE_CODE_OAUTH_TOKEN",
                     "DOPPELCLAUDE_OPENCODE_ENVIRONMENT_HEADING",
                 )
                 if secret not in secrets
             )
         if "observability" in selected:
-            secrets.append("CLI_PROXY_API_MANAGEMENT_KEY")
+            secrets.extend(
+                secret
+                for secret in (
+                    "CLI_PROXY_API_MANAGEMENT_KEY",
+                    *CLIENT_API_KEY_SECRETS,
+                )
+                if secret not in secrets
+            )
         command = [
             *target_config,
             "mise",
@@ -333,6 +347,24 @@ def run_local(capability: str | None, check_mode: bool) -> None:
                     "-n",
                     "/usr/bin/python3",
                     str(TARGET_ROOT / "containers/check.py"),
+                ]
+            )
+        if "containers" in selected or "observability" in selected:
+            cpa_secrets = ",".join(
+                ("CLI_PROXY_API_MANAGEMENT_KEY", *CLIENT_API_KEY_SECRETS)
+            )
+            run_command(
+                [
+                    "mise",
+                    "-C",
+                    str(TARGET_ROOT),
+                    "x",
+                    "--secrets",
+                    cpa_secrets,
+                    "--",
+                    "/usr/bin/python3",
+                    str(TARGET_ROOT / "observability/sync_cpa_keys.py"),
+                    "--check",
                 ]
             )
         if "datasets" in selected:
@@ -407,6 +439,24 @@ def run_local(capability: str | None, check_mode: bool) -> None:
                     "--only",
                     "packages",
                     "--yes",
+                ]
+            )
+        if "containers" in selected or "observability" in selected:
+            # Ensure CLIProxyAPI accepts every declared client key before containers (e.g. anypod) switch to them.
+            cpa_secrets = ",".join(
+                ("CLI_PROXY_API_MANAGEMENT_KEY", *CLIENT_API_KEY_SECRETS)
+            )
+            run_command(
+                [
+                    "mise",
+                    "-C",
+                    str(TARGET_ROOT),
+                    "x",
+                    "--secrets",
+                    cpa_secrets,
+                    "--",
+                    "/usr/bin/python3",
+                    str(TARGET_ROOT / "observability/sync_cpa_keys.py"),
                 ]
             )
         if bootstrap_capabilities:

@@ -95,8 +95,10 @@ services:
       - /app/usage_index.py
       - --loki=http://loki:3100
       - --database=/var/lib/usage/index.sqlite3
-      - --page=/=/app/usage.html
+      - --page=/=/app/overview.html
+      - --page=/cache=/app/usage.html
       - --page=/alt=/app/ledger.html
+      - --clients-file=/etc/usage/clients.json
       - --listen=0.0.0.0:8080
       - --since=2026-10-01
       - --timezone=America/New_York
@@ -113,8 +115,15 @@ services:
       dev.ansiblonomicon.mounted-files: ${USAGE_INDEX_FILES:?required}
     volumes:
       - ./usage_index.py:/app/usage_index.py:ro
+      - ./overview.html:/app/overview.html:ro
       - ./usage.html:/app/usage.html:ro
       - ./ledger.html:/app/ledger.html:ro
+      - type: bind
+        source: ${USAGE_CLIENTS_FILE:-./clients.json}
+        target: /etc/usage/clients.json
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ${OBSERVABILITY_STATE_DIR:-/mnt/black-box/docker/observability}/usage
         target: /var/lib/usage

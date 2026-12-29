@@ -82,5 +82,6 @@ locals {
     "pod153-mcp.${local.zone_name}",
     "nurb.${local.zone_name}",
     "evidence.${local.zone_name}",
+    "usage.${local.zone_name}",
   ]
 }

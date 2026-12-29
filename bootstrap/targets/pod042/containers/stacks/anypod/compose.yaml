@@ -16,7 +16,7 @@ services:
       METRICS_FILE: /metrics/anypod-metrics.jsonl
       # The transcript editor runs on the ChatGPT subscription through CLIProxyAPI. To put it back on
       # OpenAI's API, pass ${OPENAI_API_KEY} here and remove OPENAI_BASE_URL.
-      OPENAI_API_KEY: "${CLI_PROXY_API_KEY:?required}"
+      OPENAI_API_KEY: "${CLI_PROXY_API_KEY_ANYPOD:?required}"
       OPENAI_BASE_URL: http://cli-proxy-api:8317/v1
       # A feed whose editor.model is openai-compatible:<model> runs on OpenCode Zen, which serves
       # open-weight models that edit episodes OpenAI's content filter refuses. The host's address is

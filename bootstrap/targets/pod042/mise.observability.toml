@@ -1,5 +1,10 @@
 [bootstrap.secrets]
 cpa_management_key = "CLI_PROXY_API_MANAGEMENT_KEY"
+cli_proxy_api_key = "CLI_PROXY_API_KEY"
+cli_proxy_api_key_amp = "CLI_PROXY_API_KEY_AMP"
+cli_proxy_api_key_agents = "CLI_PROXY_API_KEY_AGENTS"
+cli_proxy_api_key_anypod = "CLI_PROXY_API_KEY_ANYPOD"
+cli_proxy_api_key_products = "CLI_PROXY_API_KEY_PRODUCTS"
 
 [bootstrap.directories."/etc/ansiblonomicon/observability"]
 owner = "root"
@@ -73,6 +78,12 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+[bootstrap.files."/etc/ansiblonomicon/observability/overview.html"]
+source = "observability/overview.html"
+owner = "root"
+group = "root"
+mode = "0644"
+
 [bootstrap.files."/etc/ansiblonomicon/observability/usage.html"]
 source = "observability/usage.html"
 owner = "root"
@@ -85,6 +96,22 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+# SHA-256 key-hash registry only (no raw API keys), used by usage-index to attribute requests.
+[bootstrap.files."/etc/ansiblonomicon/observability/clients.json"]
+content = '''
+{
+  "{{ secret(name="cli_proxy_api_key") | hash }}": {"id": "legacy", "label": "Legacy"},
+  "{{ secret(name="cli_proxy_api_key_amp") | hash }}": {"id": "amp", "label": "Amp"},
+  "{{ secret(name="cli_proxy_api_key_agents") | hash }}": {"id": "agents", "label": "Other agents"},
+  "{{ secret(name="cli_proxy_api_key_anypod") | hash }}": {"id": "anypod", "label": "Anypod"},
+  "{{ secret(name="cli_proxy_api_key_products") | hash }}": {"id": "products", "label": "Products"}
+}
+'''
+template = true
+owner = "root"
+group = "root"
+mode = "0644"
+
 # Compose recreates a container only when its definition changes, and a single-file bind mount
 # keeps the file it was created with, so each service's label carries the hash of what it mounts.
 [bootstrap.files."/etc/ansiblonomicon/observability/.env"]
@@ -92,7 +119,7 @@ content = '''
 LOKI_FILES={{ [config_root, "observability/loki.yaml"] | join_path | hash_file(len=16) }}
 ALLOY_FILES={{ [config_root, "observability/config.alloy"] | join_path | hash_file(len=16) }}
 CPA_COLLECTOR_FILES={{ [config_root, "observability/cpa_collector.py"] | join_path | hash_file(len=16) }}
-USAGE_INDEX_FILES={{ [config_root, "observability/usage_index.py"] | join_path | hash_file(len=16) }}-{{ [config_root, "observability/usage.html"] | join_path | hash_file(len=16) }}-{{ [config_root, "observability/ledger.html"] | join_path | hash_file(len=16) }}
+USAGE_INDEX_FILES={{ [config_root, "observability/usage_index.py"] | join_path | hash_file(len=16) }}-{{ [config_root, "observability/overview.html"] | join_path | hash_file(len=16) }}-{{ [config_root, "observability/usage.html"] | join_path | hash_file(len=16) }}-{{ [config_root, "observability/ledger.html"] | join_path | hash_file(len=16) }}-{{ [secret(name="cli_proxy_api_key"), secret(name="cli_proxy_api_key_amp"), secret(name="cli_proxy_api_key_agents"), secret(name="cli_proxy_api_key_anypod"), secret(name="cli_proxy_api_key_products")] | join(sep=":") | hash(len=16) }}
 GRAFANA_FILES={{ [config_root, "observability/datasources.yaml"] | join_path | hash_file(len=16) }}
 '''
 template = true
@@ -134,6 +161,26 @@ description = "Refresh Amp thread titles for the usage index"
 unit = "dev.mise.amp-titles.service"
 on_calendar = "*:0/15"
 
+# Upstream allowances live behind host-side Claude OAuth credentials and CPA's management API,
+# so this user timer polls both every 5 minutes without mounting ~/.claude into Docker.
+[bootstrap.linux.systemd.units.usage-quotas]
+description = "Poll upstream Claude and Codex weekly allowances for the usage index"
+exec_start = "%h/.local/bin/fnox-host exec --secret CLI_PROXY_API_MANAGEMENT_KEY -- %h/code/ansiblonomicon/bootstrap/targets/pod042/observability/quota_poll.py http://127.0.0.1:3031/api/quotas"
+working_directory = "~"
+environment = { PATH = "/home/thurstonsand/.local/bin:/home/thurstonsand/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+type = "oneshot"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.usage-quotas-refresh]
+description = "Refresh upstream Claude and Codex allowances for the usage index"
+unit = "dev.mise.usage-quotas.service"
+on_calendar = "*:0/5"
+
 [tasks."observability:smoke"]
 description = "Exercise an isolated Loki/Alloy/Grafana stack with synthetic usage"
 run = "python3 observability/smoke.py"
+
+[tasks."observability:sync-cpa-keys"]
+description = "Sync declared client API keys to CLIProxyAPI via its management API"
+run = "python3 observability/sync_cpa_keys.py"

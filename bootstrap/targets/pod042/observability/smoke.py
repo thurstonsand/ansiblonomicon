@@ -3,6 +3,7 @@
 
 import argparse
 from datetime import UTC, datetime, timedelta
+import hashlib
 import http.client
 import json
 import os
@@ -13,7 +14,7 @@ import tempfile
 import time
 from typing import Any, cast
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from uuid import uuid4
 
 
@@ -39,6 +40,7 @@ def main() -> None:
         "cpa_collector.py",
         "cpa_fixture.py",
         "usage_index.py",
+        "overview.html",
         "usage.html",
         "ledger.html",
     ):
@@ -47,36 +49,52 @@ def main() -> None:
         (root / name).mkdir(mode=0o700)
     (root / "key").write_text("fixture-key")
     (root / "key").chmod(0o600)
+    amp_key_hash = hashlib.sha256(b"smoke-amp-key").hexdigest()
+    cpa_key_hash = hashlib.sha256(b"client-secret-do-not-store").hexdigest()
+    (root / "clients.json").write_text(
+        json.dumps(
+            {
+                amp_key_hash: {"id": "amp", "label": "Amp"},
+                cpa_key_hash: {"id": "anypod", "label": "Anypod"},
+            }
+        )
+    )
     record = root / "bridge/records.jsonl"
 
-    def write_bridge(request: str, read: int, write: int, timestamp: datetime) -> None:
+    def write_bridge(
+        request: str,
+        read: int,
+        write: int,
+        timestamp: datetime,
+        key_hash: str | None = None,
+    ) -> None:
+        payload: dict[str, Any] = {
+            "event": "request_complete",
+            "timestamp": timestamp.isoformat(),
+            "requestId": request,
+            "runtimeId": "runtime-1",
+            "threadId": "T-smoke",
+            "requestKind": "keyed",
+            "servedModel": "claude-opus-5-5",
+            "outcome": "success",
+            "reason": "compatible",
+            "usage": {
+                "input": 2,
+                "cache_read": read,
+                "cache_creation": write,
+                "output": 11,
+            },
+            "executions": [{"event": "query_reused", "queryId": "query-1"}],
+            "version": "0.14.16",
+        }
+        if key_hash is not None:
+            payload["clientKeyHash"] = key_hash
         with record.open("a") as stream:
-            stream.write(
-                json.dumps(
-                    {
-                        "event": "request_complete",
-                        "timestamp": timestamp.isoformat(),
-                        "requestId": request,
-                        "runtimeId": "runtime-1",
-                        "threadId": "T-smoke",
-                        "requestKind": "keyed",
-                        "servedModel": "claude-opus-5-5",
-                        "outcome": "success",
-                        "reason": "compatible",
-                        "usage": {
-                            "input": 2,
-                            "cache_read": read,
-                            "cache_creation": write,
-                            "output": 11,
-                        },
-                        "executions": [{"event": "query_reused", "queryId": "query-1"}],
-                        "version": "0.14.16",
-                    }
-                )
-                + "\n"
-            )
+            stream.write(json.dumps(payload) + "\n")
 
-    write_bridge("bridge-1", 800, 200, datetime.now(UTC) - timedelta(hours=6))
+    write_bridge(
+        "bridge-1", 800, 200, datetime.now(UTC) - timedelta(hours=6), amp_key_hash
+    )
     (root / "bridge/prompts.jsonl").write_text(
         '{"prompt":"private-prompt-do-not-store"}\n'
     )
@@ -109,6 +127,7 @@ def main() -> None:
         "OBSERVABILITY_STATE_DIR": str(root),
         "DOPPELCLAUDE_DIAGNOSTICS_DIR": str(root / "bridge"),
         "CPA_MANAGEMENT_KEY_FILE": str(root / "key"),
+        "USAGE_CLIENTS_FILE": str(root / "clients.json"),
         "CPA_USAGE_URL": "http://cpa-fixture:8317/usage?count=1000",
         "OBSERVABILITY_INGRESS_NETWORK": f"{project}-fixture",
         "GRAFANA_PORT": "0",
@@ -266,7 +285,83 @@ def main() -> None:
         assert [release[0] for release in view["releases"]] == ["0.14.16"], view
         release = get_json(usage + "/api/view?a=v:0.14.16")
         assert release["lanes"]["amp"]["a"] == smoke_lane, release
+
+        now_ts = time.time()
+        quota_payload = {
+            "snapshots": [
+                {
+                    "provider": "claude",
+                    "t": now_ts,
+                    "status": "ok",
+                    "plan": "default_claude_max_20x",
+                    "weekly": {
+                        "used_percent": 62.5,
+                        "window_started_at": now_ts - 4 * 86400,
+                        "resets_at": now_ts + 3 * 86400,
+                        "window_seconds": 7 * 86400,
+                    },
+                    "session": {
+                        "used_percent": 18.0,
+                        "resets_at": now_ts + 3 * 3600,
+                        "window_seconds": 5 * 3600,
+                    },
+                    "scoped": [
+                        {
+                            "name": "Fable",
+                            "used_percent": 10.6,
+                            "share_of_weekly": 4.2,
+                            "allowance_of_weekly": 39.6,
+                        }
+                    ],
+                },
+                {
+                    "provider": "codex",
+                    "t": now_ts,
+                    "status": "ok",
+                    "plan": "prolite",
+                    "weekly": {
+                        "used_percent": 23.0,
+                        "window_started_at": now_ts - 3 * 86400,
+                        "resets_at": now_ts + 4 * 86400,
+                        "window_seconds": 7 * 86400,
+                    },
+                    "credits": {
+                        "has_credits": True,
+                        "unlimited": False,
+                        "balance": 61693.05,
+                    },
+                },
+            ]
+        }
+        with urlopen(
+            Request(
+                usage + "/api/quotas",
+                data=json.dumps(quota_payload).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            ),
+            timeout=10,
+        ):
+            pass
+        overview = get_json(usage + "/api/usage")
+        by_client = {
+            entry["client"]: entry for entry in overview["combined"]["by_client"]
+        }
+        assert by_client["amp"]["n"] == 3, by_client
+        assert by_client["anypod"]["n"] == 2, by_client
+        assert by_client["anypod"]["reasoning"] == 14, by_client
+        assert (
+            overview["providers"]["claude"]["quota"]["weekly"]["used_percent"] == 62.5
+        )
+        assert overview["providers"]["codex"]["quota"]["weekly"]["used_percent"] == 23.0
+        session_ids = {s["id"] for s in overview["sessions"]}
+        assert {"T-smoke", "session-1"}.issubset(session_ids), session_ids
+        cpa_conv = get_json(usage + "/api/conversation?id=session-1&by=thread")
+        assert len(cpa_conv["rows"]) == 2, cpa_conv
+
         with urlopen(usage + "/", timeout=10) as response:
+            assert b"Usage &amp; Allowance" in response.read()
+        with urlopen(usage + "/cache", timeout=10) as response:
             page = response.read()
             assert b"Cache usage" in page and b"Ledger" not in page
         with urlopen(usage + "/alt", timeout=10) as response:
@@ -275,7 +370,7 @@ def main() -> None:
             "PASS: restart + rotation retained three bridge records and collected a second CPA execution"
         )
         print(
-            "PASS: usage index rolled up the same tokens from Loki, by day and by release, and served both pages"
+            "PASS: usage index rolled up tokens & quotas by client/provider/session and served /, /cache, /alt"
         )
         print(
             "PASS: 2,740 bridge cache reads / 260 writes; CPA 3 uncached / 80 read / 17 write / 27 output"

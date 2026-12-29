@@ -1223,12 +1223,31 @@ description = "Deploy the aig Worker, managing its secrets"
 usage = '''
 flag "-f --force-secret" help="Update secrets even if they exist"
 '''
-secrets = ["CLOUDFLARE_API_TOKEN", "CLI_PROXY_API_KEY", "CLOUDFLARE_AI_GATEWAY_API_TOKEN", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"]
+secrets = [
+  "CLOUDFLARE_API_TOKEN",
+  "CLI_PROXY_API_KEY",
+  "CLI_PROXY_API_KEY_AMP",
+  "CLI_PROXY_API_KEY_AGENTS",
+  "CLI_PROXY_API_KEY_ANYPOD",
+  "CLI_PROXY_API_KEY_PRODUCTS",
+  "CLOUDFLARE_AI_GATEWAY_API_TOKEN",
+  "CF_ACCESS_CLIENT_ID",
+  "CF_ACCESS_CLIENT_SECRET",
+]
 run = "uv run scripts/aig_deploy.py ${usage_force_secret:+--force-secret}"
 
 [tasks."edge:deploy:doppelclaude"]
 description = "Deploy the Doppelclaude Worker and reconcile its secrets"
-secrets = ["CLOUDFLARE_API_TOKEN", "CLI_PROXY_API_KEY", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"]
+secrets = [
+  "CLOUDFLARE_API_TOKEN",
+  "CLI_PROXY_API_KEY",
+  "CLI_PROXY_API_KEY_AMP",
+  "CLI_PROXY_API_KEY_AGENTS",
+  "CLI_PROXY_API_KEY_ANYPOD",
+  "CLI_PROXY_API_KEY_PRODUCTS",
+  "CF_ACCESS_CLIENT_ID",
+  "CF_ACCESS_CLIENT_SECRET",
+]
 run = "uv run scripts/doppelclaude_deploy.py"
 
 [tasks."edge:deploy:tesla"]
@@ -1446,5 +1465,14 @@ uv sync --dev
 [tasks."edge:dev:aig"]
 description = "Run the AIG Worker locally with fnox secrets"
 interactive = true
-secrets = ["CLI_PROXY_API_KEY", "CLOUDFLARE_AI_GATEWAY_API_TOKEN", "CF_ACCESS_CLIENT_ID", "CF_ACCESS_CLIENT_SECRET"]
+secrets = [
+  "CLI_PROXY_API_KEY",
+  "CLI_PROXY_API_KEY_AMP",
+  "CLI_PROXY_API_KEY_AGENTS",
+  "CLI_PROXY_API_KEY_ANYPOD",
+  "CLI_PROXY_API_KEY_PRODUCTS",
+  "CLOUDFLARE_AI_GATEWAY_API_TOKEN",
+  "CF_ACCESS_CLIENT_ID",
+  "CF_ACCESS_CLIENT_SECRET",
+]
 run = "uv run scripts/worker_dev.py aig --port 8787"

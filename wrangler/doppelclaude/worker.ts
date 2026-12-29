@@ -1,25 +1,54 @@
 interface Env {
-  API_KEY: string;
+  API_KEY?: string;
+  API_KEYS?: string;
   CF_ACCESS_CLIENT_ID: string;
   CF_ACCESS_CLIENT_SECRET: string;
 }
 
 const ORIGIN = "https://doppelclaude-origin.thurstons.house";
 
+function allowedKeys(env: Env): Set<string> {
+  const keys = new Set<string>();
+  if (env.API_KEY) keys.add(env.API_KEY);
+  if (env.API_KEYS) {
+    try {
+      const parsed: unknown = JSON.parse(env.API_KEYS);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item === "string" && item.trim()) keys.add(item.trim());
+        }
+      }
+    } catch {
+      return new Set();
+    }
+  }
+  return keys;
+}
+
+function matchedKey(headers: Headers, valid: Set<string>): string | null {
+  const xApiKey = headers.get("x-api-key");
+  if (xApiKey && valid.has(xApiKey)) return xApiKey;
+  const auth = headers.get("Authorization");
+  if (auth?.startsWith("Bearer ")) {
+    const token = auth.slice(7);
+    if (valid.has(token)) return token;
+  }
+  return null;
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const valid = allowedKeys(env);
     if (
-      !env.API_KEY ||
+      valid.size === 0 ||
       !env.CF_ACCESS_CLIENT_ID ||
       !env.CF_ACCESS_CLIENT_SECRET
     ) {
       return new Response("Service unavailable", { status: 503 });
     }
 
-    if (
-      request.headers.get("Authorization") !== `Bearer ${env.API_KEY}` &&
-      request.headers.get("x-api-key") !== env.API_KEY
-    ) {
+    const callerKey = matchedKey(request.headers, valid);
+    if (!callerKey) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -33,7 +62,7 @@ export default {
     }
 
     const headers = new Headers(request.headers);
-    headers.set("Authorization", `Bearer ${env.API_KEY}`);
+    headers.set("Authorization", `Bearer ${callerKey}`);
     headers.delete("x-api-key");
     headers.delete("cookie");
     headers.set("CF-Access-Client-Id", env.CF_ACCESS_CLIENT_ID);

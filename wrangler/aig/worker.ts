@@ -64,12 +64,39 @@ function getRequestCategory(pathname: string): RequestCategory {
 // /settings/*          - Settings
 // /keep-alive          - Health check
 
-function isAuthorized(url: URL, headers: Headers, apiKey: string): boolean {
-  if (headers.get("Authorization") === `Bearer ${apiKey}`) return true;
-  if (headers.get("x-api-key") === apiKey) return true;
-  if (headers.get("x-goog-api-key") === apiKey) return true;
-  if (url.searchParams.get("key") === apiKey) return true;
-  if (url.searchParams.get("auth_token") === apiKey) return true;
+interface AigEnv extends Env {
+  API_KEYS?: string;
+}
+
+function allowedKeys(env: AigEnv): Set<string> {
+  const keys = new Set<string>();
+  if (env.API_KEY) keys.add(env.API_KEY);
+  if (env.API_KEYS) {
+    try {
+      const parsed: unknown = JSON.parse(env.API_KEYS);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item === "string" && item.trim()) keys.add(item.trim());
+        }
+      }
+    } catch {
+      return new Set();
+    }
+  }
+  return keys;
+}
+
+function isAuthorized(url: URL, headers: Headers, valid: Set<string>): boolean {
+  const auth = headers.get("Authorization");
+  if (auth?.startsWith("Bearer ") && valid.has(auth.slice(7))) return true;
+  const xApiKey = headers.get("x-api-key");
+  if (xApiKey && valid.has(xApiKey)) return true;
+  const googKey = headers.get("x-goog-api-key");
+  if (googKey && valid.has(googKey)) return true;
+  const qKey = url.searchParams.get("key");
+  if (qKey && valid.has(qKey)) return true;
+  const qAuth = url.searchParams.get("auth_token");
+  if (qAuth && valid.has(qAuth)) return true;
   return false;
 }
 
@@ -109,12 +136,13 @@ function getStatusBucket(status: number): string {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: AigEnv): Promise<Response> {
     const url = new URL(request.url);
     const analytics = createAnalytics(env.ANALYTICS);
     const category = getRequestCategory(url.pathname);
+    const valid = allowedKeys(env);
 
-    if (!isAuthorized(url, request.headers, env.API_KEY)) {
+    if (valid.size === 0 || !isAuthorized(url, request.headers, valid)) {
       analytics.track("response", category, "4xx", "401");
       return new Response("Unauthorized: Invalid or missing API key", {
         status: 401,
@@ -165,4 +193,4 @@ export default {
 
     return response;
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<AigEnv>;

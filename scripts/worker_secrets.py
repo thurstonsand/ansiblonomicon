@@ -1,7 +1,16 @@
 """Canonical secret bindings shared by Worker deployment and local development."""
 
+import json
 import os
 from pathlib import Path
+
+CLIENT_KEY_SECRETS = (
+    "CLI_PROXY_API_KEY",
+    "CLI_PROXY_API_KEY_AMP",
+    "CLI_PROXY_API_KEY_AGENTS",
+    "CLI_PROXY_API_KEY_ANYPOD",
+    "CLI_PROXY_API_KEY_PRODUCTS",
+)
 
 WORKER_BINDINGS = {
     "aig": {
@@ -20,12 +29,17 @@ WORKER_BINDINGS = {
 
 def required_secrets(worker: str) -> dict[str, str]:
     bindings = WORKER_BINDINGS[worker]
-    missing = [source for source in bindings.values() if not os.environ.get(source)]
+    needed = list(dict.fromkeys([*bindings.values(), *CLIENT_KEY_SECRETS]))
+    missing = [source for source in needed if not os.environ.get(source)]
     if missing:
         raise ValueError(
             f"Missing required Worker environment values: {', '.join(missing)}"
         )
-    return {name: os.environ[source] for name, source in bindings.items()}
+    secrets = {name: os.environ[source] for name, source in bindings.items()}
+    secrets["API_KEYS"] = json.dumps(
+        [os.environ[source] for source in CLIENT_KEY_SECRETS]
+    )
+    return secrets
 
 
 def reject_dev_vars(worker_dir: Path) -> None:
