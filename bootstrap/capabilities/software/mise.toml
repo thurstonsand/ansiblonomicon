@@ -40,16 +40,27 @@ fi
 run = '''
 set -eu
 cua="$HOME/.local/bin/cua-driver"
-software/install-official cua-driver "$cua" https://cua.ai/driver/install.sh ${SOFTWARE_CHECK:+--check} --no-modify-path
-[ -x "$cua" ] || exit 0
-if [ -n "${SOFTWARE_CHECK:-}" ]; then
-  "$cua" update
-  exit 0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL --connect-timeout 20 --max-time 300 --retry 3 -o "$tmp/install" https://cua.ai/driver/_install-rust.sh
+stable=$(sed -nE 's/^CUA_DRIVER_RS_BAKED_VERSION="([0-9]+\.[0-9]+\.[0-9]+)".*/\1/p' "$tmp/install")
+: "${stable:?missing stable Cua Driver version in installer}"
+if [ ! -x "$cua" ] || [ "$("$cua" --version)" != "cua-driver $stable" ]; then
+  if [ -n "${SOFTWARE_CHECK:-}" ]; then
+    echo "cua-driver would be installed: $stable" >&2
+  else
+    CUA_DRIVER_RS_VERSION="$stable" bash "$tmp/install" --no-modify-path
+    test "$("$cua" --version)" = "cua-driver $stable"
+  fi
 fi
-"$cua" update --apply
-# The pack feeds the agent-harness catalogue; its own agent links would bypass profile scoping.
-"$cua" skills update
-"$cua" skills uninstall
+
+pack=libs/cua-driver/rust/Skills/cua-driver
+git clone -q --depth 1 --filter=blob:none --no-checkout --branch "cua-driver-rs-v$stable" https://github.com/trycua/cua.git "$tmp/src"
+git -C "$tmp/src" restore --source=HEAD --worktree -- "$pack"
+test -s "$tmp/src/$pack/SKILL.md"
+skills="$HOME/.cua-driver/skills"
+if [ -z "${SOFTWARE_CHECK:-}" ]; then mkdir -p "$skills"; fi
+rsync -rci --delete ${SOFTWARE_CHECK:+--dry-run} --exclude=LINUX.md --exclude=WINDOWS.md "$tmp/src/$pack/" "$skills/cua-driver/"
 '''
 
 [tasks.bettertouchtool]
