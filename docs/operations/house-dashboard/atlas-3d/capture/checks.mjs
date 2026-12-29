@@ -26,4 +26,7 @@ export default async ({ open, tap, run, settle, sleep, expect }) => {
   const half = await moving("opening", 6.5, 0); expect(`halfway up after 6.5 seconds, got ${half}`, Math.abs(half - 50) < 10, true); await sleep(8000); expect("and all the way after 13", await run("atlas.floors.main.ajar()"), 100);
   expect("the sun it lets in came with it", await run(`atlas.floors.main.modeled.get("garage").shown.aired`), 1);
   const down = await moving("closing", 7.15, 100); expect(`halfway down after 7.15, got ${down}`, Math.abs(down - 50) < 10, true);
+  await open("still=1&view=main&room=front_yard&hour=13", 1280, 800); const press = () => run(`document.querySelector('.tag.show[aria-label^="Door"], .tag.show[aria-label^="Garage"]').click()`);
+  await press(); await settle(); expect("the front yard's button opens the garage door", await run("atlas.floors.main.ajar()"), 100);
+  await press(); await settle(); expect("and shuts it", await run("atlas.floors.main.ajar()"), 0);
 };

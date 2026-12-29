@@ -785,9 +785,11 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     for (const g of this.glows) { const shade = detail.shade(g.fixture.entity); if (shade) g.mesh.geometry = shade; }
   }
 
-  setFocus(room) {
-    for (const m of this.modeled.values()) m.uniforms.inFocus.value = room === m.room ? 1 : 0;
-    this.raise(room);
+  /** The front yard opens with the garage standing behind its door, since the door runs up under the garage's ceiling. */
+  setFocus(open) {
+    const room = open === "front_yard" ? "garage" : open;
+    for (const m of this.modeled.values()) m.uniforms.inFocus.value = [open, room].includes(m.room) ? 1 : 0;
+    this.raise(room, open !== room);
     for (const fan of this.fans) fan.open.value = room === fan.room ? 1 : 0;
     const rects = this.data.slabs.filter((s) => s.room === room).slice(0, 6);
     for (let i = 0; i < 6; i++) {
@@ -798,12 +800,12 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     }
   }
 
-  /** Marks the walls round an open room with the side they stand on and how high its ceiling is there. */
-  raise(id) {
+  /** Marks the walls round an open room with the side they stand on and how high its ceiling is there. Seen from `outside`, the walls nearest the viewer stay up, and all go down once the viewer is behind the house. */
+  raise(id, outside) {
     const { roof, walls, position } = this.shell.attributes, rects = this.data.slabs.filter((s) => s.room === id && !s.open).map((s) => s.rect);
     const room = this.modeled.get(id) ?? { edges: [Math.min(...rects.map(([x]) => x)), Math.max(...rects.map(([x, , w]) => x + w)), Math.min(...rects.map(([, z]) => z)), Math.max(...rects.map(([, z, , d]) => z + d))], roof: [CUT, CUT, 0, 0] };
-    if (this.raised === id) return;
-    this.raised = id;
+    if (this.raised === `${id} ${outside}`) return;
+    this.raised = `${id} ${outside}`;
     this.uniforms.beside.value.set(...room.edges);
     const { wells = [] } = this.data, well = wells.find((w) => w.room === id), stops = [...(this.data.stops ?? []), ...wells.map(({ line, glass: { z } }) => [line.at(-1)[0] - 1, z[0][0], 10, z.at(-1)[1] - z[0][0], 12])], middle = (get, from, to) => { let low = Infinity, high = -Infinity; for (let i = from; i < to; i++) { low = Math.min(low, get(i)); high = Math.max(high, get(i)); } return (low + high) / 2 / FT; };
     roof.array.fill(0);
@@ -823,6 +825,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       const past = [cx < edges[0], cx > edges[1], cz < edges[2], cz > edges[3]];
       if (!past.some(Boolean) && ((sides[0] && sides[1]) || (sides[2] && sides[3]))) sides.fill(0); // a wall with the room on both sides stays up, as the room's own model of it does
       past.forEach((is, i) => { if (is) sides[i] = 1; });
+      if (outside) sides.splice(0, 4, 0, Math.max(sides[0], sides[1]), Math.max(sides[2], sides[3]), 0);
       const mx = middle((i) => position.getX(i), from, to), mz = middle((i) => position.getZ(i), from, to), step = height[2] > 99; // a ceiling this steep is a step, and a piece of wall is on one side of it
       const most = Math.min(...stops.filter(([a, b, c, e]) => mx > a && mx < a + c && mz > b && mz < b + e).map((s) => s[4]));
       // a wall that ends where the ceiling changes takes the height on its own side

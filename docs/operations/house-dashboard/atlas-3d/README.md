@@ -175,7 +175,7 @@ Hue scatters a scene's five colors over the string at random, so each bulb in `m
 
 ## The garage
 
-`garage.js` moves what moves there. The overhead door follows `cover.garage_door` at its real pace, 13 seconds up and 14.3 down, and stops wherever `current_position` says. Each car shows while its parking sensor is on. The charger's cable runs to the Tesla only while the car is both parked and plugged in, because the cable sensor belongs to the car and also reports other chargers.
+`garage.js` moves what moves there. The overhead door follows `cover.garage_door` at its real pace, 13 seconds up and 14.3 down, and stops wherever `current_position` says. Its button shows in the front yard as well as in the garage. Each car shows while its parking sensor is on. The charger's cable runs to the Tesla only while the car is both parked and plugged in, because the cable sensor belongs to the car and also reports other chargers.
 
 On trash day, and more dimly the evening before, the cart that goes out glows where it stands: the green lid for recycling, the tan one for garbage. A strip of light under its lid does it, and the light that strip throws on the room is baked like a lamp's.
 

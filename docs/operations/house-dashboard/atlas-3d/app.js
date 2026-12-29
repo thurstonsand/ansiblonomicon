@@ -479,7 +479,7 @@ for (const [id, r] of Object.entries(house.rooms)) {
 }
 for (const f of house.floors)
   for (const { entity, room, x, y } of f.fixtures)
-    if (!entity.startsWith("light.")) tag(entity, "device", () => tapDevice(entity), { floor: f.id, room, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
+    if (!entity.startsWith("light.")) tag(entity, "device", () => tapDevice(entity), { floor: f.id, room, also: entity === GARAGE ? "front_yard" : undefined, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
 tag(CHARGE, "device", () => setView("main", "garage"), { floor: "main", room: "garage", device: true, x: 474, z: 566, h: 60 });
 tag(PORCH.entity, "device", () => porch.look(), { floor: "main", device: true, x: PORCH.x, z: PORCH.z, h: 24 });
 for (const id of ORDER) {
@@ -512,7 +512,7 @@ function placeTags() {
   document.body.classList.toggle("awake", open);
   for (const a of anchors.sort((m, n) => rank(n) - rank(m))) {
     const here = view === a.floor || (view === "yard" && a.floor === "main"), loud = active.has(a.key);
-    let show = !tween && (a.storey ? view === "all" : room ? here && room === a.room && !!a.device && (loud || open) : view === "all" ? loud && active.get(a.key).alert : here && (loud || (view !== "yard" && (open || (!a.device && lit(a.room))))));
+    let show = !tween && (a.storey ? view === "all" : room ? here && !!a.device && (room === a.also || (room === a.room && (loud || open))) : view === "all" ? loud && active.get(a.key).alert : here && (loud || (view !== "yard" && (open || (!a.device && lit(a.room))))));
     if (show) {
       const g = floors[a.floor].group.position;
       p.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera);
@@ -597,7 +597,7 @@ function renderPanel() {
   if (!room) return void (drawn = null);
   const offered = offers(room);
   if (drawn?.key === key) return drawn.controls?.update(offered);
-  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "<div></div>" : '<p class="empty">Nothing to control here yet.</p>'}${house.rooms[room].credit ? `<p class="credit">${house.rooms[room].credit}</p>` : ""}`;
+  panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "<div></div>" : anchors.some((a) => a.also === room) ? "" : '<p class="empty">Nothing to control here yet.</p>'}${house.rooms[room].credit ? `<p class="credit">${house.rooms[room].credit}</p>` : ""}`;
   $("#back").onclick = () => setView(view);
   drawn = { key, controls: offered.items.length ? equip(offered) : null };
   if (offered.items.length) $("#style").onchange = (e) => {

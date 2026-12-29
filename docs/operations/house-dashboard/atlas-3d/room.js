@@ -708,6 +708,7 @@ export async function loadRoom(meta, id, room, tree) {
         sides.frustumCulled = false;
         this.probe = (renderer) => { renderer.setRenderTarget(target); renderer.render(sides, eye); renderer.setRenderTarget(null); };
         Object.assign(uniforms, {
+          sides: { value: new THREE.Vector4(1, 1, 1, 1) }, indoors: { value: 1 }, // its own, since the front yard shows it from outside
           parked: { value: new THREE.Vector2() }, spots: { value: far.probes }, probes: { value: target.texture }, boxLow: { value: new THREE.Vector3(...low) }, boxHigh: { value: new THREE.Vector3(...high) }, lampColor: { value: new THREE.Vector3() },
           shade: { value: ["beetle", "tesla"].flatMap((car) => ["ao", "sky", "sky:open", lamp].map((id) => index(`${car}:${id}`))) },
         });
