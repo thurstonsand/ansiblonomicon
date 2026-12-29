@@ -39,7 +39,7 @@ To add one, extend `PACKAGES` in `roam.py` if it is on npm, or else `SOURCES`. E
 
 ## Machines
 
-The Worktrees and Librarian plugins run `wt` and `librarian` on the session's machine. agent-harness installs `librarian` everywhere but eve, which gets it from its global mise tools; `wt` comes from the global mise tools on pod042, no9-type-s and eve and from Homebrew on pod153.
+The Worktrees and Librarian plugins run `wt` and `librarian` on the session's machine. agent-harness installs `librarian` everywhere but eve, where `mise windows -t mise` installs and upgrades it, since its version has to match the plugin's; `wt` comes from the global mise tools on pod042, no9-type-s and eve and from Homebrew on pod153.
 
 A session reads the global `AGENTS.md` of the machine it runs on, with that machine's `~/.agents/local.md`, and no other machine's. [Pilot](../agent-harness/configuration/assets/pi/roam/README.md) loads these and the project's files, so `pi.json` turns off Roam's AGENTS.md switches. Leave them off in Settings too.
 
