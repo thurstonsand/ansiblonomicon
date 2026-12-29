@@ -201,36 +201,40 @@ a { color: inherit; text-decoration: none; }
 .tooltip .tt-title { font-weight: 600; margin-bottom: 4px; color: #fff; }
 .tooltip .tt-row { display: flex; justify-content: space-between; gap: 14px; }
 
-.grid-main { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 20px; margin-top: 20px; }
+.grid-main { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: 16px; margin-top: 20px; }
 
 table { width: 100%; border-collapse: collapse; }
 th {
   text-align: right; font-weight: 500; font-size: 11.5px; color: var(--ink-3);
-  padding: 6px 5px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap;
+  padding: 6px 4px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap;
 }
 th:first-child { text-align: left; }
 td {
-  padding: 8px 5px; border-bottom: 1px solid #e9ede8; font-size: 12.8px;
+  padding: 7px 4px; border-bottom: 1px solid #e9ede8; font-size: 12.2px;
   text-align: right; vertical-align: middle; font-variant-numeric: tabular-nums;
 }
 td:first-child { text-align: left; }
 tbody tr { cursor: pointer; transition: background 0.1s; }
 tbody tr:hover td { background: var(--sheet-2); }
 tbody tr.selected td { background: #e9eff8; }
-.name-cell { display: flex; align-items: center; gap: 7px; max-width: 210px; }
+.name-cell { display: flex; align-items: center; gap: 6px; max-width: 175px; }
+#breakdownTable .name-cell { max-width: 140px; }
 .name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .share-cell { white-space: nowrap; }
-.share-track { width: 48px; height: 7px; background: #e6eae5; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
+.share-track { width: 32px; height: 7px; background: #e6eae5; border-radius: 999px; overflow: hidden; display: inline-block; vertical-align: middle; }
 .share-fill { display: block; height: 100%; border-radius: 999px; }
 .err-pill {
   display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 999px;
   background: #fbe4e4; color: #9c2b2b; margin-left: 4px; white-space: nowrap;
 }
 #convTable th:nth-child(2), #convTable td:nth-child(2) { text-align: left; }
-#sessionsTable th:nth-child(2), #sessionsTable td:nth-child(2) { text-align: left; }
-#breakdownTable td:last-child, #sessionsTable td:nth-child(4) { white-space: nowrap; }
+#sessionsTable th:nth-child(2), #sessionsTable td:nth-child(2) { text-align: left; white-space: nowrap; }
+#sessionsTable td:nth-child(3), #sessionsTable td:nth-child(4), #sessionsTable td:nth-child(5) { white-space: nowrap; }
+#breakdownTable td { white-space: nowrap; }
 
-.session-meta { font-size: 11.5px; color: var(--ink-3); display: flex; gap: 6px; align-items: center; margin-top: 1px; }
+.session-meta { font-size: 11.5px; color: var(--ink-3); display: flex; gap: 5px; align-items: center; margin-top: 1px; max-width: 175px; }
+.session-meta > span { white-space: nowrap; }
+.session-meta > .mono { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
 .kind-pill {
   font-size: 10.5px; padding: 0 5px; border-radius: 4px;
   background: var(--sheet-2); color: var(--ink-2); text-transform: uppercase; letter-spacing: 0.03em;
@@ -244,10 +248,15 @@ tbody tr.selected td { background: #e9eff8; }
 .drawer-scroll { max-height: 320px; overflow: auto; }
 .empty { padding: 26px 12px; text-align: center; color: var(--ink-3); font-size: 13.5px; }
 
+@media (max-width: 1380px) {
+  .grid-main { grid-template-columns: 1fr; }
+  .name-cell, #breakdownTable .name-cell { max-width: 420px; }
+  .session-meta { max-width: 420px; }
+}
 @media (max-width: 1100px) {
   .page { padding: 16px 14px 48px; }
   .card { padding: 16px 16px; }
-  .grid-two, .grid-main { grid-template-columns: 1fr; }
+  .grid-two { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -318,7 +327,7 @@ tbody tr.selected td { background: #e9eff8; }
               <th>Burn</th>
               <th>Input</th>
               <th>Write</th>
-              <th>Cache read</th>
+              <th title="Cache read tokens">Cache</th>
               <th>Output</th>
               <th>Reqs</th>
             </tr>
@@ -343,7 +352,7 @@ tbody tr.selected td { background: #e9eff8; }
               <th>Bucket</th>
               <th>Burn</th>
               <th>Reqs</th>
-              <th>Last active</th>
+              <th title="Last active">Active</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -777,9 +786,10 @@ tbody tr.selected td { background: #e9eff8; }
     const padL = 56, padR = 46, padT = 16, padB = 30;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
+    const plotStart = tl.points.length ? Math.min(winStart, tl.points[0].t) : winStart;
     const plotEnd = Math.min(d.now + tl.step, winEnd);
-    const span = Math.max(tl.step, plotEnd - winStart);
-    const xOf = (t) => padL + ((t - winStart) / span) * plotW;
+    const span = Math.max(tl.step, plotEnd - plotStart);
+    const xOf = (t) => padL + ((t - plotStart) / span) * plotW;
 
     const maxTok = Math.max(1, ...tl.points.map((p) => p[totalField] || 0));
     const yTok = (v) => padT + plotH - (v / maxTok) * plotH;
@@ -798,7 +808,7 @@ tbody tr.selected td { background: #e9eff8; }
     // X-axis ticks
     const tickCount = 6;
     for (let i = 0; i <= tickCount; i++) {
-      const t = winStart + (span * i) / tickCount;
+      const t = plotStart + (span * i) / tickCount;
       const x = xOf(t);
       parts.push(`<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="${i === 0 ? "start" : i === tickCount ? "end" : "middle"}" font-size="11" fill="#839097">${esc(fmtAxisTime(t, d.tz, tl.unit))}</text>`);
     }
@@ -933,7 +943,7 @@ tbody tr.selected td { background: #e9eff8; }
           <div class="session-meta">
             <span class="kind-pill">${esc(s.kind)}</span>
             <span>${esc(PROVIDER_META[s.provider]?.name || s.provider)}</span>
-            <span class="mono">${esc(s.model)}</span>
+            <span class="mono" title="${esc(s.model)}">${esc(s.model)}</span>
           </div>
         </td>
         <td><span class="client-chip" style="pointer-events:none;padding:1px 7px;"><span class="swatch" style="background:${clientColor(s.client)}"></span>${esc(s.client_label)}</span></td>
