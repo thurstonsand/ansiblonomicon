@@ -757,7 +757,7 @@ def reconcile(
     data["mcp_servers"] = _mcp_servers(home, data, hostname)
     harnesses = target_harnesses(repo, hostname)
     if not check:
-        _load_module(Path(__file__).parent, "librarian").update(home, hostname)
+        _load_module(Path(__file__).parent, "pi").update_packages(home)
     plugins_changed = _load_module(
         Path(__file__).parent, "marketplace_plugins"
     ).reconcile(home=home, data=data, harnesses=harnesses, check=check)

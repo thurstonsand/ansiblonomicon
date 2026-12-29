@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 import json
 from pathlib import Path
+import subprocess
 from typing import Any, cast
 
 WORK_HOST = "ML-DFC6YK6VJQ"
@@ -35,6 +36,24 @@ WORK_PACKAGES = [
     "git:github.com/nicobailon/pi-interview-tool",
     "git:github.com/hazat/glimpse",
 ]
+
+
+# Pi only installs a missing package and never updates one on its own.
+def update_packages(home: Path) -> None:
+    subprocess.run(
+        [
+            "mise",
+            "-C",
+            str(home),
+            "exec",
+            "--",
+            "pi",
+            "update",
+            "--extensions",
+            "--no-approve",
+        ],
+        check=True,
+    )
 
 
 def _json(value: object) -> str:
