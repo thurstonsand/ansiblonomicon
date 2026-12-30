@@ -1,5 +1,6 @@
 """Persistent image jobs for the prompt page and local API clients."""
 
+import base64
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 import contextlib
 import fcntl
@@ -38,7 +39,7 @@ SIZES = {
     "9:16": (768, 1376),
 }
 NO_FOUR_THIRDS = ("seedream-v4", "qwen-image-3-pro")
-VENICE = {
+GENERATORS = {
     "lustify-v8": (
         "Lustify v8",
         1,
@@ -103,6 +104,63 @@ VENICE = {
         "Frontier",
     ),
 }
+EDITORS = {
+    "qwen-edit-uncensored": (
+        "Qwen Edit Unrestricted",
+        4,
+        1500,
+        "private",
+        "edit",
+        "Qwen Edit Unrestricted is an unrestricted image editor based on Alibaba's Qwen image editing model, with improved quality and precision. It changes a source image from a natural-language instruction, without masks.",
+        "Unrestricted",
+    ),
+    "firered-image-edit": (
+        "FireRed",
+        4,
+        1500,
+        "private",
+        "edit",
+        "FireRed is an instruction-following image editor that changes a source image from a natural-language request, with support for several reference images. It accepts prompts of up to 1,500 characters.",
+        "Private",
+    ),
+    "seedream-v4-edit": (
+        "Seedream V4.5 Edit",
+        5,
+        10000,
+        "anonymized",
+        "edit",
+        "Seedream V4.5 Edit is ByteDance Seed's Seedream 4.5 in editing mode, known for well-composed results from natural-language instructions, with up to 14 input images.",
+        "Frontier",
+    ),
+    "qwen-image-3-pro-edit": (
+        "Qwen Image 3 Pro Edit",
+        5.345,
+        10000,
+        "anonymized",
+        "edit",
+        "Qwen Image 3 Pro Edit is the Pro tier of Alibaba's Qwen Image 3.0 for natural-language editing with multiple reference images, at 1K or 2K.",
+        "Frontier",
+    ),
+    "flux-3-1-image-edit": (
+        "FLUX 3.1 Edit",
+        4,
+        32000,
+        "anonymized",
+        "edit",
+        "Makes precise local edits and keeps subjects consistent across up to 10 reference images, with output up to 4K.",
+        "Frontier",
+    ),
+    "gpt-image-2-6-sunburst-edit": (
+        "GPT Image 2.6 Sunburst Edit",
+        10,
+        10000,
+        "anonymized",
+        "edit",
+        "GPT Image 2.6 Sunburst Edit makes high-fidelity edits with OpenAI's GPT Image 2.6 Sunburst, keeping the subject and composition intact. It takes up to 16 input images and renders at up to 4K.",
+        "Frontier",
+    ),
+}
+VENICE = GENERATORS | EDITORS
 
 
 def record(job_id: int, event: str, **metrics: object) -> None:
@@ -115,10 +173,13 @@ def record(job_id: int, event: str, **metrics: object) -> None:
 
 def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
     model = job["model"]
+    editing = job["parent"] is not None
+    endpoint = "/api/v1/image/edit" if editing else "/api/v1/image/generate"
     safe_mode = False
     record(
         job["id"],
         "Venice settings",
+        endpoint=endpoint,
         model=model,
         prompt_chars=len(prompt),
         limit=VENICE[model][2],
@@ -128,24 +189,31 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
     )
     if len(prompt) > VENICE[model][2]:
         return "prompt too long"
-    payload = {
+    payload: dict[str, object] = {
         "model": model,
         "prompt": prompt,
-        "seed": job["seed"],
-        "format": "png",
-        "return_binary": True,
-        "hide_watermark": True,
         "safe_mode": safe_mode,
     }
-    if VENICE[model][4] == "pixels":
-        width, height = {"16:9": (1280, 720), "9:16": (720, 1280)}.get(
-            ratio, SIZES[ratio]
+    if editing:
+        image_path = ROOT / "output" / f"{job['parent']}.png"
+        payload.update(
+            image=base64.b64encode(image_path.read_bytes()).decode("ascii"),
+            output_format="png",
+            aspect_ratio="auto",
         )
-        payload.update(width=width, height=height)
     else:
-        payload.update(aspect_ratio=ratio)
-        if VENICE[model][4] != "ratio":
-            payload.update(resolution=VENICE[model][4])
+        payload.update(
+            seed=job["seed"], format="png", return_binary=True, hide_watermark=True
+        )
+        if VENICE[model][4] == "pixels":
+            width, height = {"16:9": (1280, 720), "9:16": (720, 1280)}.get(
+                ratio, SIZES[ratio]
+            )
+            payload.update(width=width, height=height)
+        else:
+            payload.update(aspect_ratio=ratio)
+            if VENICE[model][4] != "ratio":
+                payload.update(resolution=VENICE[model][4])
     repo = HERE.parents[4]
     key = subprocess.check_output(
         [sys.executable, repo / "scripts/fnox-host", "get", "VENICE_API_KEY"],
@@ -169,7 +237,7 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
         sent = time.monotonic()
         conn.request(
             "POST",
-            "/api/v1/image/generate",
+            endpoint,
             json.dumps(payload),
             {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         )
@@ -360,10 +428,10 @@ class Studio(BaseHTTPRequestHandler):
                 "omni": (8, 4, 35),
                 "noct": (25,),
                 "anime": (25,),
-                "klein": (4,),
-                "krea": (8,),
-                **dict.fromkeys(VENICE, (0,)),
+                **dict.fromkeys(EDITORS if parent is not None else GENERATORS, (0,)),
             }
+            if parent is None:
+                allowed.update(klein=(4,), krea=(8,))
             models = [model]
             for other in cast(list[object], extra):
                 if (
@@ -378,7 +446,7 @@ class Studio(BaseHTTPRequestHandler):
             hosted = [name for name in models if name in VENICE]
             choices = allowed[model]
             steps = fields.get("steps", choices[0])
-            limit = 10**9 if hosted else 2**32
+            limit = 10**9 if hosted and parent is None else 2**32
             seed = fields.get("seed", secrets.randbelow(limit))
             enhance = fields.get("enhance", False)
             ratio = fields.get("ratio", "auto")
@@ -395,7 +463,6 @@ class Studio(BaseHTTPRequestHandler):
                         type(parent) is not int
                         or not 0 < parent < 2**63
                         or ratio != "auto"
-                        or any(name not in ("omni", "noct", "anime") for name in models)
                     )
                 )
                 or any(len(prompt.strip()) > VENICE[name][2] for name in hosted)
@@ -418,6 +485,18 @@ class Studio(BaseHTTPRequestHandler):
             ):
                 self.send_error(400, "Select a completed image")
                 return
+            if parent is not None and hosted:
+                path = ROOT / "output" / f"{parent}.png"
+                if not path.is_file():
+                    self.send_error(400, "Missing reference image")
+                    return
+                with Image.open(path) as image:
+                    if (
+                        path.stat().st_size >= 25_000_000
+                        or not 16384 <= image.width * image.height <= 33177600
+                    ):
+                        self.send_error(413, "Reference outside Venice limits")
+                        return
             comparison = secrets.token_hex(12) if len(models) > 1 else None
             ids = [
                 db.execute(
@@ -696,7 +775,8 @@ def work() -> None:
             )
 
         active: dict[int, tuple[Future[None], bool]] = {}
-        with ThreadPoolExecutor(max_workers=1 + len(VENICE)) as pool:
+        slots_limit = max(len(GENERATORS), len(EDITORS))
+        with ThreadPoolExecutor(max_workers=1 + slots_limit) as pool:
             while True:
                 for job_id, (future, _) in list(active.items()):
                     if future.done():
@@ -718,7 +798,7 @@ def work() -> None:
                     slots = [slot for _, slot in active.values()]
                     if job["id"] in active or (local and any(slots)):
                         continue
-                    if not local and slots.count(False) >= len(VENICE):
+                    if not local and slots.count(False) >= slots_limit:
                         continue
                     if db.execute(
                         "UPDATE jobs SET status=?, started=?, load_seconds=NULL WHERE id=? AND status='queued'",
@@ -742,7 +822,9 @@ if __name__ == "__main__":
             venice(
                 job,
                 job["rewritten"] or job["prompt"],
-                "1:1" if job["ratio"] == "auto" else job["ratio"],
+                "1:1"
+                if job["ratio"] == "auto" and job["parent"] is None
+                else job["ratio"],
             )
         )
     else:

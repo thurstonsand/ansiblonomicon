@@ -672,10 +672,7 @@
           <div id="choices"></div>
           <button type="button" id="all-local">Add all local</button>
           <button type="button" id="reset">Clear extras</button>
-          <small
-            >One seed and one optional rewrite for the whole set. Edits stay on
-            pod153.</small
-          >
+          <small id="set-note"></small>
         </details>
         <small id="cost" aria-live="polite"></small>
         <small id="ratio-warning" role="alert" hidden></small>
@@ -757,6 +754,8 @@
     const duration = (s) =>
       `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
     let source,
+      createSet = ["omni"],
+      createSeed = "",
       parents = new Map(),
       lastSteps = mode.value,
       lastRatio = ratio.value;
@@ -793,7 +792,9 @@
     function updateSet() {
       const ids = selected();
       const paid = ids.map((id) => venice[id]).filter(Boolean);
-      const cents = paid.reduce((sum, item) => sum + item[1], 0);
+      const cents = Number(
+        paid.reduce((sum, item) => sum + item[1], 0).toFixed(3),
+      );
       const incompatible = paid.filter((item) => !item[7]);
       const warning = $("#ratio-warning");
       warning.hidden = !incompatible.length || ratio.value !== "4:3";
@@ -801,13 +802,19 @@
         ? ""
         : `4:3 unavailable for ${incompatible.map((item) => item[0]).join(", ")}. Choose 3:2 or Auto ratio.`;
       ratio.setCustomValidity(warning.textContent);
-      seed.max = paid.length ? 999999999 : 4294967295;
+      seed.max = paid.length && !source ? 999999999 : 4294967295;
+      $("#set-note").textContent = source
+        ? "Same reference and optional local rewrite for every editor. Venice edits do not use a seed."
+        : "One seed and one optional rewrite for the whole set.";
       $("#comparison summary").textContent =
         ids.length === 1
           ? "Compare with other models"
           : `Comparing ${ids.length} · ${ids.map((id) => venice[id]?.[0] ?? model.querySelector(`[value="${id}"]`).textContent).join(" + ")}`;
+      const disclosure = source
+        ? `Venice receives image #${source} and the edit prompt.${paid.some((item) => item[3] === "anonymized") ? " Anonymized editors forward both to their providers." : ""}`
+        : "Only the final prompt and settings leave pod153.";
       $("#cost").textContent = paid.length
-        ? `Venice · ~${cents}¢ total · ${paid.map((item) => `${item[0]} (${item[3]})`).join(", ")}. Only the final prompt and settings leave pod153.`
+        ? `Venice · ~${cents}¢ total · ${paid.map((item) => `${item[0]} (${item[3]})`).join(", ")}. ${disclosure}`
         : "";
       queue.textContent = `Queue ${ids.length > 1 ? ids.length + " jobs" : source ? "edit" : "image"}${cents ? ` · ~${cents}¢` : ""} ↗`;
     }
@@ -822,7 +829,7 @@
       for (const box of choices.querySelectorAll("input")) box.checked = false;
       updateSet();
     };
-    function updateSteps() {
+    function updateSteps(extras = selected().slice(1)) {
       const cloud = venice[model.value];
       $("#local-guide").hidden = !!cloud;
       if (!cloud) {
@@ -834,14 +841,20 @@
       }
       $("#cloud").hidden = !cloud;
       if (cloud) {
+        $("#guide a").href =
+          `https://api.venice.ai/api/v1/models?type=${source ? "inpaint" : "image"}`;
         $("#description").textContent = cloud[5];
         $("#alternatives").open = false;
         for (const entry of $("#alternatives div").children)
-          entry.hidden = entry.dataset.model === model.value;
+          entry.hidden =
+            entry.dataset.model === model.value ||
+            (venice[entry.dataset.model][4] === "edit") !== Boolean(source);
+        const spec = source
+          ? "single image · no seed"
+          : `${cloud[4] === "pixels" ? "up to 1,280 px per side before upscaling" : cloud[4] === "ratio" ? "provider resolution" : cloud[4]} · text only`;
         $("#disclosure").textContent =
-          `${cloud[6]} · ${cloud[4] === "pixels" ? "up to 1,280 px per side before upscaling" : cloud[4] === "ratio" ? "provider resolution" : cloud[4]} · text only · ${Math.min(input.maxLength, cloud[2]).toLocaleString("en-US")} characters max. ${cloud[3] === "anonymized" ? "Venice forwards the prompt to another provider." : "Venice receives the prompt and labels this model private."}`;
+          `${cloud[6]} · ${spec} · ${Math.min(input.maxLength, cloud[2]).toLocaleString("en-US")} characters max. ${cloud[3] === "anonymized" ? `Venice forwards the ${source ? "image and prompt" : "prompt"} to another provider.` : "Venice labels this model private."}`;
       }
-      const extras = selected().slice(1);
       choices.replaceChildren();
       let group;
       for (const option of model.options) {
@@ -886,7 +899,7 @@
         mode.value = lastSteps;
       }
     }
-    model.onchange = updateSteps;
+    model.onchange = () => updateSteps();
     updateSteps();
 
     function lineage(container, id) {
@@ -900,13 +913,19 @@
         id = parents.get(id);
       }
     }
-    function selectSource(id, restoring = false) {
+    function selectSource(id, restoring = false, origin) {
+      const wasEditing = source != null;
+      if (!wasEditing && id != null && !restoring) {
+        createSet = selected();
+        createSeed = seed.value;
+      }
       source = id ?? undefined;
       const editing = source != null;
       if (!ratio.disabled) lastRatio = ratio.value;
       ratio.disabled = editing;
       ratio.value = editing ? "auto" : lastRatio;
-      ratio.options[0].textContent = editing ? "Source size" : "Auto ratio";
+      ratio.options[0].textContent = editing ? "Source ratio" : "Auto ratio";
+      seed.placeholder = editing ? "Local seed" : "Random seed";
       reference.hidden = $("#clear").hidden = !editing;
       if (editing) {
         $("#reference img").src = id + ".png";
@@ -914,15 +933,26 @@
       }
       upload.textContent = editing ? "Replace image" : "Upload image";
       for (const group of model.querySelectorAll("optgroup[data-venice]"))
-        group.disabled = editing;
-      $("#text-only").disabled = editing;
-      if (
-        editing &&
-        (venice[model.value] ||
-          $("#text-only").contains(model.selectedOptions[0]))
-      )
-        model.value = "omni";
-      updateSteps();
+        group.hidden = group.disabled =
+          (group.dataset.venice === "edit") !== editing;
+      $("#text-only").hidden = $("#text-only").disabled = editing;
+      if (editing && wasEditing && !origin) {
+        updateSet();
+      } else if (editing) {
+        const paired = venice[`${origin}-edit`] ? `${origin}-edit` : origin;
+        model.value =
+          ["omni", "noct", "anime"].includes(paired) ||
+          venice[paired]?.[4] === "edit"
+            ? paired
+            : "omni";
+        updateSteps([]);
+      } else if (wasEditing) {
+        seed.value = createSeed;
+        model.value = model.querySelector(`[value="${createSet[0]}"]`)
+          ? createSet[0]
+          : "omni";
+        updateSteps(createSet.slice(1));
+      } else updateSteps();
       input.placeholder = editing
         ? "What should change? Describe what to keep, too…"
         : sceneHint;
@@ -949,6 +979,8 @@
           JSON.stringify({
             prompt: input.value,
             source,
+            createSet,
+            createSeed,
             model: unavailableSet?.model ?? model.value,
             extras: unavailableSet?.extras ?? selected().slice(1),
             steps: mode.disabled ? lastSteps : mode.value,
@@ -982,7 +1014,9 @@
       if (available.includes(saved.model)) model.value = saved.model;
       if ([saved.model, ...saved.extras].some((id) => !available.includes(id)))
         unavailableSet = saved;
-      selectSource(saved.source, true);
+      if (saved.createSet) createSet = saved.createSet;
+      createSeed = saved.createSeed ?? "";
+      selectSource(saved.source, true, saved.model);
       for (const box of choices.querySelectorAll("input"))
         box.checked = saved.extras.includes(box.value);
       updateSet();
@@ -1117,14 +1151,14 @@
       const meta = jobs.find((j) => j.rewritten) ?? first;
       const size =
         meta.parent != null
-          ? "source size"
+          ? "source ratio"
           : meta.ratio === "auto" && !meta.enhance
             ? "1:1"
             : meta.ratio;
       group.querySelector(".batch-head small").textContent =
         first.model === "upload"
           ? "Reference"
-          : `${first.comparison ? `Batch #${first.id} · ${ready}/${jobs.length} ready` : first.parent ? "Edit" : "Image"} · ${size} · seed ${first.seed}`;
+          : `${first.comparison ? `Batch #${first.id} · ${ready}/${jobs.length} ready` : first.parent ? "Edit" : "Image"} · ${size}${first.parent && jobs.every((j) => !j.steps) && !first.enhance ? "" : ` · ${first.parent ? "local " : ""}seed ${first.seed}`}`;
       cancellation(
         group.querySelector(".batch-head button"),
         group.querySelector(":scope > .cancel-error"),
@@ -1212,7 +1246,7 @@
       }
       function reuse(text, expand) {
         input.value = text;
-        selectSource(job.parent);
+        selectSource(job.parent, false, job.model);
         model.value = job.model;
         updateSteps();
         mode.value = job.steps;
@@ -1289,7 +1323,7 @@
         card.prepend(link);
         const edit = card.querySelector(".edit");
         edit.hidden = false;
-        edit.onclick = () => selectSource(job.id);
+        edit.onclick = () => selectSource(job.id, false, job.model);
         const download = document.createElement("a");
         download.href = link.href;
         download.download = uploaded
@@ -1350,7 +1384,7 @@
       if (
         paid.length &&
         !confirm(
-          `Send the ${enhance.checked ? "locally enhanced" : "exact"} prompt to ${$("#cost").textContent}\nQueue ${ids.length} job(s)?`,
+          `${source ? `Upload reference #${source} and send` : "Send"} the ${enhance.checked ? "locally enhanced" : "exact"} prompt to ${$("#cost").textContent}\nQueue ${ids.length} job(s)?`,
         )
       )
         return;
@@ -1372,6 +1406,11 @@
             seed: seed.value === "" ? undefined : Number(seed.value),
           }),
         });
+        if (res.status === 413) {
+          $("#error").textContent =
+            "Venice requires a reference under 25 MB with 16,384 to 33,177,600 pixels. Choose a different image or a local editor.";
+          return;
+        }
         if (res.status !== 202) throw Error();
         if (input.value.trim() === prompt && source === submittedSource) {
           input.value = "";
@@ -1396,14 +1435,16 @@
         venice = models;
         for (const [
           id,
-          [name, cents, , privacy, , text, category],
+          [name, cents, , privacy, kind, text, category],
         ] of Object.entries(models)) {
+          const operation = kind === "edit" ? "edit" : "generate";
           let group = model.querySelector(
-            `optgroup[data-venice="${category}"]`,
+            `optgroup[data-venice="${operation}"][label="Venice · ${category}"]`,
           );
           if (!group) {
             group = document.createElement("optgroup");
-            group.dataset.venice = category;
+            group.dataset.venice = operation;
+            group.hidden = group.disabled = operation === "edit";
             group.label = `Venice · ${category}`;
             model.append(group);
           }
