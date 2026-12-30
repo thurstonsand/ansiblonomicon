@@ -272,7 +272,7 @@
       <h1>Omni</h1>
       <small>Omni Studio<br />pod153 / 1 megapixel</small>
     </header>
-    <form>
+    <form autocomplete="off" inert>
       <div class="source">
         <div id="reference" hidden>
           <img alt="Selected reference" />
@@ -369,9 +369,13 @@
         >
       </details>
       <small id="cost" aria-live="polite"></small>
+      <small id="storage-warning" hidden
+        >Browser storage unavailable. Refreshing may lose your settings.</small
+      >
       <small
-        >Qwen expands short prompts locally. Turn it off to use your exact
-        words. Jobs run one at a time.</small
+        >Local renders run one at a time. Venice models run in parallel once the
+        prompt is ready. Turn off Enhance prompt to skip the local
+        rewrite.</small
       >
     </form>
     <p id="error" role="alert"></p>
@@ -536,7 +540,7 @@
         id = parents.get(id);
       }
     }
-    function selectSource(id) {
+    function selectSource(id, restoring = false) {
       source = id ?? undefined;
       const editing = source != null;
       if (!ratio.disabled) lastRatio = ratio.value;
@@ -561,11 +565,67 @@
       input.placeholder = editing
         ? "What should change? Describe what to keep, too…"
         : sceneHint;
-      input.focus({ preventScroll: true });
-      window.scrollTo(0, 0);
+      if (!restoring) {
+        input.focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+        saveForm();
+      }
     }
     const sceneHint = input.placeholder;
     $("#clear").onclick = () => selectSource(null);
+
+    let unavailableSet;
+    function saveForm(event) {
+      if (
+        !event ||
+        event.target.closest("#model, #choices, #all-local, #reset")
+      )
+        unavailableSet = undefined;
+      try {
+        sessionStorage.setItem(
+          "omni.form",
+          JSON.stringify({
+            prompt: input.value,
+            source,
+            model: unavailableSet?.model ?? model.value,
+            extras: unavailableSet?.extras ?? selected().slice(1),
+            steps: mode.disabled ? lastSteps : mode.value,
+            ratio: ratio.disabled ? lastRatio : ratio.value,
+            seed: seed.value,
+            enhance: enhance.checked,
+            comparison: $("#comparison").open,
+            alternatives: $("#alternatives").open,
+          }),
+        );
+      } catch {
+        $("#storage-warning").hidden = false;
+      }
+    }
+    function restoreForm() {
+      let saved;
+      try {
+        saved = JSON.parse(sessionStorage.getItem("omni.form"));
+      } catch {
+        $("#storage-warning").hidden = false;
+        return;
+      }
+      if (!saved) return;
+      input.value = saved.prompt;
+      seed.value = saved.seed;
+      enhance.checked = saved.enhance;
+      ratio.value = saved.ratio;
+      mode.value = saved.steps;
+      const available = [...model.options].map((option) => option.value);
+      if (available.includes(saved.model)) model.value = saved.model;
+      if ([saved.model, ...saved.extras].some((id) => !available.includes(id)))
+        unavailableSet = saved;
+      selectSource(saved.source, true);
+      for (const box of choices.querySelectorAll("input"))
+        box.checked = saved.extras.includes(box.value);
+      updateSet();
+      $("#comparison").open = saved.comparison;
+      $("#alternatives").open = saved.alternatives;
+    }
 
     async function pngFromFile(image) {
       const bitmap = await createImageBitmap(image, {
@@ -653,6 +713,7 @@
         seed.value = job.seed;
         enhance.checked = expand;
         if (job.parent == null) ratio.value = job.ratio;
+        saveForm();
       }
       card.querySelector(".reuse").onclick = () =>
         reuse(job.prompt, job.enhance);
@@ -681,7 +742,7 @@
           reuse(job.rewritten, false);
         card.querySelector("footer").before(panel);
       }
-      const running = job.status === "running";
+      const running = job.status === "running" || job.status === "preparing";
       if (job.load_seconds >= 1)
         card.querySelector("span").textContent +=
           ` · ${duration(job.load_seconds)} loading weights`;
@@ -736,13 +797,14 @@
         const jobs = await response.json();
         if (n !== serial) return;
         parents = new Map(jobs.map((job) => [job.id, job.parent]));
+        if (source) lineage($("#reference .lineage"), source);
         jobs.reverse().forEach(show);
         const queued = jobs.filter((j) => j.status === "queued").length;
+        const running = jobs.filter(
+          (j) => j.status === "running" || j.status === "preparing",
+        ).length;
         $("#state").textContent =
-          (jobs.some((j) => j.status === "running") ? "Rendering" : "Idle") +
-          " · " +
-          queued +
-          " queued";
+          `${running ? `${running} running` : "Idle"} · ${queued} queued`;
       } catch {
         if (n === serial) $("#state").textContent = "Offline · retrying";
       }
@@ -788,7 +850,10 @@
           }),
         });
         if (res.status !== 202) throw Error();
-        if (input.value.trim() === prompt) input.value = "";
+        if (input.value.trim() === prompt) {
+          input.value = "";
+          saveForm();
+        }
         await refresh();
       } catch {
         $("#error").textContent =
@@ -829,6 +894,15 @@
       .catch(() => {
         $("#error").textContent = "Venice unavailable. Reload to retry.";
       })
-      .finally(poll);
+      .finally(() => {
+        form.inert = false;
+        poll();
+        restoreForm();
+        form.oninput = form.onchange = saveForm;
+        form.addEventListener("toggle", saveForm, true);
+        $("#all-local").addEventListener("click", saveForm);
+        $("#reset").addEventListener("click", saveForm);
+        $("#alternatives").addEventListener("click", saveForm);
+      });
   </script>
 </html>
