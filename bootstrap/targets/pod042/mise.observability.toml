@@ -176,6 +176,19 @@ description = "Refresh Amp direct ChatGPT/Codex usage for the usage index"
 unit = "dev.mise.amp-codex-usage.service"
 on_calendar = "*:0/2"
 
+[bootstrap.linux.systemd.units.t3-usage]
+description = "Collect T3 token usage from pod042 and pod153"
+exec_start = "%h/code/ansiblonomicon/bootstrap/targets/pod042/observability/sync_t3_usage"
+working_directory = "~"
+type = "oneshot"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.t3-usage-refresh]
+description = "Refresh T3 token usage for the usage index"
+unit = "dev.mise.t3-usage.service"
+on_calendar = "*:1/2"
+
 # Upstream allowances live behind host-side Claude OAuth credentials and CPA's management API,
 # so this user timer polls both every 5 minutes without mounting ~/.claude into Docker.
 [bootstrap.linux.systemd.units.usage-quotas]

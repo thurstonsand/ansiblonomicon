@@ -425,6 +425,58 @@ def main() -> None:
             for entry in overview_direct["providers"]["codex"]["by_service"]
         }
         assert codex_services["amp-direct"]["non_cached_tokens"] == 1000, codex_services
+        bucket = {
+            "input": 500,
+            "cache_read": 9000,
+            "cache_creation": 400,
+            "output": 100,
+            "reasoning": 11,
+            "hour": direct_hour,
+            "provider": "antigravity",
+            "model": "gemini",
+            "role": "subagent",
+        }
+        for host, owner, output in [
+            ("pod042", "thurston", 23),
+            ("pod153", "william", 4),
+            ("pod153", "william", 17),
+        ]:
+            payload = {
+                "service": "t3",
+                "host": host,
+                "rows": [
+                    {**bucket, "owner": owner, "output": output},
+                    {
+                        **bucket,
+                        "owner": owner,
+                        "role": "main",
+                        "hour": direct_hour - 60 * 86400,
+                    },
+                ],
+            }
+            with urlopen(
+                Request(
+                    usage + "/api/direct-usage",
+                    data=json.dumps(payload).encode(),
+                    headers={"Content-Type": "application/json"},
+                ),
+                timeout=10,
+            ):
+                pass
+        t3 = get_json(usage + "/api/usage?window=90d&service=t3")
+        assert {r["role"]: r["total_tokens"] for r in t3["combined"]["by_role"]} == {
+            "main": 20000,
+            "subagent": 19840,
+        }
+        assert t3["providers"]["antigravity"]["totals"]["total_tokens"] == 39840
+        child = get_json(usage + "/api/usage?role=subagent&client=legacy")
+        assert child["combined"]["totals"]["total_tokens"] == 9917
+        assert child["combined"]["timeline"]["points"][0]["non_cached"] == 917
+        assert not child["sessions"]
+        assert (
+            get_json(usage + "/api/usage?role=unclassified")["combined"]["totals"]
+            == overview_direct["combined"]["totals"]
+        )
         assert get_json(usage + "/api/view")["lanes"]["amp"]["a"] == smoke_lane
 
         with urlopen(usage + "/", timeout=10) as response:

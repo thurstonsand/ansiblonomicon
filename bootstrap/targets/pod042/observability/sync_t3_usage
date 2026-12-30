@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+
+src=$(dirname "$0")
+push_usage() {
+    curl --fail-with-body --silent --show-error --max-time 20 --json @- http://127.0.0.1:3031/api/direct-usage
+}
+
+status=0
+python3 -B "$src/t3_usage.py" pod042 thurston maggie | push_usage || status=1
+
+# Run the same collector on both pods, without depending on the Mac's checkout.
+tar -C "$src" -cf - t3_usage.py t3_antigravity.py | ssh -o BatchMode=yes -o ConnectTimeout=10 pod153 '
+    set -eu
+    dir=$(mktemp -d)
+    trap '\''rm -rf "$dir"'\'' EXIT
+    tar -xf - -C "$dir"
+    python3 -B "$dir/t3_usage.py" pod153 thurston mike william
+' | push_usage || status=1
+exit "$status"

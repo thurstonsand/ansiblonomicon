@@ -60,7 +60,7 @@ a { color: inherit; text-decoration: none; }
 .navtabs a:hover:not(.active) { color: var(--ink); }
 
 .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.seg { display: inline-flex; gap: 4px; align-items: center; }
+.seg { display: inline-flex; gap: 4px; align-items: center; flex-wrap: wrap; }
 .pill {
   border: 1px solid var(--rule); background: var(--sheet); border-radius: 999px;
   padding: 4px 12px; font-size: 13px; cursor: pointer; transition: background 0.12s, border-color 0.12s;
@@ -88,7 +88,7 @@ a { color: inherit; text-decoration: none; }
 .dot.warn { background: var(--warn); }
 .dot.err { background: var(--danger); }
 
-.grid-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.providers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .card {
   background: var(--sheet); border: 1px solid rgba(31,42,46,0.07);
   border-radius: 16px; padding: 20px 24px; min-width: 0;
@@ -97,7 +97,7 @@ a { color: inherit; text-decoration: none; }
 .card.provider-card.selected { box-shadow: 0 0 0 2px var(--ink); }
 
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.prov-title { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.prov-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; }
 .prov-badge {
   width: 10px; height: 10px; border-radius: 3px; flex: none;
 }
@@ -269,7 +269,15 @@ tbody tr.selected td { background: #e9eff8; }
 @media (max-width: 1100px) {
   .page { padding: 16px 14px 48px; }
   .card { padding: 16px 16px; }
-  .grid-two { grid-template-columns: 1fr; }
+  .providers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #card-antigravity { grid-column: 1 / -1; }
+}
+@media (max-width: 740px) {
+  .providers { grid-template-columns: 1fr; gap: 12px; }
+  .pill { padding: 7px 9px; }
+  .brand { gap: 8px; }
+  .client-chip { padding: 6px 9px; }
+  #pivotPills .pill { flex: 1 0 auto; }
 }
 </style>
 </head>
@@ -285,11 +293,11 @@ tbody tr.selected td { background: #e9eff8; }
       </nav>
     </div>
     <div class="controls">
-      <label class="key-filter" id="clientFilterWrap" for="clientSelect" title="Filter dashboard by API key label">
+      <label class="key-filter" id="clientFilterWrap" for="clientSelect" title="Filter dashboard by client">
         <span class="swatch" id="clientSwatch" style="background:#aeb8b1"></span>
-        <span class="key-filter-label">API key</span>
-        <select id="clientSelect" aria-label="Filter by API key">
-          <option value="">All keys</option>
+        <span class="key-filter-label">Client</span>
+        <select id="clientSelect" aria-label="Filter by client">
+          <option value="">All clients</option>
         </select>
       </label>
       <div class="seg" id="windowPills" role="group" aria-label="Time window">
@@ -297,15 +305,17 @@ tbody tr.selected td { background: #e9eff8; }
         <button class="pill" data-win="24h" aria-pressed="false">24h</button>
         <button class="pill" data-win="7d" aria-pressed="false">7d</button>
         <button class="pill" data-win="30d" aria-pressed="false">30d</button>
+        <button class="pill" data-win="90d" aria-pressed="false">90d</button>
       </div>
       <button class="pill" id="refreshBtn" title="Refresh now (auto-refreshes every 15s)">Refresh</button>
       <span class="health" id="healthBadge" title="Auto-refreshes every 15s while this tab is visible"><span class="dot"></span><span>Loading…</span></span>
     </div>
   </header>
 
-  <section class="grid-two" aria-label="Weekly subscription allowances">
+  <section class="providers" aria-label="Provider usage and allowances">
     <article class="card provider-card" id="card-claude"></article>
     <article class="card provider-card" id="card-codex"></article>
+    <article class="card provider-card" id="card-antigravity"></article>
   </section>
 
   <div class="filter-bar">
@@ -319,7 +329,7 @@ tbody tr.selected td { background: #e9eff8; }
   <section class="card section" aria-label="Burn timeline and upstream allowance">
     <div class="section-head">
       <div>
-        <h2 id="timelineTitle">Tracked burn &amp; upstream allowance</h2>
+        <h2 id="timelineTitle">Tracked tokens &amp; upstream allowance</h2>
         <p class="muted" id="timelineSub" style="font-size:12.5px;margin-top:2px;"></p>
       </div>
       <div class="legend" id="timelineLegend"></div>
@@ -336,15 +346,17 @@ tbody tr.selected td { background: #e9eff8; }
           <button class="pill" data-pivot="model" aria-pressed="false">Model</button>
           <button class="pill" data-pivot="provider" aria-pressed="false">Provider</button>
           <button class="pill" data-pivot="service" aria-pressed="false">Service</button>
+          <button class="pill" data-pivot="role" aria-pressed="false">Agent role</button>
         </div>
       </div>
+      <p class="muted" id="roleNote" hidden style="font-size:12.5px;margin-bottom:10px;">Only T3 reports agent roles. Other traffic is unclassified.</p>
       <div style="overflow-x:auto">
         <table id="breakdownTable">
           <thead>
             <tr>
               <th id="pivotColHead">Bucket</th>
               <th>Share</th>
-              <th>Burn</th>
+              <th id="breakdownMetric">Burn</th>
               <th>Input</th>
               <th>Write</th>
               <th title="Cache read tokens">Cache</th>
@@ -413,6 +425,9 @@ tbody tr.selected td { background: #e9eff8; }
   const CLIENT_COLORS = {
     amp: "#2f62c9",
     legacy: "#d9822b",
+    t3_thurston: "#7251b5",
+    t3_maggie: "#0a9396",
+    t3_mike: "#bc4749",
     anypod: "#1b8a7a",
     agents: "#8b4fbf",
     products: "#c94a58",
@@ -423,6 +438,7 @@ tbody tr.selected td { background: #e9eff8; }
   const PROVIDER_META = {
     claude: { name: "Claude", service: "doppelclaude", color: "#c9623f" },
     codex: { name: "Codex", service: "cli-proxy-api", color: "#207d73" },
+    antigravity: { name: "Antigravity", service: "t3", color: "#7251b5" },
   };
   const PLAN_LABELS = {
     default_claude_max_20x: "Max 20x",
@@ -460,6 +476,7 @@ tbody tr.selected td { background: #e9eff8; }
     client: readStoredClient(),
     model: null,
     service: null,
+    role: null,
     pivot: "client",
     metric: "non_cached",
     selectedSession: null,
@@ -577,6 +594,7 @@ tbody tr.selected td { background: #e9eff8; }
     if (state.client) params.set("client", state.client);
     if (state.model) params.set("model", state.model);
     if (state.service) params.set("service", state.service);
+    if (state.role) params.set("role", state.role);
     let retrying = false;
     try {
       const res = await fetch("/api/usage?" + params.toString(), { cache: "no-store" });
@@ -613,8 +631,7 @@ tbody tr.selected td { background: #e9eff8; }
     const d = state.data;
     if (!d) return;
     renderHealth(d);
-    renderProviderCard("claude", d);
-    renderProviderCard("codex", d);
+    for (const prov of Object.keys(PROVIDER_META)) renderProviderCard(prov, d);
     renderFilters(d);
     renderTimeline(d);
     renderBreakdown(d);
@@ -624,11 +641,12 @@ tbody tr.selected td { background: #e9eff8; }
   function renderHealth(d) {
     const h = d.health || {};
     const age = h.cursor_t ? d.now - h.cursor_t : null;
-    const cls = age == null ? "warn" : age > 1800 ? "warn" : "";
+    const stale = ["pod042", "pod153"].filter(host => d.now - (h.t3_updated_t?.[host] || 0) > 600);
+    const cls = age == null || age > 1800 || stale.length ? "warn" : "";
     const label = h.total_requests
       ? `Indexed ${fmtAgo(h.last_request_t || h.cursor_t, d.now)} · ${fmtInt(h.total_requests)} reqs`
-      : "No proxy requests indexed yet";
-    $("#healthBadge").innerHTML = `<span class="dot ${cls}"></span><span class="num">${esc(label)}</span>`;
+      : "No requests indexed yet";
+    $("#healthBadge").innerHTML = `<span class="dot ${cls}"></span><span class="num">${esc(label)}${stale.length ? ` · T3 delayed: ${stale.join(", ")}` : ""}</span>`;
   }
 
   function paceBadge(usedPct, elapsedPct) {
@@ -727,16 +745,16 @@ tbody tr.selected td { background: #e9eff8; }
     const clients = info.by_client || [];
     const totals = info.totals || {};
     const proxyVal = totals[mKey] || 0;
+    const trackedOnly = prov === "antigravity";
     const hasDirect = (info.by_service || []).some((s) => s.service === "amp-direct");
-    const serviceBadge = hasDirect ? `${meta.service} + amp` : meta.service;
-    const sharePrefix = hasDirect ? "Tracked share" : "Proxy share";
-    const scopeNote = prov === "codex"
-      ? (hasDirect
-        ? "cli-proxy-api + Amp direct · excludes standalone CLI, Pi, Roam & web (counted in weekly % above)"
-        : "cli-proxy-api only · excludes direct Amp, CLI, Pi, Roam & web (counted in weekly % above)")
-      : "doppelclaude only · excludes direct CLI, Pi, Roam & web (counted in weekly % above)";
+    const serviceBadge = trackedOnly ? "T3" : [meta.service, hasDirect && "Amp direct", "T3"].filter(Boolean).join(" + ");
+    const scopeNote = trackedOnly
+      ? "Only tokens recorded by T3 are tracked. Antigravity has no quota meter."
+      : "The weekly allowance also includes usage outside these services, such as standalone CLI and web sessions.";
+    const rolling = trackedOnly || info.window?.source === "fallback";
+    const period = state.window === "weekly" ? (rolling ? "rolling 7 days" : "active week") : state.window;
     const reqNote = (totals.n || 0) > 0
-      ? (hasDirect ? ` · ${fmtInt(totals.n)} proxy reqs` : ` · ${fmtInt(totals.n)} reqs`)
+      ? ` · ${fmtInt(totals.n)} reqs`
       : (proxyVal > 0 ? " · hourly" : " · 0 reqs");
     const segs = clients
       .filter((c) => (c[mKey] || 0) > 0)
@@ -758,7 +776,7 @@ tbody tr.selected td { background: #e9eff8; }
         <div class="prov-title" data-toggle-prov="${prov}" title="Click to filter dashboard to ${meta.name}">
           <span class="prov-badge" style="background:${meta.color}"></span>
           <h2>${meta.name}</h2>
-          <span class="tag">${esc(planLabel)}</span>
+          <span class="tag">${trackedOnly ? "Tracked only" : esc(planLabel)}</span>
           <span class="mono faint">${esc(serviceBadge)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
@@ -766,6 +784,14 @@ tbody tr.selected td { background: #e9eff8; }
           <span class="faint" style="font-size:12px;">${latest ? `polled ${esc(fmtAgo(latest.t, d.now))}` : ""}</span>
         </div>
       </div>
+      ${trackedOnly ? `
+      <div class="hero-metric">
+        <div>
+          <span class="big-pct num">${fmtTok(proxyVal)}</span>
+          <span class="big-sub">${state.metric === "total" ? "total" : "burn"} tokens</span>
+        </div>
+        <span class="reset-line">${esc(period)}</span>
+      </div>` : `
       ${alertHtml}
       <div class="hero-metric">
         <div>
@@ -786,14 +812,14 @@ tbody tr.selected td { background: #e9eff8; }
           <span>${usedPct != null ? `${Math.max(0, 100 - usedPct).toFixed(1).replace(/\.0$/, "")}% remaining` : ""}</span>
         </div>
       </div>
-      ${subMeters}
+      ${subMeters}`}
       <div class="proxy-share">
         <div class="proxy-share-head">
-          <span>${sharePrefix} (${state.window === "weekly" && info.window && info.window.source === "quota" ? "active week" : esc(state.window)})</span>
-          <span class="num"><b>${fmtTok(proxyVal)}</b> ${state.metric === "total" ? "total" : "burn"}${reqNote}</span>
+          <span>${trackedOnly ? "Share by client" : `Tracked share (${esc(period)})`}</span>
+          <span class="num">${trackedOnly ? "Hourly totals" : `<b>${fmtTok(proxyVal)}</b> ${state.metric === "total" ? "total" : "burn"}${reqNote}`}</span>
         </div>
         <div class="stack-bar">${segs || ""}</div>
-        <div class="chip-row">${chips || `<span class="faint" style="font-size:12px;">No ${hasDirect ? "tracked usage" : "proxy requests"} in this window</span>`}</div>
+        <div class="chip-row">${chips || `<span class="faint" style="font-size:12px;">No tracked usage in this window</span>`}</div>
         <p class="scope-note">${esc(scopeNote)}</p>
       </div>
     `;
@@ -822,7 +848,7 @@ tbody tr.selected td { background: #e9eff8; }
     const wrap = $("#clientFilterWrap");
     const swatch = $("#clientSwatch");
     const clients = d.clients || [];
-    const opts = [`<option value="">All keys</option>`].concat(
+    const opts = [`<option value="">All clients</option>`].concat(
       clients.map((c) => `<option value="${esc(c.id)}">${esc(c.label)}</option>`)
     );
     const nextHtml = opts.join("");
@@ -841,7 +867,7 @@ tbody tr.selected td { background: #e9eff8; }
       parts.push(`<button class="filter-chip" data-clear="provider">Provider: ${esc(PROVIDER_META[state.provider]?.name || state.provider)} ×</button>`);
     }
     if (state.client) {
-      parts.push(`<button class="filter-chip" data-clear="client">API key: ${esc(labelMap[state.client] || state.client)} ×</button>`);
+      parts.push(`<button class="filter-chip" data-clear="client">Client: ${esc(labelMap[state.client] || state.client)} ×</button>`);
     }
     if (state.model) {
       parts.push(`<button class="filter-chip" data-clear="model">Model: ${esc(state.model)} ×</button>`);
@@ -849,17 +875,20 @@ tbody tr.selected td { background: #e9eff8; }
     if (state.service) {
       parts.push(`<button class="filter-chip" data-clear="service">Service: ${esc(state.service)} ×</button>`);
     }
+    if (state.role) {
+      parts.push(`<button class="filter-chip" data-clear="role">Agent role: ${esc(state.role)} ×</button>`);
+    }
     if (parts.length > 1) {
       parts.push(`<button class="filter-clear" data-clear="all">Clear all</button>`);
     }
     if (!parts.length) {
-      bar.innerHTML = `<span class="faint" style="font-size:12.5px;">Showing all providers &amp; API keys — pick an API key above or click a card, chip, or row to filter.</span>`;
+      bar.innerHTML = `<span class="faint" style="font-size:12.5px;">Showing all providers &amp; clients. Select a provider name, client, or breakdown row to filter.</span>`;
     } else {
       bar.innerHTML = parts.join("");
       bar.querySelectorAll("[data-clear]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const what = btn.getAttribute("data-clear");
-          if (what === "all") { state.provider = state.model = state.service = null; setClient(null); }
+          if (what === "all") { state.provider = state.model = state.service = state.role = null; setClient(null); }
           else if (what === "client") setClient(null);
           else state[what] = null;
           load();
@@ -902,7 +931,7 @@ tbody tr.selected td { background: #e9eff8; }
     legend.innerHTML = legHtml;
 
     if (!tl.points.length && !curves.length) {
-      wrap.innerHTML = `<div class="empty">No proxy traffic or quota snapshots in this window yet.</div>`;
+      wrap.innerHTML = `<div class="empty">No tracked traffic or quota snapshots in this window yet.</div>`;
       return;
     }
 
@@ -1007,10 +1036,11 @@ tbody tr.selected td { background: #e9eff8; }
 
   function renderBreakdown(d) {
     const pivot = state.pivot;
-    const keyMap = { client: "by_client", model: "by_model", provider: "by_provider", service: "by_service" };
-    const headMap = { client: "Bucket", model: "Model", provider: "Provider", service: "Service" };
+    const headMap = { client: "Bucket", model: "Model", provider: "Provider", service: "Service", role: "Agent role" };
+    $("#roleNote").hidden = pivot !== "role";
     $("#pivotColHead").textContent = headMap[pivot];
-    const rows = d.combined[keyMap[pivot]] || [];
+    $("#breakdownMetric").textContent = state.metric === "total" ? "Total" : "Burn";
+    const rows = d.combined[`by_${pivot}`] || [];
     const tbody = $("#breakdownTable tbody");
     if (!rows.length) {
       tbody.innerHTML = `<tr><td colspan="8" class="empty">No requests match the current filter.</td></tr>`;
@@ -1020,13 +1050,10 @@ tbody tr.selected td { background: #e9eff8; }
     const sKey = shareKey();
     tbody.innerHTML = rows.map((r) => {
       const id = r[pivot];
-      const name = pivot === "client" ? r.label : (pivot === "provider" ? (PROVIDER_META[id]?.name || id) : id);
+      const name = pivot === "client" ? r.label : pivot === "role" ? ({main: "Main agent", subagent: "Subagent", unclassified: "Unclassified"})[id] : (pivot === "provider" ? (PROVIDER_META[id]?.name || id) : id);
       const color = pivot === "client" ? clientColor(id) : (pivot === "provider" ? (PROVIDER_META[id]?.color || "#64748b") : "#2f62c9");
       const sharePct = (r[sKey] || 0) * 100;
-      const isSelected = (pivot === "client" && state.client === id)
-        || (pivot === "provider" && state.provider === id)
-        || (pivot === "model" && state.model === id)
-        || (pivot === "service" && state.service === id);
+      const isSelected = state[pivot] === id;
       return `<tr data-val="${esc(id)}" class="${isSelected ? "selected" : ""}">
         <td><div class="name-cell"><span class="swatch" style="background:${color}"></span><span class="name-text ${pivot === "model" || pivot === "service" ? "mono" : ""}" title="${esc(name)}">${esc(name)}</span></div></td>
         <td class="share-cell"><span class="share-track"><span class="share-fill" style="width:${Math.max(1, sharePct).toFixed(1)}%;background:${color}"></span></span> <span class="muted" style="font-size:12px;margin-left:4px;">${fmtPct(sharePct)}</span></td>
@@ -1043,9 +1070,7 @@ tbody tr.selected td { background: #e9eff8; }
       tr.addEventListener("click", () => {
         const val = tr.getAttribute("data-val");
         if (pivot === "client") setClient(state.client === val ? null : val);
-        else if (pivot === "provider") state.provider = state.provider === val ? null : val;
-        else if (pivot === "model") state.model = state.model === val ? null : val;
-        else if (pivot === "service") state.service = state.service === val ? null : val;
+        else state[pivot] = state[pivot] === val ? null : val;
         load();
       });
     });
