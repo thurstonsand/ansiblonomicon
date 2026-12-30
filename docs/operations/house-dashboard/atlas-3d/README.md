@@ -1,5 +1,7 @@
 # House Atlas 3D
 
+Before changing House, pick the behavior to preserve from [Design](DESIGN.md) and a matching check from [Performance](PERFORMANCE.md). Update the rule and its check together when a decision changes. Remove advice that no longer applies.
+
 Home Assistant opens `custom:house-atlas-3d` at `/house-atlas/home`. Its controls operate real devices through the signed-in user's session. Append `?classic` to use the flat map. The standalone preview simulates commands but can show live weather and doorbell events. Use `?caller` or `?test` there to simulate events.
 
 Rooms with a file in `rooms/` are modeled and lit in full; other rooms use the floor plan. When the doorbell sees someone, Chance sits by the door for ten minutes. For a package he stays until the door opens or two hours pass. `porch.js` shows live video for a visitor and a photo with a video button for a package.
