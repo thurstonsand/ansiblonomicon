@@ -1,0 +1,14 @@
+[dotfiles]
+"~/.local/share/eight-sleep/proxy-token.mjs" = { source = "eight-sleep/proxy-token.mjs", mode = "copy" }
+
+[bootstrap.linux.systemd.units.eight-sleep]
+description = "Eight Sleep MCP bridge for Executor"
+type = "forking"
+exec_start = "%h/.local/share/mise/shims/mcpc connect https://public-api.8slp.net/mcp @eight-sleep --profile default --proxy 10.42.0.1:17362 --proxy-bearer-token"
+restart = "always"
+restart_sec = "15"
+
+[bootstrap.linux.systemd.units.eight-sleep.environment]
+PATH = "/home/thurstonsand/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin"
+MCPC_HOME_DIR = "/home/thurstonsand/.local/state/eight-sleep"
+NODE_OPTIONS = "--import=/home/thurstonsand/.local/share/eight-sleep/proxy-token.mjs"

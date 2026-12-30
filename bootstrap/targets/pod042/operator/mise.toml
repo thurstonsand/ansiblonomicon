@@ -1,6 +1,7 @@
 [tools]
 node = "lts"
 npm = "latest"
+"npm:@apify/mcpc" = "latest"
 # Official Anomaly package, published with npm provenance; younger than the package-age gate.
 "npm:@opencode/browse" = { version = "latest", allow_low_downloads = true }
 # Reviewed 2026-10-05: @pierre/theme lost npm provenance when a co-maintainer took

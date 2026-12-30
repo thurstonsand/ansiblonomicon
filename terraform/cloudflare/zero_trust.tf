@@ -19,6 +19,18 @@ resource "cloudflare_zero_trust_access_application" "truenas_app" {
   ]
 }
 
+resource "cloudflare_zero_trust_access_application" "eight_sleep" {
+  account_id                 = local.account_id
+  name                       = "Eight Sleep MCP"
+  domain                     = "eight-sleep.${local.zone_name}"
+  type                       = "self_hosted"
+  http_only_cookie_attribute = true
+  app_launcher_visible       = false
+  policies = [
+    { id = cloudflare_zero_trust_access_policy.executor_service_auth.id, precedence = 1 },
+  ]
+}
+
 # The more specific path wins over the admin application above, so executor.sh reaches anypod's
 # MCP endpoint and nothing else behind that application.
 resource "cloudflare_zero_trust_access_application" "anypod_mcp" {
