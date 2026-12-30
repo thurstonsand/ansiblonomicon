@@ -21,8 +21,9 @@ fi
 image=~/.local/share/crypt/Inbox.AppImage
 before=''
 if [[ -f $image ]]; then before=$(sha256sum "$image"); fi
-installer=$(curl -fsSL https://anoma.ly/release/crypt/desktop/stable/linux-install)
-CRYPT_CHANNEL=stable bash -c "$installer"
+export CRYPT_CHANNEL=dev
+installer=$(curl -fsSL "https://anoma.ly/release/crypt/desktop/$CRYPT_CHANNEL/linux-install")
+bash -c "$installer"
 after=$(sha256sum "$image")
 if [[ $before != "$after" ]] && systemctl --user is-active --quiet dev.mise.crypt.service; then
   systemctl --user restart dev.mise.crypt.service

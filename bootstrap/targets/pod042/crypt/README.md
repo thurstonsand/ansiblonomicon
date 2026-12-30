@@ -1,6 +1,6 @@
 # Crypt on pod042
 
-`mise pod042 crypt` installs the stable AppImage and builds the browser bridge with Go. `dev.mise.crypt.service` syncs Gmail's inbox and serves the web client on loopback. `dev.mise.crypt-bridge.service` listens on a Unix socket in a directory mounted read-only into Caddy. Neither the database nor the service key is mounted in Docker.
+`mise pod042 crypt` installs the dev AppImage and builds the browser bridge with Go. `dev.mise.crypt.service` syncs Gmail's inbox and serves the web client on loopback. `dev.mise.crypt-bridge.service` listens on a Unix socket in a directory mounted read-only into Caddy. Neither the database nor the service key is mounted in Docker.
 
 For a new installation, pipe Crypt's `--online` login JSON into `systemd-creds encrypt --user --name=login.cred - ~/.config/crypt/login.cred` as the service user. Keep the directory private. With the mailbox service stopped, run `systemd-creds decrypt --user ~/.config/crypt/login.cred - | ~/.local/bin/inbox --profile ~/.local/share/ly.anoma.inbox/profile --pull` once before starting it. Crypt 0.2.7's background sync can repeat the first 32 messages without completing its initial checkpoint. Check the running mailbox with `~/.local/bin/inbox --ctl stats`.
 
