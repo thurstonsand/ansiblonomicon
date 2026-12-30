@@ -52,7 +52,7 @@ if (!festive) putAway(house);
 const within = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => (r.within ? [[id, r.within]] : []))), home = (id) => within[id] ?? id;
 for (const { slabs } of house.floors) for (const s of slabs) s.room = home(s.room);
 for (const id of Object.keys(within)) delete house.rooms[id];
-const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(packed.rooms[id], id, home(id), festive && id === "breakfast_nook" ? (version) => loadTree(house, packed.plain.tree[version]) : undefined)));
+const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(packed.rooms[id], id, home(id), festive && id === "breakfast_nook" ? (version, options) => loadTree(house, packed.plain.tree[version], options) : undefined)));
 // the page opens on the main floor; `finish` adds each other floor once its rooms arrive
 const plain = fetched(packed.plain.light, "arrayBuffer"), wanted = Promise.all([loadFans(packed.plain.fan), roomsOn("main"), remembered ?? forecast()]);
 await plain;
@@ -285,9 +285,12 @@ function cover() {
 }
 /** Draws one modeled room in full and the rest light, each once that version has the current sun and lamps on it. Fetching starts with the tap, so it is under way while the camera moves. */
 async function dress(id) {
-  const turn = (dress.turn = (dress.turn ?? 0) + 1), asked = performance.now(), ready = modeled.some((m) => m.room === id && m.whole), next = [false, true].flatMap((itself) => modeled.filter((m) => m.room === id && (m.id === id) === itself)); // the room itself after its closet, since the last one dressed gets the fine shadows
-  const coming = next.map((m) => m.full()), wear = async (m, detail) => {
-    for (let aimed; turn === dress.turn && m.shown !== detail && aimed !== now;) { aimed = now; await Promise.all([m.aim(aimed, detail), detail.reach(m.lit, m.open)]); }
+  const turn = dress.turn, asked = performance.now(), ready = modeled.some((m) => m.room === id && m.whole), next = [false, true].flatMap((itself) => modeled.filter((m) => m.room === id && (m.id === id) === itself)); // the room itself after its closet, since the last one dressed gets the fine shadows
+  const wear = async (m, detail) => {
+    for (let aimed, lit, open; turn === dress.turn && m.shown !== detail && (aimed !== now || open !== m.open || lit !== m.lit.join());) {
+      aimed = now; lit = m.lit.join(); open = m.open;
+      await Promise.all([m.aim(aimed, detail), detail.reach(m.lit, open)]);
+    }
     if (turn !== dress.turn || m.shown === detail) return;
     veil();
     detail.light.tend(1); detail.shares.tend(1);
@@ -297,17 +300,15 @@ async function dress(id) {
     castShadow(now.direction, true);
     dirty = true;
   };
-  for (const m of modeled) if (!next.includes(m) && m.shown === m.far && !m.whole) m.release(); // a room left before it arrived
-  if (next.length) await Promise.all(coming).catch((error) => { if (error.name !== "AbortError") throw error; });
+  const details = await Promise.all(next.map((m) => m.full())).catch((error) => { if (turn === dress.turn || error.name !== "AbortError") throw error; });
   if (turn !== dress.turn) return;
-  for (const m of modeled) if (!next.includes(m)) await wear(m, m.far);
-  for (const m of next) await wear(m, await m.full());
+  for (const m of modeled) if (m.shown !== m.far && !next.includes(m)) await wear(m, m.far);
+  for (const [i, m] of next.entries()) await wear(m, details[i]);
   if (turn !== dress.turn) return;
   // a room that turns to full detail once the camera has stopped is seen popping in
   if (id && next.length) meter.note("open", { room: id, ms: Math.round(performance.now() - asked), late: tween ? 0 : Math.round(performance.now() - Math.max(landed, asked)), ready, held: Math.round(held() / 1e6) });
   spare();
-  // the lamps someone may switch on next, so they answer at once
-  for (const m of next) for (const l of house.rooms[id].lights) m.stash(l);
+  dress.idle?.();
 }
 
 /** Adds a floor to the house once its rooms, their light and this sun's bounce are ready. */
@@ -478,6 +479,9 @@ function go() {
 let asked = 0;
 function setView(next, nextRoom = null) {
   const turn = ++asked, missing = next === "yard" ? [] : (next === "all" ? ORDER : [next]).filter((id) => !floors[id]);
+  dress.ahead?.abort();
+  dress.turn = turn;
+  for (const m of modeled) if (m.room !== nextRoom && m.shown === m.far && !m.whole) m.release();
   if (missing.length) {
     toast(next === "all" ? "Loading the other floors" : `Loading the ${NAMES[next].toLowerCase()} floor`);
     Promise.all(missing.map((id) => coming[id])).then(() => { if (turn === asked) setView(next, nextRoom); });
@@ -1148,7 +1152,17 @@ function draw(time, dt) {
   renderer.render(scene, camera);
   if (softness) soften();
   if (skin) skin.place(); else placeTags();
-  if (!draws++) { Object.assign(pace, { ms: 4, bytes: 8e6 }); performance.mark("drawn"); $("#wait").remove(); const { transferSize } = performance.getEntriesByType("navigation")[0]; meter.note("start", { ms: Math.round(performance.now()), page: Math.round(performance.getEntriesByType("navigation")[0].responseEnd), fetched: Math.round(performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, transferSize) / 1000), kept: !!navigator.serviceWorker?.controller }); }
+  if (!draws++) {
+    Object.assign(pace, { ms: 4, bytes: 8e6 });
+    performance.mark("drawn");
+    $("#wait").remove();
+    // WebKit has no navigation entry for HA's srcdoc frame. The host measures its own requests.
+    if (host) host.drawn();
+    else {
+      const { transferSize, responseEnd } = performance.getEntriesByType("navigation")[0];
+      meter.note("start", { ms: Math.round(performance.now()), page: Math.round(responseEnd), fetched: Math.round(performance.getEntriesByType("resource").reduce((sum, r) => sum + r.transferSize, transferSize) / 1000), kept: !!navigator.serviceWorker?.controller });
+    }
+  }
 }
 function resize() {
   const { clientWidth: w, clientHeight: h } = $("#stage");
@@ -1259,20 +1273,37 @@ if (localStorage.getItem("shaders") !== meter.send.build && !STILL) {
 starting.resolve();
 requestAnimationFrame(tick);
 const warmed = finished.then(warm);
-/** With nothing else to do, fetches what each room needs to open, this floor's first, so that opening one never waits for the connection. It takes no graphics memory. */
-warmed.then(async () => {
-  if (navigator.connection?.saveData) return;
-  const pending = new Set(modeled), seen = new Set();
-  while (pending.size) {
-    while (tween || streaming() || pointers.size || document.hidden) await new Promise((done) => setTimeout(done, 200));
-    const floor = view === "yard" ? "main" : view;
-    const last = host && localStorage.getItem(`atlas:last:${host.hass.user.id}:${floor}`);
-    const rooms = [...pending], m = rooms.find(m => m.room === last) ?? rooms.find(m => house.rooms[m.room].floor === floor) ?? rooms[0];
-    const file = !m.whole && [...m.ahead()].find(name => !seen.has(name));
-    if (!file) pending.delete(m);
-    else { await stash(file); seen.add(file); }
-  }
-  meter.note("ahead", { ms: Math.round(performance.now()) });
+/** In a room, predict its unlit lamps. On a floor, favor the last room and the one with the most light-map work to fit into a flight. */
+warmed.then(() => {
+  const seen = new Set();
+  dress.idle = async () => {
+    dress.ahead?.abort();
+    if (navigator.connection?.saveData || document.hidden) return;
+    const { signal } = (dress.ahead = new AbortController()), files = new Set();
+    const floor = view === "yard" ? "main" : view, rooms = modeled.filter((m) => house.rooms[m.room].floor === floor);
+    if (room) {
+      for (const m of rooms) if (m.room === room && m.whole) for (const file of m.ahead(house.rooms[room].lights)) files.add(file);
+    } else {
+      const last = host && localStorage.getItem(`atlas:last:${host.hass.user.id}:${floor}`);
+      const cost = (m) => m.far.asked(m.lit, m.open).length * packed.rooms[m.id].full.size ** 2;
+      const heavy = rooms.reduce((best, m) => !best || cost(m) > cost(best) ? m : best, null);
+      for (const id of new Set([last, heavy?.room, festive && "breakfast_nook"])) {
+        for (const m of rooms) if (m.room === id && !m.whole) {
+          if (festive && m.id === "breakfast_nook") files.add(packed.plain.tree.full);
+          for (const file of m.ahead()) files.add(file);
+        }
+      }
+    }
+    for (const file of files) {
+      if (seen.has(file)) continue;
+      while (!signal.aborted && (tween || streaming() || pointers.size)) await new Promise((done) => setTimeout(done, 200));
+      if (signal.aborted || navigator.connection?.saveData) return;
+      try { await stash(file, signal); seen.add(file); } catch { return; } // speculation never delays a real request or retries a broken link
+    }
+    meter.note("ahead", { ms: Math.round(performance.now()) });
+  };
+  document.addEventListener("visibilitychange", dress.idle);
+  dress.idle();
 });
 if (params.has("bench")) {
   const awake = document.createElement("div"), retry = document.createElement("button");

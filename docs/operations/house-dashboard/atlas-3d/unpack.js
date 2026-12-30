@@ -5,12 +5,20 @@ const READ = { place: Uint16Array, i16: Int16Array, u16: Uint16Array, f16: Float
 const kinds = {
   // How much light of each color reaches each corner of the tree. The needles let little past a hand's width.
   tree({ positions, lights }) {
-    const near = new Float32Array(5 * (positions.length / 3));
+    // Each bulb can reach only its own foot of height and the two beside it. Keep the original summation order.
+    const near = new Float32Array(5 * (positions.length / 3)), bands = new Map();
+    for (const light of lights) {
+      const at = Math.floor(light[1]);
+      for (let y = at - 1; y <= at + 1; y++) {
+        if (!bands.has(y)) bands.set(y, []);
+        bands.get(y).push(light);
+      }
+    }
     for (let i = 0; i < positions.length / 3; i++) {
       const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
-      for (const [a, b, c, k] of lights) {
-        const far = (x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2;
-        if (far < 1) near[i * 5 + k] += Math.exp(-5 * Math.sqrt(far)) / (far + 0.006) / 180;
+      for (const bulb of bands.get(Math.floor(y)) ?? []) {
+        const far = (x - bulb[0]) ** 2 + (y - bulb[1]) ** 2 + (z - bulb[2]) ** 2;
+        if (far < 1) near[i * 5 + bulb[3]] += Math.exp(-5 * Math.sqrt(far)) / (far + 0.006) / 180;
       }
     }
     return [near, [near.buffer]];

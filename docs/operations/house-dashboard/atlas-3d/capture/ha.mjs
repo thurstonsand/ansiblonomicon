@@ -165,6 +165,11 @@ export default async ({ send, run, sleep, shot, logs }) => {
     await run('testCard.hass = {...testCard.hass, connected:true}');
     assert.equal(await run('q("[data-home=garage] small").textContent'), on ? "On" : "Off");
     console.log("Authenticated asset requests:", await run("requests.length"), logs);
+    await run(`window.first = testCard.firstFrame; testCard.setConfig(testCard.config)`);
+    for (let i = 0; i < 120 && !await run(`!!testCard.firstFrame && testCard.firstFrame !== first`); i++) await sleep(100);
+    assert.equal(await run('!!testCard.firstFrame && testCard.firstFrame !== first'), true, 'a second picture arrived');
+    assert.equal(await run('testCard.firstFrame?.fetched'), 0, 'reopening reuses the overview');
+    assert.equal(await run('testCard.firstFrame?.totalInflateMs'), 0, 'reopening does not decompress the overview again');
     const recovery = await run(`(async () => {
       const cache = await caches.open('house-atlas:atlas-test');
       const key = (await cache.keys()).find(k => k.url.endsWith('.json.png'));

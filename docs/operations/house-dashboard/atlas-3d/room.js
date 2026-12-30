@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Bounce, Layers, dropMesh, expected, loadAsset, loadMesh, stash, weigh } from "./stream.js";
+import { Bounce, Layers, dropMesh, expected, loadAsset, loadMesh, weigh } from "./stream.js";
 import { TREE } from "./tree.js";
 import { MAX_LIGHTS, OUTLINE, PLANKS, SCREENED, SUNLIGHT, paint } from "./house.js";
 import { AIR, GROUND } from "./yard.js";
@@ -9,6 +9,14 @@ import { COATING } from "./finishes.js";
 import { REFLECTION, roomProbe } from "./room-probe.js";
 
 const MAX = MAX_LIGHTS, ZONED = 4, MIRRORS = 4;
+// Packed rooms have boxes measured before position quantization. Allow a little slack
+// and use the current detail and transform, including for a moving door or car.
+const bounds = new THREE.Box3();
+function inView(view) {
+  const box = this.geometry.boundingBox;
+  return !!box && view.intersectsBox(bounds.copy(box).expandByScalar(0.01).applyMatrix4(this.matrixWorld));
+}
+
 const vertexShader = `
 attribute vec3 tint, gloss; uniform vec3 place; uniform float storey; varying vec3 vPos, vNormal, vWorld, vEye, albedo; flat varying vec3 finish; varying vec2 vUv;
 void main() {
@@ -729,7 +737,14 @@ class Detail {
     Object.assign(this, { meta, version, aired: 0, probes: probes?.map(([x, y]) => new THREE.Vector2(x, y)) });
   }
   async load(tree, options) {
-    const [made, standing] = await Promise.all([loadMesh(this.meta[this.version].mesh, options), tree]), of = (kind) => Object.fromEntries(Object.entries(made).filter(([name]) => name.startsWith(`${kind} `)).map(([name, g]) => [name.slice(kind.length + 1), g]));
+    const mesh = loadMesh(this.meta[this.version].mesh, options);
+    const [made, standing] = await Promise.all([mesh, tree]).catch(async (error) => {
+      // The tree can fail after the room's buffers have reached the GPU.
+      const parts = await mesh.catch(() => null);
+      if (parts) Object.values(parts).forEach(dropMesh);
+      throw error;
+    });
+    const of = (kind) => Object.fromEntries(Object.entries(made).filter(([name]) => name.startsWith(`${kind} `)).map(([name, g]) => [name.slice(kind.length + 1), g]));
     const { surface, panes } = made, glass = of("glass"), shades = of("shade");
     if (standing) shades[THREE.PropertyBinding.sanitizeNodeName(`glow:${TREE}`)] = standing.bulbs;
     this.made = Object.values(made);
@@ -770,21 +785,29 @@ export async function loadRoom(meta, id, room, tree) {
       if (full) return full;
       const stop = (coming = new AbortController()), options = { signal: stop.signal, priority: "high" }, detail = new Detail(meta, "full");
       detail.make(this.lit, this.open, this.sun);
-      return (full = expected(Promise.all([detail.load(tree?.("full"), options), detail.reach(this.lit, this.open, options), this.sun && this.aim(this.sun, detail, options)]).then(() => { coming = undefined; return (this.whole = detail); }, (error) => { full = undefined; detail.dispose(); throw error; })));
+      const loading = detail.load(tree?.("full", options), options);
+      return (full = expected(Promise.all([loading, detail.reach(this.lit, this.open, options), this.sun && this.aim(this.sun, detail, options)]).then(() => {
+        stop.signal.throwIfAborted();
+        coming = undefined;
+        return (this.whole = detail);
+      }).catch(async (error) => {
+        // A quick return can already have started another load. Only retire this one.
+        if (coming === stop) coming = full = undefined;
+        stop.abort();
+        await loading.catch(() => {}); // the mesh may still be waiting for the tree
+        detail.dispose();
+        throw error;
+      })));
     },
-    /** Has the browser keep a lamp's light at hand before it is lit. */
-    stash(lamp) {
-      for (const { i, zones } of far.asked([lamp], this.open)) {
-        stash(meta.full.layers[i]);
-        if (zones) stash(meta.full.zones[zones.layer]);
+    /** Files needed to open the room in the current light, or to light the lamps not already here. */
+    ahead(lamps) {
+      const { mesh, layers, zones } = meta.full, files = new Set(lamps ? [] : [mesh]);
+      for (const { i, zones: z } of far.asked(lamps ?? this.lit, this.open)) {
+        if (!this.whole?.light.layers[i].coming) files.add(layers[i]);
+        if (z && !this.whole?.shares.layers[z.layer].coming) files.add(zones[z.layer]);
       }
-    },
-    /** Files needed to open the room in the current light. */
-    ahead() {
-      const { mesh, layers: files, zones } = meta.full, detail = this.whole ?? new Detail(meta, "full");
-      const lights = far.asked(this.lit, this.open).flatMap(({ i, zones: z }) => z ? [files[i], zones[z.layer]] : [files[i]]);
-      const sun = this.sun?.sun.some((v) => v > 0) ? detail.grids(this.open).flatMap((grid) => grid.around(this.sun).map(({ cell }) => cell.full)) : [];
-      return new Set([mesh, ...lights, ...sun]);
+      if (!lamps && this.sun?.sun.some((v) => v > 0)) for (const grid of far.grids(this.open)) for (const { cell } of grid.around(this.sun)) files.add(cell.full);
+      return files;
     },
     /** Gives back what the full version holds, or stops fetching it. */
     release() {
@@ -846,11 +869,13 @@ export async function loadRoom(meta, id, room, tree) {
       if (id === "laundry") roomProbe(this, mesh, [782, 30, 423]);
       if (meta.grounds) mesh.renderOrder = 0.5; // after what stands in front of it, which hides most of it
       this.panes = new THREE.Mesh(far.panes, clear(uniforms));
+      mesh.intersectsFrustum = this.panes.intersectsFrustum = inView;
       this.panes.renderOrder = 4;
       mesh.add(this.panes);
       // each moving thing is lit from the same map, and may fade by itself
       this.moves = Object.fromEntries(Object.entries(far.moves).map(([name, { surface, panes }]) => {
         const own = { ...uniforms, opacity: { value: 1 } }, body = new THREE.Mesh(surface, solid(own)), glass = new THREE.Mesh(panes, clear(own));
+        body.intersectsFrustum = glass.intersectsFrustum = inView;
         body.matrixAutoUpdate = glass.matrixAutoUpdate = false;
         glass.renderOrder = 4;
         body.name = `move-${name}`;

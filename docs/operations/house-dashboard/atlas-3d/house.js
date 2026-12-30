@@ -1021,7 +1021,11 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       else {
         lamplit(g.mesh.material.color, g.color);
         g.mesh.material.opacity = u.opacity.value;
+        // A solid shade writes depth. Only a fading one needs back faces drawn first.
+        g.mesh.material.forceSinglePass = u.opacity.value === 1;
       }
+      // The additive halos contribute nothing once the light has faded out.
+      for (const halo of g.mesh.children) halo.visible = g.level > 0;
       if (g.hung) { const { room: { uniforms: r }, wall, well } = g.hung; g.mesh.visible = u.focus.value * r.inFocus.value * (wall < 0 ? 1 : u.sides.value.getComponent(wall)) > 0.5 || (well && r.well.value.y * r.well.value.z > 0.5); }
       if (g.level === 0) continue;
       u.lightPos.value[count].set(g.fixture.x * FT, g.fixture.height * FT, g.fixture.y * FT);

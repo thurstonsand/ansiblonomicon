@@ -7,8 +7,8 @@ export default async ({ open, run, send, settle, expect, on, sleep }) => {
   const check = (view, what, got) => { const ok = got <= LIMITS[what]; over ||= !ok; console.log(ok ? "ok  " : "OVER", view.padEnd(28), what.padEnd(14), got, "of", LIMITS[what]); };
   const { modeled, rooms } = JSON.parse(fs.readFileSync("dist/house.json")), ROOMS = Object.keys(modeled), home = (r) => rooms[r].within ?? r, OPEN = ROOMS.filter((r) => home(r) === r);
   const views = [...OPEN.map((r) => [r, `view=${rooms[r].floor}&room=${r}`]), ["main floor", "view=main"], ["whole house", "view=all"], ["yard", "view=yard"]];
-  // Cold preview, without the service worker or idle tour of every room. Keep ordinary HTTP
-  // caching and the lamps stashed on entry. Compare encoded bodies, not decoded GPU input.
+  // Cold preview with ordinary HTTP caching but no service worker or speculative downloads.
+  // Compare encoded bodies, not decoded GPU input.
   const command = async (method, params) => {
     const { error } = await send(method, params);
     if (error) throw Error(`${method}: ${error.message}`);
@@ -21,8 +21,7 @@ export default async ({ open, run, send, settle, expect, on, sleep }) => {
     Object.defineProperty(navigator.connection, 'saveData', { value: true });
     addEventListener('resourcetimingbufferfull', () => window.overflow = true);
   ` });
-  // dress() starts lamp and zone requests without awaiting them. Don't close a room's
-  // accounting window (including the last one) until their bodies have arrived.
+  // Count each response against the room that requested it, even if it arrives after the draw.
   const pending = new Map();
   on("Network.requestWillBeSent", ({ requestId, request }) => {
     const path = new URL(request.url).pathname;

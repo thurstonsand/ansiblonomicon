@@ -30,7 +30,7 @@ self.onactivate = (e) => e.waitUntil(clients.claim());
 self.onfetch = (e) => {
   const { request } = e, { pathname, origin } = new URL(request.url);
   if (request.method !== "GET" || origin !== location.origin) return;
-  if (NAMED.test(pathname)) return e.respondWith(named(request.url));
+  if (NAMED.test(pathname)) return e.respondWith(named(request));
   if (request.mode !== "navigate" || !["/", "/index.html"].includes(pathname)) return;
   e.respondWith((async () => {
     const kept = await (await caches.open(SHELL)).match("page"), text = kept && (await kept.clone().text()), again = async () => (await clients.get(e.resultingClientId))?.postMessage("again"), coming = refresh(new Request(request.url, { redirect: "manual" }), text, again);

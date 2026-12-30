@@ -209,6 +209,34 @@ export class Yard {
       }
     }
     this.planting = new Planting(front, month, (x, z) => this.heightAt(x, z), (kind) => kinds[kind], (x, z) => this.open(x, z));
+    for (const mesh of this.planting.group.children) {
+      if (mesh.material === kinds.tree && mesh.count > 1) {
+        // A stand of oaks spans the lot. Keep its original sort center while `look` packs
+        // only the trees in view into the draw. The shadow casters are separate geometry.
+        mesh.computeBoundingSphere();
+        mesh.frustumCulled = false;
+        // A single box would fill the space below the branches. Bound consecutive runs
+        // of triangles instead: the oak grows one limb at a time, trunk first.
+        const { index, attributes: { position } } = mesh.geometry, point = new THREE.Vector3(), limbs = [];
+        for (let start = 0; start < index.count; start += 3 * 512) {
+          const box = new THREE.Box3();
+          for (let i = start; i < Math.min(index.count, start + 3 * 512); i++) box.expandByPoint(point.fromBufferAttribute(position, index.getX(i)));
+          limbs.push(box);
+        }
+        const some = Array.from({ length: mesh.count }, (_, i) => {
+          const matrix = new THREE.Matrix4(), color = new THREE.Color();
+          mesh.getMatrixAt(i, matrix);
+          mesh.getColorAt(i, color);
+          const stem = new THREE.Vector4().fromBufferAttribute(mesh.geometry.attributes.stem, i).toArray();
+          return { matrix, color, stem, limbs: limbs.map((box) => box.clone().applyMatrix4(matrix)) };
+        });
+        this.stands.push({ mesh, some });
+      } else if (mesh.isInstancedMesh) {
+        // A hedge or crown is stationary. Its box is tighter than a sphere around a long row.
+        mesh.computeBoundingBox();
+        mesh.intersectsFrustum = (view) => view.intersectsBox(mesh.boundingBox);
+      }
+    }
     this.group.add(this.planting.group);
   }
 
@@ -218,18 +246,19 @@ export class Yard {
     return [[345, 0, 1200, 712], [345, 700, 612, 764], [604, 700, 752, 862], [740, 700, 1200, 792], [296, 30, 360, 214]].some(inside) ? undefined : this.heightAt(x, z) + (contains(this.front.drive, x * 12, z * 12) ? 0.06 : 0.02);
   }
 
-  /** Readies it for a camera: draws only the trees beyond the lot that are in its view. */
+  /** Draw only the trees in the camera's view. */
   look(camera, target) {
     this.uniforms.target.value.copy(target);
     camera.updateMatrixWorld();
     const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const stand of this.stands) {
-      const { mesh, some } = stand, { stem } = mesh.geometry.attributes, seen = some.filter((t) => view.intersectsBox(t.box));
+      const { mesh, some } = stand, { stem } = mesh.geometry.attributes, seen = some.filter((t) => t.limbs ? t.limbs.some((box) => view.intersectsBox(box)) : view.intersectsBox(t.box));
       if (seen.length === stand.seen?.length && seen.every((t, i) => t === stand.seen[i])) continue;
       stand.seen = seen;
       mesh.visible = seen.length > 0;
       mesh.count = seen.length;
-      seen.forEach((t, i) => { mesh.setMatrixAt(i, t.matrix); stem.setXYZW(i, ...t.stem); });
+      seen.forEach((t, i) => { mesh.setMatrixAt(i, t.matrix); stem.setXYZW(i, ...t.stem); if (t.color) mesh.setColorAt(i, t.color); });
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.instanceMatrix.needsUpdate = stem.needsUpdate = true;
     }
   }

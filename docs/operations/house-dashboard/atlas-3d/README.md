@@ -18,7 +18,7 @@ With the packed rooms in `dist/`, run `node build-ha.mjs ../dashboard.json`. Cop
 
 Update module resource `1607c653e0a34b52b0394ace4c0af959` to `/local/atlas/house-atlas-3d.js?v=<sha256 prefix>` using the loader's first eight hash digits. Keep `house-atlas.js` registered for fallback. Verify both views signed in. Use `capture/ha.mjs` with a disconnected fixture for command checks.
 
-Media filenames include a content hash, so only new files need copying. Keep the previous files on the server for open tabs. On secure origins the card keeps a separate browser cache per HA user and removes obsolete entries after the first frame. The browser can still evict them. In DevTools, `performance.getEntriesByName("atlas:first-frame").at(-1).detail` shows the last startup, including HA media transfer bytes, cache hits, shader preparation and GPU uploads. `totalInflateMs` sums concurrent decompression times, so it can exceed elapsed time.
+Media filenames include a content hash, so only new files need copying. Keep the previous files on the server for open tabs. On secure origins the card keeps a separate browser cache per HA user and removes obsolete entries after the first frame. It stores the opening view without its gzip wrapper so returning users can skip decompression. Room detail stays compressed. The card checks the content hash on read and fetches missing or damaged files through HA. In DevTools, `performance.getEntriesByName("atlas:first-frame").at(-1).detail` shows the last startup, including HA media transfer bytes, cache hits, shader preparation and GPU uploads. `totalInflateMs` sums concurrent decompression times, so it can exceed elapsed time.
 
 ## Private inputs
 
@@ -111,7 +111,7 @@ Judge speed in WebKit, not Chromium. Safari compiles a shader when something is 
 
 Everything that can fade is a see-through material, but `settle` in `app.js` draws what stands whole without blending, nearest first, so the graphics card works out only the surface in front. That is the largest single saving in a frame. A material that is see-through even at full opacity needs `userData.sheer`.
 
-Once the page is idle it fetches what each room needs to open, so opening one waits for nothing but the graphics card.
+When idle on a floor, Atlas fetches detail for the room with the most light-map work, the last room that HA user opened there, and the breakfast nook when the Christmas tree is up. Inside a room it fetches the remaining lamp layers one file at a time. A new room selection or a hidden page cancels that work. Data Saver skips it entirely.
 
 Opening a room takes its graphics memory at the tap, before the camera moves, because growing or blanking it in flight drops frames. Meshes and light then go over in slices, and pets' pictures wait until the camera lands. Only the open room's shadow map is redrawn, and none at night.
 

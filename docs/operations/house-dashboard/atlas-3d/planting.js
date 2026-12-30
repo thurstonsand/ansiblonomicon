@@ -63,29 +63,53 @@ function leaf(long) {
   g.computeVertexNormals();
   return g;
 }
-/** A tapering bent stick through points, thin enough to need few sides. */
+/** Grow all the limbs into one mesh instead of making a geometry for every twig. */
+function branches() {
+  const position = [], normal = [], index = [], colors = [];
+  function add(points, r0, r1, sides, color) {
+    const n = points.length, way = v3(), u = v3(), w = v3(), d = v3();
+    points.forEach((p, i) => {
+      way.subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
+      u.copy(Math.abs(way.y) > 0.9 ? v3(1, 0, 0) : UP).cross(way).normalize();
+      w.crossVectors(way, u);
+      const r = r0 + ((r1 - r0) * i) / (n - 1), previous = position.length / 3 - sides;
+      for (let k = 0; k < sides; k++) {
+        const angle = (k / sides) * 6.283;
+        d.copy(u).multiplyScalar(Math.cos(angle)).addScaledVector(w, Math.sin(angle));
+        position.push(p.x + d.x * r, p.y + d.y * r, p.z + d.z * r);
+        normal.push(d.x, d.y, d.z);
+        colors.push(color.r, color.g, color.b);
+        if (i) {
+          const a = previous + k, b = previous + ((k + 1) % sides);
+          index.push(a, b, a + sides, b, b + sides, a + sides);
+        }
+      }
+    });
+  }
+  function mesh() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    g.setIndex(index);
+    return g;
+  }
+  return { add, mesh };
+}
 function stick(points, r0, r1, sides, color) {
-  const position = [], normal = [], index = [], n = points.length;
-  points.forEach((p, i) => {
-    const way = points[Math.min(n - 1, i + 1)].clone().sub(points[Math.max(0, i - 1)]).normalize(), u = (Math.abs(way.y) > 0.9 ? v3(1, 0, 0) : UP).clone().cross(way).normalize(), w = way.clone().cross(u), r = r0 + ((r1 - r0) * i) / (n - 1);
-    for (let k = 0; k < sides; k++) { const a = (k / sides) * 6.283, d = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w, Math.sin(a)); position.push(p.x + d.x * r, p.y + d.y * r, p.z + d.z * r); normal.push(d.x, d.y, d.z); }
-    if (i) for (let k = 0; k < sides; k++) { const a = (i - 1) * sides + k, b = (i - 1) * sides + ((k + 1) % sides); index.push(a, b, a + sides, b, b + sides, a + sides); }
-  });
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
-  g.setIndex(index);
-  return colored(g, color);
+  const branch = branches();
+  branch.add(points, r0, r1, sides, color);
+  return branch.mesh();
 }
 /** An oak without its leaves, a foot tall for each foot of `high`, and where twigs end. */
 function oak(high, r, seed, kids = [11, 6, 4, 4], bends = 4) {
-  const random = seeded(seed), parts = [], tips = [], bark = linear(0x584b3f), pale = linear(0x75695e);
+  const random = seeded(seed), parts = branches(), tips = [], bark = linear(0x584b3f), pale = linear(0x75695e);
   const limb = (from, way, long, thick, depth) => {
     const points = [from], steps = depth ? bends : 9, at = from.clone(), dir = way.clone();
     for (let i = 0; i < steps; i++) { dir.add(v3(random() - 0.5, (random() - 0.35) * 0.6, random() - 0.5).multiplyScalar(depth ? 0.42 : 0.045)).normalize(); at.addScaledVector(dir, long / steps); points.push(at.clone()); }
     if (!depth) points.unshift(from.clone().add(v3(0, -1, 0)));
     const end = depth ? 0.38 : 0.34;
-    parts.push(stick(points, thick, thick * end, depth === 0 ? 3 * bends + 2 : depth === 1 ? bends + 3 : depth === 2 ? bends + 1 : 3, depth > 1 ? pale : bark));
+    parts.add(points, thick, thick * end, depth === 0 ? 3 * bends + 2 : depth === 1 ? bends + 3 : depth === 2 ? bends + 1 : 3, depth > 1 ? pale : bark);
     if (depth === kids.length) { tips.push(...points.slice(bends / 2)); return; }
     const some = kids[depth];
     for (let k = 0; k < some; k++) {
@@ -96,8 +120,8 @@ function oak(high, r, seed, kids = [11, 6, 4, 4], bends = 4) {
   };
   limb(v3(0, 0, 0), v3(0.02, 1, 0.01).normalize(), high * 0.92, r, 0);
   // roots spread at its foot
-  parts.push(stick([v3(0, -1, 0), v3(0, 0, 0), v3(0, 0.7, 0), v3(0, 2.2, 0)], r * 1.75, r * 0.98, 14, bark));
-  return { wood: mergeGeometries(parts), tips };
+  parts.add([v3(0, -1, 0), v3(0, 0, 0), v3(0, 0.7, 0), v3(0, 2.2, 0)], r * 1.75, r * 0.98, 14, bark);
+  return { wood: parts.mesh(), tips };
 }
 
 /** The trees of the wood beyond, a foot tall and light enough to stand by the hundred: their bark, and their leaves in the months they have any. */
@@ -120,6 +144,7 @@ export class Planting {
     const put = (kind, matrix, color) => { if (!bushes.has(kind)) bushes.set(kind, []); bushes.get(kind).push([matrix, color]); };
     const pose = (at, way, turn, size) => new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(UP, way).multiply(new THREE.Quaternion().setFromAxisAngle(UP, turn)), v3(size, size, size));
     const tint = (tones, random, light) => linear(tones[Math.floor(random() * tones.length)]).multiplyScalar(light * (0.85 + 0.3 * random()));
+    const core = new THREE.IcosahedronGeometry(1, 4).attributes.position;
     plants.forEach((p, order) => {
       const random = seeded(101 + order * 977), { kind } = p, habit = HABIT[kind], leaves = LEAVES[kind], tones = (!winter && leaves.summer) || leaves.tones, foot = v3(p.x * FT, heightAt(p.x * FT, p.z * FT), p.z * FT), half = v3((p.w * FT) / 2, (p.high * FT) / 2, (p.d * FT) / 2), swing = new THREE.Matrix4().makeRotationY((-(p.turn ?? 0) * Math.PI) / 180), place = (q) => { q.applyMatrix4(swing).add(foot); return q; };
       if (kind === "liriope") { for (let i = 0; i < 26; i++) { const a = random() * 6.283, s = Math.sqrt(random()), at = v3(Math.cos(a) * s * half.x, 0, Math.sin(a) * s * half.z); place(at); at.y = heightAt(at.x, at.z); put(kind, pose(at, v3(random() - 0.5, 2.6, random() - 0.5).normalize(), random() * 6, (0.8 + 0.4 * random()) * (p.high / 11)), tint(tones, random, 1)); } return; }
@@ -128,9 +153,9 @@ export class Planting {
         const bumps = Array.from({ length: 9 }, () => [v3(random() - 0.5, random() - 0.4, random() - 0.5).normalize(), 0.5 + random()]), lump = (d) => bumps.reduce((sum, [way, size]) => sum + size * Math.exp(6 * (d.dot(way) - 1)), 0) / 1.6;
         /** How far out the bush reaches one way: a box with round shoulders, uneven, narrower at its foot. */
         const reach = (d) => { const e = habit.square, r = (Math.abs(d.x) ** e + Math.abs(d.y) ** e + Math.abs(d.z) ** e) ** (-1 / e) * (1 - habit.rough + 2 * habit.rough * lump(d)), under = p.low ? 0.12 : 0.24; return v3(d.x * r * half.x, 0, d.z * r * half.z).multiplyScalar(d.y < 0 ? 1 + under * d.y : 1).setY((d.y * r + 1.02) * half.y); };
-        const heart = new THREE.IcosahedronGeometry(1, 4), at = heart.attributes.position, q = v3(), size = habit.heart ?? 0.88;
+        const heart = new THREE.BufferGeometry(), at = core.clone(), q = v3(), size = habit.heart ?? 0.88;
         for (let i = 0; i < at.count; i++) { q.fromBufferAttribute(at, i).normalize(); const o = reach(q); o.set(o.x * size, half.y + (o.y - half.y) * size, o.z * size); place(o); at.setXYZ(i, o.x, o.y, o.z); }
-        heart.deleteAttribute("uv"); heart.computeVertexNormals();
+        heart.setAttribute("position", at); heart.computeVertexNormals();
         this.shading.push(heart);
         hearts.push(colored(heart, linear(habit.wood ?? tones[2]).multiplyScalar(0.3)));
         const area = 4 * Math.PI * (((half.x * half.y) ** 1.6 + (half.x * half.z) ** 1.6 + (half.y * half.z) ** 1.6) / 3) ** (1 / 1.6), n = Math.round(area * habit.sprigs * 1.12);

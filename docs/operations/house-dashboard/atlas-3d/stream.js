@@ -23,12 +23,14 @@ export const fetched = async (name, as, { signal, priority = "auto" } = {}, trie
   return fetched(name, as, { signal, priority }, tries - 1);
 };
 /** Leaves a file in the browser's cache for when it is wanted. */
-export const stash = (name, signal) => fetched(name, "arrayBuffer", { signal, priority: "low" });
+export const stash = (name, signal) => fetched(name, "arrayBuffer", { signal, priority: "low" }, 1);
 
-/** Loaders that take URLs can't send HA's authorization header. */
-export async function loadAsset(loader, name) {
-  if (!window.atlasHost) return loader.loadAsync(FOLDER + name);
-  const url = URL.createObjectURL(await fetched(name, "blob"));
+/** URL loaders can't send HA's authorization header or cancel a superseded request. */
+export async function loadAsset(loader, name, options) {
+  if (!window.atlasHost && !options) return loader.loadAsync(FOLDER + name);
+  const blob = await fetched(name, "blob", options);
+  options?.signal.throwIfAborted();
+  const url = URL.createObjectURL(blob);
   try { return await loader.loadAsync(url); } finally { URL.revokeObjectURL(url); }
 }
 
@@ -47,7 +49,10 @@ export function attach(to, arrived) {
 }
 async function unpacked(kind, name, options) {
   const buffer = await fetched(name, "arrayBuffer", options);
-  return offload(kind, buffer, [buffer]);
+  options?.signal?.throwIfAborted();
+  const result = await offload(kind, buffer, [buffer]);
+  options?.signal?.throwIfAborted();
+  return result;
 }
 export function offload(kind, input, transfer) {
   const id = ++asked, helper = helpers.reduce((a, b) => (b.busy < a.busy ? b : a));
@@ -141,9 +146,15 @@ export class Layers {
   /** Its rows are stored as their difference from the row above. Undoing that takes a millisecond or two, while Safari can let a worker with nothing to do sleep through a message for a second. */
   *send(i, data) {
     const { size, channels } = this, row = size * channels, at = this.place(i), rows = Math.max(1, Math.floor(SLICE / row)), format = channels === 1 ? gl.RED : gl.RGBA;
+    const stride = row / 4, words = Number.isInteger(stride) && new Uint32Array(data.buffer);
     for (let y = 0; y < size; y += rows) {
       const n = Math.min(rows, size - y);
-      for (let k = Math.max(y, 1) * row; k < (y + n) * row; k++) data[k] += data[k - row];
+      // Add four bytes at once. Holding back each high bit prevents carries between bytes; XOR puts those bits back modulo 256.
+      if (words) for (let k = Math.max(y, 1) * stride; k < (y + n) * stride; k++) {
+        const a = words[k], b = words[k - stride];
+        words[k] = ((a & 0x7f7f7f7f) + (b & 0x7f7f7f7f)) ^ ((a ^ b) & 0x80808080);
+      }
+      else for (let k = Math.max(y, 1) * row; k < (y + n) * row; k++) data[k] += data[k - row];
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture.sourceTexture);
       tidy(1);
       gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, y, at, size, n, 1, format, gl.UNSIGNED_BYTE, data, y * row);

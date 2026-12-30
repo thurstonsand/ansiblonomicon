@@ -64,6 +64,7 @@ class HouseAtlas3D extends HTMLElement {
   }
   async loadApp() {
     this.#started = performance.now();
+    this.firstFrame = undefined;
     this.stats = counters();
     const user = this.hass.user?.id;
     this.#cache = user && window.isSecureContext ? this.#open(user) : undefined;
@@ -119,15 +120,19 @@ class HouseAtlas3D extends HTMLElement {
       const hit = cached && mode === "force-cache";
       const response = hit ? cached : await this.hass.fetchWithAuth(path, { ...init, cache: mode });
       if (!response.ok) throw new Error(`${name}: ${response.status}`);
-      const source = hit || !cache ? response : await response.blob();
+      const compressed = !file.endsWith(".webp") && !(hit && response.headers.has("X-Atlas-Decoded"));
+      // Keep the first picture ready to read, but leave the much larger room library compressed.
+      const expand = compressed && !this.firstFrame && init.priority !== "low";
+      const source = hit || !cache || expand ? response : await response.blob();
       try {
-        const result = await this.#decode(file, source);
+        const bytes = await this.#decode(file, source, compressed);
         if (hit) this.stats.hits++;
-        else {
-          this.stats.fetched++;
-          cache?.put(path, new Response(source)).catch(() => this.stats.cacheErrors++);
+        else this.stats.fetched++;
+        if (cache && (!hit || expand)) {
+          const entry = expand ? new Response(bytes, { headers: { "X-Atlas-Decoded": "1" } }) : new Response(source);
+          cache.put(path, entry).catch(() => this.stats.cacheErrors++);
         }
-        return result;
+        return new Response(bytes);
       } catch (error) {
         if (mode === "reload" || init.signal?.aborted) throw error;
         this.stats.cacheErrors++;
@@ -135,9 +140,9 @@ class HouseAtlas3D extends HTMLElement {
       }
     }
   }
-  async #decode(file, source) {
+  async #decode(file, source, compressed) {
     let decoded;
-    if (file.endsWith(".webp")) decoded = await source.arrayBuffer();
+    if (!compressed) decoded = await source.arrayBuffer();
     else {
       const start = performance.now();
       const stream = source instanceof Blob ? source.stream() : source.body;
@@ -150,7 +155,7 @@ class HouseAtlas3D extends HTMLElement {
       const prefix = Array.from(new Uint8Array(hash, 0, 6), b => b.toString(16).padStart(2, "0")).join("");
       if (!file.startsWith(prefix)) throw new Error(`Invalid Atlas download: ${file}`);
     }
-    return new Response(decoded);
+    return decoded;
   }
 }
 

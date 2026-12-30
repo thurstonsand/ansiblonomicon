@@ -24,8 +24,9 @@ export function putAway(house) {
 }
 
 /** The tree and its bulbs, standing where its fixture is on the plan. model/tree.py makes its full and light versions. */
-export async function loadTree(house, file) {
-  const { x, y } = house.floors.flatMap((f) => f.fixtures).find((f) => f.entity === TREE), { scene } = await loadAsset(new GLTFLoader(), file);
+export async function loadTree(house, file, options) {
+  const { x, y } = house.floors.flatMap((f) => f.fixtures).find((f) => f.entity === TREE), { scene } = await loadAsset(new GLTFLoader(), file, options);
+  options?.signal.throwIfAborted();
   const [body, bulbs] = ["tree", "lights"].map((name) => scene.getObjectByName(name).geometry), at = body.attributes.position, n = at.count, spots = bulbs.attributes.position;
   // four corners to a bulb, and in `which` the one of the string's five colors it shows
   const which = Float32Array.from({ length: spots.count }, (_, i) => bulbs.attributes._look.getW(i)), lights = [];

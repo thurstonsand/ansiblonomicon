@@ -30,7 +30,6 @@ const [app, css] = await bundle("app.js", {
       export const note = (kind, data) => {
         if (kind === "cold") Object.assign(host.stats, { shaderMs: data.ms, compileMs: data.built });
         if (kind === "shaders") host.stats.newPrograms += data.made;
-        if (kind === "start") host.drawn();
       };
       export const describe = () => {}, begin = describe, frame = describe, tap = describe, rest = describe;
       export const timed = (key, fn) => {
