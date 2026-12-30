@@ -241,7 +241,9 @@
     article button {
       padding: 8px 12px;
     }
-    #error {
+    #error,
+    .cancel,
+    .cancel-error {
       color: #ffb599;
     }
     small {
@@ -393,10 +395,11 @@
           <footer>
             <button class="edit" hidden>Edit image</button
             ><button class="reuse">Reuse prompt</button>
+            <button class="cancel" hidden>Cancel</button>
           </footer>
-        </div>
-      </article></template
-    >
+          <small class="cancel-error" role="alert" hidden></small>
+        </div></article
+    ></template>
   </main>
   <script>
     const $ = (s) => document.querySelector(s),
@@ -724,6 +727,31 @@
             ? "1:1"
             : job.ratio;
       const cloud = venice[job.model];
+      const cancel = card.querySelector(".cancel");
+      const warning = card.querySelector(".cancel-error");
+      cancel.hidden = !job.cancel;
+      if (!job.cancel) warning.hidden = true;
+      cancel.onclick = async () => {
+        if (
+          job.steps === 0 &&
+          !confirm(
+            "Cancel this image? If the request has already gone out, Venice may still charge and the result will be discarded.",
+          )
+        )
+          return;
+        cancel.disabled = true;
+        try {
+          const response = await fetch(job.cancel, { method: "DELETE" });
+          if (!response.ok && response.status !== 409) throw Error();
+          await refresh();
+        } catch {
+          warning.textContent =
+            "Could not confirm cancellation. Check the job status.";
+          warning.hidden = false;
+        } finally {
+          cancel.disabled = false;
+        }
+      };
       const label = cloud
         ? `Venice · ${cloud[0]} · ~${cloud[1]}¢`
         : `${model.querySelector(`[value="${job.model}"]`)?.textContent ?? job.model} · ${job.steps} steps`;
@@ -800,8 +828,8 @@
         if (source) lineage($("#reference .lineage"), source);
         jobs.reverse().forEach(show);
         const queued = jobs.filter((j) => j.status === "queued").length;
-        const running = jobs.filter(
-          (j) => j.status === "running" || j.status === "preparing",
+        const running = jobs.filter((j) =>
+          ["running", "preparing", "cancelling"].includes(j.status),
         ).length;
         $("#state").textContent =
           `${running ? `${running} running` : "Idle"} · ${queued} queued`;

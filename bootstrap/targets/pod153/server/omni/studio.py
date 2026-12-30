@@ -1,15 +1,18 @@
 """Persistent image jobs for the prompt page and local API clients."""
 
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+import contextlib
 import fcntl
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import signal
 import socket
 import sqlite3
@@ -102,8 +105,13 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
     ).strip()
     conn = HTTPSConnection("api.venice.ai", timeout=300)
     try:
+        conn.connect()
         with sqlite3.connect(DATABASE, autocommit=True) as db:
-            db.execute("UPDATE jobs SET status='running' WHERE id=?", (job["id"],))
+            if not db.execute(
+                "UPDATE jobs SET status='running' WHERE id=? AND status='preparing'",
+                (job["id"],),
+            ).rowcount:
+                return "cancelled"
         conn.request(
             "POST",
             "/api/v1/image/generate",
@@ -170,7 +178,12 @@ class Studio(BaseHTTPRequestHandler):
             with sqlite3.connect(DATABASE) as db:
                 db.row_factory = sqlite3.Row
                 jobs = [
-                    dict(row)
+                    dict(
+                        row,
+                        cancel=f"jobs/{row['id']}"
+                        if row["status"] in ("queued", "running", "preparing")
+                        else None,
+                    )
                     for row in db.execute("SELECT * FROM jobs ORDER BY id DESC")
                 ]
             self.send(json.dumps(jobs).encode(), "application/json")
@@ -206,6 +219,19 @@ class Studio(BaseHTTPRequestHandler):
             ).lastrowid
             image.save(ROOT / "output" / f"{job_id}.png")
         self.send(json.dumps({"id": job_id}).encode(), "application/json", 201)
+
+    def do_DELETE(self) -> None:
+        match = re.fullmatch(r"/jobs/([0-9]+)", self.path)
+        if not match:
+            self.send_error(404)
+            return
+        with sqlite3.connect(DATABASE) as db:
+            changed = db.execute(
+                """UPDATE jobs SET status=CASE WHEN status='queued' THEN 'cancelled' ELSE 'cancelling' END
+                WHERE id=? AND status IN ('queued','preparing','running')""",
+                (match[1],),
+            ).rowcount
+        self.send(b"", "text/plain", 202 if changed else 409)
 
     def do_POST(self) -> None:
         if self.path == "/uploads":
@@ -354,7 +380,7 @@ def serve() -> None:
     while True:
         READY.clear()
         if db.execute(
-            "SELECT 1 FROM jobs WHERE status IN ('queued','preparing','running') LIMIT 1"
+            "SELECT 1 FROM jobs WHERE status IN ('queued','preparing','running','cancelling') LIMIT 1"
         ).fetchone():
             subprocess.run(
                 [sys.executable, "-I", __file__, "worker"],
@@ -365,27 +391,76 @@ def serve() -> None:
             READY.wait()
 
 
+def finish_cancel(db: sqlite3.Connection, job_id: int) -> None:
+    checkpoints = ROOT / "checkpoints" / str(job_id)
+    if checkpoints.exists():
+        shutil.rmtree(checkpoints)
+    for suffix in ("png", "part"):
+        (ROOT / "output" / f"{job_id}.{suffix}").unlink(missing_ok=True)
+    db.execute(
+        "UPDATE jobs SET status='cancelled' WHERE id=? AND status='cancelling'",
+        (job_id,),
+    )
+
+
 def run_job(job: sqlite3.Row, lock: int) -> None:
     with sqlite3.connect(DATABASE, autocommit=True) as db:
         start = time.monotonic()
         ratio = job["ratio"]
         prompt = job["rewritten"] or job["prompt"]
+        rewriting = job["enhance"] and not job["rewritten"]
+
+        def run(script: str, *args: str, data: str = "") -> str:
+            with subprocess.Popen(
+                [ROOT / "env/bin/python", HERE / script, *args],
+                pass_fds=(lock,),
+                start_new_session=True,
+                text=True,
+                stdin=subprocess.PIPE,
+                stdout=None if script == "render.py" else subprocess.PIPE,
+            ) as child:
+                while True:
+                    try:
+                        output, _ = child.communicate(data, timeout=0.5)
+                        if child.returncode:
+                            raise subprocess.CalledProcessError(
+                                child.returncode, child.args
+                            )
+                        return output or ""
+                    except subprocess.TimeoutExpired:
+                        data = ""
+                        if (
+                            db.execute(
+                                "SELECT status FROM jobs WHERE id=?", (job["id"],)
+                            ).fetchone()[0]
+                            != "cancelling"
+                        ):
+                            continue
+                        if (
+                            rewriting
+                            and db.execute(
+                                "SELECT 1 FROM jobs WHERE comparison=? AND status='queued'",
+                                (job["comparison"],),
+                            ).fetchone()
+                        ):
+                            continue
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(
+                                child.pid,
+                                signal.SIGINT
+                                if script == "weights.py"
+                                else signal.SIGTERM,
+                            )
+                        raise CancelledError from None
+
         try:
-            if job["enhance"] and not job["rewritten"]:
-                result = subprocess.run(
-                    [ROOT / "env/bin/python", HERE / "enhance.py"],
-                    pass_fds=(lock,),
-                    input=json.dumps(dict(job)),
-                    text=True,
-                    stdout=subprocess.PIPE,
-                    check=True,
-                )
-                rewrite = json.loads(result.stdout)
+            if rewriting:
+                rewrite = json.loads(run("enhance.py", data=json.dumps(dict(job))))
                 prompt = rewrite["prompt"]
                 if ratio == "auto" and job["parent"] is None:
                     ratio = rewrite["ratio"] if rewrite["ratio"] in SIZES else "1:1"
                 db.execute(
-                    "UPDATE jobs SET rewritten=?, ratio=?, enhance_seconds=?, status='queued', started=NULL WHERE id=? OR comparison=?",
+                    "UPDATE jobs SET rewritten=?, ratio=?, enhance_seconds=?, status='queued', started=NULL WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
                     (
                         prompt,
                         ratio,
@@ -398,29 +473,17 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
             if ratio == "auto":
                 ratio = "1:1"
             if job["model"] in VENICE:
-                status = venice(job, prompt, ratio)
+                status = run("studio.py", "venice", str(job["id"])).strip()
             else:
                 loading = time.monotonic()
-                files = json.loads(
-                    subprocess.check_output(
-                        [
-                            ROOT / "env/bin/python",
-                            HERE / "weights.py",
-                            job["model"],
-                            str(job["steps"]),
-                        ],
-                        pass_fds=(lock,),
-                        text=True,
-                    )
-                )
+                files = json.loads(run("weights.py", job["model"], str(job["steps"])))
                 db.execute(
                     "UPDATE jobs SET load_seconds=? WHERE id=?",
                     (round(time.monotonic() - loading, 1), job["id"]),
                 )
-                subprocess.run(
-                    [ROOT / "env/bin/python", HERE / "render.py"],
-                    pass_fds=(lock,),
-                    input=json.dumps(
+                run(
+                    "render.py",
+                    data=json.dumps(
                         {
                             **dict(job),
                             "prompt": prompt,
@@ -428,17 +491,15 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                             "files": files,
                         }
                     ),
-                    text=True,
-                    check=True,
                 )
                 status = "ready"
+        except CancelledError:
+            return
         except (
             subprocess.SubprocessError,
             ValueError,
             KeyError,
-            HTTPException,
             OSError,
-            Image.DecompressionBombError,
         ) as error:
             if isinstance(
                 error, subprocess.CalledProcessError
@@ -449,7 +510,8 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 -signal.SIGKILL,
             ):
                 db.execute(
-                    "UPDATE jobs SET status='queued', started=NULL WHERE id=?",
+                    """UPDATE jobs SET status=CASE WHEN status='running' AND steps=0 AND (enhance=0 OR rewritten IS NOT NULL)
+                        THEN 'interrupted' ELSE 'queued' END, started=NULL WHERE id=? AND status IN ('running','preparing')""",
                     (job["id"],),
                 )
                 return
@@ -460,7 +522,7 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 (job["comparison"],),
             )
         db.execute(
-            "UPDATE jobs SET status=?, seconds=? WHERE id=?",
+            "UPDATE jobs SET status=?, seconds=? WHERE id=? AND status IN ('running','preparing')",
             (
                 status,
                 round(time.monotonic() - start, 1),
@@ -486,15 +548,23 @@ def work() -> None:
                 status = "ready"
             elif not job["steps"] and not (job["enhance"] and not job["rewritten"]):
                 status = "interrupted"
-            db.execute("UPDATE jobs SET status=? WHERE id=?", (status, job["id"]))
+            db.execute(
+                "UPDATE jobs SET status=? WHERE id=? AND status='running'",
+                (status, job["id"]),
+            )
 
-        active: dict[Future[None], bool] = {}
+        active: dict[int, tuple[Future[None], bool]] = {}
         with ThreadPoolExecutor(max_workers=1 + len(VENICE)) as pool:
             while True:
-                for future in list(active):
+                for job_id, (future, _) in list(active.items()):
                     if future.done():
                         future.result()
-                        del active[future]
+                        del active[job_id]
+                for row in db.execute(
+                    "SELECT id FROM jobs WHERE status='cancelling'"
+                ).fetchall():
+                    if row[0] not in active:
+                        finish_cancel(db, row[0])
                 jobs = db.execute("""SELECT * FROM jobs WHERE status='queued'
                     ORDER BY (steps=0 AND enhance=1 AND rewritten IS NULL) DESC, id""").fetchall()
                 if not jobs and not active:
@@ -503,20 +573,35 @@ def work() -> None:
                     local = bool(
                         job["steps"] or (job["enhance"] and not job["rewritten"])
                     )
-                    if local and any(active.values()):
+                    slots = [slot for _, slot in active.values()]
+                    if job["id"] in active or (local and any(slots)):
                         continue
-                    if not local and list(active.values()).count(False) >= len(VENICE):
+                    if not local and slots.count(False) >= len(VENICE):
                         continue
-                    db.execute(
-                        "UPDATE jobs SET status=?, started=?, load_seconds=NULL WHERE id=?",
+                    if db.execute(
+                        "UPDATE jobs SET status=?, started=?, load_seconds=NULL WHERE id=? AND status='queued'",
                         ("running" if local else "preparing", time.time(), job["id"]),
-                    )
-                    active[pool.submit(run_job, job, lock.fileno())] = local
+                    ).rowcount:
+                        active[job["id"]] = (
+                            pool.submit(run_job, job, lock.fileno()),
+                            local,
+                        )
                 time.sleep(0.25)
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["worker"]:
         work()
+    elif sys.argv[1:2] == ["venice"]:
+        with sqlite3.connect(DATABASE) as db:
+            db.row_factory = sqlite3.Row
+            job = db.execute("SELECT * FROM jobs WHERE id=?", (sys.argv[2],)).fetchone()
+        print(
+            venice(
+                job,
+                job["rewritten"] or job["prompt"],
+                "1:1" if job["ratio"] == "auto" else job["ratio"],
+            )
+        )
     else:
         serve()
