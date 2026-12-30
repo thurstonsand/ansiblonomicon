@@ -1,15 +1,19 @@
 """Persistent image jobs for the prompt page and local API clients."""
 
-from concurrent.futures import Future, ThreadPoolExecutor
+import base64
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+import contextlib
 import fcntl
-from http.client import HTTPException, HTTPSConnection
+from http.client import HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
 from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import signal
 import socket
 import sqlite3
@@ -34,7 +38,8 @@ SIZES = {
     "16:9": (1376, 768),
     "9:16": (768, 1376),
 }
-VENICE = {
+NO_FOUR_THIRDS = ("seedream-v4", "qwen-image-3-pro")
+GENERATORS = {
     "lustify-v8": (
         "Lustify v8",
         1,
@@ -42,6 +47,7 @@ VENICE = {
         "private",
         "pixels",
         "Lustify v8 is version 8 of the Lustify community SDXL checkpoint, built for adult-oriented photorealistic images. It accepts prompts of up to 1,500 characters.",
+        "Unrestricted",
     ),
     "chroma": (
         "Chroma",
@@ -50,6 +56,34 @@ VENICE = {
         "private",
         "pixels",
         "Chroma is an open-weight community text-to-image model based on FLUX.1 schnell, trained for photorealistic generation. It accepts prompts of up to 7,500 characters.",
+        "Unrestricted",
+    ),
+    "wai-Illustrious": (
+        "WAI Illustrious",
+        1,
+        1500,
+        "private",
+        "pixels",
+        "Anime (WAI) is WAI-Illustrious, a community anime checkpoint built on Illustrious XL, for anime illustration, including adult content. It accepts prompts of up to 1,500 characters.",
+        "Unrestricted",
+    ),
+    "seedream-v4": (
+        "Seedream V4.5",
+        5,
+        10000,
+        "anonymized",
+        "ratio",
+        "Seedream V4.5 is ByteDance Seed's image model, served unrestricted, with strong composition and detail. It pairs with Seedream V4.5 Edit for natural-language editing.",
+        "Unrestricted",
+    ),
+    "qwen-image-3-pro": (
+        "Qwen Image 3 Pro",
+        5,
+        10000,
+        "anonymized",
+        "1K",
+        "Qwen Image 3 Pro is the Pro tier of Alibaba's Qwen Image 3.0, built for close prompt adherence and strong text rendering at 1K or 2K. It pairs with Qwen Image 3 Pro Edit.",
+        "Frontier",
     ),
     "flux-3-1-image": (
         "FLUX 3.1",
@@ -58,6 +92,7 @@ VENICE = {
         "anonymized",
         "1K",
         "Generates detailed images up to 4K with precise composition, lifelike textures, and improved text rendering.",
+        "Frontier",
     ),
     "gpt-image-2-6-sunburst": (
         "GPT Image 2.6 Sunburst",
@@ -66,29 +101,119 @@ VENICE = {
         "anonymized",
         "1K",
         "GPT Image 2.6 Sunburst is the high-fidelity tier of OpenAI's GPT Image 2.6, made for campaign and product work where detail matters. It renders at up to 4K and pairs with GPT Image 2.6 Sunburst Edit.",
+        "Frontier",
     ),
 }
+EDITORS = {
+    "qwen-edit-uncensored": (
+        "Qwen Edit Unrestricted",
+        4,
+        1500,
+        "private",
+        "edit",
+        "Qwen Edit Unrestricted is an unrestricted image editor based on Alibaba's Qwen image editing model, with improved quality and precision. It changes a source image from a natural-language instruction, without masks.",
+        "Unrestricted",
+    ),
+    "firered-image-edit": (
+        "FireRed",
+        4,
+        1500,
+        "private",
+        "edit",
+        "FireRed is an instruction-following image editor that changes a source image from a natural-language request, with support for several reference images. It accepts prompts of up to 1,500 characters.",
+        "Private",
+    ),
+    "seedream-v4-edit": (
+        "Seedream V4.5 Edit",
+        5,
+        10000,
+        "anonymized",
+        "edit",
+        "Seedream V4.5 Edit is ByteDance Seed's Seedream 4.5 in editing mode, known for well-composed results from natural-language instructions, with up to 14 input images.",
+        "Frontier",
+    ),
+    "qwen-image-3-pro-edit": (
+        "Qwen Image 3 Pro Edit",
+        5.345,
+        10000,
+        "anonymized",
+        "edit",
+        "Qwen Image 3 Pro Edit is the Pro tier of Alibaba's Qwen Image 3.0 for natural-language editing with multiple reference images, at 1K or 2K.",
+        "Frontier",
+    ),
+    "flux-3-1-image-edit": (
+        "FLUX 3.1 Edit",
+        4,
+        32000,
+        "anonymized",
+        "edit",
+        "Makes precise local edits and keeps subjects consistent across up to 10 reference images, with output up to 4K.",
+        "Frontier",
+    ),
+    "gpt-image-2-6-sunburst-edit": (
+        "GPT Image 2.6 Sunburst Edit",
+        10,
+        10000,
+        "anonymized",
+        "edit",
+        "GPT Image 2.6 Sunburst Edit makes high-fidelity edits with OpenAI's GPT Image 2.6 Sunburst, keeping the subject and composition intact. It takes up to 16 input images and renders at up to 4K.",
+        "Frontier",
+    ),
+}
+VENICE = GENERATORS | EDITORS
+
+
+def record(job_id: int, event: str, **metrics: object) -> None:
+    with sqlite3.connect(DATABASE, autocommit=True) as db:
+        db.execute(
+            "INSERT INTO events(job,event,metrics) VALUES(?,?,?)",
+            (job_id, event, json.dumps(metrics)),
+        )
 
 
 def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
     model = job["model"]
+    editing = job["parent"] is not None
+    endpoint = "/api/v1/image/edit" if editing else "/api/v1/image/generate"
+    safe_mode = False
+    record(
+        job["id"],
+        "Venice settings",
+        endpoint=endpoint,
+        model=model,
+        prompt_chars=len(prompt),
+        limit=VENICE[model][2],
+        estimated_cents=VENICE[model][1],
+        safe_mode=safe_mode,
+        ratio=ratio,
+    )
     if len(prompt) > VENICE[model][2]:
         return "prompt too long"
-    payload = {
+    payload: dict[str, object] = {
         "model": model,
         "prompt": prompt,
-        "seed": job["seed"],
-        "format": "png",
-        "return_binary": True,
-        "hide_watermark": True,
+        "safe_mode": safe_mode,
     }
-    if VENICE[model][4] == "pixels":
-        width, height = {"16:9": (1280, 720), "9:16": (720, 1280)}.get(
-            ratio, SIZES[ratio]
+    if editing:
+        image_path = ROOT / "output" / f"{job['parent']}.png"
+        payload.update(
+            image=base64.b64encode(image_path.read_bytes()).decode("ascii"),
+            output_format="png",
+            aspect_ratio="auto",
         )
-        payload.update(width=width, height=height)
     else:
-        payload.update(aspect_ratio=ratio, resolution=VENICE[model][4])
+        payload.update(
+            seed=job["seed"], format="png", return_binary=True, hide_watermark=True
+        )
+        if VENICE[model][4] == "pixels":
+            width, height = {"16:9": (1280, 720), "9:16": (720, 1280)}.get(
+                ratio, SIZES[ratio]
+            )
+            payload.update(width=width, height=height)
+        else:
+            payload.update(aspect_ratio=ratio)
+            if VENICE[model][4] != "ratio":
+                payload.update(resolution=VENICE[model][4])
     repo = HERE.parents[4]
     key = subprocess.check_output(
         [sys.executable, repo / "scripts/fnox-host", "get", "VENICE_API_KEY"],
@@ -102,17 +227,42 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
     ).strip()
     conn = HTTPSConnection("api.venice.ai", timeout=300)
     try:
+        conn.connect()
         with sqlite3.connect(DATABASE, autocommit=True) as db:
-            db.execute("UPDATE jobs SET status='running' WHERE id=?", (job["id"],))
+            if not db.execute(
+                "UPDATE jobs SET status='running' WHERE id=? AND status='preparing'",
+                (job["id"],),
+            ).rowcount:
+                return "cancelled"
+        sent = time.monotonic()
         conn.request(
             "POST",
-            "/api/v1/image/generate",
+            endpoint,
             json.dumps(payload),
             {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         )
         response = conn.getresponse()
+        blurred = response.getheader("x-venice-is-blurred")
+        violation = response.getheader("x-venice-is-content-violation")
+        record(
+            job["id"],
+            "Venice response",
+            http=response.status,
+            wait_s=round(time.monotonic() - sent, 2),
+            blurred=blurred,
+            violation=violation,
+            request_id=response.getheader("x-request-id"),
+            content_type=response.getheader("content-type"),
+            content_bytes=response.getheader("content-length"),
+        )
         if response.status == 422:
             error = json.load(response)
+            record(
+                job["id"],
+                "Venice rejection",
+                refunded=error.get("credits_refunded"),
+                retryable=error.get("retryable"),
+            )
             match error:
                 case {"credits_refunded": True}:
                     return "blocked · no charge"
@@ -120,7 +270,7 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
                     return "blocked · charged"
                 case _:
                     return "blocked · check billing"
-        if response.getheader("x-venice-is-content-violation") == "true":
+        if violation and violation.lower() == "true":
             return "blocked · check billing"
         if response.status != 200:
             return f"Venice HTTP {response.status}"
@@ -130,8 +280,15 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
             output = ROOT / "output" / f"{job['id']}.png"
             partial = output.with_suffix(".part")
             image.save(partial, format="PNG")
+            record(
+                job["id"],
+                "Image saved",
+                width=image.width,
+                height=image.height,
+                png_bytes=partial.stat().st_size,
+            )
             partial.replace(output)
-        return "ready"
+        return "blurred by Venice" if blurred and blurred.lower() == "true" else "ready"
     finally:
         conn.close()
 
@@ -165,13 +322,34 @@ class Studio(BaseHTTPRequestHandler):
         if self.path == "/":
             self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/venice":
-            self.send(json.dumps(VENICE).encode(), "application/json")
+            models = {
+                name: (*spec, name not in NO_FOUR_THIRDS)
+                for name, spec in VENICE.items()
+            }
+            self.send(json.dumps(models).encode(), "application/json")
+        elif match := re.fullmatch(r"/jobs/([0-9]+)/events", self.path):
+            with sqlite3.connect(DATABASE) as db:
+                events = [
+                    {"at": at, "event": event, "metrics": json.loads(metrics)}
+                    for at, event, metrics in db.execute(
+                        "SELECT at,event,metrics FROM events WHERE job=? ORDER BY rowid",
+                        (match[1],),
+                    )
+                ]
+            self.send(json.dumps(events).encode(), "application/json")
         elif self.path == "/jobs":
             with sqlite3.connect(DATABASE) as db:
                 db.row_factory = sqlite3.Row
                 jobs = [
-                    dict(row)
-                    for row in db.execute("SELECT * FROM jobs ORDER BY id DESC")
+                    dict(
+                        row,
+                        cancel=f"jobs/{row['id']}"
+                        if row["status"] in ("queued", "running", "preparing")
+                        else None,
+                    )
+                    for row in db.execute(
+                        """SELECT jobs.*, (SELECT max(rowid) FROM events WHERE job=jobs.id) AS revision FROM jobs ORDER BY id DESC"""
+                    )
                 ]
             self.send(json.dumps(jobs).encode(), "application/json")
         elif re.fullmatch(r"/[0-9]+\.png", self.path):
@@ -207,6 +385,19 @@ class Studio(BaseHTTPRequestHandler):
             image.save(ROOT / "output" / f"{job_id}.png")
         self.send(json.dumps({"id": job_id}).encode(), "application/json", 201)
 
+    def do_DELETE(self) -> None:
+        match = re.fullmatch(r"/(?:jobs/([0-9]+)|batches/([a-f0-9]{24}))", self.path)
+        if not match:
+            self.send_error(404)
+            return
+        with sqlite3.connect(DATABASE) as db:
+            changed = db.execute(
+                """UPDATE jobs SET status=CASE WHEN status='queued' THEN 'cancelled' ELSE 'cancelling' END
+                WHERE (id=? OR comparison=?) AND status IN ('queued','preparing','running')""",
+                match.groups(),
+            ).rowcount
+        self.send(b"", "text/plain", 202 if changed else 409)
+
     def do_POST(self) -> None:
         if self.path == "/uploads":
             self.upload()
@@ -237,10 +428,10 @@ class Studio(BaseHTTPRequestHandler):
                 "omni": (8, 4, 35),
                 "noct": (25,),
                 "anime": (25,),
-                "klein": (4,),
-                "krea": (8,),
-                **dict.fromkeys(VENICE, (0,)),
+                **dict.fromkeys(EDITORS if parent is not None else GENERATORS, (0,)),
             }
+            if parent is None:
+                allowed.update(klein=(4,), krea=(8,))
             models = [model]
             for other in cast(list[object], extra):
                 if (
@@ -255,7 +446,7 @@ class Studio(BaseHTTPRequestHandler):
             hosted = [name for name in models if name in VENICE]
             choices = allowed[model]
             steps = fields.get("steps", choices[0])
-            limit = 10**9 if hosted else 2**32
+            limit = 10**9 if hosted and parent is None else 2**32
             seed = fields.get("seed", secrets.randbelow(limit))
             enhance = fields.get("enhance", False)
             ratio = fields.get("ratio", "auto")
@@ -265,13 +456,13 @@ class Studio(BaseHTTPRequestHandler):
                 or not isinstance(enhance, bool)
                 or not isinstance(ratio, str)
                 or (ratio != "auto" and ratio not in SIZES)
+                or (ratio == "4:3" and any(name in NO_FOUR_THIRDS for name in hosted))
                 or (
                     parent is not None
                     and (
                         type(parent) is not int
                         or not 0 < parent < 2**63
                         or ratio != "auto"
-                        or any(name not in ("omni", "noct", "anime") for name in models)
                     )
                 )
                 or any(len(prompt.strip()) > VENICE[name][2] for name in hosted)
@@ -288,11 +479,24 @@ class Studio(BaseHTTPRequestHandler):
             if (
                 parent is not None
                 and not db.execute(
-                    "SELECT 1 FROM jobs WHERE id=? AND status='ready'", (parent,)
+                    "SELECT 1 FROM jobs WHERE id=? AND status IN ('ready','blurred by Venice')",
+                    (parent,),
                 ).fetchone()
             ):
                 self.send_error(400, "Select a completed image")
                 return
+            if parent is not None and hosted:
+                path = ROOT / "output" / f"{parent}.png"
+                if not path.is_file():
+                    self.send_error(400, "Missing reference image")
+                    return
+                with Image.open(path) as image:
+                    if (
+                        path.stat().st_size >= 25_000_000
+                        or not 16384 <= image.width * image.height <= 33177600
+                    ):
+                        self.send_error(413, "Reference outside Venice limits")
+                        return
             comparison = secrets.token_hex(12) if len(models) > 1 else None
             ids = [
                 db.execute(
@@ -350,11 +554,28 @@ def serve() -> None:
         "SELECT 1 FROM pragma_table_info('jobs') WHERE name='load_seconds'"
     ).fetchone():
         db.execute("ALTER TABLE jobs ADD COLUMN load_seconds REAL")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS events (
+            job INTEGER NOT NULL REFERENCES jobs(id), at REAL DEFAULT (unixepoch('subsec')),
+            event TEXT NOT NULL, metrics TEXT NOT NULL DEFAULT '{}');
+        CREATE INDEX IF NOT EXISTS events_by_job ON events(job);
+        CREATE TRIGGER IF NOT EXISTS submitted AFTER INSERT ON jobs BEGIN
+            INSERT INTO events(job,event,metrics) VALUES(new.id,new.status,
+                json_object('model',new.model,'seed',new.seed,'steps',new.steps,'ratio',new.ratio,
+                'source',new.parent,'batch',new.comparison,'enhance',new.enhance,'prompt_chars',length(new.prompt)));
+        END;
+        CREATE TRIGGER IF NOT EXISTS transitioned AFTER UPDATE OF status ON jobs WHEN old.status != new.status BEGIN
+            INSERT INTO events(job,event) VALUES(new.id,new.status);
+        END;
+        CREATE TRIGGER IF NOT EXISTS enhanced AFTER UPDATE OF rewritten ON jobs WHEN new.rewritten IS NOT NULL BEGIN
+            INSERT INTO events(job,event,metrics) VALUES(new.id,'Rewrite ready',json_object('seconds',new.enhance_seconds,'chars',length(new.rewritten),'ratio',new.ratio));
+        END;
+    """)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     while True:
         READY.clear()
         if db.execute(
-            "SELECT 1 FROM jobs WHERE status IN ('queued','preparing','running') LIMIT 1"
+            "SELECT 1 FROM jobs WHERE status IN ('queued','preparing','running','cancelling') LIMIT 1"
         ).fetchone():
             subprocess.run(
                 [sys.executable, "-I", __file__, "worker"],
@@ -365,27 +586,85 @@ def serve() -> None:
             READY.wait()
 
 
+def finish_cancel(db: sqlite3.Connection, job_id: int) -> None:
+    checkpoints = ROOT / "checkpoints" / str(job_id)
+    if checkpoints.exists():
+        shutil.rmtree(checkpoints)
+    for suffix in ("png", "part"):
+        (ROOT / "output" / f"{job_id}.{suffix}").unlink(missing_ok=True)
+    db.execute(
+        "UPDATE jobs SET status='cancelled' WHERE id=? AND status='cancelling'",
+        (job_id,),
+    )
+
+
 def run_job(job: sqlite3.Row, lock: int) -> None:
     with sqlite3.connect(DATABASE, autocommit=True) as db:
         start = time.monotonic()
         ratio = job["ratio"]
         prompt = job["rewritten"] or job["prompt"]
+        rewriting = job["enhance"] and not job["rewritten"]
+
+        def run(script: str, *args: str, data: str = "") -> str:
+            with subprocess.Popen(
+                [ROOT / "env/bin/python", HERE / script, *args],
+                pass_fds=(lock,),
+                start_new_session=True,
+                text=True,
+                stdin=subprocess.PIPE,
+                stdout=None if script == "render.py" else subprocess.PIPE,
+            ) as child:
+                record(job["id"], script, pid=child.pid)
+                while True:
+                    try:
+                        output, _ = child.communicate(data, timeout=0.5)
+                        if child.returncode:
+                            raise subprocess.CalledProcessError(
+                                child.returncode, child.args
+                            )
+                        return output or ""
+                    except subprocess.TimeoutExpired:
+                        data = ""
+                        if (
+                            db.execute(
+                                "SELECT status FROM jobs WHERE id=?", (job["id"],)
+                            ).fetchone()[0]
+                            != "cancelling"
+                        ):
+                            continue
+                        if (
+                            rewriting
+                            and db.execute(
+                                "SELECT 1 FROM jobs WHERE comparison=? AND status='queued'",
+                                (job["comparison"],),
+                            ).fetchone()
+                        ):
+                            continue
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(
+                                child.pid,
+                                signal.SIGINT
+                                if script == "weights.py"
+                                else signal.SIGTERM,
+                            )
+                        raise CancelledError from None
+
         try:
-            if job["enhance"] and not job["rewritten"]:
-                result = subprocess.run(
-                    [ROOT / "env/bin/python", HERE / "enhance.py"],
-                    pass_fds=(lock,),
-                    input=json.dumps(dict(job)),
-                    text=True,
-                    stdout=subprocess.PIPE,
-                    check=True,
-                )
-                rewrite = json.loads(result.stdout)
+            if rewriting:
+                rewrite = json.loads(run("enhance.py", data=json.dumps(dict(job))))
                 prompt = rewrite["prompt"]
                 if ratio == "auto" and job["parent"] is None:
                     ratio = rewrite["ratio"] if rewrite["ratio"] in SIZES else "1:1"
+                    if ratio == "4:3" and any(
+                        row[0] in NO_FOUR_THIRDS
+                        for row in db.execute(
+                            "SELECT model FROM jobs WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
+                            (job["id"], job["comparison"]),
+                        )
+                    ):
+                        ratio = "3:2"
                 db.execute(
-                    "UPDATE jobs SET rewritten=?, ratio=?, enhance_seconds=?, status='queued', started=NULL WHERE id=? OR comparison=?",
+                    "UPDATE jobs SET rewritten=?, ratio=?, enhance_seconds=?, status='queued', started=NULL WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
                     (
                         prompt,
                         ratio,
@@ -398,29 +677,19 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
             if ratio == "auto":
                 ratio = "1:1"
             if job["model"] in VENICE:
-                status = venice(job, prompt, ratio)
+                status = run("studio.py", "venice", str(job["id"])).strip()
             else:
                 loading = time.monotonic()
                 files = json.loads(
-                    subprocess.check_output(
-                        [
-                            ROOT / "env/bin/python",
-                            HERE / "weights.py",
-                            job["model"],
-                            str(job["steps"]),
-                        ],
-                        pass_fds=(lock,),
-                        text=True,
-                    )
+                    run("weights.py", job["model"], str(job["steps"]), str(job["id"]))
                 )
                 db.execute(
                     "UPDATE jobs SET load_seconds=? WHERE id=?",
                     (round(time.monotonic() - loading, 1), job["id"]),
                 )
-                subprocess.run(
-                    [ROOT / "env/bin/python", HERE / "render.py"],
-                    pass_fds=(lock,),
-                    input=json.dumps(
+                run(
+                    "render.py",
+                    data=json.dumps(
                         {
                             **dict(job),
                             "prompt": prompt,
@@ -428,18 +697,22 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                             "files": files,
                         }
                     ),
-                    text=True,
-                    check=True,
                 )
                 status = "ready"
+        except CancelledError:
+            return
         except (
             subprocess.SubprocessError,
             ValueError,
             KeyError,
-            HTTPException,
             OSError,
-            Image.DecompressionBombError,
         ) as error:
+            record(
+                job["id"],
+                "Stage error",
+                error=type(error).__name__,
+                exit_code=getattr(error, "returncode", None),
+            )
             if isinstance(
                 error, subprocess.CalledProcessError
             ) and error.returncode in (
@@ -449,7 +722,8 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 -signal.SIGKILL,
             ):
                 db.execute(
-                    "UPDATE jobs SET status='queued', started=NULL WHERE id=?",
+                    """UPDATE jobs SET status=CASE WHEN status='running' AND steps=0 AND (enhance=0 OR rewritten IS NOT NULL)
+                        THEN 'interrupted' ELSE 'queued' END, started=NULL WHERE id=? AND status IN ('running','preparing')""",
                     (job["id"],),
                 )
                 return
@@ -460,7 +734,7 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 (job["comparison"],),
             )
         db.execute(
-            "UPDATE jobs SET status=?, seconds=? WHERE id=?",
+            "UPDATE jobs SET status=?, seconds=? WHERE id=? AND status IN ('running','preparing')",
             (
                 status,
                 round(time.monotonic() - start, 1),
@@ -483,18 +757,36 @@ def work() -> None:
         for job in db.execute("SELECT * FROM jobs WHERE status='running'").fetchall():
             status = "queued"
             if (ROOT / "output" / f"{job['id']}.png").is_file():
-                status = "ready"
+                blurred = db.execute(
+                    "SELECT json_extract(metrics,'$.blurred') FROM events WHERE job=? AND event='Venice response' ORDER BY rowid DESC LIMIT 1",
+                    (job["id"],),
+                ).fetchone()
+                status = (
+                    "blurred by Venice"
+                    if blurred and str(blurred[0]).lower() == "true"
+                    else "ready"
+                )
             elif not job["steps"] and not (job["enhance"] and not job["rewritten"]):
                 status = "interrupted"
-            db.execute("UPDATE jobs SET status=? WHERE id=?", (status, job["id"]))
+            record(job["id"], "Worker recovery", action=status)
+            db.execute(
+                "UPDATE jobs SET status=? WHERE id=? AND status='running'",
+                (status, job["id"]),
+            )
 
-        active: dict[Future[None], bool] = {}
-        with ThreadPoolExecutor(max_workers=1 + len(VENICE)) as pool:
+        active: dict[int, tuple[Future[None], bool]] = {}
+        slots_limit = max(len(GENERATORS), len(EDITORS))
+        with ThreadPoolExecutor(max_workers=1 + slots_limit) as pool:
             while True:
-                for future in list(active):
+                for job_id, (future, _) in list(active.items()):
                     if future.done():
                         future.result()
-                        del active[future]
+                        del active[job_id]
+                for row in db.execute(
+                    "SELECT id FROM jobs WHERE status='cancelling'"
+                ).fetchall():
+                    if row[0] not in active:
+                        finish_cancel(db, row[0])
                 jobs = db.execute("""SELECT * FROM jobs WHERE status='queued'
                     ORDER BY (steps=0 AND enhance=1 AND rewritten IS NULL) DESC, id""").fetchall()
                 if not jobs and not active:
@@ -503,20 +795,37 @@ def work() -> None:
                     local = bool(
                         job["steps"] or (job["enhance"] and not job["rewritten"])
                     )
-                    if local and any(active.values()):
+                    slots = [slot for _, slot in active.values()]
+                    if job["id"] in active or (local and any(slots)):
                         continue
-                    if not local and list(active.values()).count(False) >= len(VENICE):
+                    if not local and slots.count(False) >= slots_limit:
                         continue
-                    db.execute(
-                        "UPDATE jobs SET status=?, started=?, load_seconds=NULL WHERE id=?",
+                    if db.execute(
+                        "UPDATE jobs SET status=?, started=?, load_seconds=NULL WHERE id=? AND status='queued'",
                         ("running" if local else "preparing", time.time(), job["id"]),
-                    )
-                    active[pool.submit(run_job, job, lock.fileno())] = local
+                    ).rowcount:
+                        active[job["id"]] = (
+                            pool.submit(run_job, job, lock.fileno()),
+                            local,
+                        )
                 time.sleep(0.25)
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["worker"]:
         work()
+    elif sys.argv[1:2] == ["venice"]:
+        with sqlite3.connect(DATABASE) as db:
+            db.row_factory = sqlite3.Row
+            job = db.execute("SELECT * FROM jobs WHERE id=?", (sys.argv[2],)).fetchone()
+        print(
+            venice(
+                job,
+                job["rewritten"] or job["prompt"],
+                "1:1"
+                if job["ratio"] == "auto" and job["parent"] is None
+                else job["ratio"],
+            )
+        )
     else:
         serve()

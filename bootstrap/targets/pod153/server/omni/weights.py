@@ -6,6 +6,9 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
+
+from studio import record
 
 ROOT = Path.home() / ".local/share/comfyui/models"
 LIBRARY = "/mnt/ark/archive/pod153/omni"
@@ -88,7 +91,7 @@ FILES = {
 }
 
 
-def stage(model: str, steps: int) -> dict[str, str]:
+def stage(model: str, steps: int, job_id: int) -> dict[str, str]:
     family = model if model in ("klein", "krea") else "qwen"
     needed = [model, f"{family}-text", f"{family}-vae"]
     if family != "qwen":
@@ -103,7 +106,10 @@ def stage(model: str, steps: int) -> dict[str, str]:
             path = ROOT / relative
             names[path.parent.name] = path.name
             if path.is_file() and path.stat().st_size == size:
+                record(job_id, "Cache hit", file=path.name, bytes=size)
                 continue
+            record(job_id, "NAS transfer", file=path.name, bytes=size)
+            start = time.monotonic()
             path.parent.mkdir(parents=True, exist_ok=True)
             partial = Path(staging) / path.name
             with partial.open("wb") as output:
@@ -127,6 +133,12 @@ def stage(model: str, steps: int) -> dict[str, str]:
                 ):
                     raise ValueError(f"Invalid weights: {path.name}")
             transfers[partial] = path
+            record(
+                job_id,
+                "Verified",
+                file=path.name,
+                seconds=round(time.monotonic() - start, 2),
+            )
         for partial, path in transfers.items():
             partial.replace(path)
     for key in FILES.keys() - set(needed):
@@ -135,4 +147,4 @@ def stage(model: str, steps: int) -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    print(json.dumps(stage(sys.argv[1], int(sys.argv[2]))))
+    print(json.dumps(stage(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))))

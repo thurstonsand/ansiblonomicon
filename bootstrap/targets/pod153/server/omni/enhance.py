@@ -6,7 +6,10 @@ from io import BytesIO
 import json
 from pathlib import Path
 import sys
+import time
 from typing import Any
+
+from studio import record
 
 root = Path.home() / ".local/share/comfyui"
 sys.path.insert(0, str(root / "models/pe-t2i"))
@@ -36,13 +39,21 @@ messages = pe.build_messages(
     (checkpoint / "system_prompt.txt").read_text(), job["prompt"], images
 )
 mlx = import_module("mlx_vlm" if editing else "mlx_lm")
+record(
+    job["id"],
+    "Loading rewriter",
+    model=checkpoint.name,
+    token_limit=profile.max_new_tokens,
+)
 model, tokenizer = mlx.load(str(checkpoint))
 tokens = tokenizer.apply_chat_template(
     messages, add_generation_prompt=True, tokenize=not editing
 )
+started = time.monotonic()
+
 # Qwen penalizes only generated tokens and applies top-k before normalizing for top-p.
 processors: list[Callable[[Any, Any], Any]] = [
-    lambda _, scores: sampling.apply_top_k(scores, profile.top_k)
+    lambda _, scores: sampling.apply_top_k(scores, profile.top_k),
 ]
 options = {
     "max_tokens": profile.max_new_tokens,
@@ -50,7 +61,8 @@ options = {
     "logits_processors": processors,
 }
 if editing:
-    text = mlx.generate(model, tokenizer, prompt=tokens, image=images, **options).text
+    tokenizer.tokenizer.stopping_criteria.reset(model.config.eos_token_id)
+    options["image"] = images
 else:
     penalize = sampling.make_presence_penalty(
         profile.presence_penalty, profile.max_new_tokens
@@ -58,8 +70,29 @@ else:
     processors.insert(
         0, lambda history, scores: penalize(history[len(tokens) :], scores)
     )
-    text = mlx.generate(model, tokenizer, prompt=tokens, **options)
-_, answer = pe.split_thinking(text)
+stream = mlx.stream_generate(model, tokenizer, prompt=tokens, **options)
+response = next(stream)
+parts = [response.text]
+for response in stream:
+    parts.append(response.text)
+    if response.generation_tokens % 128 == 0:
+        record(
+            job["id"],
+            "Rewriting",
+            tokens=response.generation_tokens,
+            tokens_per_s=round(response.generation_tps, 2),
+            peak_gb=round(response.peak_memory, 2),
+        )
+_, answer = pe.split_thinking("".join(parts))
+record(
+    job["id"],
+    "Rewrite decoded",
+    tokens=response.generation_tokens,
+    tokens_per_s=round(response.generation_tps, 2),
+    peak_gb=round(response.peak_memory, 2),
+    seconds=round(time.monotonic() - started, 2),
+    cpu_s=round(time.process_time(), 2),
+)
 result = pe.parse_answer(answer, profile)
 if not result["parse_ok"]:
     raise ValueError("Qwen did not return a valid prompt")
