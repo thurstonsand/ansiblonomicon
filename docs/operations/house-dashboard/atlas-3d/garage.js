@@ -2,7 +2,7 @@
 import * as THREE from "three";
 
 const FT = 1 / 12, FLOOR = -9.4;
-const DOOR = "cover.garage_door", LAMPS = { openerColor: "light.garage_door_light", bulbsColor: "light.garage_bare_bulbs" }, TRASH = "sensor.trash_pickup_reminder";
+const DOOR = "cover.garage_door", LAMPS = { openerColor: "light.garage_opener_light", bulbsColor: "light.garage_bare_bulbs" }, TRASH = "sensor.trash_pickup_reminder";
 const CARS = { beetle: "binary_sensor.garage_beetle_parked", tesla: "binary_sensor.garage_tesla_parked" };
 /** Seconds for the whole way, from the two numbers Home Assistant keeps for it. */
 const OPENS = 13, CLOSES = 14.3;

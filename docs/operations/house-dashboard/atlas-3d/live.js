@@ -66,6 +66,7 @@ export function connect(host, house, states) {
   sync();
   for (const r of Object.values(house.rooms)) {
     r.lights = r.lights.filter((id) => host.hass.states[id]);
+    if (r.lights.length === 1 && r.lights[0] === "light.garage_opener_light") r.lightName = states[r.lights[0]].name;
     r.controls = r.controls.filter((c) => host.hass.states[c.entity]);
   }
   const available = (id) => !!states[id] && !["unknown", "unavailable"].includes(states[id].state);

@@ -17,7 +17,7 @@ export function overlay(app) {
   const bar = make("div", "bar"), sheet = make("aside", "sheet"), peek = make("div", "peek"), tags = document.querySelector("#tags");
   sheet.hidden = true;
   let topic, floorsOpen = false;
-  const short = (id) => rooms[id].name.replace(/^(Main|Second) Floor /, "");
+  const short = (id) => rooms[id].lightName ?? rooms[id].name.replace(/^(Main|Second) Floor /, "");
 
   // ---- what there is to know, by subject. Every state the old tags showed is in one of these.
   const kind = (id) => id.split(".")[0], device = (id) => anchors.find((a) => a.key === id), of = (...kinds) => anchors.filter((a) => a.device && kinds.includes(kind(a.key))).map((a) => a.key), home = (id) => rooms[device(id).room]?.name;
@@ -58,7 +58,8 @@ export function overlay(app) {
   const homes = () => Object.keys(rooms).filter((id) => rooms[id].lights.length).map((id) => ({ id, many: app.offers(id).scenes.length > 1 })).sort((a, b) => b.many - a.many);
   const lights = () => `<p>Tap for on or off, hold for lamps</p><div class="homes">${homes().map(({ id, many }) => `<section data-of="${id}"${many ? ' class="many"' : ""}><button class="pane home" data-home="${id}"><i></i><span>${brief(id)}<small></small></span></button>${many ? `<div>${app.offers(id).scenes.map((s) => chip(id, s)).join("")}</div>` : ""}</section>`).join("")}</div>`;
   const lampsOf = (id) => app.lamps(id).map((l) => ({ ...l, name: l.name.replace(rooms[id].name, "").replace(/^ *(.)/, (_, c) => c.toUpperCase()) || "Light" }));
-  const state = (id) => (app.lit(id) ? (app.offers(id).scenes.find((s) => s.on)?.name ?? "On") : "Off");
+  const activeScene = (id) => app.lit(id) && app.offers(id).scenes.find((s) => s.on)?.name;
+  const state = (id) => activeScene(id) || (app.lit(id) ? "On" : "Off");
   const hue = (id) => { const colors = app.lamps(id).find((l) => l.on)?.shows(); return colors?.length ? colors[Math.floor(colors.length / 2)] : [255, 190, 110]; };
   const inside = (id) => `<div class="within">${app.offers(id).scenes.map((s) => chip(id, s)).join("")}<button class="pane" data-room="${id}">Go to room</button></div>`;
   /** Lets the small lamp set in each of these panes light the glass while its row is on. */
@@ -75,7 +76,7 @@ export function overlay(app) {
     const html = topic !== "lights" ? list(topic) : within ? inside(within) : lights(), top = sheet.scrollTop;
     if (`${topic} ${within} ${html}` !== laid) {
       laid = `${topic} ${within} ${html}`;
-      sheet.innerHTML = `<header>${within ? `<button class="shut" data-back aria-label="All rooms"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${short(within)}<small></small></h2><button class="shut" data-all="${within}" aria-label="${short(within)} lights">${svg("power")}</button>` : `<h2>${TOPICS[topic].name}</h2><button class="shut" data-shut aria-label="Close">${svg("close")}</button>`}</header><div data-controls="cards">${html}</div>`;
+      sheet.innerHTML = `<header>${within ? `<button class="shut" data-back aria-label="All rooms"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${short(within)}<small></small></h2><button class="shut" data-all="${within}" aria-label="${rooms[within].lightName ?? `${short(within)} lights`}">${svg("power")}</button>` : `<h2>${TOPICS[topic].name}</h2><button class="shut" data-shut aria-label="Close">${svg("close")}</button>`}</header><div data-controls="cards">${html}</div>`;
       const host = sheet.lastChild, panes = [...host.querySelectorAll(".pane")];
       if (within) controls = gather(host, lampsOf(within), app.act);
       else { const light = lighting(host); controls = { light, tint() { if (topic === "lights") hues(); } }; }
@@ -132,8 +133,10 @@ export function overlay(app) {
   // ---- what stands on the house
   const named = new Map(anchors.filter((a) => !a.storey).map((a) => [a.el, a.device ? (kind(a.key) === "climate" ? `${home(a.key)} thermostat` : kind(a.key) === "cover" ? "Garage door" : states[a.key].name) : short(a.key)]));
   const homeOf = new Map(anchors.filter((a) => !a.storey && !a.device && rooms[a.key].lights.length).map((a) => [a.el, a.key]));
-  /** What a button is and, for a room, what a tap would do. */
-  const saying = (el) => { const id = homeOf.get(el); return `${named.get(el)}${id ? `<small>${app.lit(id) ? `${text(state(id))}. Tap for off` : `Off. Tap for ${app.usual(id) ?? "on"}`}</small>` : ""}`; };
+  const saying = (el) => {
+    const id = homeOf.get(el), scene = id && activeScene(id);
+    return `${named.get(el)}${scene ? `<small>${text(scene)}</small>` : ""}`;
+  };
   let quiet, touch, told;
   /** Says what a button is, beside it and clear of a finger on it. */
   function name(el, far) {

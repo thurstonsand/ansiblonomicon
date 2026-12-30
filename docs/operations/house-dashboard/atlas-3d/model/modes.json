@@ -356,7 +356,7 @@
     "color_temp",
     "xy"
   ],
-  "light.garage_door_light": [
+  "light.garage_opener_light": [
     "onoff"
   ],
   "light.foyer_chandelier": [

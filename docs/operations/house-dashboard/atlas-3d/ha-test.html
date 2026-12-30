@@ -12,7 +12,7 @@
   const config = { ...dashboard.views[0].cards[0], type: "custom:house-atlas-3d" };
   const states = {}, now = new Date().toISOString();
   const hass = {
-    states, entities: {}, devices: {}, connected: true,
+    states, entities: {}, devices: {}, user: { id: "atlas-test" }, connected: true,
     config: { latitude: 40, longitude: -75, time_zone: "America/New_York", unit_system: { temperature: "°F" } },
     formatEntityName: row => row.attributes.friendly_name,
     fetchWithAuth(path, init) {
@@ -32,6 +32,7 @@
   }
   for (const id of JSON.stringify(config).match(/[a-z_]+\.[a-z_][a-z0-9_]+/g)) add(id, "off");
   for (const [id, { name, state, colors, dims, ...attrs }] of Object.entries(house.entities)) {
+    if (id === "light.garage_bare_bulbs") continue;
     if (id.startsWith("light.")) attrs.supported_color_modes = [colors ? "xy" : dims ? "brightness" : "onoff"];
     if (id.startsWith("climate.")) Object.assign(attrs, { current_temperature: 71, current_humidity: 45, hvac_modes: ["off", "heat", "cool", "heat_cool"] });
     add(id, state, { friendly_name: name, ...attrs });

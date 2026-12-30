@@ -10,6 +10,8 @@ With the packed rooms in `dist/`, run `node build-ha.mjs ../dashboard.json`. Cop
 
 Update module resource `1607c653e0a34b52b0394ace4c0af959` to `/local/atlas/house-atlas-3d.js?v=<sha256 prefix>` using the loader's first eight hash digits. Keep `house-atlas.js` registered for fallback. Verify both views signed in. Use `capture/ha.mjs` with a disconnected fixture for command checks.
 
+Media filenames include a content hash, so only new files need copying. Keep the previous files on the server for open tabs. On secure origins the card keeps a separate browser cache per HA user and removes obsolete entries after the first frame. The browser can still evict them. In DevTools, `performance.getEntriesByName("atlas:first-frame").at(-1).detail` shows the last startup, including HA media transfer bytes, cache hits, shader preparation and GPU uploads. `totalInflateMs` sums concurrent decompression times, so it can exceed elapsed time.
+
 ## Private inputs
 
 This repository is public. `site/` (coordinates, survey, map data), `photos/` and `scan/` are ignored here and symlinked from `.amp/in/atlas3d/` in the main checkout. Photos and scans are for measuring and interpretation; models are always drawn clean.
@@ -96,7 +98,7 @@ Opening a room takes its graphics memory at the tap, before the camera moves, be
 
 `?ui` lays the interface in `ui.js` over the house; without it the page is as before. Every room has a small light switch, ringed in the color of its light, and the bar at the bottom opens a sheet on lights, climate, doors or devices. Buttons are pinned to their place on the house, what shows is decided only once the view rests, and nothing glides.
 
-A finger gets a button's name the moment it lands, and for a room also what a tap would do. Lifting right away presses it. Resting on a room for half a second opens its scenes and lamps; resting on anything else, or sliding off, only looks, and names whatever the finger passes over. A mouse gets names by hovering and a room's lamps by right click. `node capture/shot.mjs shots ./ui.mjs` tests this with touches.
+A finger gets a button's name the moment it lands, plus the active scene if there is one. Lifting right away presses it. Resting on a room for half a second opens its scenes and lamps; resting on anything else, or sliding off, only looks, and names whatever the finger passes over. A mouse gets names by hovering and a room's lamps by right click. `node capture/shot.mjs shots ./ui.mjs` tests this with touches.
 
 The lights sheet lists every room that has lights, always in the same place. A tap turns a room on in its usual scene for the hour, or off; a room with several scenes shows them beside it; holding one opens its scenes and lamps. Picking a scene lasts until the room is turned off. `controls/light.js` lights the sheet as it does a room's panel, in tiles that each count only the sources and panes near them, so a sheet can hold any number.
 

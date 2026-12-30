@@ -15,7 +15,7 @@ import { Porch } from "./porch.js";
 import house from "./dist/house.json";
 import packed from "./dist/packed/rooms.json";
 import yardData from "./dist/yard.json";
-import { attach, expected, fetched, pace, streaming } from "./stream.js";
+import { attach, expected, fetched, pace, stash, streaming } from "./stream.js";
 import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import * as meter from "./meter.js";
@@ -471,6 +471,7 @@ function setView(next, nextRoom = null) {
   }
   view = next;
   room = nextRoom;
+  if (host && room) localStorage.setItem(`atlas:last:${host.hass.user.id}:${view}`, room);
   if (!room) picked = null;
   if (modeled.some((m) => m.id === room)) dressing = dress(room);
   refresh();
@@ -514,8 +515,8 @@ for (const [id, r] of Object.entries(house.rooms)) {
   const [x, z, w, d] = planOf(r.floor).slabs.filter((s) => s.room === id).sort((a, b) => b.rect[2] * b.rect[3] - a.rect[2] * a.rect[3])[0].rect;
   const toggle = params.has("ui") && r.lights.length;
   const el = tag(id, "room", (event) => (toggle || event.target.closest("i") ? toggleRoom(id) : openRoom(id)), { floor: r.floor, room: id, x: x + w / 2, z: z + d / 2, h: 4, area: w * d });
-  if (toggle) el.setAttribute("aria-label", `${r.name} lights`);
-  el.innerHTML = `<span>${r.name.replace(/^(Main|Second) Floor /, "")}</span>${r.lights.length ? `<i>${svg("power")}</i>` : ""}`;
+  if (toggle) el.setAttribute("aria-label", r.lightName ?? `${r.name} lights`);
+  el.innerHTML = `<span>${toggle && r.lightName || r.name.replace(/^(Main|Second) Floor /, "")}</span>${r.lights.length ? `<i>${svg("power")}</i>` : ""}`;
   el.classList.toggle("bare", !r.lights.length);
 }
 for (const f of house.floors)
@@ -572,7 +573,7 @@ function placeTags() {
   }
 }
 const spotted = new THREE.Vector3(), skin = params.has("ui") ? overlay({
-  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, relight: () => drawn?.controls?.claim?.(), offers, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"), usual: (id) => ha ? undefined : SCENES[usual(id, moment())]?.name, ha, more,
+  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, relight: () => drawn?.controls?.claim?.(), offers, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"), ha, more,
   get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
   redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
   project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]; },
@@ -1220,7 +1221,16 @@ const warmed = finished.then(warm);
 /** With nothing else to do, fetches what each room needs to open, this floor's first, so that opening one never waits for the connection. It takes no graphics memory. */
 warmed.then(async () => {
   if (navigator.connection?.saveData) return;
-  for (const m of modeled.toSorted((a, b) => (house.rooms[b.room].floor === view) - (house.rooms[a.room].floor === view))) { while (tween || streaming() || pointers.size) await new Promise((done) => setTimeout(done, 200)); await m.ready(); }
+  const pending = new Set(modeled), seen = new Set();
+  while (pending.size) {
+    while (tween || streaming() || pointers.size || document.hidden) await new Promise((done) => setTimeout(done, 200));
+    const floor = view === "yard" ? "main" : view;
+    const last = host && localStorage.getItem(`atlas:last:${host.hass.user.id}:${floor}`);
+    const rooms = [...pending], m = rooms.find(m => m.room === last) ?? rooms.find(m => house.rooms[m.room].floor === floor) ?? rooms[0];
+    const file = !m.whole && [...m.ahead()].find(name => !seen.has(name));
+    if (!file) pending.delete(m);
+    else { await stash(file); seen.add(file); }
+  }
   meter.note("ahead", { ms: Math.round(performance.now()) });
 });
 if (params.has("bench")) {

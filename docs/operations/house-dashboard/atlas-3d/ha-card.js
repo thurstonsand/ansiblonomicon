@@ -1,6 +1,12 @@
+const pathOf = name => "/media/local/atlas/" + name + (name.endsWith(".webp") ? "" : ".png");
+const counters = () => ({ hits: 0, fetched: 0, cacheErrors: 0, totalInflateMs: 0, uploadMs: 0, shaderMs: 0, compileMs: 0, warmMs: 0, newPrograms: 0 });
 class HouseAtlas3D extends HTMLElement {
   #hass;
   #classic;
+  #cache;
+  #started;
+  build = APP;
+  stats = counters();
   constructor() {
     super();
     this.attachShadow({ mode: "open" }).innerHTML = `<style>
@@ -38,23 +44,70 @@ class HouseAtlas3D extends HTMLElement {
   }
   connectedCallback() { this.#start(); }
   async loadApp() {
+    this.#started = performance.now();
+    this.stats = counters();
+    const user = this.hass.user?.id;
+    this.#cache = user && window.isSecureContext ? this.#open(user) : undefined;
+    const [code, files] = await Promise.all([
+      this.#code(),
+      Promise.all(Object.keys(MANIFESTS).map(async name => [name, await (await this.media(name)).json()])),
+    ]);
+    this.manifests = Object.fromEntries(files);
+    return URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  }
+  async #open(user) {
+    try { return await caches.open(`house-atlas:${user}`); }
+    catch { this.stats.cacheErrors++; }
+  }
+  async #code() {
     // Only execute the exact build pinned by this resource, even if HA media is writable.
     const response = await this.hass.fetchWithAuth(`/media/local/atlas/${APP}`, { integrity: INTEGRITY, cache: "force-cache" });
     if (!response.ok) throw new Error(`Atlas: ${response.status}`);
-    const code = await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).blob();
-    return URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).blob();
+  }
+  drawn() {
+    const resources = performance.getEntriesByType("resource").filter(r => r.startTime >= this.#started && r.name.startsWith(location.origin + "/media/local/atlas/"));
+    this.firstFrame = { ...this.stats, ms: performance.now() - this.#started, networkBytes: resources.reduce((n, r) => n + r.transferSize, 0), httpHits: resources.filter(r => !r.transferSize && r.encodedBodySize).length };
+    performance.mark("atlas:first-frame", { detail: this.firstFrame });
+    if (this.#cache) this.#prune().catch(() => this.stats.cacheErrors++);
+  }
+  async #prune() {
+    const cache = await this.#cache;
+    if (!cache) return;
+    const names = JSON.stringify(this.manifests["rooms.json"]).match(/[a-f0-9]{12}\.(?:webp|mesh|light|glb)/g);
+    const keep = new Set([...Object.values(MANIFESTS), ...names].map(pathOf));
+    for (const key of await cache.keys()) if (!keep.has(new URL(key.url).pathname)) await cache.delete(key);
   }
   more(entityId) {
     this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } }));
   }
   async media(name, init = {}) {
     if (!/^(?:(?:house|rooms|yard)\.json|[a-f0-9]{12}\.(?:webp|mesh|light|glb))$/.test(name)) throw new Error(`Invalid atlas asset: ${name}`);
-    const image = name.endsWith(".webp");
     // HA's local media view accepts only media extensions. Other payloads are gzip bytes, not images.
-    const path = "/media/local/atlas/" + name + (image ? "" : ".png");
-    const response = await this.hass.fetchWithAuth(path, { cache: name.endsWith(".json") ? "no-cache" : "force-cache", ...init });
+    const file = MANIFESTS[name] ?? name, path = pathOf(file), cache = await this.#cache;
+    const cached = await cache?.match(path).catch(() => { this.stats.cacheErrors++; });
+    init.signal?.throwIfAborted();
+    if (cached) {
+      this.stats.hits++;
+      if (init.priority === "low") return new Response();
+    } else this.stats.fetched++;
+    const response = cached ?? await this.hass.fetchWithAuth(path, { cache: "force-cache", ...init });
     if (!response.ok) throw new Error(`${name}: ${response.status}`);
-    return image ? response : new Response(response.body.pipeThrough(new DecompressionStream("gzip")));
+    const bytes = await response.blob();
+    let decoded = bytes;
+    if (!name.endsWith(".webp")) {
+      const start = performance.now();
+      decoded = await new Response(bytes.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      this.stats.totalInflateMs += performance.now() - start;
+    }
+    if (cache && !cached) {
+      // The name hashes the original bytes, before HA's gzip wrapper.
+      const hash = await crypto.subtle.digest("SHA-256", decoded === bytes ? await bytes.arrayBuffer() : decoded);
+      const prefix = Array.from(new Uint8Array(hash, 0, 6), b => b.toString(16).padStart(2, "0")).join("");
+      if (!file.startsWith(prefix)) throw new Error(`Invalid Atlas download: ${file}`);
+      cache.put(path, new Response(bytes)).catch(() => this.stats.cacheErrors++);
+    }
+    return new Response(decoded);
   }
 }
 

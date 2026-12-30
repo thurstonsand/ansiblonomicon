@@ -21,7 +21,7 @@ export default {
   at: { "cover.garage_door": [357.2, 626.5] },
   // Home Assistant has only the opener's two bulbs. The lanterns by the house door do not work
   lights: [
-    { entity: "light.garage_door_light", name: "Opener light", icon: "mdi:garage", x: 470, y: 626, rgb: [255, 230, 205], bulb: { high: 85.5, watts: 28, size: 2.4, glass: [0.92, 0.89, 0.82] } },
+    { entity: "light.garage_opener_light", name: "Opener light", icon: "mdi:garage", x: 470, y: 626, rgb: [255, 230, 205], bulb: { high: 85.5, watts: 28, size: 2.4, glass: [0.92, 0.89, 0.82] } },
     ...[585, 668].map((y) => ({ entity: "light.garage_bare_bulbs", name: "Bare bulbs", icon: "mdi:lightbulb", x: 452, y, rgb: [255, 248, 238], bulb: { high: 91.4, watts: 20, size: 1.2, glare: 1.1, glass: [0.95, 0.94, 0.92] } })),
   ],
   entities: {
@@ -30,12 +30,12 @@ export default {
     "sensor.trash_pickup_reminder": { state: "hidden", name: "Trash pickup reminder", pickup_types: [] },
   },
   views: {
-    open: [14, "none"], morning: [9, "none"], evening: [17, "none"], night: [20, "garage_door_light"],
-    "p-tesla": [14, "garage_door_light", { stand: [[588, 52, 652], [440, 24, 560], 67] }], "p-beetle": [14, "garage_door_light", { stand: [[600, 56, 690], [430, 26, 690], 67] }],
+    open: [14, "none"], morning: [9, "none"], evening: [17, "none"], night: [20, "garage_opener_light"],
+    "p-tesla": [14, "garage_opener_light", { stand: [[588, 52, 652], [440, 24, 560], 67] }], "p-beetle": [14, "garage_opener_light", { stand: [[600, 56, 690], [430, 26, 690], 67] }],
     "p-shelves": [14, "none", { stand: [[500, 52, 512], [600, 24, 530], 60] }], "p-freezer": [14, "none", { stand: [[522, 52, 610], [600, 24, 570], 60] }],
     "p-bins": [14, "none", { stand: [[418, 44, 688], [404, 16, 745], 70] }], "p-washer": [14, "none", { stand: [[580, 52, 720], [500, 20, 745], 60] }],
     "p-charger": [14, "none", { stand: [[366, 38, 560], [364, 26, 500], 60] }], "p-sprinkler": [14, "none", { stand: [[400, 48, 738], [356, 48, 741], 40] }],
-    "p-can": [14, "none", { stand: [[560, 52, 680], [604, 10, 712], 60] }], "p-opener": [14, "garage_door_light", { stand: [[400, 50, 626], [500, 92, 626], 70] }], "p-door": [14, "garage_door_light", { stand: [[590, 58, 640], [380, 66, 640], 80] }],
+    "p-can": [14, "none", { stand: [[560, 52, 680], [604, 10, 712], 60] }], "p-opener": [14, "garage_opener_light", { stand: [[400, 50, 626], [500, 92, 626], 70] }], "p-door": [14, "garage_opener_light", { stand: [[590, 58, 640], [380, 66, 640], 80] }],
     west: [14, "none", { look: [470, 10, 600, 1.0, 0.7, 26] }], top: [14, "none", { look: [480, 0, 627, 0.1, 0, 32] }], house: [14, "none", { look: [560, 15, 610, 0.95, 5.2, 22] }],
   },
 };

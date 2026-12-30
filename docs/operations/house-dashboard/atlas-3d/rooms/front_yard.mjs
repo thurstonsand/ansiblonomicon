@@ -80,7 +80,7 @@ export default {
     for (const [framed, ...rect] of [[true, -60, 470, 410, 440], [true, 351, 762, 257, 150], [true, 608, 709, 136, 200], [true, 744, 790, 190, 120], [false, 150, 240, 200, 230], [false, -300, 390, 240, 380]]) floor.slabs.push({ ...slab("front_yard", ...rect), open: true, framed });
   },
   views: {
-    open: [14, "none"], night: [21, ""], morning: [9, "none"], evening: [16.5, "none"], spill: [21, "garage_door_light"],
+    open: [14, "none"], night: [21, ""], morning: [9, "none"], evening: [16.5, "none"], spill: [21, "garage_opener_light"],
     "p-stairs": [14, "none", { stand: [[604, 28, 934], [690, 26, 730], 62] }], "p-side": [14, "none", { stand: [[735, 22, 985], [790, 44, 790], 70] }], "p-gable": [14, "none", { stand: [[430, 30, 1010], [480, 78, 760], 74] }],
     "p-garage": [14, "none", { stand: [[95, 48, 690], [351, 62, 690], 67.3] }], "p-hedge": [14, "none", { stand: [[100, 48, 505], [351, 62, 500], 67.3] }], "p-drive": [14, "none", { stand: [[325, 50, 620], [-100, 6, 600], 67.3] }],
     "p-gate": [14, "none", { stand: [[196, 24, 400], [282, -20, 220], 67.3] }], "p-mail": [14, "none", { stand: [[-262, 52, 512], [-240, 8, 380], 67.3] }], "p-walk": [14, "none", { stand: [[330, 40, 945], [120, 0, 760], 67.3] }],

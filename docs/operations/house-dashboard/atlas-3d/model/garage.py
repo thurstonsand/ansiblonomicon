@@ -579,7 +579,7 @@ OPENER = (470, 626)
 
 
 def opener():
-    e, (x, z) = "light.garage_door_light", OPENER
+    e, (x, z) = "light.garage_opener_light", OPENER
     lo, hi = 91.4, 98.4
     keep = [
         box("body", x, z, 17, 9.6, lo, hi, "liftmaster red", 0.7, 3),

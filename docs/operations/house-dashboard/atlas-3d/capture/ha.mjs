@@ -41,6 +41,10 @@ export default async ({ send, run, sleep, shot, logs }) => {
     await run('q("dialog[open]").close()');
     await click("[data-topic=lights]");
     await sleep(350); await shot("ha-lights");
+    assert.equal(await run('q("[data-home=garage] span").firstChild.textContent'), "Opener light");
+    const on = await run('w.atlas.lit("garage")');
+    await click('[aria-label="Opener light"].tag');
+    assert.deepEqual(await run('calls.at(-1)'), { domain: "light", service: on ? "turn_off" : "turn_on", data: { entity_id: ["light.garage_opener_light"] } });
     await click('[data-scene="script.living_room_tokyo"]');
     assert.deepEqual(await run('calls.at(-1)'), { domain: "script", service: "turn_on", data: { entity_id: "script.living_room_tokyo" } });
     await click("[data-topic=doors]");
@@ -60,7 +64,7 @@ export default async ({ send, run, sleep, shot, logs }) => {
     await run('w.atlas.setView("main"); testCard.hass = {...testCard.hass, connected:false}');
     await click("[data-topic=doors]");
     assert.equal(await run('w.document.querySelectorAll("[data-flip]").length'), 0);
-    assert.equal(await run('calls.filter(c=>c.domain).length'), 4);
+    assert.equal(await run('calls.filter(c=>c.domain).length'), 5);
     assert.equal(await run('q("[data-topic=doors] small").textContent'), "Unknown");
     console.log("Authenticated asset requests:", await run("requests.length"), logs);
   } finally { server.close(); }

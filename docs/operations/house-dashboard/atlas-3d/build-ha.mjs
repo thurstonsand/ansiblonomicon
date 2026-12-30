@@ -23,11 +23,22 @@ const [app, css] = await bundle("app.js", {
     });
     b.onLoad({ filter: /.*/, namespace: "dashboard" }, () => ({ contents: "export default {};" }));
     b.onLoad({ filter: /.*/, namespace: "media" }, ({ path }) => ({
-      contents: `export default await (await window.atlasHost.media("${path}")).json();`,
+      contents: `export default window.atlasHost.manifests["${path}"];`,
     }));
     b.onLoad({ filter: /\/meter\.js$/ }, () => ({ contents: `
-      export const note = () => {}, describe = note, begin = note, frame = note, tap = note, rest = note;
-      export const timed = (_, fn) => fn(), send = Object.assign(() => {}, { build: import.meta.url });`,
+      const host = window.atlasHost;
+      export const note = (kind, data) => {
+        if (kind === "cold") Object.assign(host.stats, { shaderMs: data.ms, compileMs: data.built });
+        if (kind === "shaders") host.stats.newPrograms += data.made;
+        if (kind === "start") host.drawn();
+      };
+      export const describe = () => {}, begin = describe, frame = describe, tap = describe, rest = describe;
+      export const timed = (key, fn) => {
+        if (key !== "upload" && key !== "warm up") return fn();
+        const start = performance.now(), result = fn();
+        host.stats[key === "upload" ? "uploadMs" : "warmMs"] += performance.now() - start;
+        return result;
+      }, send = Object.assign(() => {}, { build: host.build });`,
     }));
   } }],
 });
@@ -58,16 +69,21 @@ try { await import(url); } finally { URL.revokeObjectURL(url); }
 </script></html>`;
 const code = gzipSync(app.contents);
 const integrity = "sha384-" + createHash("sha384").update(code).digest("base64");
-const [card] = await bundle("ha-card.js", { define: { PAGE: JSON.stringify(html), APP: JSON.stringify(basename(app.path) + ".png"), INTEGRITY: JSON.stringify(integrity) } });
-
 rmSync("ha-stage", { recursive: true, force: true });
 mkdirSync(outdir, { recursive: true });
 mkdirSync(media, { recursive: true });
+const manifests = {};
+for (const file of ["house.json", "yard.json", "packed/rooms.json"]) {
+  const bytes = readFileSync(`dist/${file}`);
+  const name = createHash("sha256").update(bytes).digest("hex").slice(0, 12) + ".json";
+  manifests[basename(file)] = name;
+  writeFileSync(`${media}/${name}.png`, gzipSync(bytes, { level: 1 }));
+}
+const [card] = await bundle("ha-card.js", { define: { PAGE: JSON.stringify(html), APP: JSON.stringify(basename(app.path) + ".png"), INTEGRITY: JSON.stringify(integrity), MANIFESTS: JSON.stringify(manifests) } });
 writeFileSync(`${outdir}/house-atlas-3d.js`, card.contents);
 writeFileSync(worker.path, worker.contents);
 writeFileSync(`${media}/${basename(app.path)}.png`, code);
 const pack = (name, bytes) => writeFileSync(`${media}/${name}.png`, gzipSync(bytes, { level: 1 }));
-for (const file of ["house.json", "yard.json", "packed/rooms.json"]) pack(basename(file), readFileSync(`dist/${file}`));
 const assets = new Set(readFileSync("dist/packed/rooms.json", "utf8").match(/[a-f0-9]{12}\.(?:webp|mesh|light|glb)/g));
 for (const name of assets) {
   if (name.endsWith(".webp")) copyFileSync(`dist/packed/${name}`, `${media}/${name}`);

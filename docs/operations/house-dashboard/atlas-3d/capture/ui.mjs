@@ -19,11 +19,16 @@ export default async ({ open, shot, run, settle, sleep, send, expect, logs }) =>
     }
     let [x, y] = await pin("Living Room");
     await touch("touchStart", x, y); await sleep(200);
-    const said = await peek(); expect(`${size}: the name shows before anything changes`, [said[0], said[1], said[2] < y - 30, await lit("living_room")].join(), "Living RoomTokyo. Tap for off,true,true,true");
+    const said = await peek(); expect(`${size}: the name shows before anything changes`, [said[0], said[1], said[2] < y - 30, await lit("living_room")].join(), "Living RoomTokyo,true,true,true");
     await touch("touchEnd");
     await shot(`ui-peek-${size}`);
     expect("lifting right away turns it off", await lit("living_room"), false);
-    await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200); expect("and again plays Evening lights, as the TV is off", [await scene(), await on("light.living_room_front_right_floor_lamp")].join(), "Evening lights,on");
+    await settle();
+    [x, y] = await pin("Living Room");
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    expect("off shows just the room name", (await peek())[0], "Living Room");
+    await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200);
+    expect("and again plays Evening lights, as the TV is off", [await scene(), await on("light.living_room_front_right_floor_lamp")].join(), "Evening lights,on");
     await touch("touchStart", x, y); await sleep(650); await touch("touchEnd"); await sleep(200); expect("resting on it opens its lamps and changes nothing", [await inside(), await scene()].join(), "Living Room,Evening lights");
     await run(`document.querySelector("[data-back]").click()`); expect("back shows every room", await run(`document.querySelectorAll("[data-home]").length`), 15); await run(`document.querySelector("[data-shut]").click()`); await settle();
     const [x2, y2] = await pin("Main Bedroom");

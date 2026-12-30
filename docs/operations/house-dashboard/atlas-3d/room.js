@@ -779,12 +779,12 @@ export async function loadRoom(meta, id, room, tree) {
         if (zones) stash(meta.full.zones[zones.layer]);
       }
     },
-    /** Has the browser keep what opening the room takes, one file after another. */
-    async ready() {
+    /** Files needed to open the room in the current light. */
+    ahead() {
       const { mesh, layers: files, zones } = meta.full, detail = this.whole ?? new Detail(meta, "full");
       const lights = far.asked(this.lit, this.open).flatMap(({ i, zones: z }) => z ? [files[i], zones[z.layer]] : [files[i]]);
       const sun = this.sun?.sun.some((v) => v > 0) ? detail.grids(this.open).flatMap((grid) => grid.around(this.sun).map(({ cell }) => cell.full)) : [];
-      for (const name of new Set([mesh, ...lights, ...sun])) await stash(name);
+      return new Set([mesh, ...lights, ...sun]);
     },
     /** Gives back what the full version holds, or stops fetching it. */
     release() {
