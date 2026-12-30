@@ -4,6 +4,7 @@ const [days = "2", ...builds] = process.argv.slice(2), EDGES = [9, 12, 18, 26, 3
 const lines = fs.readdirSync("metrics").sort().slice(-days).flatMap((f) => fs.readFileSync(`metrics/${f}`, "utf8").trim().split("\n").map(JSON.parse)), groups = new Map();
 const device = ({ agent, device }) => `${/iPhone|iPad|Android|HeadlessChrome|Macintosh|Linux/.exec(agent)?.[0] ?? "?"} ${device.screen.slice(0, 2).join("x")}@${device.screen[2]}`;
 for (const l of lines) {
+  if (process.env.ATLAS_SESSION && l.session !== process.env.ATLAS_SESSION) continue;
   if (builds.length && !builds.includes(l.build)) continue;
   const key = `${l.build}  ${device(l)}`, g = groups.get(key) ?? { from: l.sent, log: [], sessions: new Set() };
   groups.set(key, g); g.sessions.add(l.session); g.to = l.sent; g.log.push(...l.log);

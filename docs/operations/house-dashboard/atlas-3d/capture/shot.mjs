@@ -47,11 +47,13 @@ const settle = async () => {
     if (n > 0 && (n === prev || (prev > 0 && (await run("atlas.drifting"))))) return; // a drifting scene never stops drawing
     prev = n;
   }
-  console.log("never settled", logs);
+  throw Error(`never settled: ${logs.join("; ")}`);
 };
 const open = async (query, width, height, mobile = false) => {
-  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
-  await send("Page.navigate", { url: `http://127.0.0.1:${process.env.PORT}/index.html?${query}` });
+  const metrics = await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  if (metrics.error) throw Error(metrics.error.message);
+  const { error, result } = await send("Page.navigate", { url: `http://127.0.0.1:${process.env.PORT}/index.html?${query}` });
+  if (error || result.errorText) throw Error(error?.message ?? result.errorText);
   await sleep(600);
   await settle();
   await run("atlas.aimed().then(() => 0)");

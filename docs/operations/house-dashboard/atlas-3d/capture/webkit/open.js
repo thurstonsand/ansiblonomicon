@@ -12,7 +12,8 @@ addEventListener("unhandledrejection", (e) => say(`rejected: ${e.reason}`)); add
     while (!done || L.tween()) { await frame(); const now = performance.now(); worst = Math.max(worst, now - last); last = now; if (!landed && !L.tween()) landed = now - t; }
     landed ??= performance.now() - t;
     const rs = performance.getEntriesByType("resource").slice(n);
-    say(`${id.padEnd(15)} ${hour} dressed ${Math.round(done)} landed ${Math.round(landed)} longest gap ${Math.round(worst)} | ${rs.length} files ${Math.round(rs.reduce((s, r) => s + r.decodedBodySize, 0) / 1000)} kB, first asked ${Math.round(Math.min(...rs.map((r) => r.startTime)) - t)}, last in ${Math.round(Math.max(...rs.map((r) => r.responseEnd)) - t)}`);
+    const times = rs.length ? `, first asked ${Math.round(Math.min(...rs.map((r) => r.startTime)) - t)}, last in ${Math.round(Math.max(...rs.map((r) => r.responseEnd)) - t)}` : "";
+    say(`${id.padEnd(15)} ${hour} dressed ${Math.round(done)} landed ${Math.round(landed)} longest gap ${Math.round(worst)} | ${rs.length} files ${Math.round(rs.reduce((s, r) => s + r.decodedBodySize, 0) / 1000)} kB${times}`);
   }
   say("END");
 })();
