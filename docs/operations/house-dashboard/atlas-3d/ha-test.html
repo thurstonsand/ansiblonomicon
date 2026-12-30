@@ -27,6 +27,12 @@
   card.addEventListener("hass-more-info", e => calls.push({ type: e.type, ...e.detail }));
   card.hass = hass;
   const house = await (await card.media("house.json")).json();
+  const load = card.loadApp.bind(card);
+  card.loadApp = async () => {
+    const url = await load();
+    card.manifests["house.json"].maticMaps = { main: { x: 700, z: 350, angle: 0, key: "fixture" } };
+    return url;
+  };
   function add(id, state, attributes = {}) {
     states[id] = { entity_id: id, state, attributes: { friendly_name: id.split(".")[1].replaceAll("_", " "), ...attributes }, last_changed: now, last_updated: now };
   }

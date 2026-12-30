@@ -1771,31 +1771,97 @@ def shutter_door(x, z, w, y1, knob):
 
 def matic(name="matic", face="cat"):
     """A Matic robot at the origin, nose toward -z: white tub, black crown, white lid with a cat's or a dog's face for a sticker, big side wheels, roller head."""
+    PALETTE.update(
+        {
+            "matic tyre": ((0.012, 0.013, 0.015), 0.84),
+            "matic crown": ((0.006, 0.007, 0.009), 0.29),
+            "matic lens": ((0.002, 0.003, 0.005), 0.17),
+            "matic ring": ((0.88, 1, 0.9), 0.4),
+            "matic display": ((0.046, 0.054, 0.063), 0.21),
+            "matic fur": ((0.29, 0.21, 0.17), 0.58),
+            "matic tag": ((0.84, 0.023, 0.019), 0.52),
+        }
+    )
     o = [
-        plate("tub", oblong(0, 0.6, 9.8, 9.6, 1.9), 1.4, 7.3, "white", 0.7),
-        plate("crown", oblong(0, 0.6, 10.1, 9.9, 2), 6.9, 8.5, "dark", 0.35),
-        plate("lid", oblong(0, 1.35, 8.7, 7.3, 1.4), 8.3, 8.66, "white", 0.12),
+        plate("tub", oblong(0, 0, 8.44, 10.9, 1.35), 0.38, 6.62, "white", 0.35),
+        plate("crown", oblong(0, 0, 8.74, 10.96, 1.35), 6.62, 7.7, "matic crown", 0.13),
+        plate("lid", oblong(0, 0.91, 7.68, 8.13, 1.15), 7.68, 7.76, "white", 0.035),
+        plate(
+            "display", oblong(0, -4.3, 3.68, 1.28, 0.19), 7.69, 7.72, "matic display"
+        ),
+        lathe("sensor", 2.92, -4.22, [(0.4, 7.71), (0.24, 7.72)], "dark"),
+        lathe("glass", 2.92, -4.22, [(0.24, 7.72), (0.2, 7.74)], "matic lens"),
+        lathe("button", -3.48, -3.32, [(0.32, 7.71), (0.29, 7.73)], "dark"),
+        lathe("ring", -2.94, -4.46, [(0.41, 7.71), (0.41, 7.74)], "matic ring", 36),
+        lathe("button", -2.94, -4.46, [(0.35, 7.74), (0.35, 7.75)], "matic lens", 36),
+        box("head", 0, -7.93, 9.4, 3.34, 0.14, 3, "white", 0.64, 5),
+        box("neck", 0, -5.98, 3.7, 2.3, 0.6, 2.68, "white", 0.5, 3),
+        box("brush", 0, -7.93, 8.55, 2.6, 0.04, 0.34, "metal"),
     ]
-    o += [
-        plate("display", oblong(-0.4, -3.35, 3.6, 0.9, 0.2), 8.4, 8.56, "metal"),
-        plate("badge", oblong(-1.2, -4.25, 2.8, 0.3, 0.05), 4.3, 6.5, "coral"),
-        plate("stripe", oblong(-1.2, -4.35, 2.8, 0.2, 0.05), 4.9, 5.7, "white"),
-    ]
-    o += [
-        box("head", 0, -7.5, 11.2, 4.4, 0.7, 4.2, "white", 1, 4),
-        box("neck", 0, -4.9, 6.4, 2.6, 1.6, 4, "white", 0.6, 3),
-        box("brush", 0, -7.5, 10, 2.6, 0.3, 0.9, "metal"),
-    ]
+    front = Matrix.Rotation(math.pi / 2, 4, "X") @ Matrix.Rotation(math.pi, 4, "Y")
+    for part in [
+        plate("badge", oblong(0, -4.62, 2.96, 2.55, 0.22), 5.44, 5.47, "matic tag"),
+        box("stripe", 0, -4.25, 2.96, 1.22, 5.47, 5.48, "white"),
+    ]:
+        part.data.transform(front)
+        o.append(part)
+
+    def lettering(words, size, x, z, y, transform):
+        text = bpy.data.curves.new("label", "FONT")
+        text.body, text.size, text.align_x, text.resolution_u = (
+            words,
+            size * IN,
+            "CENTER",
+            2,
+        )
+        label = bpy.data.objects.new("label", text)
+        bpy.context.collection.objects.link(label)
+        mesh = bpy.data.meshes.new_from_object(label)
+        bpy.data.objects.remove(label)
+        mesh.transform(Matrix.Translation(at(x, z, y)) @ transform)
+        mesh.materials.append(material("matic crown"))
+        label = bpy.data.objects.new("label", mesh)
+        bpy.context.collection.objects.link(label)
+        o.append(label)
+
+    lettering("Hello\nmy name is", 0.32, 0, -5.49, 5.5, front)
+    lettering("matic", 0.56, -3.06, -6.96, 3.01, Matrix.Rotation(math.pi, 4, "Z"))
     for s in (-1, 1):
+        x = s * 1.98
         o += [
+            strut("bezel", (x, -5.46, 7.15), (x, -5.49, 7.15), 0.41, 0.36, "dark", 24),
             strut(
-                "tyre", (s * 4.7, 0.4, 3.7), (s * 6.1, 0.4, 3.7), 3.7, 3.7, "metal", 40
+                "lens",
+                (x, -5.49, 7.15),
+                (x, -5.495, 7.15),
+                0.33,
+                0.33,
+                "matic lens",
+                24,
+            ),
+            strut("iris", (x, -5.495, 7.15), (x, -5.5, 7.15), 0.1, 0.08, "metal", 16),
+            strut(
+                "tyre",
+                (s * 3.86, -1.08, 3.1),
+                (s * 4.64, -1.08, 3.1),
+                3.1,
+                3.1,
+                "matic tyre",
+                64,
             ),
             strut(
-                "hub", (s * 6, 0.4, 3.7), (s * 6.35, 0.4, 3.7), 3.3, 3.2, "white", 40
+                "hub",
+                (s * 4.61, -1.08, 3.1),
+                (s * 4.7, -1.08, 3.1),
+                2.91,
+                2.88,
+                "white",
+                64,
             ),
         ]
-    ink = lambda n, points, m, layer=0: plate(n, points, 8.6, 8.76 + layer * 0.08, m)
+    ink = lambda n, points, m, layer=0: plate(
+        n, [(x * 0.88, z) for x, z in points], 7.75, 7.77 + layer * 0.01, m
+    )
 
     def oval(x, z, w, d, rot=0):
         a = math.radians(rot)
@@ -1828,37 +1894,71 @@ def matic(name="matic", face="cat"):
             ]
     else:
         for s in (-1, 1):
-            ear = [(s * 3.7, 4.6), (s * 1.5, 3.9), (s * 3.5, 2.5)]
-            mid = [sum(p[i] for p in ear) / 3 for i in (0, 1)]
+            ear = [
+                (s * x, z)
+                for x, z in [
+                    (3.51, 4.53),
+                    (2.94, 4.47),
+                    (1.48, 3.96),
+                    (1.4, 3.77),
+                    (3.3, 2.48),
+                    (3.52, 2.57),
+                    (3.68, 4.26),
+                ]
+            ]
+            mid = [sum(p[i] for p in ear) / len(ear) for i in (0, 1)]
             o += [
                 ink("ear", ear, "walnut"),
                 ink(
                     "inner ear",
                     [
-                        (mid[0] + (x - mid[0]) * 0.55, mid[1] + (z - mid[1]) * 0.55)
+                        (mid[0] + (x - mid[0]) * 0.75, mid[1] + (z - mid[1]) * 0.75)
                         for x, z in ear
                     ],
                     "blush",
                     1,
                 ),
             ]
+            for i in range(3):
+                mark = oval(s * (2.43 + 0.27 * i), 3.74 - 0.16 * i, 0.09, 0.48, s * 32)
+                o.append(ink("tuft", mark, "dark", 2))
             o += [
-                ink("eye", oval(s * 1.75, 1.75, 1.7, 0.95, -s * 16), "leather"),
-                ink("iris", oval(s * 1.75, 1.75, 0.95, 0.7), "cream", 1),
-                ink("pupil", oval(s * 1.75, 1.75, 0.4, 0.6), "dark", 2),
+                ink(
+                    "eye",
+                    [
+                        (s * x, z)
+                        for x, z in [
+                            (0.89, 1.65),
+                            (1.02, 2.1),
+                            (1.46, 2.42),
+                            (2.02, 2.43),
+                            (2.92, 1.45),
+                            (3, 1.21),
+                            (2.23, 1.38),
+                            (1.38, 1.16),
+                        ]
+                    ],
+                    "matic fur",
+                ),
+                ink("pupil", oval(s * 1.55, 1.66, 1.05, 0.91), "dark", 1),
+                ink("glint", oval(s * 1.65, 1.82, 0.23, 0.2), "white", 2),
             ]
             o += [
                 ink(
                     "whisker",
-                    oval(s * 3, -0.1 - i * 0.5, 1.5, 0.13, s * (1 - i) * 10),
+                    oval(s * 3, -0.1 - i * 0.42, 1.5, 0.085, s * (1 - i) * 10),
                     "leather",
                 )
                 for i in range(3)
             ]
         o += [
-            ink("muzzle", oval(0, -0.35, 2.7, 1.5), "heather"),
-            ink("nose", oval(0, 0.05, 1.15, 0.65), "leather", 1),
-            ink("mouth", oval(0, -0.65, 0.14, 0.6), "leather", 1),
+            ink("muzzle", oval(0, -0.41, 3.52, 2.26), "matic fur"),
+            ink("nose", [(-0.65, 0.37), (0.65, 0.37), (0, -0.39)], "dark", 1),
+            ink("mouth", oval(0, -0.59, 0.11, 0.8), "dark", 1),
+            *[
+                ink("lip", oval(s * 0.6, -1.05, 1.28, 0.11, -s * 12), "dark", 1)
+                for s in (-1, 1)
+            ],
         ]
     bpy.ops.object.select_all(action="DESELECT")
     for p in o:

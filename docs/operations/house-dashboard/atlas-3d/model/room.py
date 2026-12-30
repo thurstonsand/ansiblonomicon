@@ -629,7 +629,8 @@ far = slim(
     keeps=getattr(R, "FAR_KEEPS", ()),
 )
 far_glows = [slim(g, 700 if "lamp" in g.name else 200, 0) for g in glows]
-far_loose = [slim(o, 900, 1) for o in loose]
+# The robot leaves its dock room and stays on screen when that room unloads.
+far_loose = [o if o.name == "matic" else slim(o, 900, 1) for o in loose]
 fars = [far, *far_moves.values()]
 unwrap(fars, FAR)
 far_im = bpy.data.images.new("far", FAR, FAR, float_buffer=True, alpha=False)

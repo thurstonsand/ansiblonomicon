@@ -22,6 +22,25 @@ Media filenames include a content hash, so only new files need copying. Keep the
 
 This repository is public. `site/` (coordinates, survey, map data), `photos/` and `scan/` are ignored here and symlinked from `.amp/in/atlas3d/` in the main checkout. Photos and scans are for measuring and interpretation; models are always drawn clean.
 
+### Matic maps
+
+Before `build-ha.mjs`, fit each robot's scan to the walls in `dist/house.json`. Start from the previous private `matic.local.json`. For a first fit, give `main` and `second` each an approximate origin (`x` and `z` in plan inches) and `angle` in radians. From this directory on pod042, with both robots on their usual floors:
+
+```sh
+umask 077
+out=../../../../.amp/in/matic
+mkdir -p "$out"
+HA_TOKEN=$(../../../../scripts/fnox-host get HOMEASSISTANT_API_KEY) sh py.sh tools/matic-fit.py "$out" > "$out/fit.json"
+```
+
+Check `main.png` and `second.png` in that directory. The red walls should follow the scan, especially at doors. The fit starts near the existing map origins. If a robot remaps from a different orientation, adjust its seed first. Copy the checked fit to `matic.local.json`. Only the authenticated house model gets the transforms. Keep scans, trails and the fit out of Git and the preview server's `dist/`.
+
+The fit script gives a single rotation and translation per floor. Where several fixed surfaces disagree with that fit, compare them against the room scans before adding `regions` to the floor in `matic.local.json`. Each region translates by `dx`, `dz` in plan inches through `x ≤ start` and `top ≤ z ≤ bottom`. The offset falls to zero at `x = end` and over `margin` inches beyond either z edge. Overlapping offsets add. Check against separate runs, including rooms outside the correction. A fresh fit replaces these offsets. Don't carry them over to a different map.
+
+Without a matching map or a recent fix Atlas uses the dock or the reported room. Tap a robot for the trail switch and **Recorded runs**. Home Assistant requires admin access for recordings. Replay leaves the robot alone and shows gaps where it lost track.
+
+To check a fit independently, run `node tools/matic-clearance.mjs main <trail files...>` (or `second`) with distinct archived `runs/{entry_id}?trail={id}` JSON responses from the same map. `measured` counts poses that overlap the model. `swept` counts intervals where only the interpolation overlaps it. Neither proves an impact. The validator checks the body, wheels, neck and cleaning head separately against walls and selected fixed furniture. It assumes the pose is at body center and a four-inch kitchen toe recess, which we haven't measured. It skips door leaves and portable objects. Room counts include travel.
+
 ## Making it
 
 | Step                                     | Command                                | Writes                                           |

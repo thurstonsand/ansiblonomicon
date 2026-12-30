@@ -2,6 +2,7 @@
 /site
 /photos
 /scan
+/matic.local.json
 # built or baked
 /dist/
 /ha-stage/

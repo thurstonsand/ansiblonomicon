@@ -46,6 +46,8 @@ export const coatings = {
   covered_deck: { ...stones, pipe: black, gutter: [38, 0.5, 2] },
 };
 
+export const SATIN_REFLECTION = `f * (0.16 + 0.32 * ceiling + 0.75 * smoothstep(0.99 - rough, 0.99, ray.z))`;
+
 export const COATING = `
 #ifdef SATIN
   float kind = floor(finish.x);
@@ -143,7 +145,7 @@ export const COATING = `
         base = mix(base, oak(base, grain), finish.z == 2.0 || finish.z == 4.0 ? 0.42 : 0.62);
       }
       base *= 1.0 - f;
-      sheen = lit * f * (0.16 + 0.32 * ceiling + 0.75 * smoothstep(0.99 - rough, 0.99, ray.z));
+      sheen = lit * ${SATIN_REFLECTION};
     }
   }
 #endif`;

@@ -457,7 +457,7 @@ def desk():
     x0, x1, z0, z1 = DESK
     cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
     o = [box("top", cx, cz, x1 - x0, z1 - z0, TOP - 1.3, TOP, "desktop", 0.5, 2)]
-    for x in (468, 528.7):
+    for x in (465, 531.7):
         o += [
             box("post", x, z, 2, 3, 1.8, TOP - 1.9, "metal") for z in (604, 615.5)
         ] + [
@@ -465,9 +465,9 @@ def desk():
             box("bracket", x, cz, 2.4, 25, TOP - 2.6, TOP - 1.3, "metal"),
             *(box("pad", x, z, 2.4, 1.6, 0.3, 0.7, "dark") for z in (597.6, 621.2)),
         ]
-    o.append(box("beam", cx, cz + 0.6, 59, 1.8, TOP - 4.4, TOP - 1.9, "metal"))
+    o.append(box("beam", cx, cz + 0.6, 65, 1.8, TOP - 4.4, TOP - 1.9, "metal"))
     # two cable trays under the edge away from the chair
-    for a, b in ((463.6, 480.4), (514.4, 531.4)):
+    for a, b in ((466.5, 483.3), (513.2, 530.2)):
         o += [
             box(
                 "tray",

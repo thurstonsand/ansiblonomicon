@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SATIN_REFLECTION } from "./finishes.js";
 import { FUR, kindle, loadPet, petCoat } from "./pets.js";
 import { expected } from "./stream.js";
 import { TREE, evergreen } from "./tree.js";
@@ -86,6 +87,11 @@ const TINT = { couch: 0x7f8b92, "couch chaise": 0x7f8b92, bed: 0xd9d6cf, tv: 0x1
 const BULB = { "mdi:lightbulb": 74, "mdi:chandelier": 74, "mdi:vanity-light": 58, "mdi:image-frame": 50, "hue:table-shade": 34, "mdi:lamp": 40, "hue:signe-gradient-table": 40, "hue:iris": 34, "hue:floor-spot": 8, "mdi:pine-tree": 46, "mdi:light-recessed": 74, "mdi:ceiling-light": 74, "hue:signe-gradient-floor": 34 };
 
 const vertexShader = `
+#ifdef MATIC
+attribute float roughness;
+varying vec3 axle;
+varying vec4 casing;
+#endif
 attribute vec3 color; attribute float kind, roof; attribute vec4 walls; uniform float cut, base, storey, focus; uniform vec4 sides; uniform vec3 place;
 varying vec3 vColor, vPos, vNormal, vWorld; varying float vKind;
 void main() {
@@ -101,6 +107,10 @@ void main() {
   else if (kind > 3.5) q.y = clamp(q.y, base, top);
   vec4 p = modelMatrix * vec4(q, 1.0);
   vColor = color; vKind = kind; vNormal = mat3(modelMatrix) * normal;
+#ifdef MATIC
+  casing = vec4(position * 12.0, roughness);
+  axle = modelMatrix[0].xyz;
+#endif
   vPos = p.xyz - place; vWorld = vPos + vec3(0.0, storey, 0.0);
   gl_Position = projectionMatrix * viewMatrix * p;
 }`;
@@ -145,6 +155,18 @@ uniform float endwise; // 1 where the boards run along z
 vec2 laid(vec2 q) { return endwise > 0.5 ? q.yx : q; }`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
+#ifdef MATIC
+varying vec4 casing;
+varying vec3 axle;
+uniform vec3 place;
+uniform vec2 roll;
+uniform bool localLamp[${MAX_LIGHTS}];
+float glint(vec3 n, vec3 eye, vec3 l, float rough) {
+  float nh = clamp(dot(n, normalize(l + eye)), 0.0, 1.0);
+  float a = rough * rough, d = 1.0 + nh * nh * (a * a - 1.0);
+  return max(dot(n, l), 0.0) * min(0.65, 0.01 * a * a / (d * d));
+}
+#endif
 ${SUNLIGHT}
 uniform sampler2DArray maps; uniform vec4 grid; uniform int count; uniform float opacity, dayLayer, dim, focus;
 uniform vec3 lightPos[${MAX_LIGHTS}]; uniform vec3 lightColor[${MAX_LIGHTS}];
@@ -155,6 +177,26 @@ ${PLANKS}
 void main() {
   vec3 n = normalize(vNormal);
   vec3 albedo = vColor;
+#ifdef MATIC
+  float rough = casing.w;
+  vec3 eye = normalize(cameraPosition - place - vPos);
+  if (abs(vKind + 1.0) < 0.5) {
+    vec2 radial = casing.yz - vec2(3.1, -1.08);
+    float angle = atan(radial.y, radial.x) + (casing.x > 0.0 ? roll.x : roll.y);
+    float rib = angle * (56.0 / 6.2831853);
+    float width = fwidth(rib), detail = 1.0 - smoothstep(0.18, 0.65, width);
+    float edge = smoothstep(2.98, 3.08, length(radial));
+    float flank = fract(rib) - 0.5;
+    float groove = 1.0 - smoothstep(0.035, 0.17 + 0.25 * width, abs(flank));
+    vec3 tangent = cross(axle, n);
+    n = normalize(n - tangent * sign(flank) * groove * (1.0 - groove) * 2.4 * edge * detail);
+    albedo *= 0.74 + edge * (0.42 - 0.88 * detail * groove);
+  } else if (vKind < -2.5) {
+    vec2 pixel = casing.xz * 9.0;
+    float dotMask = 1.0 - smoothstep(0.12, 0.4, length(fract(pixel) - 0.5));
+    albedo += vec3(0.04, 0.07, 0.09) * dotMask * (1.0 - smoothstep(0.28, 0.7, fwidth(pixel.x)));
+  }
+#endif
   if (vKind > 0.5 && vKind < 3.5 && n.y > 0.5) {
     if (vKind < 1.5) albedo = planks(albedo, laid(vPos.xz));
     else if (vKind > 2.5) albedo = boards(albedo, vPos.zx, 0.5, 0.0);
@@ -169,16 +211,36 @@ void main() {
   float day = mix(texture(maps, vec3(uv, dayLayer)).r, 0.35, capped), outdoors = smoothstep(0.88, 0.98, day);
   if (vKind < 5.5) albedo = mix(albedo * (1.0 - 0.3 * wet * outdoors * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), snow * outdoors * smoothstep(0.4, 0.8, n.y) * step(2.5, vKind));
   vec3 lit = vec3(0.034, 0.038, 0.045) + skyColor * mix(0.3 + 1.1 * day, 1.0, outdoors) * (0.7 + 0.3 * n.y) * ao;
-  lit += sunColor * max(dot(n, sunDir), 0.0) * sunlight(vWorld, n) * (1.0 - capped);
+  vec3 direct = sunColor * sunlight(vWorld, n) * (1.0 - capped);
+  lit += direct * max(dot(n, sunDir), 0.0);
+#ifdef MATIC
+  vec3 ray = reflect(-eye, n);
+  float nv = clamp(dot(n, eye), 0.0, 1.0), f = 0.04 + (0.96 - rough) * pow(1.0 - nv, 5.0);
+  float ceiling = smoothstep(-rough, rough, ray.y);
+  albedo = albedo * (1.0 - f) + ${SATIN_REFLECTION};
+  vec3 sheen = direct * glint(n, eye, sunDir, rough);
+#endif
   for (int i = 0; i < ${MAX_LIGHTS}; i++) {
     if (i >= count) break;
-    if (layer[i] < 0) continue; // only the traced rooms know where this one shines
+#ifdef MATIC
+    if (layer[i] < 0 && !localLamp[i]) continue;
+#else
+    if (layer[i] < 0) continue;
+#endif
     vec3 d = lightPos[i] - vPos; float r2 = dot(d, d); vec3 l = d / sqrt(r2 + 0.01);
-    float seen = texture(maps, vec3(uv, float(layer[i]))).r;
+    float seen = layer[i] < 0 ? 1.0 : texture(maps, vec3(uv, float(layer[i]))).r;
     float shape = 1.0;
     if (beam[i].z > 0.0) shape = 0.75 + 2.4 * smoothstep(beam[i].z, 1.0, dot(-normalize(l.xz + 1e-4), beam[i].xy));
     lit += lightColor[i] * seen * shape * (0.25 + 0.75 * max(dot(n, l), 0.0)) * 34.0 / (r2 + 14.0);
+#ifdef MATIC
+    sheen += lightColor[i] * seen * shape * glint(n, eye, l, rough) * 34.0 / (r2 + 14.0);
+#endif
   }
+#ifdef MATIC
+  albedo = albedo * lit + sheen;
+  if (abs(vKind + 2.0) < 0.5) albedo += 1.65 * vColor;
+  lit = vec3(1.0);
+#endif
   float inside = 0.0;
   for (int i = 0; i < 6; i++) {
     vec2 q = abs(vPos.xz - focusBox[i].xy) - focusSize[i].xy;
@@ -253,13 +315,12 @@ export const hinged = (g) => { const n = g.attributes.position.count; return g.s
 const raisable = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n), 1)).setAttribute("walls", new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); };
 
 // Only the standalone demo drives lanes. A room report gives no route between fixes.
-function placeMatic(f, robot, light, states) {
+function placeMatic(f, robot) {
   robot.visible = f.reported !== null;
   if (!robot.visible) return true;
   if (!f.reported) return false;
   robot.position.set(f.reported[0] * FT, 0.3 * FT, f.reported[1] * FT);
-  robot.rotation.y = f.parked ?? 0;
-  light.material.color.set(states[f.entity].state === "cleaning" ? 0x7fd4ff : 0x5d666b);
+  robot.rotation.y = f.yaw ?? f.parked ?? 0;
   return true;
 }
 
@@ -505,16 +566,13 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       this.updates.push((states) => { ring.material.color.set({ heating: 0xe8684a, cooling: 0x6db4e6 }[states[f.entity].action] ?? 0x5d666b); });
     }
     for (const f of fixtures.filter((f) => f.entity.startsWith("vacuum."))) {
-      if (this.modeled.get(f.room)?.shown.loose.matic) { this.matic(f); continue; }
+      if (this.modeled.get(f.room)?.far.loose.matic) { this.matic(f); continue; }
       const robot = this.mesh(mergeGeometries([rod(0, 0, 8, 1, 8, 0xe7e6e1), rod(0, 0, 4, 8, 9, 0x3a3f42)]));
       this.mesh(box(f.x, f.y, 15, 5, 0, 13, 0xd2d2cd));
-      const eye = this.emissive(rod(0, 0, 1.6, 9, 11, 0xffffff), 0xffffff);
-      robot.add(eye);
       this.updates.push((states, time) => {
-        if (placeMatic(f, robot, eye, states)) return;
+        if (placeMatic(f, robot)) return;
         const cleaning = states[f.entity].state === "cleaning", a = cleaning ? time * 0.6 : 0, r = cleaning ? 20 : 0;
         robot.position.set((f.x + r * Math.sin(a)) * FT, 0, (f.y + 14 + r * (1 - Math.cos(a))) * FT);
-        eye.material.color.set(cleaning ? 0x7fd4ff : 0x5d666b);
         return { live: cleaning };
       });
     }
@@ -543,15 +601,42 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
 
   /** A robot vacuum modeled in Blender. It idles in its dock, or works the open floor its room gives it. */
   matic(f) {
-    const robot = this.mesh(this.modeled.get(f.room).shown.loose.matic), light = this.emissive(rod(0, -3.3, 0.5, 8.5, 8.7, 0xffffff), 0xffffff), here = new THREE.Vector2(f.x, f.y);
+    const robot = this.mesh(this.modeled.get(f.room).far.loose.matic), here = new THREE.Vector2(f.x, f.y);
+    const roll = new THREE.Vector2(), localLamp = new Int32Array(MAX_LIGHTS);
+    robot.material = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, roll: { value: roll }, localLamp: { value: localLamp } }, defines: { MATIC: 1 }, vertexShader, fragmentShader, transparent: true });
+    // Lamps baked only into room surfaces have no visibility layer for a moving object.
+    this.lightMatic = (homes, count) => {
+      const x = robot.position.x / FT, z = robot.position.z / FT;
+      const room = this.data.slabs.find(({ rect: [a, b, w, d] }) => x >= a && x <= a + w && z >= b && z <= b + d)?.room;
+      for (let i = 0; i < count; i++) localLamp[i] = !!room && homes[i] === room;
+    };
+    const line = new THREE.BufferGeometry(), xyz = new THREE.BufferAttribute(new Float32Array(48 * 6), 3), rgba = new THREE.BufferAttribute(new Float32Array(48 * 8), 4);
+    line.setAttribute("position", xyz).setAttribute("color", rgba);
+    const trail = new THREE.LineSegments(line, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false }));
+    trail.frustumCulled = false;
+    this.group.add(trail);
     const shade = shadow(20, 24, this.uniforms.opacity);
-    shade.position.y = 0.6 * FT;
+    shade.position.y = 0.04 * FT;
     robot.name = "matic";
-    robot.add(light, shade);
+    robot.add(shade);
     const { lane, parked: rest } = f;
     let heading = rest, leg = 0;
     this.updates.push((states, time, dt) => {
-      if (placeMatic(f, robot, light, states)) return;
+      trail.visible = f.trail?.length > 1;
+      if (trail.visible) {
+        let n = 0;
+        for (let i = 1; i < f.trail.length; i++) {
+          if (f.trail[i].cut) continue;
+          for (const point of [f.trail[i - 1], f.trail[i]]) {
+            xyz.setXYZ(n, point.x * FT, 1.05 * FT, point.z * FT);
+            rgba.setXYZW(n++, 0.16, 0.85, 1, 0.72 * (1 - point.age / 30));
+          }
+        }
+        xyz.needsUpdate = rgba.needsUpdate = true;
+        line.setDrawRange(0, n);
+        trail.material.opacity = this.uniforms.opacity.value;
+      }
+      if (placeMatic(f, robot)) return;
       const cleaning = states[f.entity].state === "cleaning", goal = cleaning ? lane[leg % lane.length] : [f.x, f.y], gap = new THREE.Vector2(...goal).sub(here), reach = gap.length();
       if (dt >= 1) here.set(...goal);
       else if (reach > 0.5) {
@@ -563,8 +648,17 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       if (parked) { const turn = Math.atan2(Math.sin(rest - heading), Math.cos(rest - heading)); heading += Math.sign(turn) * Math.min(Math.abs(turn), dt * 2.2); }
       robot.position.set(here.x * FT, 0.3 * FT, here.y * FT);
       robot.rotation.y = heading;
-      light.material.color.set(cleaning ? 0x7fd4ff : 0x5d666b);
       return { live: cleaning || !parked || Math.abs(Math.sin((heading - rest) / 2)) > 0.002 };
+    });
+    const last = new THREE.Vector3();
+    let yaw = 0;
+    this.updates.push(() => {
+      const angle = robot.rotation.y, turn = Math.atan2(Math.sin(angle - yaw), Math.cos(angle - yaw));
+      const travel = ((last.x - robot.position.x) * Math.sin(angle) + (last.z - robot.position.z) * Math.cos(angle)) / FT;
+      roll.x += (travel + 4.25 * turn) / 3.1;
+      roll.y += (travel - 4.25 * turn) / 3.1;
+      last.copy(robot.position);
+      yaw = angle;
     });
   }
 
@@ -966,6 +1060,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     }
     for (const extra of this.extras) count = extra(states, count, used);
     u.count.value = count;
+    this.lightMatic?.(homes, count);
     // once a room is lit at night the eye settles on its lamps, and what little comes from outside no longer shows
     for (const { id, uniforms: r } of this.modeled.values()) {
       let lamplight = 0;

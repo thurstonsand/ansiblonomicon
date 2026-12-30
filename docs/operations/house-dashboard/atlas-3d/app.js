@@ -599,7 +599,7 @@ function wake() {
   clearTimeout(sleepTimer);
   clearTimeout(homeTimer);
   sleepTimer = setTimeout(() => (dirty = true), 7050);
-  homeTimer = setTimeout(() => { $("#preview").classList.remove("open"); setView("main"); }, 60000);
+  if (!robots.replaying) homeTimer = setTimeout(() => { $("#preview").classList.remove("open"); setView("main"); }, 60000);
 }
 addEventListener("pointerdown", wake, { capture: true });
 
@@ -725,7 +725,7 @@ function equip(offered) {
 }
 const refresh = () => meter.timed("interface", refreshAll);
 const common = { states, config, house, anchors, send: ha?.send, targets: ha?.targets, live: !!ha, more, refresh, openRoom };
-const robots = matics(common), desk = globals(common);
+const robots = matics({ ...common, host, setView, wake, redraw: (floor) => { if (floors[floor]?.group.visible) dirty = true; } }), desk = globals(common);
 const irrigation = sprinklers({ ...common, scene, camera, renderer, yard, redraw: () => { dirty = true; } });
 function refreshAll() {
   document.body.classList.toggle("focused", !!room);
@@ -965,6 +965,7 @@ function tick(t0) {
   const gap = t0 - last, dt = Math.min(0.25, gap / 1000), time = STILL ? 4.2 : t0 / 1000;
   last = t0;
   if (document.hidden) return;
+  robots.frame(t0);
   const density = Math.min(devicePixelRatio, 2);
   if (density !== SHARP) {
     moving = SHARP = density;

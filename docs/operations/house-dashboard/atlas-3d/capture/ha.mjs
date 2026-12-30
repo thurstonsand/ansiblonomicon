@@ -38,7 +38,55 @@ export default async ({ send, run, sleep, shot, logs }) => {
     assert.equal(await run('!!q("dialog[data-matic][open]")'), true);
     assert.equal(await run("calls.filter(c=>c.domain).length"), 0);
     await sleep(350); await shot("ha-matic");
-    await run('q("dialog[open]").close()');
+    await run(`new Promise(done => { const d = q('dialog[open]'); d.addEventListener('close', () => done(0), { once: true }); d.close(); })`);
+    if (!process.env.ATLAS_STATES) {
+      const until = async condition => {
+        for (let i = 0; i < 80; i++) {
+          if (await run(condition)) return;
+          await sleep(100);
+        }
+        assert.fail(condition);
+      };
+      await run(`{
+        const hass = testCard.hass, id = 'vacuum.main_floor_matic', row = hass.states[id], fetchAsset = hass.fetchWithAuth;
+        const map = { map_session_verified: true, map_floor_coherent: true, map_session_key: 'fixture' };
+        let distance = 0;
+        hass.fetchWithAuth = async (path, init) => {
+          if (!path.startsWith('/api/matic_robot/')) return fetchAsset(path, init);
+          if (path.includes('coverage=live')) return new Response('', {status:403});
+          if (path.includes('household_map') && hass.states[id].state === 'cleaning') {
+            return Response.json({...map, pose:{...map, position:[distance += 0.25,0], heading:0, observed_at:Date.now()/1000, pose_age_seconds:0, map_floor_coherent:!window.lostFix}});
+          }
+          if (path.includes('household_map')) return Response.json(map);
+          if (path.includes('trail=')) return Response.json({...map, segments:[[[0,0,1],[0.1,0,3]]], headings:[[0,0]]});
+          return Response.json({...map, runs:[{trails:[{...map,id:'archive',started_at:'2026-01-01'}]}]});
+        };
+        window.robotState = state => {
+          hass.states = {...hass.states,[id]:{...row,state,attributes:{...row.attributes,matic_entry_id:'test'}}};
+          testCard.hass = hass;
+        };
+        robotState('cleaning');
+      } 0`);
+      await click('[data-topic=devices]');
+      await click('[data-open="vacuum.main_floor_matic"]');
+      await sleep(350); await shot("ha-matic-tracking");
+      await click('dialog[data-matic] input[type=checkbox]');
+      const trail = `w.atlas.floors.main.group.children.some(o => o.isLineSegments && o.visible && o.geometry.drawRange.count >= 2)`;
+      await until(`w.atlas.floors.main.group.getObjectByName('matic').position.x * 12 > 718 && ${trail}`);
+      await run('window.lostFix = true');
+      await until(`!${trail}`);
+      await run(`robotState('docked')`);
+      await click('[data-history]');
+      await until(`q('dialog[open] [data-replay]:enabled:not([hidden])') !== null`);
+      await click('dialog[open] [data-replay]:enabled:not([hidden])');
+      await until(`!q('.matic-replay').hidden && w.atlas.floors.main.group.getObjectByName('matic').position.x * 12 >= 700`);
+      await shot("ha-matic-replay");
+      await click('[data-topic=devices]');
+      await click('[data-open="vacuum.main_floor_matic"]');
+      assert.equal(await run('!!q("dialog[data-matic][open]")'), false);
+      await until(`q('.matic-replay').hidden && w.atlas.floors.main.group.getObjectByName('matic').position.x * 12 === 656`);
+      assert.equal(await run("calls.filter(c=>c.domain).length"), 0);
+    }
     await click("[data-topic=lights]");
     await sleep(350); await shot("ha-lights");
     for (const [width, height] of [[466, 541], [951, 571], [669, 951], [375, 812], [412, 865]]) {

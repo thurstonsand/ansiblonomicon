@@ -3,7 +3,7 @@
 // and ha-stage/media/local/atlas in /media/atlas. Never publish the staging root.
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { brotliDecompressSync, gzipSync } from "node:zlib";
 
@@ -74,7 +74,12 @@ mkdirSync(outdir, { recursive: true });
 mkdirSync(media, { recursive: true });
 const manifests = {};
 for (const file of ["house.json", "yard.json", "packed/rooms.json"]) {
-  const bytes = readFileSync(`dist/${file}`);
+  let bytes = readFileSync(`dist/${file}`);
+  if (file === "house.json" && existsSync("matic.local.json")) {
+    const house = JSON.parse(bytes);
+    house.maticMaps = JSON.parse(readFileSync("matic.local.json"));
+    bytes = Buffer.from(JSON.stringify(house));
+  }
   const name = createHash("sha256").update(bytes).digest("hex").slice(0, 12) + ".json";
   manifests[basename(file)] = name;
   writeFileSync(`${media}/${name}.png`, gzipSync(bytes, { level: 1 }));

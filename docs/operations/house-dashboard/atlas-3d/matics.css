@@ -15,3 +15,14 @@ dialog[data-matic] > button:enabled:is(:hover,:focus-visible) { background:var(-
 dialog[data-matic] button:disabled { opacity:.48; cursor:default; }
 dialog[data-matic] p { color:var(--error); margin:12px 6px 4px; overflow-wrap:anywhere; }
 dialog[data-matic] p:empty { display:none; }
+dialog[data-matic] section:not([hidden]),.matic-replay:not([hidden]) { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:14px; }
+dialog[data-matic] section { margin:10px 4px 0; }
+dialog[data-matic] label { display:flex; align-items:center; gap:6px; flex:1; min-height:44px; }
+dialog[data-matic] section:has(select:not([hidden])) label { flex-basis:100%; }
+#stage:has(.matic-replay:not([hidden])) :is(#panel > :not(header),#style,#sheet) { visibility:hidden; max-height:0; overflow:hidden; }
+dialog[data-matic] section button,.matic-replay button,dialog[data-matic] select,.matic-replay select { font:inherit; color:inherit; background:var(--well); border:0; border-radius:14px; padding:0 12px; min-height:44px; }
+dialog[data-matic] select { flex:1; min-width:0; }
+.matic-replay { position:absolute; z-index:5; bottom:calc(var(--b) + 72px); left:50%; translate:-50%; width:min(580px,100% - 2*var(--l)); padding:8px 12px; border-radius:20px; color:var(--fg); background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); font-variant-numeric:tabular-nums; }
+.matic-replay output { flex:auto; }
+.matic-replay input { flex:1; min-width:90px; accent-color:var(--accent); }
+@media(max-width:560px) { .matic-replay input { order:1; flex-basis:100%; } }

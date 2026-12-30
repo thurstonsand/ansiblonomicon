@@ -147,7 +147,12 @@ async function pieces(id, version, meta) {
   gltf.scene.traverse((o) => {
     if (!o.isMesh) return;
     const geometry = o.geometry.applyMatrix4(o.matrixWorld).scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), glow = [o, o.parent].find((p) => p.name.startsWith("glow")), own = [o.parent, o].find((p) => /^(matic|leaf)/.test(p.name))?.name.replace(/\d{3}$/, "");
-    if (own) (loose[own] ??= []).push(own.startsWith("leaf") ? hinged(paint(geometry, o.material.color, "wall")) : paint(geometry, o.material.color));
+    if (own === "matic") {
+      const part = paint(geometry, o.material.color), { name, roughness } = o.material;
+      part.attributes.kind.array.fill(name === "matic tyre" ? -1 : name === "matic ring" ? -2 : name === "matic display" ? -3 : 0);
+      const finish = new Float32Array(part.attributes.position.count).fill(roughness);
+      (loose.matic ??= []).push(part.setAttribute("roughness", new THREE.BufferAttribute(finish, 1)));
+    } else if (own) (loose[own] ??= []).push(hinged(paint(geometry, o.material.color, "wall")));
     else if (glow) (shades[glow.name.replace(/\d{3}$/, "")] ??= []).push(geometry);
     else {
       const mover = [o.parent, o].map((p) => /^move(glass)?_(.+?)(_\d+)?$/.exec(p.name)).find(Boolean);
