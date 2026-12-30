@@ -9,6 +9,8 @@ import sys
 import time
 from typing import Any
 
+from studio import record
+
 root = Path.home() / ".local/share/comfyui"
 job = json.load(sys.stdin)
 steps = job["steps"]
@@ -45,11 +47,21 @@ def checkpoint(execute: Any, x: Any, *args: Any, **kwargs: Any) -> Any:
     prediction += 1
     path = checkpoints / f"{prediction}.pt"
     if path.exists():
+        record(job["id"], "Replayed step", step=prediction)
         return torch.load(path, weights_only=True).to(x.device)
+    began = time.monotonic()
     result = execute(x, *args, **kwargs)
     partial = path.with_suffix(".part")
     torch.save(result.cpu(), partial)
     partial.replace(path)
+    record(
+        job["id"],
+        "Sampling",
+        step=prediction,
+        steps=steps,
+        seconds=round(time.monotonic() - began, 2),
+        metal_gb=round(torch.mps.driver_allocated_memory() / 1e9, 2),
+    )
     return result
 
 
@@ -60,6 +72,7 @@ def release() -> None:
 
 
 with torch.inference_mode():
+    record(job["id"], "Encoding", encoder=encoder)
     start = time.monotonic()
     (clip,) = nodes.CLIPLoader().load_clip(files["text_encoders"], encoder)
     if encoder != "qwen_image":
@@ -96,6 +109,13 @@ with torch.inference_mode():
     del clip
     release()
     encoded = time.monotonic()
+    record(
+        job["id"],
+        "Encoded",
+        seconds=round(encoded - start, 2),
+        width=width,
+        height=height,
+    )
     print(f"Encoded in {encoded - start:.2f}s", flush=True)
     (model,) = nodes.UNETLoader().load_unet(files["diffusion_models"], "default")
     if "loras" in files:
@@ -141,6 +161,7 @@ with torch.inference_mode():
             latent,
         )
     torch.mps.synchronize()
+    record(job["id"], "Decoding", sampling_s=round(time.monotonic() - encoded, 2))
     print(
         f"Sampled in {time.monotonic() - encoded:.2f}s, Metal driver {torch.mps.driver_allocated_memory()} bytes",
         flush=True,
@@ -153,5 +174,13 @@ with torch.inference_mode():
     output = root / "output" / f"{job['id']}.png"
     partial = output.with_suffix(".part")
     import_module("PIL.Image").fromarray(pixels).save(partial, format="PNG")
+    record(
+        job["id"],
+        "Image saved",
+        width=pixels.shape[1],
+        height=pixels.shape[0],
+        png_bytes=partial.stat().st_size,
+        cpu_s=round(time.process_time(), 2),
+    )
     partial.replace(output)
     shutil.rmtree(checkpoints)

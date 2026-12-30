@@ -73,8 +73,27 @@ VENICE = {
 }
 
 
+def record(job_id: int, event: str, **metrics: object) -> None:
+    with sqlite3.connect(DATABASE, autocommit=True) as db:
+        db.execute(
+            "INSERT INTO events(job,event,metrics) VALUES(?,?,?)",
+            (job_id, event, json.dumps(metrics)),
+        )
+
+
 def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
     model = job["model"]
+    safe_mode = False
+    record(
+        job["id"],
+        "Venice settings",
+        model=model,
+        prompt_chars=len(prompt),
+        limit=VENICE[model][2],
+        estimated_cents=VENICE[model][1],
+        safe_mode=safe_mode,
+        ratio=ratio,
+    )
     if len(prompt) > VENICE[model][2]:
         return "prompt too long"
     payload = {
@@ -84,6 +103,7 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
         "format": "png",
         "return_binary": True,
         "hide_watermark": True,
+        "safe_mode": safe_mode,
     }
     if VENICE[model][4] == "pixels":
         width, height = {"16:9": (1280, 720), "9:16": (720, 1280)}.get(
@@ -112,6 +132,7 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
                 (job["id"],),
             ).rowcount:
                 return "cancelled"
+        sent = time.monotonic()
         conn.request(
             "POST",
             "/api/v1/image/generate",
@@ -119,8 +140,27 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
             {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         )
         response = conn.getresponse()
+        blurred = response.getheader("x-venice-is-blurred")
+        violation = response.getheader("x-venice-is-content-violation")
+        record(
+            job["id"],
+            "Venice response",
+            http=response.status,
+            wait_s=round(time.monotonic() - sent, 2),
+            blurred=blurred,
+            violation=violation,
+            request_id=response.getheader("x-request-id"),
+            content_type=response.getheader("content-type"),
+            content_bytes=response.getheader("content-length"),
+        )
         if response.status == 422:
             error = json.load(response)
+            record(
+                job["id"],
+                "Venice rejection",
+                refunded=error.get("credits_refunded"),
+                retryable=error.get("retryable"),
+            )
             match error:
                 case {"credits_refunded": True}:
                     return "blocked · no charge"
@@ -128,7 +168,7 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
                     return "blocked · charged"
                 case _:
                     return "blocked · check billing"
-        if response.getheader("x-venice-is-content-violation") == "true":
+        if violation and violation.lower() == "true":
             return "blocked · check billing"
         if response.status != 200:
             return f"Venice HTTP {response.status}"
@@ -138,8 +178,15 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
             output = ROOT / "output" / f"{job['id']}.png"
             partial = output.with_suffix(".part")
             image.save(partial, format="PNG")
+            record(
+                job["id"],
+                "Image saved",
+                width=image.width,
+                height=image.height,
+                png_bytes=partial.stat().st_size,
+            )
             partial.replace(output)
-        return "ready"
+        return "blurred by Venice" if blurred and blurred.lower() == "true" else "ready"
     finally:
         conn.close()
 
@@ -174,6 +221,16 @@ class Studio(BaseHTTPRequestHandler):
             self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/venice":
             self.send(json.dumps(VENICE).encode(), "application/json")
+        elif match := re.fullmatch(r"/jobs/([0-9]+)/events", self.path):
+            with sqlite3.connect(DATABASE) as db:
+                events = [
+                    {"at": at, "event": event, "metrics": json.loads(metrics)}
+                    for at, event, metrics in db.execute(
+                        "SELECT at,event,metrics FROM events WHERE job=? ORDER BY rowid",
+                        (match[1],),
+                    )
+                ]
+            self.send(json.dumps(events).encode(), "application/json")
         elif self.path == "/jobs":
             with sqlite3.connect(DATABASE) as db:
                 db.row_factory = sqlite3.Row
@@ -184,7 +241,9 @@ class Studio(BaseHTTPRequestHandler):
                         if row["status"] in ("queued", "running", "preparing")
                         else None,
                     )
-                    for row in db.execute("SELECT * FROM jobs ORDER BY id DESC")
+                    for row in db.execute(
+                        """SELECT jobs.*, (SELECT max(rowid) FROM events WHERE job=jobs.id) AS revision FROM jobs ORDER BY id DESC"""
+                    )
                 ]
             self.send(json.dumps(jobs).encode(), "application/json")
         elif re.fullmatch(r"/[0-9]+\.png", self.path):
@@ -221,15 +280,15 @@ class Studio(BaseHTTPRequestHandler):
         self.send(json.dumps({"id": job_id}).encode(), "application/json", 201)
 
     def do_DELETE(self) -> None:
-        match = re.fullmatch(r"/jobs/([0-9]+)", self.path)
+        match = re.fullmatch(r"/(?:jobs/([0-9]+)|batches/([a-f0-9]{24}))", self.path)
         if not match:
             self.send_error(404)
             return
         with sqlite3.connect(DATABASE) as db:
             changed = db.execute(
                 """UPDATE jobs SET status=CASE WHEN status='queued' THEN 'cancelled' ELSE 'cancelling' END
-                WHERE id=? AND status IN ('queued','preparing','running')""",
-                (match[1],),
+                WHERE (id=? OR comparison=?) AND status IN ('queued','preparing','running')""",
+                match.groups(),
             ).rowcount
         self.send(b"", "text/plain", 202 if changed else 409)
 
@@ -314,7 +373,8 @@ class Studio(BaseHTTPRequestHandler):
             if (
                 parent is not None
                 and not db.execute(
-                    "SELECT 1 FROM jobs WHERE id=? AND status='ready'", (parent,)
+                    "SELECT 1 FROM jobs WHERE id=? AND status IN ('ready','blurred by Venice')",
+                    (parent,),
                 ).fetchone()
             ):
                 self.send_error(400, "Select a completed image")
@@ -376,6 +436,23 @@ def serve() -> None:
         "SELECT 1 FROM pragma_table_info('jobs') WHERE name='load_seconds'"
     ).fetchone():
         db.execute("ALTER TABLE jobs ADD COLUMN load_seconds REAL")
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS events (
+            job INTEGER NOT NULL REFERENCES jobs(id), at REAL DEFAULT (unixepoch('subsec')),
+            event TEXT NOT NULL, metrics TEXT NOT NULL DEFAULT '{}');
+        CREATE INDEX IF NOT EXISTS events_by_job ON events(job);
+        CREATE TRIGGER IF NOT EXISTS submitted AFTER INSERT ON jobs BEGIN
+            INSERT INTO events(job,event,metrics) VALUES(new.id,new.status,
+                json_object('model',new.model,'seed',new.seed,'steps',new.steps,'ratio',new.ratio,
+                'source',new.parent,'batch',new.comparison,'enhance',new.enhance,'prompt_chars',length(new.prompt)));
+        END;
+        CREATE TRIGGER IF NOT EXISTS transitioned AFTER UPDATE OF status ON jobs WHEN old.status != new.status BEGIN
+            INSERT INTO events(job,event) VALUES(new.id,new.status);
+        END;
+        CREATE TRIGGER IF NOT EXISTS enhanced AFTER UPDATE OF rewritten ON jobs WHEN new.rewritten IS NOT NULL BEGIN
+            INSERT INTO events(job,event,metrics) VALUES(new.id,'Rewrite ready',json_object('seconds',new.enhance_seconds,'chars',length(new.rewritten),'ratio',new.ratio));
+        END;
+    """)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     while True:
         READY.clear()
@@ -419,6 +496,7 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 stdin=subprocess.PIPE,
                 stdout=None if script == "render.py" else subprocess.PIPE,
             ) as child:
+                record(job["id"], script, pid=child.pid)
                 while True:
                     try:
                         output, _ = child.communicate(data, timeout=0.5)
@@ -476,7 +554,9 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 status = run("studio.py", "venice", str(job["id"])).strip()
             else:
                 loading = time.monotonic()
-                files = json.loads(run("weights.py", job["model"], str(job["steps"])))
+                files = json.loads(
+                    run("weights.py", job["model"], str(job["steps"]), str(job["id"]))
+                )
                 db.execute(
                     "UPDATE jobs SET load_seconds=? WHERE id=?",
                     (round(time.monotonic() - loading, 1), job["id"]),
@@ -501,6 +581,12 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
             KeyError,
             OSError,
         ) as error:
+            record(
+                job["id"],
+                "Stage error",
+                error=type(error).__name__,
+                exit_code=getattr(error, "returncode", None),
+            )
             if isinstance(
                 error, subprocess.CalledProcessError
             ) and error.returncode in (
@@ -545,9 +631,18 @@ def work() -> None:
         for job in db.execute("SELECT * FROM jobs WHERE status='running'").fetchall():
             status = "queued"
             if (ROOT / "output" / f"{job['id']}.png").is_file():
-                status = "ready"
+                blurred = db.execute(
+                    "SELECT json_extract(metrics,'$.blurred') FROM events WHERE job=? AND event='Venice response' ORDER BY rowid DESC LIMIT 1",
+                    (job["id"],),
+                ).fetchone()
+                status = (
+                    "blurred by Venice"
+                    if blurred and str(blurred[0]).lower() == "true"
+                    else "ready"
+                )
             elif not job["steps"] and not (job["enhance"] and not job["rewritten"]):
                 status = "interrupted"
+            record(job["id"], "Worker recovery", action=status)
             db.execute(
                 "UPDATE jobs SET status=? WHERE id=? AND status='running'",
                 (status, job["id"]),

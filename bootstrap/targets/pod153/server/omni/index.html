@@ -8,16 +8,19 @@
       box-sizing: border-box;
     }
     body {
-      background: #171816;
+      background: #131412;
       color: #f6f3e9;
       font: 16px/1.45 system-ui;
       margin: 0;
       color-scheme: dark;
     }
     main {
-      max-width: 920px;
+      max-width: 1570px;
       margin: auto;
-      padding: clamp(16px, 5vw, 48px);
+      padding: 0 clamp(16px, 3vw, 48px) 64px;
+      display: grid;
+      grid-template-columns: minmax(320px, 365px) minmax(0, 1fr);
+      gap: 26px clamp(24px, 3vw, 48px);
     }
     header,
     footer,
@@ -29,8 +32,12 @@
       flex-wrap: wrap;
     }
     h1 {
-      font: italic 52px Georgia;
+      font: italic 38px Georgia;
+      letter-spacing: -0.055em;
       margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
     }
     small,
     nav,
@@ -41,8 +48,28 @@
         monospace;
     }
     header {
+      grid-column: 1/-1;
       border-bottom: 1px solid #393b34;
-      padding-bottom: 16px;
+      padding: 16px 0;
+    }
+    header a {
+      text-decoration: none;
+      font: 14px system-ui;
+      padding: 10px;
+    }
+    #state {
+      font:
+        12px ui-monospace,
+        monospace;
+      margin-right: auto;
+    }
+    aside {
+      min-width: 0;
+      align-self: start;
+      position: sticky;
+      top: 16px;
+      max-height: calc(100dvh - 32px);
+      overflow: auto;
     }
     form,
     article {
@@ -52,14 +79,48 @@
       overflow: hidden;
     }
     form {
-      margin: 24px 0 32px;
-      padding: 16px;
+      padding: 18px;
+      background: linear-gradient(150deg, #2c3027, #20221e 38%);
+    }
+    form footer {
+      justify-content: flex-start;
+      gap: 8px;
+    }
+    form footer label,
+    #queue {
+      width: 100%;
+    }
+    #ratio,
+    #seed {
+      flex: 1;
+      min-width: 0;
+      width: 0;
+    }
+    #model {
+      width: 100%;
+    }
+    #queue {
+      min-height: 48px;
+      margin-top: 4px;
+    }
+    button:hover:not(:disabled),
+    select:hover {
+      filter: brightness(1.14);
+    }
+    #upload,
+    #clear {
+      font-size: 14px;
+      padding: 8px 12px;
+    }
+    #upload::before {
+      content: "＋ ";
+      color: #dcf99c;
     }
     textarea {
       display: block;
       resize: vertical;
       width: 100%;
-      min-height: 106px;
+      min-height: 120px;
       padding: 0 2px;
       background: none;
       border: 0;
@@ -187,6 +248,18 @@
     #comparison {
       margin-bottom: 14px;
     }
+    form > details {
+      border-top: 1px solid #41443a;
+      margin-top: 10px;
+      padding-top: 10px;
+    }
+    form > details > summary {
+      font: 15px system-ui;
+      padding: 5px 0;
+    }
+    form > details[open] > summary {
+      color: #dcf99c;
+    }
     #cost {
       color: #ffe1aa;
     }
@@ -203,18 +276,214 @@
     }
     nav {
       margin-bottom: 14px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
     }
     #state,
     b {
       color: #dcf99c;
     }
-    #gallery {
+    #gallery,
+    .batch {
+      min-width: 0;
+    }
+    h2 {
+      font: 500 24px/1.25 system-ui;
+      letter-spacing: -0.04em;
+      margin: 0;
+    }
+    nav span {
+      font:
+        13px ui-monospace,
+        monospace;
+      color: #b2b4a9;
+    }
+    .batch {
+      padding: 18px 0 24px;
+      border-top: 1px solid #393b34;
+    }
+    .batch-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .batch-head small {
+      color: #c2c6b9;
+      font-size: 12px;
+    }
+    .batch-head button {
+      padding: 8px 11px;
+      color: #ffb599;
+      font-size: 14px;
+    }
+    .brief summary {
+      font: 500 16px/1.45 system-ui;
+      color: #f6f3e9;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      margin: 8px 0 12px;
+    }
+    .brief:not([open]) summary {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brief summary::marker {
+      color: #85897e;
+      font-size: 12px;
+    }
+    .rewrite {
+      margin: 0 0 12px;
+    }
+    .rewrite p {
+      max-height: 280px;
+      overflow: auto;
+    }
+    .tiles {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
-      gap: 18px;
+      grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+      gap: 12px;
       align-items: start;
+    }
+    #active:not(:empty) {
+      margin-bottom: 32px;
+      border-left: 3px solid #dcf99c;
+      padding-left: 16px;
+    }
+    #active:empty::before {
+      content: "No jobs in progress";
+      display: block;
+      color: #aaac9f;
+      font-size: 14px;
+      margin-bottom: 26px;
+    }
+    #finished:empty::before {
+      content: "Your images will appear here.";
+      color: #aaac9f;
+    }
+    #past {
+      border-top: 1px solid #393b34;
+      padding-top: 20px;
+    }
+    #past > summary {
+      font: 16px system-ui;
+    }
+    .rows {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .rows article > div {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+    }
+    .rows .info {
+      flex: 1 1 170px;
+    }
+    .rows footer {
+      margin: 0;
+    }
+    article[data-status="queued"] {
+      background: transparent;
+    }
+    article[data-status="queued"] b,
+    article[data-status="cancelled"] b {
+      color: #b2b4a9;
+    }
+    article[data-status="running"] b::before,
+    article[data-status="preparing"] b::before {
+      content: "● ";
+      color: #dcf99c;
+    }
+    article strong {
+      font: 600 15px system-ui;
+      display: block;
+      margin-bottom: 4px;
+    }
+    article small {
+      font-size: 12px;
+    }
+    .tiles img {
+      max-height: 55vh;
+      object-fit: contain;
+      background: #0d0e0c;
+    }
+    .tiles a:has(img) {
+      display: block;
+      cursor: zoom-in;
+    }
+    .tiles footer {
+      gap: 8px;
+      justify-content: flex-start;
+    }
+    .tiles footer a {
+      margin-left: auto;
+    }
+    .trace {
+      width: 100%;
+      margin-top: 10px;
+      min-width: 0;
+    }
+    .trace summary {
+      color: #c4cabb;
+      font-size: 12px;
+    }
+    .trace ol {
+      max-height: 270px;
+      overflow: auto;
+      padding: 0;
+      margin: 8px 0 0;
+      list-style: none;
+      overflow-wrap: anywhere;
+    }
+    .trace li {
+      border-top: 1px solid #41443a;
+      padding: 7px 0;
+      font-size: 14px;
+    }
+    .trace time {
+      color: #dcf99c;
+      font: 12px monospace;
+      margin-right: 8px;
+    }
+    article[data-status="blurred by Venice"] b {
+      color: #ffb599;
+    }
+    .lineage:empty {
+      display: none;
+    }
+    @media (max-width: 850px) {
+      main {
+        display: block;
+      }
+      aside {
+        position: static;
+        max-height: none;
+        overflow: visible;
+        margin: 16px 0 24px;
+      }
+      header {
+        gap: 4px;
+      }
+      header a {
+        padding: 8px 5px;
+      }
+      #state {
+        order: 4;
+        width: 100%;
+      }
+      textarea {
+        min-height: 82px;
+      }
+      .rows .info {
+        flex-basis: 140px;
+      }
+      #active:not(:empty) {
+        padding-left: 10px;
+      }
     }
     article {
       min-width: 0;
@@ -271,133 +540,194 @@
   </style>
   <main>
     <header>
-      <h1>Omni</h1>
-      <small>Omni Studio<br />pod153 / 1 megapixel</small>
+      <h1>
+        <svg
+          viewBox="0 0 40 40"
+          width="34"
+          height="34"
+          aria-hidden="true"
+          fill="none"
+          stroke="#dcf99c"
+          stroke-width="2.2"
+        >
+          <ellipse
+            cx="20"
+            cy="20"
+            rx="18"
+            ry="8"
+            transform="rotate(-45 20 20)"
+          />
+          <ellipse
+            cx="20"
+            cy="20"
+            rx="18"
+            ry="8"
+            transform="rotate(45 20 20)"
+          />
+          <circle cx="20" cy="20" r="3" fill="#dcf99c" /></svg
+        >Omni
+      </h1>
+      <span id="state" role="status">Connecting…</span>
+      <a href="#compose">Create</a><a href="#work">Queue</a
+      ><a href="#results">Gallery</a>
     </header>
-    <form autocomplete="off" inert>
-      <div class="source">
-        <div id="reference" hidden>
-          <img alt="Selected reference" />
-          <div>
-            <b>Editing from reference</b>
-            <div class="lineage"></div>
+    <aside id="compose">
+      <form autocomplete="off" inert>
+        <div class="source">
+          <div id="reference" hidden>
+            <img alt="Selected reference" />
+            <div>
+              <b>Editing from reference</b>
+              <div class="lineage"></div>
+            </div>
           </div>
+          <input hidden id="file" type="file" accept="image/*" />
+          <button type="button" id="upload">Upload image</button>
+          <button type="button" id="clear" hidden>New image</button>
         </div>
-        <input hidden id="file" type="file" accept="image/*" />
-        <button type="button" id="upload">Upload image</button>
-        <button type="button" id="clear" hidden>New image</button>
-      </div>
-      <textarea
-        aria-label="Image prompt"
-        required
-        maxlength="8000"
-        placeholder="Describe a scene, its light and any words you want in the image…"
-      ></textarea>
-      <footer>
-        <label
-          ><input type="checkbox" id="enhance" checked />Enhance prompt</label
-        >
-        <select aria-label="Aspect ratio" id="ratio">
-          <option value="auto">Auto ratio</option>
-          <option>1:1</option>
-          <option>4:3</option>
-          <option>3:4</option>
-          <option>3:2</option>
-          <option>2:3</option>
-          <option>16:9</option>
-          <option>9:16</option>
-        </select>
-        <input
-          aria-label="Seed"
-          id="seed"
-          type="number"
-          min="0"
-          max="4294967295"
-          placeholder="Random seed"
-        />
-      </footer>
-      <footer>
-        <select aria-label="Model" id="model">
-          <option value="omni">Omni</option>
-          <option value="noct">Noct Q V4</option>
-          <option value="anime">Noct Q Anime V1</option>
-          <optgroup id="text-only" label="Local · text only">
-            <option value="klein">FLUX.2 Klein 9B</option>
-            <option value="krea">Krea 2 Turbo</option>
-          </optgroup>
-          <optgroup id="hosted" label="Venice · paid"></optgroup>
-        </select>
-        <select aria-label="Sampling steps" id="steps">
-          <option value="8">Turbo · 8 steps</option>
-          <option value="35">Original · 35 steps</option>
-          <option value="4">Draft · 4 steps</option>
-        </select>
-        <button id="queue">Queue image ↗</button>
-      </footer>
-      <div id="local-guide" aria-live="polite">
-        <small
-          >On pod153 &nbsp;
-          <a target="_blank" rel="noreferrer">Model card ↗</a></small
-        >
-        <p></p>
-      </div>
-      <div id="cloud" hidden>
-        <div id="guide">
-          <small
-            ><a
-              href="https://api.venice.ai/api/v1/models?type=image"
-              target="_blank"
-              rel="noreferrer"
-              >Venice model catalog</a
-            >
-            · official descriptions</small
+        <textarea
+          aria-label="Image prompt"
+          required
+          maxlength="8000"
+          placeholder="Describe a scene, its light and any words you want in the image…"
+        ></textarea>
+        <footer>
+          <label
+            ><input type="checkbox" id="enhance" checked />Enhance prompt</label
           >
-          <p id="description" aria-live="polite"></p>
-          <details id="alternatives">
-            <summary>Compare the other Venice models</summary>
-            <div></div>
-          </details>
-        </div>
-        <small id="disclosure"></small>
-      </div>
-      <details id="comparison">
-        <summary>Compare with other models</summary>
-        <div id="choices"></div>
-        <button type="button" id="all-local">Add all local</button>
-        <button type="button" id="reset">Clear extras</button>
-        <small
-          >One seed and one optional rewrite for the whole set. Edits stay on
-          pod153.</small
+          <select aria-label="Aspect ratio" id="ratio">
+            <option value="auto">Auto ratio</option>
+            <option>1:1</option>
+            <option>4:3</option>
+            <option>3:4</option>
+            <option>3:2</option>
+            <option>2:3</option>
+            <option>16:9</option>
+            <option>9:16</option>
+          </select>
+          <input
+            aria-label="Seed"
+            id="seed"
+            type="number"
+            min="0"
+            max="4294967295"
+            placeholder="Random seed"
+          />
+        </footer>
+        <footer>
+          <select aria-label="Model" id="model">
+            <option value="omni">Omni</option>
+            <option value="noct">Noct Q V4</option>
+            <option value="anime">Noct Q Anime V1</option>
+            <optgroup id="text-only" label="Local · text only">
+              <option value="klein">FLUX.2 Klein 9B</option>
+              <option value="krea">Krea 2 Turbo</option>
+            </optgroup>
+            <optgroup id="hosted" label="Venice · paid"></optgroup>
+          </select>
+          <select aria-label="Sampling steps" id="steps">
+            <option value="8">Turbo · 8 steps</option>
+            <option value="35">Original · 35 steps</option>
+            <option value="4">Draft · 4 steps</option>
+          </select>
+        </footer>
+        <details id="model-guide">
+          <summary>About this model</summary>
+          <div id="local-guide" aria-live="polite">
+            <small
+              >On pod153 &nbsp;
+              <a target="_blank" rel="noreferrer">Model card ↗</a></small
+            >
+            <p></p>
+          </div>
+          <div id="cloud" hidden>
+            <div id="guide">
+              <small
+                ><a
+                  href="https://api.venice.ai/api/v1/models?type=image"
+                  target="_blank"
+                  rel="noreferrer"
+                  >Venice model catalog</a
+                >
+                · official descriptions</small
+              >
+              <p id="description" aria-live="polite"></p>
+              <details id="alternatives">
+                <summary>Compare the other Venice models</summary>
+                <div></div>
+              </details>
+            </div>
+            <small id="disclosure"></small>
+          </div>
+        </details>
+        <details id="comparison">
+          <summary>Compare with other models</summary>
+          <div id="choices"></div>
+          <button type="button" id="all-local">Add all local</button>
+          <button type="button" id="reset">Clear extras</button>
+          <small
+            >One seed and one optional rewrite for the whole set. Edits stay on
+            pod153.</small
+          >
+        </details>
+        <small id="cost" aria-live="polite"></small>
+        <button id="queue">Queue image ↗</button>
+        <small id="storage-warning" hidden
+          >Browser storage unavailable. Refreshing may lose your
+          settings.</small
         >
+        <small
+          >Local renders run one at a time. Venice models run in parallel once
+          the prompt is ready. Turn off Enhance prompt to skip the local
+          rewrite.</small
+        >
+      </form>
+      <p id="error" role="alert"></p>
+    </aside>
+    <section id="gallery">
+      <nav id="work">
+        <h2>Queue</h2>
+        <span id="pending"></span>
+      </nav>
+      <div id="active"></div>
+      <nav id="results">
+        <h2>Gallery</h2>
+        <span id="total"></span>
+      </nav>
+      <div id="finished"></div>
+      <details id="past" hidden>
+        <summary></summary>
+        <div></div>
       </details>
-      <small id="cost" aria-live="polite"></small>
-      <small id="storage-warning" hidden
-        >Browser storage unavailable. Refreshing may lose your settings.</small
-      >
-      <small
-        >Local renders run one at a time. Venice models run in parallel once the
-        prompt is ready. Turn off Enhance prompt to skip the local
-        rewrite.</small
-      >
-    </form>
-    <p id="error" role="alert"></p>
-    <nav>Contact sheet <span id="state" role="status">Connecting…</span></nav>
-    <section id="gallery"></section>
-    <template
+    </section>
+    <template id="group"
+      ><section class="batch">
+        <div class="batch-head">
+          <small></small><button hidden>Cancel batch</button>
+        </div>
+        <small class="cancel-error" role="alert" hidden></small>
+        <details class="brief"><summary></summary></details>
+        <div class="rows"></div>
+        <div class="tiles"></div></section
+    ></template>
+    <template id="item"
       ><article>
         <div>
-          <small><b></b> · <span></span></small>
-          <div class="lineage"></div>
-          <details>
-            <summary></summary>
-            <p></p>
-          </details>
+          <div class="info">
+            <strong></strong>
+            <small><b></b> · <span></span></small>
+            <div class="lineage"></div>
+          </div>
           <footer>
             <button class="edit" hidden>Edit image</button
             ><button class="reuse">Reuse prompt</button>
             <button class="cancel" hidden>Cancel</button>
           </footer>
           <small class="cancel-error" role="alert" hidden></small>
+          <details class="trace">
+            <summary>Run details</summary>
+            <ol></ol>
+          </details>
         </div></article
     ></template>
   </main>
@@ -570,6 +900,7 @@
         : sceneHint;
       if (!restoring) {
         input.focus({ preventScroll: true });
+        $("#compose").scrollTop = 0;
         window.scrollTo(0, 0);
         saveForm();
       }
@@ -597,6 +928,7 @@
             seed: seed.value,
             enhance: enhance.checked,
             comparison: $("#comparison").open,
+            guide: $("#model-guide").open,
             alternatives: $("#alternatives").open,
           }),
         );
@@ -627,6 +959,7 @@
         box.checked = saved.extras.includes(box.value);
       updateSet();
       $("#comparison").open = saved.comparison;
+      $("#model-guide").open = saved.guide;
       $("#alternatives").open = saved.alternatives;
     }
 
@@ -692,20 +1025,162 @@
       }
     };
 
-    function show(job) {
+    function cancellation(button, warning, path, jobs) {
+      button.hidden = !jobs.length;
+      if (!jobs.length) warning.hidden = true;
+      button.onclick = async () => {
+        const paid = jobs.some((j) => j.steps === 0);
+        const batch = path?.startsWith("batches/");
+        const question = batch
+          ? `Cancel ${jobs.length} unfinished ${jobs.length === 1 ? "image" : "images"} in this batch? Finished images stay in the gallery.`
+          : "Cancel this image?";
+        if (
+          (batch || paid) &&
+          !confirm(
+            question +
+              (paid
+                ? " Venice may still charge for requests already sent. Their results will be discarded."
+                : ""),
+          )
+        )
+          return;
+        button.disabled = true;
+        try {
+          const response = await fetch(path, { method: "DELETE" });
+          if (!response.ok && response.status !== 409) throw Error();
+          await refresh();
+        } catch {
+          warning.textContent =
+            "Could not confirm cancellation. Check the job status.";
+          warning.hidden = false;
+        } finally {
+          button.disabled = false;
+        }
+      };
+    }
+    const hasImage = (j) =>
+      j.status === "ready" || j.status === "blurred by Venice";
+    function showGroup(jobs) {
+      const first = jobs[0];
+      const key = `batch-${first.comparison ?? first.id}`;
+      let group = document.getElementById(key);
+      if (!group) {
+        group = $("#group").content.firstElementChild.cloneNode(true);
+        group.id = key;
+        group.dataset.first = first.id;
+        group.querySelector(".brief summary").textContent = first.prompt;
+      }
+      const open = jobs.filter((j) => j.cancel);
+      const active = open.length || jobs.some((j) => j.status === "cancelling");
+      const ready = jobs.filter(hasImage).length;
+      const section = active
+        ? $("#active")
+        : ready
+          ? $("#finished")
+          : $("#past div");
+      if (group.parentElement !== section) {
+        const next = [...section.children].find((el) =>
+          active
+            ? Number(el.dataset.first) > first.id
+            : Number(el.dataset.first) < first.id,
+        );
+        section.insertBefore(group, next ?? null);
+      }
+      const meta = jobs.find((j) => j.rewritten) ?? first;
+      const size =
+        meta.parent != null
+          ? "source size"
+          : meta.ratio === "auto" && !meta.enhance
+            ? "1:1"
+            : meta.ratio;
+      group.querySelector(".batch-head small").textContent =
+        first.model === "upload"
+          ? "Reference"
+          : `${first.comparison ? `Batch #${first.id} · ${ready}/${jobs.length} ready` : first.parent ? "Edit" : "Image"} · ${size} · seed ${first.seed}`;
+      cancellation(
+        group.querySelector(".batch-head button"),
+        group.querySelector(":scope > .cancel-error"),
+        `batches/${first.comparison}`,
+        first.comparison ? open : [],
+      );
+      for (const job of jobs) show(job, group);
+    }
+    async function trace(panel, job, running) {
+      const summary = panel.querySelector("summary"),
+        list = panel.querySelector("ol");
+      if (!job.revision) {
+        summary.textContent = "Run details · legacy";
+        list.textContent = "This run predates event logging.";
+        return;
+      }
+      panel.ontoggle = () => {
+        if (panel.open) trace(panel, job, running);
+      };
+      if (!running) {
+        summary.textContent = panel.open
+          ? "Run details · elapsed from submission"
+          : "Run details";
+        if (!panel.open) return;
+      }
+      const revision = String(job.revision);
+      if (panel.dataset.revision === revision) return;
+      panel.dataset.revision = revision;
+      try {
+        const res = await fetch(`jobs/${job.id}/events`);
+        if (!res.ok) throw Error();
+        const events = await res.json();
+        if (panel.dataset.revision !== revision) return;
+        const { event, metrics: m } = events.at(-1);
+        if (running)
+          summary.textContent =
+            event === "Sampling"
+              ? `Step ${m.step}/${m.steps} · ${m.seconds}s · ${m.metal_gb} GB Metal`
+              : event === "Rewriting"
+                ? `${m.tokens} tokens · ${m.tokens_per_s} tok/s`
+                : `Run details · ${event}`;
+        list.replaceChildren(
+          ...events.toReversed().map(({ at, event, metrics }) => {
+            const li = document.createElement("li"),
+              time = document.createElement("time"),
+              info = document.createElement("small");
+            time.dateTime = new Date(at * 1000).toISOString();
+            time.title = time.dateTime;
+            time.textContent = `+${(at - events[0].at).toFixed(2)}s`;
+            info.textContent = Object.entries(metrics)
+              .map(([k, v]) => `${k.replaceAll("_", " ")}: ${v ?? "—"}`)
+              .join(" · ");
+            li.append(
+              time,
+              event === "Decoding"
+                ? "Sampling finished · starting decode"
+                : event,
+              info,
+            );
+            return li;
+          }),
+        );
+      } catch {
+        if (panel.dataset.revision !== revision) return;
+        delete panel.dataset.revision;
+        summary.textContent = "Trace unavailable · retrying";
+      }
+    }
+    function show(job, group) {
       const uploaded = job.model === "upload";
       let card = document.getElementById("job" + job.id);
       if (!card) {
-        card = $("template").content.firstElementChild.cloneNode(true);
+        card = $("#item").content.firstElementChild.cloneNode(true);
         card.id = "job" + job.id;
         lineage(card.querySelector(".lineage"), job.id);
-        card.querySelector("details").hidden = card.querySelector(
-          ".reuse",
-        ).hidden = uploaded;
-        card.querySelector("summary").textContent = "Prompt #" + job.id;
-        card.querySelector("p").textContent = job.prompt;
-        card.querySelector("details").open = true;
-        gallery.prepend(card);
+        card.querySelector(".reuse").hidden = uploaded;
+      }
+      card.dataset.status = job.status;
+      const container = group.querySelector(hasImage(job) ? ".tiles" : ".rows");
+      if (card.parentElement !== container) {
+        const next = [...container.children].find(
+          (el) => Number(el.id.slice(3)) > job.id,
+        );
+        container.insertBefore(card, next ?? null);
       }
       function reuse(text, expand) {
         input.value = text;
@@ -720,45 +1195,24 @@
       }
       card.querySelector(".reuse").onclick = () =>
         reuse(job.prompt, job.enhance);
-      const size =
-        job.parent != null
-          ? "source size"
-          : job.ratio === "auto" && !job.enhance
-            ? "1:1"
-            : job.ratio;
       const cloud = venice[job.model];
-      const cancel = card.querySelector(".cancel");
-      const warning = card.querySelector(".cancel-error");
-      cancel.hidden = !job.cancel;
-      if (!job.cancel) warning.hidden = true;
-      cancel.onclick = async () => {
-        if (
-          job.steps === 0 &&
-          !confirm(
-            "Cancel this image? If the request has already gone out, Venice may still charge and the result will be discarded.",
-          )
-        )
-          return;
-        cancel.disabled = true;
-        try {
-          const response = await fetch(job.cancel, { method: "DELETE" });
-          if (!response.ok && response.status !== 409) throw Error();
-          await refresh();
-        } catch {
-          warning.textContent =
-            "Could not confirm cancellation. Check the job status.";
-          warning.hidden = false;
-        } finally {
-          cancel.disabled = false;
-        }
-      };
-      const label = cloud
-        ? `Venice · ${cloud[0]} · ~${cloud[1]}¢`
-        : `${model.querySelector(`[value="${job.model}"]`)?.textContent ?? job.model} · ${job.steps} steps`;
+      cancellation(
+        card.querySelector(".cancel"),
+        card.querySelector(".cancel-error"),
+        job.cancel,
+        job.cancel ? [job] : [],
+      );
+      card.querySelector("strong").textContent = uploaded
+        ? "Upload"
+        : (cloud?.[0] ??
+          model.querySelector(`[value="${job.model}"]`)?.textContent ??
+          job.model);
       card.querySelector("span").textContent = uploaded
-        ? job.prompt
-        : `${label} · seed ${job.seed} · ${size}${job.comparison ? ` · set ${job.comparison.slice(0, 4)}` : ""}${cloud && ["failed", "interrupted"].includes(job.status) ? " · Check billing before retrying" : ""}`;
-      if (job.rewritten && !card.querySelector(".rewrite")) {
+        ? "reference"
+        : cloud
+          ? `Venice · ~${cloud[1]}¢${["failed", "interrupted"].includes(job.status) ? " · Check billing before retrying" : ""}`
+          : `${job.steps} steps`;
+      if (job.rewritten && !group.querySelector(".rewrite")) {
         const panel = document.createElement("details");
         panel.className = "rewrite";
         panel.innerHTML =
@@ -768,9 +1222,10 @@
         panel.querySelector("p").textContent = job.rewritten;
         panel.querySelector("button").onclick = () =>
           reuse(job.rewritten, false);
-        card.querySelector("footer").before(panel);
+        group.querySelector(".brief").after(panel);
       }
       const running = job.status === "running" || job.status === "preparing";
+      trace(card.querySelector(".trace"), job, running);
       if (job.load_seconds >= 1)
         card.querySelector("span").textContent +=
           ` · ${duration(job.load_seconds)} loading weights`;
@@ -784,9 +1239,9 @@
         (running
           ? " " + duration(Math.max(0, Date.now() / 1000 - job.started))
           : job.seconds != null
-            ? " " + duration(job.seconds)
+            ? ` · ${duration(job.seconds)} ${hasImage(job) ? "render" : "run"}${job.enhance_seconds ? ` + ${duration(job.enhance_seconds)} rewrite` : ""}`
             : "");
-      if (job.status === "ready" && !card.querySelector("img")) {
+      if (hasImage(job) && !card.querySelector("img")) {
         const link = document.createElement("a"),
           img = new Image();
         link.href = job.id + ".png";
@@ -813,7 +1268,6 @@
           : `${job.model}-${job.seed}.png`;
         download.textContent = "Save PNG";
         card.querySelector("footer").append(download);
-        card.querySelector("details").open = false;
       }
     }
     let serial = 0;
@@ -826,13 +1280,24 @@
         if (n !== serial) return;
         parents = new Map(jobs.map((job) => [job.id, job.parent]));
         if (source) lineage($("#reference .lineage"), source);
-        jobs.reverse().forEach(show);
+        const groups = Map.groupBy(jobs.reverse(), (j) => j.comparison ?? j.id);
+        for (const group of groups.values()) showGroup(group);
+        const past = $("#past div").childElementCount;
+        $("#past").hidden = !past;
+        $("#past summary").textContent = `Cancelled or unsuccessful · ${past}`;
+        const count = document.querySelectorAll(
+          "#finished .tiles article",
+        ).length;
+        $("#total").textContent =
+          `${count} ${count === 1 ? "image" : "images"}`;
         const queued = jobs.filter((j) => j.status === "queued").length;
         const running = jobs.filter((j) =>
           ["running", "preparing", "cancelling"].includes(j.status),
         ).length;
         $("#state").textContent =
           `${running ? `${running} running` : "Idle"} · ${queued} queued`;
+        $("#pending").textContent =
+          running + queued ? $("#state").textContent : "";
       } catch {
         if (n === serial) $("#state").textContent = "Offline · retrying";
       }
@@ -861,6 +1326,7 @@
       )
         return;
       queue.disabled = upload.disabled = true;
+      const submittedSource = source;
       $("#error").textContent = "";
       try {
         const res = await fetch("jobs", {
@@ -878,8 +1344,9 @@
           }),
         });
         if (res.status !== 202) throw Error();
-        if (input.value.trim() === prompt) {
+        if (input.value.trim() === prompt && source === submittedSource) {
           input.value = "";
+          if (source != null) selectSource(null, true);
           saveForm();
         }
         await refresh();
