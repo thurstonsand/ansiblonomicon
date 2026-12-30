@@ -24,7 +24,14 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "home" {
         { hostname = local.zone_name, service = "http://caddy:80" },
         { hostname = "www.${local.zone_name}", service = "http://caddy:80" },
       ],
-      [for app in local.tunnel_apps : { hostname = "${app.host}.${local.zone_name}", service = app.service }],
+      [for app in local.tunnel_apps : {
+        hostname = "${app.host}.${local.zone_name}"
+        service  = app.service
+        path     = try(app.path, null)
+        origin_request = try(merge(local.tunnel_origin_request_defaults, {
+          access = { required = true, team_name = local.team_name, aud_tag = [app.aud] }
+        }), null)
+      }],
       [for app in local.internal_tunnel_apps : {
         hostname       = "${app.host}.${local.zone_name}"
         service        = app.service

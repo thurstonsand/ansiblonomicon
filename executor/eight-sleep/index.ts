@@ -1,18 +1,26 @@
-import { bearer, defineApp, defineProvider, oauth2, router, withApprovals } from "apps";
+import { defineApp, defineProvider, header, object, router, secrets, string, withApprovals } from "apps";
 import { mcpHealth, mcpRouter } from "apps/mcp";
 import { always } from "apps/operations/approval";
 
-const HOST = "public-api.8slp.net";
+const HOST = "eight-sleep.thurstons.house";
 const url = `https://${HOST}/mcp`;
 
 const eightSleep = defineProvider({
-  name: "Eight Sleep",
+  name: "Eight Sleep on pod042",
   hosts: [HOST],
   auth: {
-    oauth: oauth2({
-      discover: url,
-      scopes: ["read_sleep", "read_device", "write_device"],
-      request: ({ access_token }) => bearer(access_token),
+    serviceToken: secrets({
+      label: "Cloudflare Access and Eight Sleep bridge tokens",
+      fields: object({
+        cf_access_client_id: string({ minLength: 1 }),
+        cf_access_client_secret: string({ minLength: 1 }),
+        proxy_token: string({ minLength: 1 }),
+      }),
+      request: ({ cf_access_client_id, cf_access_client_secret, proxy_token }) => [
+        header("CF-Access-Client-Id", cf_access_client_id),
+        header("CF-Access-Client-Secret", cf_access_client_secret),
+        header("Authorization", `Bearer ${proxy_token}`),
+      ],
     }),
   },
   health: (check) => mcpHealth(check, { url, headers: check.account.headers() }),

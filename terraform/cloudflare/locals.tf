@@ -35,6 +35,7 @@ locals {
   tunnel_apps = [
     { host = "seerr", service = "http://caddy:80" },
     { host = "anypod", service = "http://caddy:80" },
+    { host = "eight-sleep", service = "http://10.42.0.1:17362", path = "^/mcp$", aud = cloudflare_zero_trust_access_application.eight_sleep.aud },
     { host = "blog", service = "http://caddy:80" },
     { host = "manga", service = "http://caddy:80" },
     { host = "cli-proxy-api", service = "http://caddy:80" },
@@ -75,6 +76,7 @@ locals {
     "overseerr.${local.zone_name}",
     "seerr.${local.zone_name}",
     "anypod.${local.zone_name}",
+    "eight-sleep.${local.zone_name}",
     "cli-proxy-api.${local.zone_name}",
     "aig.${local.zone_name}",
     "doppelclaude-origin.${local.zone_name}",

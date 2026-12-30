@@ -82,6 +82,7 @@ CAPABILITIES = (
     "neovim",
     "pinefall",
     "layout-studio",
+    "eight-sleep",
     "doppelclaude",
     "observability",
     "roam",
