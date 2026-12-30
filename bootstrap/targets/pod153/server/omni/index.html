@@ -237,6 +237,12 @@
       grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
       margin: 10px 0;
     }
+    #choices small {
+      grid-column: 1 / -1;
+      border-top: 1px solid #41443a;
+      padding-top: 9px;
+      color: #dcf99c;
+    }
     #choices label {
       min-height: 44px;
       cursor: pointer;
@@ -616,14 +622,15 @@
         </footer>
         <footer>
           <select aria-label="Model" id="model">
-            <option value="omni">Omni</option>
-            <option value="noct">Noct Q V4</option>
-            <option value="anime">Noct Q Anime V1</option>
+            <optgroup label="Local · generation and edits">
+              <option value="omni">Omni</option>
+              <option value="noct">Noct Q V4</option>
+              <option value="anime">Noct Q Anime V1</option>
+            </optgroup>
             <optgroup id="text-only" label="Local · text only">
               <option value="klein">FLUX.2 Klein 9B</option>
               <option value="krea">Krea 2 Turbo</option>
             </optgroup>
-            <optgroup id="hosted" label="Venice · paid"></optgroup>
           </select>
           <select aria-label="Sampling steps" id="steps">
             <option value="8">Turbo · 8 steps</option>
@@ -671,6 +678,7 @@
           >
         </details>
         <small id="cost" aria-live="polite"></small>
+        <small id="ratio-warning" role="alert" hidden></small>
         <button id="queue">Queue image ↗</button>
         <small id="storage-warning" hidden
           >Browser storage unavailable. Refreshing may lose your
@@ -786,6 +794,13 @@
       const ids = selected();
       const paid = ids.map((id) => venice[id]).filter(Boolean);
       const cents = paid.reduce((sum, item) => sum + item[1], 0);
+      const incompatible = paid.filter((item) => !item[7]);
+      const warning = $("#ratio-warning");
+      warning.hidden = !incompatible.length || ratio.value !== "4:3";
+      warning.textContent = warning.hidden
+        ? ""
+        : `4:3 unavailable for ${incompatible.map((item) => item[0]).join(", ")}. Choose 3:2 or Auto ratio.`;
+      ratio.setCustomValidity(warning.textContent);
       seed.max = paid.length ? 999999999 : 4294967295;
       $("#comparison summary").textContent =
         ids.length === 1
@@ -797,6 +812,7 @@
       queue.textContent = `Queue ${ids.length > 1 ? ids.length + " jobs" : source ? "edit" : "image"}${cents ? ` · ~${cents}¢` : ""} ↗`;
     }
     choices.onchange = updateSet;
+    ratio.onchange = updateSet;
     $("#all-local").onclick = () => {
       for (const box of choices.querySelectorAll("input"))
         if (!venice[box.value]) box.checked = true;
@@ -823,10 +839,11 @@
         for (const entry of $("#alternatives div").children)
           entry.hidden = entry.dataset.model === model.value;
         $("#disclosure").textContent =
-          `Studio requests ${cloud[4] === "pixels" ? "up to 1,280 px per side before upscaling" : cloud[4]} · text only · ${cloud[2].toLocaleString("en-US")} characters max. ${cloud[3] === "anonymized" ? "Venice forwards the prompt to another provider." : "Venice receives the prompt and labels this model private."}`;
+          `${cloud[6]} · ${cloud[4] === "pixels" ? "up to 1,280 px per side before upscaling" : cloud[4] === "ratio" ? "provider resolution" : cloud[4]} · text only · ${Math.min(input.maxLength, cloud[2]).toLocaleString("en-US")} characters max. ${cloud[3] === "anonymized" ? "Venice forwards the prompt to another provider." : "Venice receives the prompt and labels this model private."}`;
       }
       const extras = selected().slice(1);
       choices.replaceChildren();
+      let group;
       for (const option of model.options) {
         if (
           option.selected ||
@@ -834,6 +851,15 @@
           option.parentElement.disabled
         )
           continue;
+        const title = venice[option.value]
+          ? option.parentElement.label
+          : "Local · pod153";
+        if (group !== title) {
+          group = title;
+          const heading = document.createElement("small");
+          heading.textContent = title;
+          choices.append(heading);
+        }
         const box = document.createElement("input"),
           label = document.createElement("label");
         box.type = "checkbox";
@@ -841,7 +867,8 @@
         box.checked = extras.includes(option.value);
         label.append(
           box,
-          option.textContent + (box.value === "omni" ? " · 8 steps" : ""),
+          option.textContent.replace(/^Venice · /, "") +
+            (box.value === "omni" ? " · 8 steps" : ""),
         );
         choices.append(label);
       }
@@ -886,7 +913,8 @@
         lineage($("#reference .lineage"), id);
       }
       upload.textContent = editing ? "Replace image" : "Upload image";
-      $("#hosted").disabled = editing;
+      for (const group of model.querySelectorAll("optgroup[data-venice]"))
+        group.disabled = editing;
       $("#text-only").disabled = editing;
       if (
         editing &&
@@ -1191,6 +1219,7 @@
         seed.value = job.seed;
         enhance.checked = expand;
         if (job.parent == null) ratio.value = job.ratio;
+        updateSet();
         saveForm();
       }
       card.querySelector(".reuse").onclick = () =>
@@ -1365,10 +1394,20 @@
       .then((r) => r.json())
       .then((models) => {
         venice = models;
-        for (const [id, [name, cents, , privacy, , text]] of Object.entries(
-          models,
-        )) {
-          $("#hosted").append(new Option(`Venice · ${name} · ${cents}¢`, id));
+        for (const [
+          id,
+          [name, cents, , privacy, , text, category],
+        ] of Object.entries(models)) {
+          let group = model.querySelector(
+            `optgroup[data-venice="${category}"]`,
+          );
+          if (!group) {
+            group = document.createElement("optgroup");
+            group.dataset.venice = category;
+            group.label = `Venice · ${category}`;
+            model.append(group);
+          }
+          group.append(new Option(`Venice · ${name} · ${cents}¢`, id));
           const entry = document.createElement("section"),
             choice = document.createElement("button"),
             description = document.createElement("p");

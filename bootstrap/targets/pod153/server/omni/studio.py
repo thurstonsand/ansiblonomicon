@@ -37,6 +37,7 @@ SIZES = {
     "16:9": (1376, 768),
     "9:16": (768, 1376),
 }
+NO_FOUR_THIRDS = ("seedream-v4", "qwen-image-3-pro")
 VENICE = {
     "lustify-v8": (
         "Lustify v8",
@@ -45,6 +46,7 @@ VENICE = {
         "private",
         "pixels",
         "Lustify v8 is version 8 of the Lustify community SDXL checkpoint, built for adult-oriented photorealistic images. It accepts prompts of up to 1,500 characters.",
+        "Unrestricted",
     ),
     "chroma": (
         "Chroma",
@@ -53,6 +55,34 @@ VENICE = {
         "private",
         "pixels",
         "Chroma is an open-weight community text-to-image model based on FLUX.1 schnell, trained for photorealistic generation. It accepts prompts of up to 7,500 characters.",
+        "Unrestricted",
+    ),
+    "wai-Illustrious": (
+        "WAI Illustrious",
+        1,
+        1500,
+        "private",
+        "pixels",
+        "Anime (WAI) is WAI-Illustrious, a community anime checkpoint built on Illustrious XL, for anime illustration, including adult content. It accepts prompts of up to 1,500 characters.",
+        "Unrestricted",
+    ),
+    "seedream-v4": (
+        "Seedream V4.5",
+        5,
+        10000,
+        "anonymized",
+        "ratio",
+        "Seedream V4.5 is ByteDance Seed's image model, served unrestricted, with strong composition and detail. It pairs with Seedream V4.5 Edit for natural-language editing.",
+        "Unrestricted",
+    ),
+    "qwen-image-3-pro": (
+        "Qwen Image 3 Pro",
+        5,
+        10000,
+        "anonymized",
+        "1K",
+        "Qwen Image 3 Pro is the Pro tier of Alibaba's Qwen Image 3.0, built for close prompt adherence and strong text rendering at 1K or 2K. It pairs with Qwen Image 3 Pro Edit.",
+        "Frontier",
     ),
     "flux-3-1-image": (
         "FLUX 3.1",
@@ -61,6 +91,7 @@ VENICE = {
         "anonymized",
         "1K",
         "Generates detailed images up to 4K with precise composition, lifelike textures, and improved text rendering.",
+        "Frontier",
     ),
     "gpt-image-2-6-sunburst": (
         "GPT Image 2.6 Sunburst",
@@ -69,6 +100,7 @@ VENICE = {
         "anonymized",
         "1K",
         "GPT Image 2.6 Sunburst is the high-fidelity tier of OpenAI's GPT Image 2.6, made for campaign and product work where detail matters. It renders at up to 4K and pairs with GPT Image 2.6 Sunburst Edit.",
+        "Frontier",
     ),
 }
 
@@ -111,7 +143,9 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
         )
         payload.update(width=width, height=height)
     else:
-        payload.update(aspect_ratio=ratio, resolution=VENICE[model][4])
+        payload.update(aspect_ratio=ratio)
+        if VENICE[model][4] != "ratio":
+            payload.update(resolution=VENICE[model][4])
     repo = HERE.parents[4]
     key = subprocess.check_output(
         [sys.executable, repo / "scripts/fnox-host", "get", "VENICE_API_KEY"],
@@ -220,7 +254,11 @@ class Studio(BaseHTTPRequestHandler):
         if self.path == "/":
             self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/venice":
-            self.send(json.dumps(VENICE).encode(), "application/json")
+            models = {
+                name: (*spec, name not in NO_FOUR_THIRDS)
+                for name, spec in VENICE.items()
+            }
+            self.send(json.dumps(models).encode(), "application/json")
         elif match := re.fullmatch(r"/jobs/([0-9]+)/events", self.path):
             with sqlite3.connect(DATABASE) as db:
                 events = [
@@ -350,6 +388,7 @@ class Studio(BaseHTTPRequestHandler):
                 or not isinstance(enhance, bool)
                 or not isinstance(ratio, str)
                 or (ratio != "auto" and ratio not in SIZES)
+                or (ratio == "4:3" and any(name in NO_FOUR_THIRDS for name in hosted))
                 or (
                     parent is not None
                     and (
@@ -537,6 +576,14 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 prompt = rewrite["prompt"]
                 if ratio == "auto" and job["parent"] is None:
                     ratio = rewrite["ratio"] if rewrite["ratio"] in SIZES else "1:1"
+                    if ratio == "4:3" and any(
+                        row[0] in NO_FOUR_THIRDS
+                        for row in db.execute(
+                            "SELECT model FROM jobs WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
+                            (job["id"], job["comparison"]),
+                        )
+                    ):
+                        ratio = "3:2"
                 db.execute(
                     "UPDATE jobs SET rewritten=?, ratio=?, enhance_seconds=?, status='queued', started=NULL WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
                     (
