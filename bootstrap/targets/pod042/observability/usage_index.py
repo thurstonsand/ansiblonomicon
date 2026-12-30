@@ -69,6 +69,9 @@ QUOTA_LIMIT = 512 * 1024
 DIRECT_USAGE_LIMIT = 1024 * 1024
 DEFAULT_CLIENT_LABELS = {
     "amp": "Amp",
+    "t3_thurston": "T3 · Thurston",
+    "t3_maggie": "T3 · Maggie",
+    "t3_mike": "T3 · Mike",
     "legacy": "Legacy",
     "agents": "Other agents",
     "anypod": "Anypod",
@@ -78,6 +81,9 @@ DEFAULT_CLIENT_LABELS = {
 }
 CLIENT_ORDER = (
     "amp",
+    "t3_thurston",
+    "t3_maggie",
+    "t3_mike",
     "legacy",
     "agents",
     "anypod",
@@ -167,6 +173,24 @@ CREATE TABLE IF NOT EXISTS direct_usage_hour (
   finalized INTEGER NOT NULL, updated_t REAL NOT NULL,
   PRIMARY KEY (hour, service, provider, client)
 );
+CREATE TABLE IF NOT EXISTS t3_usage (
+  host TEXT NOT NULL, owner TEXT NOT NULL, hour INTEGER NOT NULL, day TEXT NOT NULL,
+  provider TEXT NOT NULL, model TEXT NOT NULL, role TEXT NOT NULL,
+  input INTEGER NOT NULL, cache_read INTEGER NOT NULL, cache_creation INTEGER NOT NULL,
+  output INTEGER NOT NULL, reasoning INTEGER NOT NULL, updated_t REAL NOT NULL,
+  PRIMARY KEY (host, owner, hour, provider, model, role)
+);
+CREATE VIEW IF NOT EXISTS tracked_usage AS
+  SELECT t, t AS through_t, day, hour, service, provider, client, model, 'unclassified' AS role,
+    input, cache_read, cache_creation, output, reasoning, 1 AS n, input IS NULL AS unknown,
+    outcome != 'success' AS errors FROM request
+  UNION ALL
+  SELECT hour, hour + 3599, day, hour, service, provider, client, model, 'unclassified',
+    input, cache_read, cache_creation, output, reasoning, 0, 0, 0 FROM direct_usage
+  UNION ALL
+  SELECT hour, hour + 3599, day, hour, 't3', provider,
+    CASE owner WHEN 'william' THEN 'legacy' ELSE 't3_' || owner END, model, role,
+    input, cache_read, cache_creation, output, reasoning, 0, 0, 0 FROM t3_usage;
 """
 META = "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)"
 
@@ -978,9 +1002,60 @@ class Views:
             "window_start": window_start,
         }
 
+    def _add_t3(self, body: dict[str, Json]) -> dict[str, Json]:
+        host = text_value(body.get("host"))
+        owners = {
+            "pod042": ("thurston", "maggie"),
+            "pod153": ("thurston", "william", "mike"),
+        }
+        entries = body.get("rows")
+        if host not in owners or not isinstance(entries, list) or not entries:
+            raise ValueError("expected a nonempty T3 host snapshot")
+        now = time.time()
+        with self.db:
+            self.db.execute("DELETE FROM t3_usage WHERE host = ?", (host,))
+            for row in entries:
+                obj = object_value(row)
+                owner = text_value(obj.get("owner"))
+                provider = text_value(obj.get("provider"))
+                role = text_value(obj.get("role"))
+                model = text_value(obj.get("model"))
+                hour = obj.get("hour")
+                counts = [obj.get(k) for k in (*BUCKETS, "reasoning")]
+                if (
+                    owner not in owners[host]
+                    or provider not in ("claude", "codex", "antigravity")
+                    or role not in ("main", "subagent", "unclassified")
+                    or not isinstance(hour, int)
+                    or hour <= 0
+                    or hour % 3600
+                    or any(
+                        not isinstance(v, int) or isinstance(v, bool) or v < 0
+                        for v in counts
+                    )
+                ):
+                    raise ValueError("invalid T3 usage bucket")
+                self.db.execute(
+                    "INSERT INTO t3_usage VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        host,
+                        owner,
+                        hour,
+                        local_day(hour, self.zone),
+                        provider,
+                        model,
+                        role,
+                        *counts,
+                        now,
+                    ),
+                )
+        return {"ok": True, "rows": len(entries)}
+
     def add_direct_usage(self, value: Json) -> dict[str, Json]:
         body = object_value(value)
         service = text_value(body.get("service"))
+        if service == "t3":
+            return self._add_t3(body)
         provider = text_value(body.get("provider"))
         if provider not in ("claude", "codex"):
             raise ValueError(f"unknown provider {provider!r}")
@@ -1088,6 +1163,8 @@ class Views:
             return "7d", (now - 7 * 86400, now)
         if window_param == "30d":
             return "30d", (now - 30 * 86400, now)
+        if window_param == "90d":
+            return "90d", (now - 90 * 86400, now)
         if ".." in window_param:
             low, high = window_param.split("..", 1)
             start_day = date.fromisoformat(low)
@@ -1186,7 +1263,8 @@ class Views:
         model: str | None = None,
         service: str | None = None,
         provider_windows: dict[str, tuple[float, float]] | None = None,
-        time_bounds: str = "t >= ? AND t < ?",
+        role: str | None = None,
+        time_bounds: str = "through_t >= ? AND t < ?",
     ) -> tuple[str, list[object]]:
         clauses: list[str] = []
         params: list[object] = []
@@ -1215,67 +1293,29 @@ class Views:
         if service:
             clauses.append("service = ?")
             params.append(service)
+        if role:
+            clauses.append("role = ?")
+            params.append(role)
         return " AND ".join(clauses), params
 
     def _query_breakdown(
         self,
         column: str,
-        start: float,
-        end: float,
-        provider: str | None = None,
-        client: str | None = None,
-        model: str | None = None,
-        service: str | None = None,
-        provider_windows: dict[str, tuple[float, float]] | None = None,
+        where: str,
+        params: list[object],
     ) -> list[dict[str, Json]]:
-        where, params = self._filter_where(
-            start,
-            end,
-            provider=provider,
-            client=client,
-            model=model,
-            service=service,
-            provider_windows=provider_windows,
-        )
         agg = self.db.execute(
-            f"SELECT {column}, count(*), count(*) - count(input), sum(outcome != 'success'),"
+            f"SELECT {column}, sum(n), sum(unknown), sum(errors),"
             " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
             " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
-            f" COALESCE(sum(reasoning), 0) FROM request WHERE {where}"
+            f" COALESCE(sum(reasoning), 0) FROM tracked_usage WHERE {where}"
             f" GROUP BY {column}",
             params,
         ).fetchall()
-        d_where, d_params = self._filter_where(
-            start,
-            end,
-            provider=provider,
-            client=client,
-            model=model,
-            service=service,
-            provider_windows=provider_windows,
-            time_bounds="hour + 3600 > ? AND hour < ?",
-        )
-        direct_agg = self.db.execute(
-            f"SELECT {column}, COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
-            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
-            f" COALESCE(sum(reasoning), 0) FROM direct_usage WHERE {d_where}"
-            f" GROUP BY {column}",
-            d_params,
-        ).fetchall()
-        merged: dict[str, list[int]] = {}
-        for key, *counts in agg:
-            merged[str(key)] = [int(cast(int | float, val or 0)) for val in counts]
-        for key, inp, read, write, out, rsn in direct_agg:
-            bucket = merged.setdefault(str(key), [0, 0, 0, 0, 0, 0, 0, 0])
-            bucket[3] += int(inp or 0)
-            bucket[4] += int(read or 0)
-            bucket[5] += int(write or 0)
-            bucket[6] += int(out or 0)
-            bucket[7] += int(rsn or 0)
         items: list[dict[str, Json]] = []
         grand_total = 0
         grand_non_cached = 0
-        for key, counts in merged.items():
+        for key, *counts in agg:
             stats = self._token_stats(tuple(counts))
             stats[column] = cast(Json, key)
             if column == "client":
@@ -1305,104 +1345,36 @@ class Views:
 
     def _query_totals(
         self,
-        start: float,
-        end: float,
-        provider: str | None = None,
-        client: str | None = None,
-        model: str | None = None,
-        service: str | None = None,
-        provider_windows: dict[str, tuple[float, float]] | None = None,
+        where: str,
+        params: list[object],
     ) -> dict[str, Json]:
-        where, params = self._filter_where(
-            start,
-            end,
-            provider=provider,
-            client=client,
-            model=model,
-            service=service,
-            provider_windows=provider_windows,
-        )
         row = self.db.execute(
-            "SELECT count(*), count(*) - count(input), sum(outcome != 'success'),"
+            "SELECT sum(n), sum(unknown), sum(errors),"
             " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
             " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
-            f" COALESCE(sum(reasoning), 0) FROM request WHERE {where}",
+            f" COALESCE(sum(reasoning), 0) FROM tracked_usage WHERE {where}",
             params,
         ).fetchone()
-        d_where, d_params = self._filter_where(
-            start,
-            end,
-            provider=provider,
-            client=client,
-            model=model,
-            service=service,
-            provider_windows=provider_windows,
-            time_bounds="hour + 3600 > ? AND hour < ?",
-        )
-        d_row = self.db.execute(
-            "SELECT COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
-            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
-            f" COALESCE(sum(reasoning), 0) FROM direct_usage WHERE {d_where}",
-            d_params,
-        ).fetchone()
-        counts = [int(cast(int | float, val or 0)) for val in row]
-        for idx, val in enumerate(d_row):
-            counts[3 + idx] += int(cast(int | float, val or 0))
-        return self._token_stats(tuple(counts))
+        return self._token_stats(row)
 
     def _query_timeline(
         self,
-        start: float,
-        end: float,
-        provider: str | None = None,
-        client: str | None = None,
-        model: str | None = None,
-        service: str | None = None,
-        provider_windows: dict[str, tuple[float, float]] | None = None,
+        span: float,
+        where: str,
+        params: list[object],
     ) -> dict[str, Json]:
-        span = max(0.0, end - start)
         use_day = span > 10 * 86400
-        where, params = self._filter_where(
-            start,
-            end,
-            provider=provider,
-            client=client,
-            model=model,
-            service=service,
-            provider_windows=provider_windows,
-        )
         bucket_col = "day" if use_day else "hour"
         raw_rows = self.db.execute(
-            f"SELECT {bucket_col}, client, count(*),"
+            f"SELECT {bucket_col}, client, sum(n),"
             " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
             " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
-            f" COALESCE(sum(reasoning), 0) FROM request WHERE {where}"
+            f" COALESCE(sum(reasoning), 0) FROM tracked_usage WHERE {where}"
             f" GROUP BY {bucket_col}, client ORDER BY {bucket_col}",
             params,
         ).fetchall()
-        d_where, d_params = self._filter_where(
-            start,
-            end,
-            provider=provider,
-            client=client,
-            model=model,
-            service=service,
-            provider_windows=provider_windows,
-            time_bounds="hour + 3600 > ? AND hour < ?",
-        )
-        direct_rows = self.db.execute(
-            f"SELECT {bucket_col}, client, 0,"
-            " COALESCE(sum(input), 0), COALESCE(sum(cache_read), 0),"
-            " COALESCE(sum(cache_creation), 0), COALESCE(sum(output), 0),"
-            f" COALESCE(sum(reasoning), 0) FROM direct_usage WHERE {d_where}"
-            f" GROUP BY {bucket_col}, client ORDER BY {bucket_col}",
-            d_params,
-        ).fetchall()
         buckets: dict[int, dict[str, dict[str, int]]] = {}
-        for raw_bucket, cli, n, inp, read, write, out, reasoning in (
-            *raw_rows,
-            *direct_rows,
-        ):
+        for raw_bucket, cli, n, inp, read, write, out, reasoning in raw_rows:
             ts = (
                 self.midnight(date.fromisoformat(str(raw_bucket)))
                 if use_day
@@ -1410,27 +1382,16 @@ class Views:
             )
             entry = buckets.setdefault(ts, {})
             cli_key = str(cli)
-            prev = entry.get(cli_key)
-            if prev is None:
-                entry[cli_key] = {
-                    "n": int(n),
-                    "input": int(inp),
-                    "cache_read": int(read),
-                    "cache_creation": int(write),
-                    "output": int(out),
-                    "reasoning": int(reasoning),
-                    "total": int(inp + read + write + out),
-                    "non_cached": int(inp + write + out),
-                }
-            else:
-                prev["n"] += int(n)
-                prev["input"] += int(inp)
-                prev["cache_read"] += int(read)
-                prev["cache_creation"] += int(write)
-                prev["output"] += int(out)
-                prev["reasoning"] += int(reasoning)
-                prev["total"] += int(inp + read + write + out)
-                prev["non_cached"] += int(inp + write + out)
+            entry[cli_key] = {
+                "n": int(n),
+                "input": int(inp),
+                "cache_read": int(read),
+                "cache_creation": int(write),
+                "output": int(out),
+                "reasoning": int(reasoning),
+                "total": int(inp + read + write + out),
+                "non_cached": int(inp + write + out),
+            }
         step = 86400 if use_day else 3600
         points: list[dict[str, Json]] = []
         for ts in sorted(buckets):
@@ -1476,6 +1437,7 @@ class Views:
             model=model,
             service=service,
             provider_windows=provider_windows,
+            time_bounds="t >= ? AND t < ?",
         )
         found = self.db.execute(
             "SELECT COALESCE(thread, consumer) AS sid, thread IS NOT NULL AS has_thread,"
@@ -1554,13 +1516,14 @@ class Views:
         client_filter: str | None = None,
         model_filter_val: str | None = None,
         service_filter: str | None = None,
+        role_filter: str | None = None,
     ) -> Json:
         self.db.execute("BEGIN")
         now = time.time()
         window_id, explicit_bounds = self._parse_usage_window(window_param, now)
         providers_out: dict[str, Json] = {}
         provider_windows: dict[str, tuple[float, float]] = {}
-        for prov in ("claude", "codex"):
+        for prov in ("claude", "codex", "antigravity"):
             latest, last_ok = self._latest_quota(prov)
             quota_weekly = (
                 cast(dict[str, Json], last_ok["weekly"])
@@ -1583,23 +1546,17 @@ class Views:
                 p_start, p_end = now - 7 * 86400, now
                 win_source = "fallback"
             provider_windows[prov] = (p_start, p_end)
+            scope = self._filter_where(p_start, p_end, provider=prov)
             providers_out[prov] = {
                 "quota": latest,
                 "last_ok": last_ok,
                 "window": {"start": p_start, "end": p_end, "source": win_source},
-                "totals": self._query_totals(p_start, p_end, provider=prov),
-                "by_client": cast(
-                    Json, self._query_breakdown("client", p_start, p_end, provider=prov)
-                ),
-                "by_model": cast(
-                    Json, self._query_breakdown("model", p_start, p_end, provider=prov)
-                ),
-                "by_service": cast(
-                    Json,
-                    self._query_breakdown("service", p_start, p_end, provider=prov),
-                ),
+                "totals": self._query_totals(*scope),
+                "by_client": cast(Json, self._query_breakdown("client", *scope)),
+                "by_model": cast(Json, self._query_breakdown("model", *scope)),
+                "by_service": cast(Json, self._query_breakdown("service", *scope)),
                 "quota_history": cast(Json, self._quota_history(prov, p_start, p_end)),
-                "timeline": self._query_timeline(p_start, p_end, provider=prov),
+                "timeline": self._query_timeline(p_end - p_start, *scope),
             }
 
         active_provider_windows: dict[str, tuple[float, float]] | None = None
@@ -1636,6 +1593,16 @@ class Views:
             "SELECT max(updated_t) FROM direct_usage_hour"
         ).fetchone()
         cov_count = self.db.execute("SELECT count(*) FROM coverage").fetchone()[0]
+        combined = self._filter_where(
+            c_start,
+            c_end,
+            provider_filter,
+            client_filter,
+            model_filter_val,
+            service_filter,
+            active_provider_windows,
+            role_filter,
+        )
 
         return {
             "now": now,
@@ -1646,6 +1613,7 @@ class Views:
                 "client": client_filter,
                 "model": model_filter_val,
                 "service": service_filter,
+                "role": role_filter,
             },
             "clients": [
                 {"id": cid, "label": self._client_label(cid)} for cid in ordered_ids
@@ -1653,78 +1621,16 @@ class Views:
             "providers": providers_out,
             "combined": {
                 "window": {"start": c_start, "end": c_end},
-                "totals": self._query_totals(
-                    c_start,
-                    c_end,
-                    provider=provider_filter,
-                    client=client_filter,
-                    model=model_filter_val,
-                    service=service_filter,
-                    provider_windows=active_provider_windows,
-                ),
-                "by_client": cast(
-                    Json,
-                    self._query_breakdown(
-                        "client",
-                        c_start,
-                        c_end,
-                        provider=provider_filter,
-                        client=client_filter,
-                        model=model_filter_val,
-                        service=service_filter,
-                        provider_windows=active_provider_windows,
-                    ),
-                ),
-                "by_provider": cast(
-                    Json,
-                    self._query_breakdown(
-                        "provider",
-                        c_start,
-                        c_end,
-                        provider=provider_filter,
-                        client=client_filter,
-                        model=model_filter_val,
-                        service=service_filter,
-                        provider_windows=active_provider_windows,
-                    ),
-                ),
-                "by_service": cast(
-                    Json,
-                    self._query_breakdown(
-                        "service",
-                        c_start,
-                        c_end,
-                        provider=provider_filter,
-                        client=client_filter,
-                        model=model_filter_val,
-                        service=service_filter,
-                        provider_windows=active_provider_windows,
-                    ),
-                ),
-                "by_model": cast(
-                    Json,
-                    self._query_breakdown(
-                        "model",
-                        c_start,
-                        c_end,
-                        provider=provider_filter,
-                        client=client_filter,
-                        model=model_filter_val,
-                        service=service_filter,
-                        provider_windows=active_provider_windows,
-                    ),
-                ),
-                "timeline": self._query_timeline(
-                    c_start,
-                    c_end,
-                    provider=provider_filter,
-                    client=client_filter,
-                    model=model_filter_val,
-                    service=service_filter,
-                    provider_windows=active_provider_windows,
-                ),
+                "totals": self._query_totals(*combined),
+                **{
+                    f"by_{key}": cast(Json, self._query_breakdown(key, *combined))
+                    for key in ("client", "provider", "service", "model", "role")
+                },
+                "timeline": self._query_timeline(c_end - c_start, *combined),
             },
-            "sessions": cast(
+            "sessions": []
+            if role_filter and role_filter != "unclassified"
+            else cast(
                 Json,
                 self._query_sessions(
                     c_start,
@@ -1743,6 +1649,11 @@ class Views:
                 "total_requests": int(last_req[1] or 0),
                 "coverage_gaps": int(cov_count or 0),
                 "direct_usage_updated_t": direct_updated[0] if direct_updated else None,
+                "t3_updated_t": dict(
+                    self.db.execute(
+                        "SELECT host, max(updated_t) FROM t3_usage GROUP BY host"
+                    )
+                ),
             },
         }
 
@@ -1975,6 +1886,7 @@ class Handler(BaseHTTPRequestHandler):
                     client_filter=query.get("client"),
                     model_filter_val=query.get("model"),
                     service_filter=query.get("service"),
+                    role_filter=query.get("role"),
                 )
             )
         elif path == "/api/direct-usage":
