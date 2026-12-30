@@ -1,16 +1,11 @@
 ---
 name: cloudflare-ops
 description: Inspects and manages this project's Cloudflare account. Use for DNS, Zero Trust Access, tunnels, Workers, logs, analytics, or AI Gateway operations.
-mcpServers:
-  cloudflare-api:
-    command: /bin/sh
-    args: ["-c", 'exec "$HOME/.local/bin/mcp-credentials" cloudflare-api']
-    includeTools: [search, execute]
 ---
 
 # Cloudflare ops
 
-Guidance for how to use the Cloudflare MCP for this project.
+Use Executor's `search({namespace: "cloudflare"})` to find Cloudflare tools. If the app needs an account, connect it in Executor.
 
 - For historical `aig` LLM traffic, ask about **AI Gateway logs** for gateway **`llms`**.
 - For worker runtime/debug logs on **`aig`** or **`llms`**, ask about **Workers Observability**.

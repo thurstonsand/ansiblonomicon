@@ -25,6 +25,7 @@ terminal_tools_home = "/home/thurstonsand"
 terminal_tools_develop_dir = "code"
 lazygit_services = ""
 rustup_default_toolchain = "stable-x86_64-unknown-linux-gnu"
+roam_chatgpt_provider = "01a29bd4-6942-73ed-a00a-13c0a86ee4a5"
 
 [tasks."mise:maintain"]
 description = "Update the system mise binary when its daily maintenance is due"

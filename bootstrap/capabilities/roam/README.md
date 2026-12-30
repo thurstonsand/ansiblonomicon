@@ -12,11 +12,13 @@ With no browser signed in to Roam, the server's `radius-login` command starts th
 
 ## Models
 
-The Doppelclaude plugin runs pod042's own `~/.local/bin/claude`. Claude Code runs on pod042 even when the session's tools run on another machine. New sessions start on [`models.yml`](../agent-harness/models.yml)'s Opus in `~/code/ansiblonomicon`. Projects keep only their own folder: Bunker holds their model to the global one.
+New sessions start on [`models.yml`](../agent-harness/models.yml)'s GPT-6.3 Astra through the ChatGPT sign-in, in `~/code/ansiblonomicon`. Bunker keeps each top-level project's default model in sync with the global one and leaves its folder alone.
+
+The Doppelclaude plugin runs pod042's own `~/.local/bin/claude`. Claude Code runs on pod042 even when the session's tools run on another machine.
 
 Claude Code uses the long-lived `CLAUDE_CODE_OAUTH_TOKEN`, as Pi does in the terminal, and not the login in `~/.claude/.credentials.json` that lapses after about 28 days. `thurstonsand.doppelclaude.json` names the `fnox-host` command that reads it. The server reads the token once, so restart it after replacing the token.
 
-OpenCode Zen comes from `models.json`, which reads its key from Pi's `~/.pi/agent/auth.json` at each request. Nothing else in that file reaches Roam: sign in to ChatGPT once under **Models → Add provider**.
+OpenCode Zen comes from `models.json`, which reads its key from Pi's `~/.pi/agent/auth.json` at each request. Nothing else in that file reaches Roam: sign in to ChatGPT once under **Models → Add provider**. Roam assigns that provider an ID when you add it. If you delete and recreate it, update `roam_chatgpt_provider` in [pod042's target](../../targets/pod042/mise.toml) with the new ID.
 
 ## MCP servers
 
@@ -24,7 +26,7 @@ Executor is an MCP server in the Ansiblonomicon project, made once in Roam. Ever
 
 Roam also runs the servers in `.pi/mcp.json` of a session's working folder, though not of the folders above it. `pi.json` turns that on, so any repo opened in Roam can start the programs its file names. Those servers have their own sign-in, under **mcp.json** in the Settings of a session in that folder. In the Ansiblonomicon project, the project's Executor replaces the file's.
 
-`mcp.json` in Roam's config folder adds Cloudflare to every session. Roam doesn't load the Pi extension that adds it in the terminal, and its config takes no headers, so Cloudflare uses a sign-in instead of the API token: **Settings → Global → cloudflare-api**.
+Cloudflare runs through the project's Executor connection. Link the Cloudflare account in Executor. Roam has no global MCP servers configured by this repo.
 
 ## Plugins
 
@@ -61,7 +63,7 @@ Commands on eve run in Git Bash. [`pi-env-agent.ps1`](../../targets/eve/roam/pi-
 
 ## How a reconcile runs
 
-`mise pod042 roam` runs after agent-harness, whose files the plugins need. `roam.py prepare` installs whichever of the stable and nightly channels has the newer build, installs the latest plugin packages, and writes `pi.json`, `mcp.json`, `models.json` and `thurstonsand.doppelclaude.json`. mise then starts the units, and `roam.py apply` restarts the server if its unit, its build, or a plugin changed. It fails unless every plugin loads and every setting applies.
+`mise pod042 roam` runs after agent-harness, whose files the plugins need. `roam.py prepare` installs whichever of the stable and nightly channels has the newer build, installs the latest plugin packages, and writes `pi.json`, `models.json` and `thurstonsand.doppelclaude.json`. mise then starts the units, and `roam.py apply` restarts the server if its unit, its build, or a plugin changed. It fails unless every plugin loads and every setting applies.
 
 Roam's installer remembers the last channel it was given, so `install.py` always names one. Nightlies are published by hand and can fall behind a release, so it takes whichever channel is newer. Builds never go backwards.
 
