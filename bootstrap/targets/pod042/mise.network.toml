@@ -90,12 +90,6 @@ group = "root"
 mode = "0755"
 notify = ["resolver-online"]
 
-[bootstrap.files."/etc/ansiblonomicon/network/u7-broadcast-watch.py"]
-source = "network/u7-broadcast-watch.py"
-owner = "root"
-group = "root"
-mode = "0755"
-
 [bootstrap.files."/etc/systemd/system/probe.service"]
 source = "network/probe.service"
 owner = "root"
@@ -109,20 +103,6 @@ owner = "root"
 group = "root"
 mode = "0644"
 notify = ["resolver-online"]
-
-[bootstrap.files."/etc/systemd/system/u7-broadcast-watch.service"]
-source = "network/u7-broadcast-watch.service"
-owner = "root"
-group = "root"
-mode = "0644"
-notify = ["u7-broadcast-watch.timer"]
-
-[bootstrap.files."/etc/systemd/system/u7-broadcast-watch.timer"]
-source = "network/u7-broadcast-watch.timer"
-owner = "root"
-group = "root"
-mode = "0644"
-notify = ["u7-broadcast-watch.timer"]
 
 [bootstrap.files."/usr/local/bin/net-probe"]
 source = "network/net-probe"
@@ -179,11 +159,6 @@ on_change = "restart"
 [bootstrap.services.tailscaled]
 state = "running"
 enabled = true
-
-[bootstrap.services."u7-broadcast-watch.timer"]
-state = "running"
-enabled = true
-on_change = "restart"
 
 [bootstrap.hooks.final]
 run = [
