@@ -65,6 +65,13 @@ PALETTE.update(
 )
 
 
+def tinted(surface, color):
+    """Keep the bake's color and roughness, but name the surface for pack.mjs."""
+    name = f"{surface}:{color}"
+    PALETTE[name] = PALETTE[color]
+    return name
+
+
 def oval(x, z, y, w, d, h, mat):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=9, radius=1)
@@ -691,13 +698,14 @@ def green_shelves():
                 "mesh",
             )
         )
+    enamel = tinted("shelving", "fern")
     for x in (518.5, 541.5):
         for z in (338, 350.5):
-            o.append(box("leg", x, z, 0.63, 0.63, 1, 31, "fern"))
+            o.append(box("leg", x, z, 0.63, 0.63, 1, 31, enamel))
     for y in (4.5, 17.8, 30.6):
         o += [
-            box("tray", 530, 344.25, 23.5, 13, y - 0.56, y, "fern"),
-            box("edge", 530, 350.86, 23.5, 0.35, y - 0.62, y + 0.26, "fern"),
+            box("tray", 530, 344.25, 23.5, 13, y - 0.56, y, enamel),
+            box("edge", 530, 350.86, 23.5, 0.35, y - 0.62, y + 0.26, enamel),
         ]
         for i in range(31):
             o.append(
@@ -722,7 +730,8 @@ def green_shelves():
                 "blossom" if i % 2 else "cream",
             )
         )
-    for i, m in enumerate(("mulberry", "rose", "sun", "mint")):
+    for i, color in enumerate(("mulberry", "rose", "sun", "mint")):
+        m = tinted("ceramic", color)
         x = 521.8 + i * 4.8
         o += [
             lathe(
@@ -1020,6 +1029,9 @@ def bed():
                 seed=i,
             )
         )
+    for piece in o:
+        for slot in piece.material_slots:
+            slot.material = kit.material(tinted("bedding", slot.material.name))
     return o
 
 
@@ -1092,7 +1104,7 @@ def aeron():
             [tuple(a + b for a, b in zip(p, back)) for p in row]
             for row in reversed(face)
         ]
-        o.append(skin("pellicle", face + reverse, "mesh"))
+        o.append(skin("pellicle", face + reverse, tinted("pellicle", "mesh")))
     o += [
         tube(
             "spine",
@@ -1183,7 +1195,7 @@ def desk():
             411,
             410,
             [(1.47, 28), (1.54, 31.6), (1.34, 31.6), (1.25, 28.4)],
-            "white",
+            tinted("ceramic", "white"),
         ),
         *pens(411, 410, 31.5, 12),
         box("notebook", 441, 401, 6, 9, 28.2, 28.8, "orchid"),

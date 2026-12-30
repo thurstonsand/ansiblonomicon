@@ -158,24 +158,12 @@ async function pieces(id, version, meta) {
       const mover = [o.parent, o].map((p) => /^move(glass)?_(.+?)(_\d+)?$/.exec(p.name)).find(Boolean);
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = mover ? [o.material.name.split(", ")[0]] : o.material.name.split(", "), glass = GLASS[like]; // what moves leaves the wall it stood in
       const name = wall ? o.material.name : like;
-      const material = coatings[id]?.[name] ?? coatings[id]?.[like] ?? finishes[like];
+      const [surface] = like.split(":"); // e.g. ceramic:rose and bedding:rose share a bake color, not a finish
+      const material = coatings[id]?.[name] ?? coatings[id]?.[surface] ?? finishes[surface];
       const coating = !glass && material && (!wall ? material : material[0] >= 31 ? [material[0] + 0.1 * (HUNG.indexOf(wall) + 1), material[1], material[2]] : undefined);
       if (coating || (id === "breakfast_nook" && like === "chrome")) meta.satin = true;
       const gloss = glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : LOOK[like] ?? +(like === "lantern")] : coating ?? finishOf(name);
       for (const [name, v] of [["tint", [r, g, b]], ["gloss", gloss]]) geometry.setAttribute(name, new THREE.BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => v[i % 3]), 3));
-      if (id === "yanie_office" && !wall) {
-        const { position, gloss } = geometry.attributes;
-        const { pellicle, shelving, ceramic, bedding } = coatings[id];
-        // The cups share colors with the quilt and figures; the monitor post shares the Aeron's mesh.
-        for (let i = 0; i < n; i++) {
-          const x = position.getX(i) * 12, y = position.getY(i) * 12, z = position.getZ(i) * 12;
-          if (like === "mesh" && x < 450 && z < 390) gloss.setXYZ(i, ...pellicle);
-          else if (like === "fern" && x > 518) gloss.setXYZ(i, ...shelving);
-          else if (x > 520 && z > 345 && z < 349 && y > 17.8 && y < 20 && ["mulberry", "rose", "sun", "mint"].includes(like)) gloss.setXYZ(i, ...ceramic);
-          else if (like === "white" && x > 409 && x < 413 && z > 408 && z < 412 && y >= 27.9) gloss.setXYZ(i, ...ceramic);
-          else if (x > 437 && z > 424 && y < 15 && ["orchid", "blossom", "lagoon", "linen", "denim", "rose", "mulberry", "mustard", "fabric"].includes(like)) gloss.setXYZ(i, ...bedding);
-        }
-      }
       if (id === "guest_bath" && like === "porcelain") {
         // The counter and splash share porcelain with the basin, whose lip rises into the slab.
         const { position, gloss } = geometry.attributes, indices = geometry.index.array;
