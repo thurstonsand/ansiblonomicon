@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>House Atlas 3D · prototype</title>
+<style>
+@font-face { font-family:Hanken; src:url(hanken.woff2) format("woff2"); font-weight:100 900; font-display:swap; }
+:root { --bg:#ecf1f4; --surface:#d4d9db; --selected:#aeb9be; --fg:#252727; --muted:#696c6d; --border:#a6aaac; --accent:#275b7a; --light:#8c5a00; --error:#a52b0c; --heat:#c9482a; --cool:#2f7fb5; color-scheme:light; }
+:root[data-theme=dark] { --bg:#101315; --surface:#26292b; --selected:#343d41; --fg:#cacccc; --muted:#8b8d8e; --border:#515455; --accent:#9cc4dd; --light:#e5a72a; --error:#de6145; --heat:#ef7350; --cool:#6db4e6; color-scheme:dark; }
+* { box-sizing:border-box; }
+/* Glass: a heavy blur turns whatever is behind into even color, then the light or dark wash keeps words readable over all of it. */
+:root { --wash:rgb(238 243 246/.5); --lens:blur(30px) saturate(2.3) brightness(1.15); --well:rgb(255 255 255/.34); --lift:rgb(255 255 255/.6); --shine:rgb(255 255 255/.9); --rim:inset 0 1px 0 rgb(255 255 255/.8),inset 0 0 0 1px rgb(255 255 255/.38),0 1px 2px rgb(30 45 55/.12),0 10px 30px rgb(30 45 55/.14); --gap:20px; --l:max(var(--gap),env(safe-area-inset-left)); --r:max(var(--gap),env(safe-area-inset-right)); --t:max(var(--gap),env(safe-area-inset-top)); --b:max(var(--gap),env(safe-area-inset-bottom)); }
+:root[data-theme=dark] { --wash:rgb(15 19 21/.3); --lens:blur(30px) saturate(2.4) brightness(1.05); --well:rgb(225 240 250/.06); --lift:rgb(225 240 250/.15); --shine:rgb(235 246 252/.5); --rim:inset 0 1px 0 rgb(220 240 250/.24),inset 0 0 0 1px rgb(200 225 240/.1),0 10px 34px rgb(0 0 0/.34); }
+#panel,#preview,#porch,#nav,#tools button,#news button,.room,.device,.storey { background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); } .room,.device,.storey,#news button { --lens:blur(14px) saturate(1.8) brightness(1.1); } [data-theme=dark] :is(.room,.device,.storey,#news button) { --lens:blur(14px) saturate(1.9) brightness(.7); }
+#panel,#nav,#preview { --muted:color-mix(in srgb,var(--fg) 92%,transparent); }
+html { background:var(--sky-low); }
+html,body { height:100%; margin:0; overflow:hidden; color:var(--fg); font:14px/1.3 Hanken,system-ui,Roboto,sans-serif; overscroll-behavior:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; display:block; }
+#stage { position:fixed; inset:0; background:linear-gradient(var(--sky-high),var(--sky-low)); }
+.veil { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+#scene { width:100%; height:100%; display:block; touch-action:none; }
+#tags { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.tag { position:absolute; left:0; top:0; opacity:0; visibility:hidden; transition:opacity .18s; white-space:nowrap; }
+.tag.show { opacity:1; visibility:visible; pointer-events:auto; }
+.room { display:flex; align-items:center; gap:2px; min-height:36px; padding-left:11px; border-radius:18px; font-size:13px; }
+.room.bare { padding-right:11px; min-height:26px; color:var(--muted); font-size:12px; } .credit a { color:inherit; }
+body:not(.awake) .room { padding-left:0; } body:not(.awake) .room span { display:none; }
+.room i { display:grid; place-items:center; width:36px; height:36px; color:var(--muted); }
+.room.on i { color:var(--light); }
+.device { display:flex; align-items:center; justify-content:center; gap:7px; min-width:36px; height:36px; padding:0 8px; border-radius:18px; font-size:13px; font-variant-numeric:tabular-nums; }
+.device.loud { padding:0 13px 0 10px; } .device.alert { color:var(--bg); background:var(--error); }
+.storey { padding:9px 15px; border-radius:20px; font-weight:600; } .storey small { margin-left:8px; font-size:13px; font-weight:400; color:var(--muted); }
+#top { isolation:isolate; position:absolute; left:var(--l); top:max(16px,env(safe-area-inset-top)); pointer-events:none; } #top h1,#top p { text-shadow:0 0 14px var(--bg),0 0 6px var(--bg),0 0 2px var(--bg); }
+#top h1 { margin:0; font-size:62px; line-height:1; font-weight:200; letter-spacing:-.035em; font-variant-numeric:tabular-nums; } #top h1 small { margin-left:7px; font-size:17px; font-weight:400; letter-spacing:0; } #top #date { margin:0 0 2px; font-size:15px; } #top p { margin:6px 0 0; } #top p span + span::before { content:" · "; }
+#top::before { content:""; position:absolute; inset:-60px -90px -50px -90px; z-index:-1; background:color-mix(in srgb,var(--bg) 62%,transparent); backdrop-filter:var(--lens); mask:radial-gradient(closest-side,#000 58%,transparent); }
+#news { position:absolute; top:100%; left:0; width:max-content; display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin-top:12px; } #news button { pointer-events:auto; display:flex; align-items:center; gap:8px; min-height:36px; padding:0 13px 0 10px; border-radius:18px; }
+#news .alert { background:var(--error); color:var(--bg); }
+#preview { position:absolute; right:20px; top:70px; width:304px; padding:14px 16px; border-radius:26px; display:none; z-index:2; } #preview.open { display:block; }
+#preview h2 { display:flex; justify-content:space-between; align-items:center; margin:0 0 4px; font-size:15px; font-weight:600; } #sky { position:relative; height:88px; margin:4px 0; } #arc { position:absolute; inset:0; width:100%; height:100%; } #arc .land { stroke:var(--border); } #arc .night { stroke:var(--muted); stroke-width:1.4; stroke-dasharray:.1 4.5; } #arc .sunlit { stroke:var(--light); stroke-width:2; } #arc circle { fill:var(--bg); stroke-dasharray:none!important; stroke-width:2!important; } #sky input { position:absolute; inset:0; height:100%; opacity:0; cursor:ew-resize; } #sky:has(:focus-visible) { outline:2px solid var(--accent); border-radius:12px; }
+#preview h3 { margin:14px 0 8px; font-size:13px; font-weight:500; } .chips { display:flex; flex-wrap:wrap; gap:6px; }
+.chips button,#live { min-height:36px; padding:0 12px; border-radius:18px; background:var(--selected); font-size:13px; font-weight:400; } #preview [aria-pressed=true] { background:var(--accent); color:var(--bg); }
+#nav { position:absolute; right:var(--r); top:0; bottom:0; height:fit-content; margin:auto 0; display:flex; flex-direction:column; padding:5px; border-radius:26px; transition:opacity .2s; }
+#nav button { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; width:62px; height:52px; border-radius:21px; color:var(--muted); font-size:11px; transition:color .3s; } #nav svg { width:22px; height:22px; stroke-width:1.6; } #nav svg :not(.here) { opacity:.42; }
+#nav button::before { content:""; position:absolute; inset:0; border-radius:inherit; background:radial-gradient(70% 62% at 50% 96%,color-mix(in srgb,var(--accent) 62%,transparent),transparent),var(--lift); opacity:0; transition:opacity .4s; } #nav button > * { position:relative; } #nav button::after { content:""; position:absolute; bottom:3px; width:16px; height:2.5px; border-radius:2px; background:var(--accent); box-shadow:0 0 8px 1px var(--accent); opacity:0; transition:opacity .4s; }
+#nav [aria-current=true] { color:var(--fg); font-weight:600; } #nav [aria-current=true]::before,#nav [aria-current=true]::after { opacity:1; }
+#tools { position:absolute; right:var(--r); top:max(16px,env(safe-area-inset-top)); display:flex; gap:8px; }
+#tools button { width:44px; height:44px; display:grid; place-items:center; border-radius:22px; }
+#panel { --dock:side; position:absolute; right:var(--r); top:calc(var(--t) + 56px); width:320px; max-height:calc(100% - var(--t) - var(--b) - 56px); overflow:auto; scrollbar-width:none; padding:6px 12px 12px; border-radius:26px; visibility:hidden; opacity:0; translate:0 18px; transition:opacity .22s,translate .42s cubic-bezier(.2,.8,.2,1),visibility .22s; }
+#panel.open { visibility:visible; opacity:1; translate:none; }
+#panel header { position:relative; z-index:1; display:flex; align-items:center; margin-left:-8px; } #back { width:44px; height:48px; display:grid; place-items:center; }
+#panel h2 { flex:1; margin:0; font-size:17px; font-weight:600; } #style { min-height:36px; padding:0 4px; border:0; border-radius:10px; background:none; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; } #style option { background:var(--surface); color:var(--fg); } .empty { color:var(--muted); } .credit { margin:10px 6px 0; color:var(--muted); font-size:12px; } .credit a { color:inherit; }
+[hidden] { display:none !important; }
+/* What the doorbell sees. The picture is square with the porch in its lower half, so the small card shows only that. */
+#porch { position:absolute; left:var(--l); bottom:var(--b); width:300px; padding:0 10px 10px; border-radius:26px; z-index:1; }
+#porch header { display:flex; align-items:center; gap:8px; padding-left:6px; } #porch h2 { margin:0; font-size:15px; font-weight:600; white-space:nowrap; } #porch time { flex:1; font-size:13px; white-space:nowrap; } #porch header button { width:44px; height:44px; margin-right:-8px; display:grid; place-items:center; }
+#porch .view { position:relative; display:block; width:100%; aspect-ratio:4/3; border-radius:17px; overflow:hidden; background:rgb(0 0 0/.35); } #porch.large { width:min(560px,100% - 2*var(--l),100vh - var(--t) - var(--b) - 60px); } #porch.large .view { aspect-ratio:1; }
+#porch :is(img,video) { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 100%; } #porch img:not([src]) { display:none; } #porch video { opacity:0; transition:opacity .4s; } #porch.playing video { opacity:1; }
+#porch i { position:absolute; left:10px; top:10px; padding:3px 9px 3px 8px; border-radius:11px; background:rgb(0 0 0/.5); color:#fff; font-size:12px; font-style:normal; opacity:0; transition:opacity .4s; } #porch.playing i { opacity:1; } #porch i::before { content:""; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:#ff5a45; }
+#porch .go { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:44px; margin-top:8px; border-radius:17px; background:var(--lift); }
+/* Only a slow start gets to see this. */
+#wait { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:14px; font-size:15px; opacity:0; animation:wait .3s .7s forwards; } @keyframes wait { to { opacity:1; } }
+#wait span { width:180px; height:3px; border-radius:2px; overflow:hidden; background:color-mix(in srgb,var(--fg) 22%,transparent); } #wait i { display:block; height:100%; background:var(--fg); scale:0 1; transform-origin:0; transition:scale .15s; } #wait button { min-height:44px; padding:0 20px; border-radius:22px; background:color-mix(in srgb,var(--fg) 16%,transparent); font-weight:600; } #wait.failed span { display:none; } #wait:not(.failed) button { display:none; }
+body:has(#wait) :is(#scene,#nav,#tools,#bar,#chooser,#top) { visibility:hidden; }
+#bench { position:fixed; inset:auto 16px 16px; margin:0; padding:16px; border-radius:16px; background:rgba(20,24,27,.9); color:#e8e8e8; font:16px/1.6 Hanken,system-ui; white-space:pre-wrap; z-index:50; }
+#bench div { margin-top:6px; font-size:14px; color:#cee3ec; }
+#bench button { min-height:44px; padding:0 12px; border-radius:22px; background:#cee3ec; color:#14181b; font-weight:600; }
+.focused #nav,.focused #news,#stage:has(#preview.open) #nav,body:has(#bench) #nav { opacity:0; visibility:hidden; }
+#toast { position:absolute; left:var(--l); bottom:var(--b); padding:8px 14px; border-radius:18px; background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); opacity:0; transition:opacity .2s; } #toast.show { opacity:1; }
+/* Where controls stand follows the shape of the space, not the device. An iPhone Duo is short closed and wide open, so its
+   floors stay in a rail at the side; only a tall page, such as a slab phone or an upright open Duo, puts them along the bottom. */
+@media (max-aspect-ratio:1/1) {
+  :root { --gap:10px; }
+  #panel { --dock:sheet; left:var(--l); right:var(--r); top:auto; bottom:var(--b); width:auto; max-width:440px; max-height:50%; margin:0 auto; }
+  #nav { left:0; right:0; top:auto; bottom:max(14px,env(safe-area-inset-bottom)); width:fit-content; margin:0 auto; flex-direction:row; }
+  #top { left:max(18px,env(safe-area-inset-left)); } #top h1 { font-size:52px; } #news { flex-direction:row; flex-wrap:wrap; max-width:calc(100vw - 100px); } #preview { left:10px; right:10px; width:auto; }
+  #porch { bottom:calc(var(--b) + 84px); } .focused #porch { top:calc(var(--t) + 120px); bottom:auto; width:220px; } .focused #porch.large { width:calc(100% - 2*var(--l)); }
+  .room { font-size:12px; } .credit a { color:inherit; } #toast { left:18px; bottom:92px; } .focused #toast { display:none; }
+}
+@media (max-height:640px) {
+  :root { --gap:10px; --dial:240px; }
+  #top { top:max(10px,env(safe-area-inset-top)); left:max(16px,env(safe-area-inset-left)); } #top h1 { font-size:36px; } #top h1 small { font-size:14px; } #top #date { font-size:13px; } #top p { margin-top:2px; font-size:13px; }
+  #porch { width:230px; }
+  #tools { top:var(--t); } #nav button { width:58px; height:48px; } #panel { padding:2px 10px 10px; } #back { height:44px; }
+}
+@media (max-height:640px) and (max-aspect-ratio:1/1) {
+  #nav { left:auto; right:var(--r); bottom:var(--b); margin:0; flex-direction:column; } #panel { max-height:58%; } #toast { bottom:var(--b); }
+}
+@media (max-height:640px) and (min-aspect-ratio:1/1) {
+  #nav { top:auto; bottom:var(--b); margin:0; } #panel { top:var(--t); width:min(320px,48vw); max-height:calc(100% - var(--t) - var(--b)); } .focused #tools { right:calc(var(--r) + min(320px,48vw) + 8px); }
+}
+/* Half folded like a book or a laptop: the panel keeps to its own side of the fold. */
+@media (horizontal-viewport-segments:2) and (min-aspect-ratio:1/1) { #panel { left:calc(env(viewport-segment-left 1 0) + 12px); width:auto; } .focused #tools { right:calc(100% - env(viewport-segment-right 0 0) + 12px); } }
+@media (vertical-viewport-segments:2) { #panel { --dock:sheet; left:0; right:0; top:calc(env(viewport-segment-top 0 1) + 10px); bottom:var(--b); width:min(440px,100% - 20px); max-height:none; height:fit-content; margin:0 auto; } }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+</style>
+<!-- styles -->
+<div id="stage">
+  <canvas id="scene" aria-label="3D model of the house"></canvas>
+  <div id="wait" role="status"><b>Getting the house ready</b><span><i></i></span><button onclick="location.reload()">Try again</button></div>
+  <div id="tags"></div>
+  <div id="top"><p id="date"></p><h1 id="clock"></h1><p><span id="weather"></span><span id="status"></span></p><div id="news"></div></div>
+  <div id="tools">
+    <button id="recenter" aria-label="Recenter"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    <button id="tune" hidden aria-label="Preview time, weather and events"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></svg></button>
+  </div>
+  <nav id="nav"><button data-view="all"><svg viewBox="0 0 24 24"><path class=here d="M12 3.5l8 4-8 4-8-4z"/><path class=here d="M4 12l8 4 8-4"/><path class=here d="M4 16.5l8 4 8-4"/></svg><span>All</span></button><button data-view="second"><svg viewBox="0 0 24 24"><path class=here d="M12 3.5l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/></svg><span>Second</span></button><button data-view="main"><svg viewBox="0 0 24 24"><path d="M12 3.5l8 4-8 4-8-4z"/><path class=here d="M4 12l8 4 8-4"/><path d="M4 16.5l8 4 8-4"/></svg><span>Main</span></button><button data-view="basement"><svg viewBox="0 0 24 24"><path d="M12 3.5l8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path class=here d="M4 16.5l8 4 8-4"/></svg><span>Basement</span></button><button data-view="yard"><svg viewBox="0 0 24 24"><path class="here" d="M12 21v-8M12 17l3.5-2.5M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 9 17h6a4 4 0 0 0 1.6-7A5 5 0 0 0 12 3z"/></svg><span>Yard</span></button></nav>
+  <aside id="panel"></aside>
+  <aside id="porch" hidden aria-live="polite"></aside>
+  <aside id="preview"><h2>Time and weather<button id="live">Live</button></h2><div id="sky"><svg id="arc" viewBox="0 0 272 88" aria-hidden="true"></svg><input id="hour" type="range" min="0" max="23.95" step="0.05" aria-label="Hour of day"></div><div id="skies" class="chips"></div><h3>Pretend this is happening</h3><div id="sims" class="chips"></div></aside>
+  <div id="toast" role="status"></div>
+</div>
+<script>
+// the page looks through what sw.js keeps by itself: a worker that has gone to sleep takes a second to answer, and on the first visit it is not there yet
+if (self.caches) { const get = fetch, files = caches.open("files"); self.fetch = async (what, how) => { const { href } = new URL(what, location); if (!/\/[0-9a-f]{12}\.\w+$/.test(href)) return get(what, how); const kept = await (await files).match(href); if (kept) return kept; const answer = await get(what, how); if (answer.ok) { const copy = answer.clone(); files.then((f) => f.put(href, copy)).catch(() => {}); } return answer; }; }
+</script>
+<script>
+// a start that fails or stalls says so, here and to the server
+{ const tell = (what) => navigator.sendBeacon("metrics", JSON.stringify({ session: "start", build: document.querySelector('link[rel=modulepreload]')?.href.split("/").pop().slice(0, 12), device: { screen: [innerWidth, innerHeight, devicePixelRatio] }, sent: Date.now(), at: Math.round(performance.now()), log: [{ t: Math.round(performance.now()), kind: "error", what }] })), wait = () => document.querySelector("#wait");
+  const fail = (what) => { if (!wait() || wait().classList.contains("failed")) return; wait().classList.add("failed"); wait().querySelector("b").textContent = "The house did not load"; tell(`did not start: ${what}`); };
+  addEventListener("error", (e) => fail(e.message)); addEventListener("unhandledrejection", (e) => { if (e.reason?.name !== "AbortError") fail(String(e.reason)); });
+  setTimeout(() => { if (wait()) { wait().querySelector("button").style.display = "block"; tell("no picture after 15 s"); } }, 15000); }
+</script>
+<script type="module" src="app.bundle.js"></script>
+<script>navigator.serviceWorker?.register("sw.js"); navigator.serviceWorker?.addEventListener("message", () => location.reload());</script>
+</html>

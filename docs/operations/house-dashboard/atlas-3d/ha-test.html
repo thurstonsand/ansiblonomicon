@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>House Atlas · local HA harness</title>
+<style>html,body { height:100%; margin:0; }</style>
+<house-atlas-3d></house-atlas-3d>
+<script type="module">
+  import "./local/atlas/house-atlas-3d.js";
+  const card = window.testCard = document.querySelector("house-atlas-3d");
+  const calls = window.calls = [], requests = window.requests = [];
+  const dashboard = await (await fetch("dashboard.json")).json();
+  const config = { ...dashboard.views[0].cards[0], type: "custom:house-atlas-3d" };
+  const states = {}, now = new Date().toISOString();
+  const hass = {
+    states, entities: {}, devices: {}, connected: true,
+    config: { latitude: 40, longitude: -75, time_zone: "America/New_York", unit_system: { temperature: "°F" } },
+    formatEntityName: row => row.attributes.friendly_name,
+    fetchWithAuth(path, init) {
+      if (!path.startsWith("/media/local/atlas/")) throw new Error(path);
+      requests.push(path);
+      return fetch(path, { ...init, headers: { Authorization: "Bearer local-test" } });
+    },
+    async callService(domain, service, data, target) { calls.push({ domain, service, data, target }); },
+    async callWS(message) { calls.push(message); return {}; },
+    connection: { async subscribeMessage() { return () => {}; } },
+  };
+  card.addEventListener("hass-more-info", e => calls.push({ type: e.type, ...e.detail }));
+  card.hass = hass;
+  const house = await (await card.media("house.json")).json();
+  function add(id, state, attributes = {}) {
+    states[id] = { entity_id: id, state, attributes: { friendly_name: id.split(".")[1].replaceAll("_", " "), ...attributes }, last_changed: now, last_updated: now };
+  }
+  for (const id of JSON.stringify(config).match(/[a-z_]+\.[a-z_][a-z0-9_]+/g)) add(id, "off");
+  for (const [id, { name, state, colors, dims, ...attrs }] of Object.entries(house.entities)) {
+    if (id.startsWith("light.")) attrs.supported_color_modes = [colors ? "xy" : dims ? "brightness" : "onoff"];
+    if (id.startsWith("climate.")) Object.assign(attrs, { current_temperature: 71, current_humidity: 45, hvac_modes: ["off", "heat", "cool", "heat_cool"] });
+    add(id, state, { friendly_name: name, ...attrs });
+  }
+  add("weather.forecast_home", "sunny", { temperature: 72, cloud_coverage: 10, humidity: 40, dew_point: 48, wind_speed: 4, wind_bearing: 90 });
+  card.setConfig(config);
+</script>

@@ -1,0 +1,25 @@
+export default async ({ open, run, expect }) => {
+  const click = (selector) => run(`document.querySelector('${selector}').click()`);
+  await open("still=1&view=main&sim=Garage", 1280, 800);
+  await click("#house-tools");
+  await click("#secure-house");
+  expect("Secure closes the garage", await run(`atlas.states["cover.garage_door"].state`), "closed");
+  await click(".home-scenes button");
+  expect("Home scene lights the portable lamp", await run(`atlas.states["light.portable_lamp"].state`), "on");
+  await run(`{ const slider = document.querySelector('#house-lamps input'); slider.value = 128; slider.dispatchEvent(new Event('change')); }`);
+  expect("lamp level", await run(`document.querySelector('#house-lamps output').value`), "50%");
+  await click("#all-off");
+  expect("all off includes the portable lamp", await run(`atlas.states["light.portable_lamp"].state`), "off");
+  expect("and the living room", await run(`atlas.states["light.living_room_floor_light_left"].state`), "off");
+  await open("ui&still=1&view=main", 402, 874, true);
+  await click("#house-tools");
+  await click("#auto-lock");
+  await click("[data-destination=living_room]");
+  expect("list opens the room", await run("atlas.room"), "living_room");
+  const paused = () => run(`document.querySelector('#house-tools span').getClientRects().length > 0`);
+  expect("pause stays visible in room focus", await paused(), true);
+  await click("#house-tools");
+  await click("#auto-lock");
+  await click("#house-desk header button");
+  expect("resume clears the warning", await paused(), false);
+};

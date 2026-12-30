@@ -1,0 +1,56 @@
+@property --c0 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
+@property --c1 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
+@property --c2 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
+@property --c3 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
+@property --c4 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
+@property --glow { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
+/* Touch shows as light, never as a change of size. light.js draws the light itself, on a canvas behind the glass. */
+[data-controls=cards] {
+  --hot:#000; --edge:inset 0 1px 0 rgb(255 255 255/.7),inset 0 0 0 1px rgb(255 255 255/.35);
+  position:relative; isolation:isolate; display:grid; grid-template-columns:1fr 1fr; gap:8px;
+  [data-theme=dark] & { --hot:#fff; --edge:inset 0 1px 0 rgb(230 244 250/.16),inset 0 0 0 1px rgb(210 230 240/.08); }
+  > * { grid-column:1/-1; min-width:0; } > .switch { grid-column:auto; } > .switch.alone { grid-column:1/-1; }
+  > .light { position:absolute; z-index:-1; pointer-events:none; }
+  .row { position:relative; isolation:isolate; transition:--c0 .35s,--c1 .35s,--c2 .35s,--c3 .35s,--c4 .35s,--glow .35s; }
+  .dims { display:grid; grid-template-columns:1fr 64px; gap:8px; } .swatches { grid-column:1/-1; }
+  .card { position:relative; height:84px; cursor:ew-resize; touch-action:pan-y; border-radius:20px; overflow:hidden; background:var(--well); box-shadow:var(--edge); transition:box-shadow .35s; }
+  .fill { position:absolute; inset:0; background:linear-gradient(90deg,var(--c0),var(--c1),var(--c2),var(--c3),var(--c4)); color:#15191b; clip-path:inset(0 calc(100% - 100%*var(--at)) 0 0); pointer-events:none; }
+  /* the light's end: a bright line in the glass, hotter while held */
+  .fill::after { content:""; position:absolute; top:20%; bottom:20%; left:calc(100%*var(--at) - 8.5px); width:3px; border-radius:2px; background:#fff; opacity:calc(.6 + .4*var(--press,0)); box-shadow:0 0 calc(3px + 5px*var(--press,0)) #fff,0 0 calc(18px*var(--press,0)) calc(3px*var(--press,0)) rgb(255 255 255/.75); }
+  .fill::before { content:""; position:absolute; inset:0; background:linear-gradient(rgb(255 255 255/.5),transparent 9%,transparent 88%,rgb(255 255 255/.22)); }
+  .marks i { position:absolute; bottom:0; width:1px; height:7px; background:color-mix(in srgb,currentColor 38%,transparent); }
+  .marks i::after { content:""; position:absolute; inset:0 -.5px; border-radius:1px; background:color-mix(in srgb,var(--tip) 55%,var(--hot)); box-shadow:0 0 5px 1px var(--tip); opacity:var(--lit,0); } .fill .marks i::after { background:#fff; box-shadow:0 0 5px 1px #fff,0 0 12px 3px rgb(255 255 255/.7); }
+  .face { position:absolute; inset:0; padding:9px 16px 0; pointer-events:none; } .face b { display:block; font-size:36px; line-height:1.08; font-weight:300; letter-spacing:-.03em; font-variant-numeric:tabular-nums; } .face span { font-size:14px; } .card > .face { color:var(--muted); transition:color .3s; } .row.on .card > .face { color:var(--fg); }
+  .card input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; pointer-events:none; } .card:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+  .dims .power { display:grid; place-items:center; border-radius:20px; background:var(--well); box-shadow:var(--edge); color:var(--muted); transition:color .3s,box-shadow .6s; } .row.on .power { color:var(--fg); }
+
+  /* a lamp or fan that is only ever on or off is one button, lit by a small lamp at its top */
+  .switch .power { position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; width:100%; height:84px; padding:0 14px 11px; border-radius:20px; text-align:left; color:var(--muted); background:var(--well); box-shadow:var(--edge); transition:color .3s,box-shadow .5s; }
+  .switch i { position:absolute; left:14px; top:14px; width:24px; height:3px; border-radius:2px; background:var(--muted); opacity:.45; transition:.4s; } .switch.on i { background:color-mix(in srgb,var(--glow) 25%,#fff); opacity:1; box-shadow:0 0 6px var(--glow); }
+  .switch b,.switch span { position:relative; } .switch b { order:1; font-size:13px; font-weight:400; } .switch span { font-size:15px; font-weight:500; }
+
+  /* the small form, for many rooms on one sheet */
+  .small.dims { display:block; } .small .card { height:42px; border-radius:14px; } .small .face { display:flex; flex-direction:row-reverse; align-items:center; gap:8px; padding:0 12px; } .small .face b { font-size:15px; font-weight:400; letter-spacing:0; } .small .face span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; }
+  .small.switch .power { flex-direction:row; align-items:center; gap:8px; height:42px; padding:0 12px 0 32px; border-radius:14px; } .small.switch span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:400; } .small.switch i { left:12px; top:15px; width:3px; height:12px; }
+
+  .scenes { display:flex; flex-wrap:wrap; gap:8px; } .scenes button { flex:1; min-width:max-content; display:flex; align-items:center; gap:9px; min-height:44px; padding:0 11px; border-radius:22px; background:var(--well); box-shadow:var(--edge); transition:box-shadow .4s; } .scenes i { width:26px; height:12px; border-radius:6px; transition:box-shadow .4s; } .scenes [aria-pressed=true] { font-weight:600; box-shadow:inset 0 0 0 1.5px var(--fg); } .scenes [aria-pressed=true] i { box-shadow:0 0 12px 1px var(--tint); }
+  .scenes button:active,.steps button:active,.power:active { box-shadow:var(--edge),inset 0 0 0 1.5px var(--shine),0 0 18px var(--shine); transition-duration:.08s; }
+  .swatches { display:flex; justify-content:space-between; padding:10px 2px 2px; } .swatches button { width:28px; height:28px; border-radius:50%; }
+
+  .dial { container-type:inline-size; position:relative; justify-self:center; width:min(100%,var(--dial,280px)); }
+  .dial svg { overflow:visible; width:100%; height:auto; touch-action:none; cursor:grab; stroke-linecap:round; } .dial svg * { pointer-events:none; } .dial svg:active { cursor:grabbing; }
+  .dial .heat { --tone:var(--heat); } .dial .cool { --tone:var(--cool); }
+  .ticks line { stroke:var(--fg); stroke-width:1.2; stroke-opacity:.34; } .ticks .fifth { stroke-width:2; stroke-opacity:.5; } .ticks .between { stroke-opacity:.95; }
+  .embers { filter:drop-shadow(0 0 2px var(--tone)) drop-shadow(0 0 6px var(--tone)); } .embers line { stroke:var(--tone); stroke-width:2.2; opacity:0; } [data-theme=dark] & .embers line { stroke:color-mix(in srgb,var(--tone) 82%,#fff); }
+  .disc { fill:var(--well); stroke:var(--fg); stroke-width:1; stroke-opacity:.16; } .track { fill:none; stroke:var(--fg); stroke-width:1; stroke-opacity:.16; }
+  .knob,.now { transform-origin:140px 124px; } .now { fill:var(--fg); stroke:none; }
+  .arc { fill:none; stroke:var(--tone); stroke-width:3; opacity:0; filter:drop-shadow(0 0 5px var(--tone)); }
+  .knob circle { fill:rgb(255 255 255/.08); stroke:color-mix(in srgb,var(--tone) 60%,#fff); stroke-opacity:.55; stroke-width:1; } .knob .core { fill:color-mix(in srgb,var(--tone) calc(75% - 60%*var(--press,0)),#fff); stroke:none; filter:drop-shadow(0 0 3px var(--tone)); } .knob circle:focus-visible { outline:none; stroke:var(--fg); stroke-width:2.4; }
+  .doing,.humid { position:absolute; top:0; font-size:13px; color:var(--muted); } .doing { right:2px; } .humid { left:2px; }
+  .reading { position:absolute; inset:0 0 auto; height:76.4cqw; padding-top:13.5cqw; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:13px; color:var(--muted); pointer-events:none; } .reading strong { color:var(--fg); font-weight:600; }
+  .aims { display:flex; align-items:center; height:19cqw; margin-top:-1cqw; color:var(--muted); font-size:20cqw; font-weight:200; letter-spacing:-.04em; font-variant-numeric:tabular-nums; } .aims b { font-weight:200; } .aims .chosen { color:var(--fg); } .aims button { min-height:44px; pointer-events:auto; transition:color .25s; } .aims:has(i) { font-size:13.4cqw; } .aims i { width:9px; height:1.5px; margin:0 6px; background:currentColor; opacity:.6; }
+  .steps { position:absolute; inset:calc(76.4cqw - 44px) 0 auto; display:flex; justify-content:space-between; pointer-events:none; } .steps button { width:44px; height:44px; border-radius:50%; background:var(--well); box-shadow:var(--edge); font-size:22px; font-weight:300; pointer-events:auto; transition:box-shadow .6s,opacity .25s; } .steps :disabled { opacity:0; }
+  .modes { position:relative; display:flex; margin-top:10px; padding:3px; border-radius:25px; background:var(--well); box-shadow:var(--edge); } .modes i { position:absolute; left:3px; top:3px; bottom:3px; border-radius:22px; background:var(--lift); box-shadow:var(--edge); transition:translate .38s cubic-bezier(.2,.8,.2,1); } .modes i::after { content:""; position:absolute; left:calc(50% - 7px); bottom:5px; width:14px; height:2.5px; border-radius:2px; background:var(--tone,var(--muted)); box-shadow:0 0 8px 1px var(--tone,transparent); transition:.35s; } .modes button { position:relative; flex:1; min-height:44px; padding-bottom:4px; border-radius:22px; } .modes [aria-pressed=true] { font-weight:600; }
+  .modes[data-mode=heat] { --tone:var(--heat); } .modes[data-mode=cool] { --tone:var(--cool); } .modes[data-mode=heat_cool] i::after { background:linear-gradient(90deg,var(--heat),var(--cool)); }
+  @media (max-aspect-ratio:1/1),(max-height:640px) { .row:not(.small) :is(.card,.power) { height:70px; } .row:not(.small) .face { padding-top:5px; } .row:not(.small) .face b { font-size:30px; } .switch:not(.small) i { top:12px; } }
+}

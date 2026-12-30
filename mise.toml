@@ -1415,7 +1415,7 @@ description = "Update every tracked lockfile (python + typescript)"
 depends = ["deps:update:uv", "deps:update:ts"]
 
 [tasks."deps:update:uv"]
-description = "Upgrade the Python lockfile to the newest allowed releases"
+description = "Upgrade the Python lockfiles to the newest allowed releases"
 run = '''
 if [ "$(hostname -s 2>/dev/null || hostname)" = "ML-DFC6YK6VJQ" ]; then
   echo "The work lock is re-resolved against the mirror by 'mise run pull'; it already tracks the newest wheel Artifactory serves." >&2
@@ -1423,6 +1423,8 @@ if [ "$(hostname -s 2>/dev/null || hostname)" = "ML-DFC6YK6VJQ" ]; then
 fi
 uv lock --upgrade
 uv sync --dev
+# Its Python is named here because UV_PYTHON is this repo's, which Blender cannot run on.
+(cd docs/operations/house-dashboard/atlas-3d && uv lock --upgrade --python 3.13)
 '''
 
 [tasks."deps:update:ts"]

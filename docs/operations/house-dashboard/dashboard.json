@@ -7,7 +7,7 @@
       "type": "panel",
       "cards": [
         {
-          "type": "custom:house-atlas-card",
+          "type": "custom:house-atlas-3d",
           "override": "input_boolean.door_automations_override",
           "matics": {
             "vacuum.main_floor_matic": {

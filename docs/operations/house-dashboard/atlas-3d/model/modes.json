@@ -1,0 +1,392 @@
+{
+  "light.living_room_front_right_floor_lamp": [
+    "onoff"
+  ],
+  "light.living_room_rear_center_floor_lamp": [
+    "onoff"
+  ],
+  "light.main_floor_hall_bath_vanity_lights": [
+    "onoff"
+  ],
+  "light.living_room_floor_lamps": [
+    "onoff"
+  ],
+  "light.main_bath_toilet_light": [
+    "onoff"
+  ],
+  "light.main_bath_vanity_lights": [
+    "brightness"
+  ],
+  "light.main_bath_vanity_lights_indicator": [
+    "color_temp",
+    "hs",
+    "xy"
+  ],
+  "light.main_bath_tub_light": [
+    "brightness"
+  ],
+  "light.main_bath_tub_light_indicator": [
+    "color_temp",
+    "hs",
+    "xy"
+  ],
+  "light.main_floor_w_i_c_lights": [
+    "brightness"
+  ],
+  "light.main_floor_w_i_c_lights_indicator": [
+    "color_temp",
+    "hs",
+    "xy"
+  ],
+  "light.main_bath_shower_light": [
+    "brightness"
+  ],
+  "light.main_bath_shower_light_indicator": [
+    "color_temp",
+    "hs",
+    "xy"
+  ],
+  "light.living_room_lights": [
+    "onoff"
+  ],
+  "light.thurston_office_lights": [
+    "onoff"
+  ],
+  "light.main_bedroom_lights": [
+    "onoff"
+  ],
+  "light.screened_porch_lights": [
+    "onoff"
+  ],
+  "light.espresso_machine_work_light": [
+    "brightness"
+  ],
+  "light.basement_under_kitchen_front_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_under_main_bedroom_rear_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_under_kitchen_rear_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_desk_lamp_right": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_desk_lamp_right_segment_1": [
+    "xy"
+  ],
+  "light.thurston_office_desk_lamp_right_segment_2": [
+    "xy"
+  ],
+  "light.thurston_office_desk_lamp_right_segment_3": [
+    "xy"
+  ],
+  "light.thurston_office_desk_lamp_right_segment_4": [
+    "xy"
+  ],
+  "light.thurston_office_desk_lamp_right_segment_5": [
+    "xy"
+  ],
+  "light.living_room_floor_light_right": [
+    "color_temp",
+    "xy"
+  ],
+  "light.living_room_floor_light_right_segment_1": [
+    "xy"
+  ],
+  "light.living_room_floor_light_right_segment_2": [
+    "xy"
+  ],
+  "light.living_room_floor_light_right_segment_3": [
+    "xy"
+  ],
+  "light.living_room_floor_light_right_segment_4": [
+    "xy"
+  ],
+  "light.living_room_floor_light_right_segment_5": [
+    "xy"
+  ],
+  "light.screened_porch_string_lights": [
+    "color_temp",
+    "xy"
+  ],
+  "light.screened_porch_string_lights_segment_1": [
+    "xy"
+  ],
+  "light.screened_porch_string_lights_segment_2": [
+    "xy"
+  ],
+  "light.screened_porch_string_lights_segment_3": [
+    "xy"
+  ],
+  "light.screened_porch_string_lights_segment_4": [
+    "xy"
+  ],
+  "light.screened_porch_string_lights_segment_5": [
+    "xy"
+  ],
+  "light.thurston_office_floor_lamp": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_under_main_bedroom_front_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_desk_lamp_left": [
+    "color_temp",
+    "xy"
+  ],
+  "light.breakfast_nook_blue_lamp": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_right": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_right_segment_1": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_right_segment_2": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_right_segment_3": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_right_segment_4": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_right_segment_5": [
+    "xy"
+  ],
+  "light.main_bedroom_cloud_painting": [
+    "color_temp",
+    "xy"
+  ],
+  "light.main_bedroom_cloud_painting_segment_1": [
+    "xy"
+  ],
+  "light.main_bedroom_cloud_painting_segment_2": [
+    "xy"
+  ],
+  "light.main_bedroom_cloud_painting_segment_3": [
+    "xy"
+  ],
+  "light.main_bedroom_cloud_painting_segment_4": [
+    "xy"
+  ],
+  "light.main_bedroom_cloud_painting_segment_5": [
+    "xy"
+  ],
+  "light.basement_entryway_front_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.breakfast_nook_yellow_lamp": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_under_living_room_right_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.main_bedroom_thurston_fluff_lamp": [
+    "color_temp",
+    "xy"
+  ],
+  "light.living_room_floor_light_left": [
+    "color_temp",
+    "xy"
+  ],
+  "light.living_room_floor_light_left_segment_1": [
+    "xy"
+  ],
+  "light.living_room_floor_light_left_segment_2": [
+    "xy"
+  ],
+  "light.living_room_floor_light_left_segment_3": [
+    "xy"
+  ],
+  "light.living_room_floor_light_left_segment_4": [
+    "xy"
+  ],
+  "light.living_room_floor_light_left_segment_5": [
+    "xy"
+  ],
+  "light.basement_under_living_room_left_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.main_bedroom_fluff_floor_lamp": [
+    "color_temp",
+    "xy"
+  ],
+  "light.main_bedroom_yanie_fluff_lamp": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_iris": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_entryway_rear_bulb": [
+    "color_temp",
+    "xy"
+  ],
+  "light.portable_lamp": [
+    "color_temp",
+    "xy"
+  ],
+  "light.breakfast_nook_christmas_tree_lights": [
+    "color_temp",
+    "xy"
+  ],
+  "light.breakfast_nook_christmas_tree_lights_segment_1": [
+    "xy"
+  ],
+  "light.breakfast_nook_christmas_tree_lights_segment_2": [
+    "xy"
+  ],
+  "light.breakfast_nook_christmas_tree_lights_segment_3": [
+    "xy"
+  ],
+  "light.breakfast_nook_christmas_tree_lights_segment_4": [
+    "xy"
+  ],
+  "light.breakfast_nook_christmas_tree_lights_segment_5": [
+    "xy"
+  ],
+  "light.living_room_wall_wash_right": [
+    "color_temp",
+    "xy"
+  ],
+  "light.living_room_wall_wash_right_segment_1": [
+    "xy"
+  ],
+  "light.living_room_wall_wash_right_segment_2": [
+    "xy"
+  ],
+  "light.living_room_wall_wash_right_segment_3": [
+    "xy"
+  ],
+  "light.living_room_wall_wash_right_segment_4": [
+    "xy"
+  ],
+  "light.living_room_wall_wash_right_segment_5": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_left": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_left_segment_1": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_left_segment_2": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_left_segment_3": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_left_segment_4": [
+    "xy"
+  ],
+  "light.thurston_office_wall_wash_left_segment_5": [
+    "xy"
+  ],
+  "light.living_room_ambient_light": [
+    "color_temp",
+    "xy"
+  ],
+  "light.main_bedroom_ambient_light": [
+    "color_temp",
+    "xy"
+  ],
+  "light.screened_porch": [
+    "color_temp",
+    "xy"
+  ],
+  "light.breakfast_nook": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_ambient_light": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_under_main_bedroom": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_entryway": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_under_living_room": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement_under_kitchen": [
+    "color_temp",
+    "xy"
+  ],
+  "light.home": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office": [
+    "color_temp",
+    "xy"
+  ],
+  "light.basement": [
+    "color_temp",
+    "xy"
+  ],
+  "light.thurston_office_desk_lights": [
+    "color_temp",
+    "xy"
+  ],
+  "light.breakfast_nook_christmas_tree": [
+    "color_temp",
+    "xy"
+  ],
+  "light.garage_door_light": [
+    "onoff"
+  ],
+  "light.foyer_chandelier": [
+    "onoff"
+  ],
+  "light.foyer_alcove_lights": [
+    "onoff"
+  ],
+  "light.foyer_hallway_lights": [
+    "onoff"
+  ],
+  "light.landing_lights": [
+    "onoff"
+  ],
+  "light.landing_hall_sconce": [
+    "onoff"
+  ],
+  "light.laundry_ceiling_light": [
+    "onoff"
+  ],
+  "light.kitchen_ceiling_light": [
+    "onoff"
+  ],
+  "light.kitchen_pendants": [
+    "onoff"
+  ],
+  "light.front_door_lanterns": [
+    "onoff"
+  ],
+  "light.garage_bare_bulbs": [
+    "onoff"
+  ]
+}

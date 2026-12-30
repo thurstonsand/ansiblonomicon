@@ -1,0 +1,29 @@
+#house-tools span { position:absolute; z-index:3; top:calc(100% + 5px); right:0; white-space:nowrap; padding:5px 11px; border-radius:16px; background:var(--light); color:var(--bg); font-size:12px; font-weight:700; }
+@media (min-width:760px) {
+  #house-tools span { top:50%; right:calc(100% + 8px); translate:0 -50%; }
+}
+#house-desk { position:fixed; inset:var(--t) var(--r) auto auto; margin:0; width:min(390px,100% - var(--l) - var(--r)); max-width:none; max-height:calc(100% - var(--t) - var(--b)); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; border:none; border-radius:28px; padding:6px 12px 12px; color:var(--fg); background:color-mix(in srgb,var(--wash),var(--bg) 45%); backdrop-filter:var(--lens); box-shadow:var(--rim); }
+#house-desk::backdrop { background:rgb(8 15 20/.24); }
+#house-desk header,#house-desk section > div,#house-desk button { display:flex; align-items:center; gap:8px; }
+#house-desk header { justify-content:space-between; padding-left:10px; font-size:20px; font-weight:600; }
+#house-desk button { justify-content:center; min-height:44px; min-width:44px; padding:0 13px; border-radius:22px; font-size:14px; font-weight:600; background:var(--well); }
+#house-desk header button { background:none; }
+#house-desk button:disabled { opacity:.55; cursor:default; }
+#house-desk section { background:var(--well); border-radius:21px; padding:6px; margin-top:6px; }
+#house-desk section > div + div { margin-top:4px; }
+#house-desk section span { flex:1; padding-left:9px; }
+#house-desk small { display:block; margin-top:2px; opacity:.8; }
+#house-desk section button { background:var(--lift); }
+#house-desk .lamp-toggle { flex:1; justify-content:flex-start; padding-left:9px; background:none; }
+#house-desk [aria-pressed=true] svg { color:var(--light); }
+#house-desk input { display:block; width:calc(100% - 18px); margin:0 9px; height:44px; accent-color:var(--light); }
+#house-desk .home-scenes { overflow-x:auto; scrollbar-width:thin; white-space:nowrap; gap:5px; }
+#house-desk .home-scenes button { flex:none; font-size:13px; }
+#house-desk p:empty { display:none; }
+#house-desk p { color:var(--error); padding:0 10px; }
+#house-desk h2 { font-size:16px; font-weight:600; margin:15px 10px 8px; }
+#house-desk nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+#house-desk nav button { justify-content:flex-start; text-align:left; font-weight:500; }
+#house-desk nav button::before { content:""; flex:none; width:6px; height:6px; border-radius:50%; background:var(--border); }
+#house-desk nav .lit::before { background:var(--light); box-shadow:0 0 8px var(--light); }
+#house-desk button:enabled:is(:hover,:focus-visible) { background:var(--lift); box-shadow:var(--rim); }
