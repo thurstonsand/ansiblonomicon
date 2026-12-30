@@ -1,4 +1,4 @@
-import { defineApp, defineProvider, header, object, router, secrets, string, withApprovals } from "apps";
+import { bearer, defineApp, defineProvider, header, object, router, secrets, string, withApprovals } from "apps";
 import { mcpHealth, mcpRouter } from "apps/mcp";
 import { always } from "apps/operations/approval";
 
@@ -19,7 +19,7 @@ const eightSleep = defineProvider({
       request: ({ cf_access_client_id, cf_access_client_secret, proxy_token }) => [
         header("CF-Access-Client-Id", cf_access_client_id),
         header("CF-Access-Client-Secret", cf_access_client_secret),
-        header("Authorization", `Bearer ${proxy_token}`),
+        bearer(proxy_token),
       ],
     }),
   },
