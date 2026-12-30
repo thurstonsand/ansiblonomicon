@@ -700,9 +700,18 @@
       if (job.status === "ready" && !card.querySelector("img")) {
         const link = document.createElement("a"),
           img = new Image();
-        link.href = img.src = job.id + ".png";
+        link.href = job.id + ".png";
         img.alt = job.prompt;
         img.loading = "lazy";
+        let retries = 0;
+        img.onerror = () => {
+          if (retries >= 3) return;
+          const delay = 500 * 2 ** retries++ + Math.random() * 500;
+          setTimeout(() => {
+            img.src = link.href;
+          }, delay);
+        };
+        img.src = link.href;
         link.append(img);
         card.prepend(link);
         const edit = card.querySelector(".edit");

@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -306,8 +307,12 @@ class Studio(BaseHTTPRequestHandler):
         self.send(json.dumps(response).encode(), "application/json", 202)
 
 
+class StudioServer(ThreadingHTTPServer):
+    request_queue_size = socket.SOMAXCONN
+
+
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", 8189), Studio)
+    server = StudioServer(("127.0.0.1", 8189), Studio)
     db = sqlite3.connect(DATABASE, autocommit=True)
     db.row_factory = sqlite3.Row
     db.execute("""CREATE TABLE IF NOT EXISTS jobs (
