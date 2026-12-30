@@ -77,17 +77,19 @@ His eyes are cut by `lids` in `sculpt.py`: a hollow under the brow, a rolled rim
 - `COLOR_0` holds the shade the animal casts on itself. Eyes, claws, whiskers, buckles and Mochi's collar carry their own color there and read a white strip of the picture. Chance's strap and its loose end have their own patches beside that strip, with the grain in the relief picture.
 - A tuft is one triangle that the shader cuts into strands. An alpha of 0 marks it, with how far across it a point is in green and how far up in blue.
 
-The room lights him. `kindle` reads the light the bake traced onto the furniture within 2.5 feet of him, lamp by lamp, and works out how much arrives from each side; the page mixes those by the lamps that are on. Baking a room again needs nothing done here.
+`pack.mjs` samples the baked light on furniture within 2.5 feet of the animal, once around the whole body and again around the open eyes. `kindle` mixes those samples as lamps change. The face can catch light from the landing while the rest of Mochi stays in the dark inside his cubby. Closed eyes leave no corneas to sample, so the whole pose uses the body light.
+
+The far mesh reaches out past the middle of the coat to fill the outline left by the missing tufts. Check both exports against the furniture after posing: the pads should touch the first surface and the shadow should stop at the cushion edge. For the eyes, `gaze` points from the bridge of the nose toward a shared target 75 cm away. Check the lid opening from the front and the side.
 
 | File                     | Animal, triangles | Shadow, triangles | Size    |
 | ------------------------ | ----------------- | ----------------- | ------- |
-| `chance-couch.glb`       | 186,412           | 15,891            | 8.3 MB  |
-| `chance-couch.far.glb`   | 3,066             | 211               | 105 KB  |
-| `chance-door.glb`        | 193,644           | 7,331             | 8.3 MB  |
-| `chance-door.far.glb`    | 3,290             | 107               | 107 KB  |
-| `mochi-armchair.glb`     | 144,060           | 16,686            | 9.8 MB  |
-| `mochi-armchair.far.glb` | 3,485             | 223               | 123 KB  |
-| `mochi-cubby.glb`        | 144,060           | 27,044            | 10.1 MB |
+| `chance-couch.glb`       | 186,348           | 15,888            | 8.3 MB  |
+| `chance-couch.far.glb`   | 3,066             | 211               | 104 KB  |
+| `chance-door.glb`        | 193,644           | 7,202             | 8.3 MB  |
+| `chance-door.far.glb`    | 3,290             | 101               | 107 KB  |
+| `mochi-armchair.glb`     | 144,060           | 16,682            | 9.8 MB  |
+| `mochi-armchair.far.glb` | 3,484             | 223               | 124 KB  |
+| `mochi-cubby.glb`        | 144,060           | 27,018            | 10.1 MB |
 | `mochi-cubby.far.glb`    | 3,484             | 332               | 128 KB  |
 
 The pictures are 3.2 MB and 601 KB for Chance, 1.6 MB and 414 KB for Mochi. They are downloaded once per animal, and an animal's two take about 110 MB of graphics memory with their smaller copies.

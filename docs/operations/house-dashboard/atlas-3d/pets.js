@@ -36,9 +36,11 @@ export function whereabouts(pet, spots, ms, caller) {
 export const FUR = {
   vertexShader: `
 attribute vec4 color, _flow; uniform vec3 place; uniform float storey; uniform sampler2D bounce; uniform vec3 taps[6];
+uniform vec3 face; varying float vFace;
 varying vec3 vShade, vPos, vNormal, vWorld, vEye, vFlow, vBounce, vTuft; varying vec2 vCoat; varying float vGloss;
 void main() {
   vec4 p = modelMatrix * vec4(position, 1.0);
+  vFace = 1.0 - smoothstep(0.16, 0.48, distance(position, face));
   vNormal = mat3(modelMatrix) * normal; vFlow = mat3(modelMatrix) * _flow.xyz; vGloss = _flow.w; vCoat = uv;
   vPos = p.xyz - place; vWorld = vPos + vec3(0.0, storey, 0.0); vEye = cameraPosition - p.xyz;
   float tuft = 1.0 - step(0.5, color.a);
@@ -56,6 +58,7 @@ precision highp float; precision highp sampler2DShadow;
 SUNLIGHT
 uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix; uniform vec2 shadowEase;
 uniform sampler2D coat, relief; uniform vec3 sh[4], lean; uniform float opacity, dim, focus, inFocus, indoors;
+uniform vec3 localLight[4]; varying float vFace;
 varying vec3 vShade, vPos, vNormal, vWorld, vEye, vFlow, vBounce, vTuft; varying vec2 vCoat; varying float vGloss;
 vec3 arriving(vec3 n) { return max(vec3(0.0), sh[0] + sh[1] * n.x + sh[2] * n.y + sh[3] * n.z); }
 /** Light glancing off strands that run along t: a band across the hair, not a spot. */
@@ -84,7 +87,8 @@ void main() {
   vec3 albedo = vShade * pow(texture(coat, vCoat).rgb, vec3(2.2)) * mix(1.0, 0.74 + 0.52 * h, furry * (1.0 - vTuft.x));
   float shadow = sunColor.r < 0.002 ? 0.0 : softly(roomShadow, (roomShadowMatrix * vec4(vWorld + round * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y)) * screened(vWorld);
   vec3 most = arriving(lean), sun = sunColor * shadow;
-  vec3 lit = arriving(n) + sun * max(0.0, (dot(n, sunDir) + 0.15 * furry) / (1.0 + 0.15 * furry)) + sunColor * indoors * vBounce;
+  vec3 head = max(vec3(0.0), localLight[0] + localLight[1] * n.x + localLight[2] * n.y + localLight[3] * n.z);
+  vec3 lit = mix(arriving(n), head, vFace) + sun * max(0.0, (dot(n, sunDir) + 0.15 * furry) / (1.0 + 0.15 * furry)) + sunColor * indoors * vBounce;
   vec3 t = normalize(vFlow + round * (0.9 * (h - 0.5)) + 1e-4), shine = vec3(0.0);
   if (furry > 0.0) {
     shine = glance(t, n, eye, lean, most, albedo) + glance(t, n, eye, sunDir, sun, albedo);
@@ -96,7 +100,8 @@ void main() {
     vec3 spot = most * pow(max(0.0, dot(off, lean)), tight) + sun * pow(max(0.0, dot(off, sunDir)), tight);
     if (vGloss > 0.99) {
       // A cornea reflects the bright half of the room as well as the sharp light source.
-      shine += arriving(off) * smoothstep(0.12, 0.5, off.y) * (0.018 + 0.055 * pow(max(0.0, dot(off, lean)), 12.0));
+      shine += arriving(off) * smoothstep(0.28, 0.7, off.y) * (0.006 + 0.08 * pow(max(0.0, dot(off, lean)), 32.0));
+      bare *= 0.5;
     }
     shine += bare * (spot * mix(0.25, 2.0, vGloss) + arriving(off) * (0.012 + 0.25 * pow(1.0 - max(0.0, dot(round, eye)), 5.0)));
   }
@@ -110,14 +115,22 @@ void main() {
 export function kindle(room, near) {
   const sh = Array.from({ length: 4 }, () => new THREE.Vector3()), lean = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3();
   const uniforms = { sh: { value: sh }, lean: { value: lean }, taps: { value: Array.from({ length: 6 }, () => new THREE.Vector3()) } };
+  const localLight = sh.map(() => new THREE.Vector3());
+  uniforms.localLight = { value: localLight };
+  uniforms.face = { value: new THREE.Vector3() };
   let shown, probe;
-  const add = (color, layer, k) => probe.layers[layer].forEach((v, i) => sh[i].addScaledVector(color, v * k));
+  const add = (color, layer, k) => probe.layers[layer].forEach((v, i) => {
+    sh[i].addScaledVector(color, v * k);
+    localLight[i].addScaledVector(color, (probe.face?.layers[layer][i] ?? v) * k);
+  });
   return {
     uniforms,
     relight() {
       const u = room.uniforms;
       if (shown !== room.shown) { probe = near[(shown = room.shown).version]; uniforms.taps.value = probe.taps.map((t) => new THREE.Vector3(t.x, t.y, t.z)); }
+      if (probe.face) uniforms.face.value.copy(probe.face.center);
       for (const v of sh) v.set(0, 0, 0);
+      for (const v of localLight) v.set(0, 0, 0);
       const fill = u.fill.value, open = u.indoors.value * fill;
       add(c.set(0.034, 0.038, 0.045), 0, fill * u.aoScale.value);
       add(u.skyColor.value, 0, 0.16 * open * u.aoScale.value);

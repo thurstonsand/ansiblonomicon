@@ -110,7 +110,7 @@ def dressed(animal, body, layer, planes, hairs):
             studio.painted("lashes", *lashes(animal, body, s), 0.8)
         else:
             turn = body["frames"][0][animal.rig.index["head"]]
-            p, f, _, c = eyes.eye(animal.who, s, body["eyes"][s][0], turn, body["look"])
+            p, f, _, c = eyes.eye(animal.who, s, body["eyes"], turn, body["look"])
             studio.painted("eye", p, f, c, 0.15, 1.0)
         A.mesh("claw", *body["claws"][s], [claw])
 

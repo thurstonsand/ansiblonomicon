@@ -6,17 +6,21 @@ from coat import mix, srgb
 from shape import ramp, unit
 
 
-def eye(who, side, ball, rotation, look, across=80):
-    """The socket faces out, but both eyes track the same direction in the head frame."""
+def eye(who, side, eyes, rotation, look, across=80):
+    """Aim from each eye at one point in front of the bridge of the nose."""
+    ball = eyes[side][0]
+    middle = ball.mean(0)
     cat = who == "mochi"
     sign = -1 if side == "L" else 1
     yaw, pitch = np.radians(look.get("gaze", (0, -15 if cat else 16)))
     aim = np.array(
         [-np.sin(yaw) * np.cos(pitch), np.cos(yaw) * np.cos(pitch), np.sin(pitch)]
     )
+    bridge = np.mean([v.mean(0) for v, _ in eyes.values()], axis=0)
+    aim = unit(aim * 0.75 + rotation.T @ (bridge - middle))
     socket = unit([0.42 * sign, 1, -0.42] if cat else sculpt.GAZE * [sign, 1, 1])
     # The iris is drawn on the cornea. Its apparent center sits between the visual axis and the opening.
-    fore = unit(aim + socket * (1.1 if cat else 0.72))
+    fore = unit(aim + socket * (0.85 if cat else 1.05))
     u = unit(np.cross(fore, [0, 0, 1]))
     w = np.cross(u, fore)
     q = np.arange(across) * (2 * np.pi / across)
@@ -25,7 +29,7 @@ def eye(who, side, ball, rotation, look, across=80):
     pupil = np.arcsin(
         1
         / np.hypot(
-            np.cos(q) / (0.32 if cat else 0.49), np.sin(q) / (0.47 if cat else 0.49)
+            np.cos(q) / (0.32 if cat else 0.42), np.sin(q) / (0.47 if cat else 0.42)
         )
     )
     iris = np.radians(63 if cat else 50)
@@ -47,7 +51,7 @@ def eye(who, side, ball, rotation, look, across=80):
     pale, deep = (
         (srgb(211, 183, 119), srgb(137, 132, 79))
         if cat
-        else (srgb(81, 51, 32), srgb(44, 25, 16))
+        else (srgb(119, 76, 42), srgb(61, 37, 22))
     )
     dark = srgb(9, 7, 7)
     color = np.empty((*t.shape, 3))
@@ -66,7 +70,6 @@ def eye(who, side, ball, rotation, look, across=80):
     high = np.cross(unit(np.cross(socket, [0, 0, 1])), socket)
     c *= (1 - 0.73 * ramp(0.05, 0.59, dirs @ high))[:, None]
 
-    middle = ball.mean(0)
     radius = np.linalg.norm(ball - middle, axis=1).mean()
     n = dirs @ rotation.T
     p = middle + radius * n

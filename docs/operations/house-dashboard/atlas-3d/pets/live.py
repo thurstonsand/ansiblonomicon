@@ -53,7 +53,8 @@ def live(animal, body, planes):
     posed, f, size = body["skin"][0], animal.f, body["frames"][2]
     n = np.einsum("ij,ijk->ik", w, normals(posed, f)[k])
     n /= np.linalg.norm(n, axis=1)[:, None]
-    p = np.einsum("ij,ijk->ik", w, posed[k]) + stood(n, t, lift * size)
+    coat = stood(n, t, lift * size)
+    p = np.einsum("ij,ijk->ik", w, posed[k]) + coat
     long = lambda q: np.linalg.norm(q[t] - q[np.roll(t, 1, 1)], axis=2)
     flat = np.einsum("ij,ijk->ik", w, animal.v[k])
     pulled = (long(p) / np.maximum(long(flat), 1e-9) / size).max(1)
@@ -66,6 +67,11 @@ def live(animal, body, planes):
     head = animal.weights[k[:, 0], animal.rig.index["head"]]
     shown = (animal.pinna[k[:, 0]] == 0) & (head < 0.5)
     p[shown] = worn.pressed(p[shown])
+    # The tissue solver leaves clearance for fur. The short hair under a paw doesn't fill it.
+    feet = np.einsum("ij,ij->i", w, animal.feet[k])
+    floor, up = planes[0]
+    gap = (p - floor) @ up
+    p -= np.outer(feet * ramp(0.022, 0.006, gap) * 0.005, up)
     solid = []
     for point, normal in planes:
         normal = np.array(normal, float)
@@ -105,14 +111,18 @@ def live(animal, body, planes):
         uv.reshape(-1, 2),
         lie(animal, posed, k, w, n)[corner],
     )
-    out, slight = [skin], [far(p, t, skin)]
+    # With no tufts the distant mesh has to reach the outside of the coat itself.
+    outer = p + coat * (0.6 * shown[:, None])
+    for point, normal in planes:
+        outer -= np.outer(np.minimum((outer - point) @ normal, 0), normal)
+    out, slight = [skin], [far(outer, t, skin, planes)]
     out.append(wisps(animal, body, planes, TUFTS[animal.who], p, t, uv, light))
     for s in "LR":
         if body["look"].get("eyes", 0) < 0.7:
             args = (
                 animal.who,
                 s,
-                body["eyes"][s][0],
+                body["eyes"],
                 body["frames"][0][animal.rig.index["head"]],
                 body["look"],
             )
@@ -120,7 +130,8 @@ def live(animal, body, planes):
             slight.append((*eye(*args, 8), WET))
         else:
             v, f, c = lashes(animal, body, s)
-            out.append((v, f, normals(v, f), c, HORN))
+            if all(((v - point) @ normal).max() > 0 for point, normal in planes):
+                out.append((v, f, normals(v, f), c, HORN))
         if animal.who == "chance":  # a cat's stay hidden
             v, f = body["claws"][s]
             out.append((v, f, normals(v, f), np.full((len(v), 3), 0.022), HORN))
@@ -144,9 +155,11 @@ def live(animal, body, planes):
     return joined(out), joined(slight)
 
 
-def far(p, t, skin, count=2600):
+def far(p, t, skin, planes, count=2600):
     """The light skin again with about `count` triangles, for when he is a few dozen pixels tall. Each keeps to one patch of the picture, the one under its middle, so none is smeared across a seam."""
     v, f = B.thinned(p, t, count / 2)
+    for point, normal in planes:
+        v -= np.outer(np.minimum((v - point) @ normal, 0), normal)
     uv = skin[4]
     _, own = np.unique(np.round(uv, 6), axis=0, return_inverse=True)
     patch = grouped(neighbors(own.reshape(-1, 3)), len(t))

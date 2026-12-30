@@ -243,7 +243,11 @@ for (const name of Object.keys(haunts)) {
   for (const [version, file] of [["far", `${name}.far`], ["full", name]]) {
     const { scene } = await load(`dist/pets/${file}.glb`), part = (kind) => scene.getObjectByName(`${kind}-${name}`).geometry.scale(1 / 0.3048, 1 / 0.3048, 1 / 0.3048), body = part("pet");
     pets[name][version] = await put(pack({ body, shade: part("shade") }), "mesh");
-    posed[name] = new THREE.Box3().setFromBufferAttribute(body.attributes.position);
+    if (version === "full") {
+      const { position, _flow } = body.attributes, eyes = new THREE.Box3(), p = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) if (_flow.getW(i) > 0.99) eyes.expandByPoint(p.fromBufferAttribute(position, i));
+      posed[name] = { box: new THREE.Box3().setFromBufferAttribute(position), eyes };
+    }
   }
 }
 for (const who of new Set(Object.keys(haunts).map((n) => n.split("-")[0]))) {
@@ -257,7 +261,12 @@ await Promise.all(Object.keys(house.modeled).map(async (id) => {
     if (id === "garage") meta.layers.forEach((layer, i) => {
       if (layer.id.startsWith("light.")) smoothSpill(light.subarray(i * size * size, (i + 1) * size * size), size);
     });
-    for (const [name, room] of Object.entries(haunts)) if (room === id) (near[name] ??= {})[version] = surroundings({ surface: parts.surface, light: { image: { data: light, width: size, depth } }, shares: { image: { data: shares, width: zoned, depth: Math.max(1, zones) } } }, posed[name]);
+    for (const [name, room] of Object.entries(haunts)) if (room === id) {
+      const { box, eyes } = posed[name], sample = (at) => surroundings({ surface: parts.surface, light: { image: { data: light, width: size, depth } }, shares: { image: { data: shares, width: zoned, depth: Math.max(1, zones) } } }, at);
+      const body = sample(box);
+      if (!eyes.isEmpty()) body.face = { center: eyes.getCenter(new THREE.Vector3()), layers: sample(eyes).layers };
+      (near[name] ??= {})[version] = body;
+    }
     const probes = meta.motion?.probes?.map((p) => probe([parts.surface, ...Object.values(parts.moves).map((m) => m.surface)], p).toArray());
     const moves = Object.fromEntries(Object.entries(parts.moves).flatMap(([name, m]) => [[`move ${name}`, m.surface], [`glass ${name}`, m.panes]]));
     versions[version] = { size, zoned, probes, mesh: await put(pack({ surface: parts.surface, panes: parts.panes, ...moves, ...named("loose", parts.loose), ...named("shade", parts.shades) }), "mesh"), layers: await split(light, size, depth, 1), zones: zones ? await split(shares, zoned, zones, 4) : [] };
