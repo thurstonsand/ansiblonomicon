@@ -1,3 +1,5 @@
+import { installGlass } from "./ha-glass.js";
+
 const pathOf = name => "/media/local/atlas/" + name + (name.endsWith(".webp") ? "" : ".png");
 const counters = () => ({ hits: 0, fetched: 0, cacheErrors: 0, totalInflateMs: 0, uploadMs: 0, shaderMs: 0, compileMs: 0, warmMs: 0, newPrograms: 0 });
 class HouseAtlas3D extends HTMLElement {
@@ -5,12 +7,16 @@ class HouseAtlas3D extends HTMLElement {
   #classic;
   #cache;
   #started;
+  #ownsKiosk = false;
   build = APP;
   stats = counters();
   constructor() {
     super();
     this.attachShadow({ mode: "open" }).innerHTML = `<style>
-      :host, iframe { display:block; width:100%; height:100%; border:0; }
+      :host { display:block; width:100%; height:100%; }
+      /* HA pads the panel already. Let the scene bleed through and inset controls just once. */
+      iframe { display:block; border:0; margin-left:calc(-1 * env(safe-area-inset-left)); width:calc(100% + env(safe-area-inset-left) + env(safe-area-inset-right)); height:calc(100% + env(safe-area-inset-bottom)); }
+      :host([immersive]) iframe { position:fixed; inset:0; width:100%; height:100%; margin:0; z-index:10; }
     </style><iframe title="House Atlas"></iframe>`;
   }
   setConfig(config) {
@@ -31,6 +37,7 @@ class HouseAtlas3D extends HTMLElement {
     this.shadowRoot.querySelector("iframe").srcdoc = PAGE;
   }
   async classic() {
+    this.#restore();
     await customElements.whenDefined("house-atlas-card");
     this.update = undefined;
     this.#classic ??= document.createElement("house-atlas-card");
@@ -39,10 +46,22 @@ class HouseAtlas3D extends HTMLElement {
     this.shadowRoot.querySelector("iframe")?.replaceWith(this.#classic);
   }
   disconnectedCallback() {
+    this.#restore();
     this.update = undefined;
     this.shadowRoot.querySelector("iframe")?.removeAttribute("srcdoc");
   }
   connectedCallback() { this.#start(); }
+  get immersive() {
+    return !this.preview && location.pathname === "/house-atlas/home" && !new URLSearchParams(location.search).has("toolbar");
+  }
+  #restore() {
+    this.removeAttribute("immersive");
+    if (this.#ownsKiosk) window.dispatchEvent(new CustomEvent("hass-kiosk-mode", { detail: { enable: false } }));
+    this.#ownsKiosk = false;
+  }
+  menu() {
+    this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true, detail: { open: true } }));
+  }
   async loadApp() {
     this.#started = performance.now();
     this.stats = counters();
@@ -66,6 +85,13 @@ class HouseAtlas3D extends HTMLElement {
     return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).blob();
   }
   drawn() {
+    if (this.isConnected && this.immersive) {
+      this.setAttribute("immersive", "");
+      if (!this.hass.kioskMode) {
+        this.#ownsKiosk = true;
+        window.dispatchEvent(new CustomEvent("hass-kiosk-mode", { detail: { enable: true } }));
+      }
+    }
     const resources = performance.getEntriesByType("resource").filter(r => r.startTime >= this.#started && r.name.startsWith(location.origin + "/media/local/atlas/"));
     this.firstFrame = { ...this.stats, ms: performance.now() - this.#started, networkBytes: resources.reduce((n, r) => n + r.transferSize, 0), httpHits: resources.filter(r => !r.transferSize && r.encodedBodySize).length };
     performance.mark("atlas:first-frame", { detail: this.firstFrame });
@@ -111,4 +137,7 @@ class HouseAtlas3D extends HTMLElement {
   }
 }
 
-if (!customElements.get("house-atlas-3d")) customElements.define("house-atlas-3d", HouseAtlas3D);
+if (!customElements.get("house-atlas-3d")) {
+  customElements.define("house-atlas-3d", HouseAtlas3D);
+  installGlass();
+}

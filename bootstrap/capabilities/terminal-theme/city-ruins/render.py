@@ -715,7 +715,10 @@ def omarchy_files(p: Mapping[str, str], label: str, mode: str) -> dict[str, str]
 
 
 def house_atlas_mode(
-    p: Mapping[str, str], signals: Mapping[str, str], ashen: Mapping[str, str]
+    mode: str,
+    p: Mapping[str, str],
+    signals: Mapping[str, str],
+    ashen: Mapping[str, str],
 ) -> Palette:
     """The palette House Atlas's frontend variables and custom card read for one mode.
 
@@ -743,6 +746,14 @@ def house_atlas_mode(
         "house-atlas-secure": signals["green"],
         "house-atlas-garbage": signals["green"],
         "house-atlas-recycling": signals["recycling"],
+        "house-atlas-glass": mode,
+        "house-atlas-pane": "#fafcfd" if mode == "light" else "#202529",
+        "house-atlas-rim": "rgb(255 255 255 / 80%)"
+        if mode == "light"
+        else "rgb(220 240 250 / 20%)",
+        "house-atlas-shadow": "rgb(30 45 55 / 12%)"
+        if mode == "light"
+        else "rgb(0 0 0 / 30%)",
         "rgb-primary-color": rgb(p["accent"]),
         "rgb-primary-text-color": rgb(p["fg"]),
         "rgb-amber-color": rgb(signals["amber"]),
@@ -755,22 +766,26 @@ HOUSE_ATLAS_VARIABLES = {
     "accent-color": "accent",
     "primary-background-color": "bg",
     "secondary-background-color": "selected",
-    "card-background-color": "surface",
-    "ha-card-background": "surface",
-    "lovelace-background": "bg",
+    "card-background-color": "pane",
+    "ha-color-surface-default": "pane",
+    "ha-color-surface-low": "bg",
+    "ha-color-surface-lower": "surface",
+    "ha-dialog-surface-background": "pane",
+    "ha-panel-toolbar-background": "bg",
+    "ha-data-table-background": "pane",
     "primary-text-color": "fg",
     "secondary-text-color": "muted",
     "disabled-text-color": "muted",
     "text-primary-color": "on-accent",
-    "divider-color": "border",
-    "app-header-background-color": "surface",
+    "app-header-background-color": "bg",
     "app-header-text-color": "fg",
-    "sidebar-background-color": "surface",
+    "sidebar-background-color": "pane",
+    "sidebar-menu-button-background-color": "pane",
+    "sidebar-menu-button-text-color": "fg",
     "sidebar-text-color": "fg",
     "sidebar-icon-color": "muted",
     "sidebar-selected-text-color": "accent",
     "sidebar-selected-icon-color": "accent",
-    "ha-card-border-color": "border",
     "state-light-active-color": "light",
     "state-lock-locked-color": "secure",
     "state-lock-unlocked-color": "error",
@@ -793,9 +808,14 @@ HOUSE_ATLAS_VARIABLES = {
     "ha-color-on-primary-normal": "accent",
     "ha-color-on-primary-quiet": "accent",
     "ha-color-on-primary-loud": "on-accent",
-    "ha-color-fill-primary-normal-resting": "accent",
-    "ha-color-fill-primary-normal-hover": "accent",
-    "ha-color-fill-primary-quiet-resting": "selected",
+    "ha-color-fill-primary-normal-resting": "surface",
+    "ha-color-fill-primary-normal-hover": "selected",
+    "ha-color-fill-primary-normal-active": "surface",
+    "ha-color-fill-primary-quiet-resting": "bg",
+    "ha-color-fill-primary-quiet-hover": "surface",
+    "ha-color-fill-primary-quiet-active": "bg",
+    "ha-color-fill-primary-loud-resting": "accent",
+    "ha-color-fill-primary-loud-active": "accent",
 }
 
 
@@ -810,9 +830,20 @@ def house_atlas(modes: Mapping[str, Mapping[str, str]]) -> str:
         for name, role in HOUSE_ATLAS_VARIABLES.items()
     ]
     lines += [
-        '  ha-card-border-radius: "8px"',
-        '  ha-card-border-width: "1px"',
-        "  ha-card-box-shadow: none",
+        '  ha-font-family-body: "system-ui, sans-serif"',
+        '  ha-color-fill-primary-loud-hover: "color-mix(in srgb, var(--house-atlas-accent) 85%, var(--house-atlas-fg))"',
+        '  ha-panel-background: "radial-gradient(ellipse at 90% 0%, color-mix(in srgb, var(--house-atlas-accent) 12%, transparent), transparent 65%), var(--house-atlas-bg)"',
+        '  lovelace-background: "var(--ha-panel-background)"',
+        '  divider-color: "color-mix(in srgb, var(--house-atlas-fg) 14%, transparent)"',
+        '  ha-border-radius-sm: "12px"',
+        '  ha-border-radius-md: "16px"',
+        '  ha-border-radius-lg: "20px"',
+        '  ha-border-radius-xl: "24px"',
+        '  ha-card-border-radius: "24px"',
+        '  ha-card-border-width: "0px"',
+        '  ha-card-background: "color-mix(in srgb, var(--house-atlas-pane) 86%, transparent)"',
+        '  ha-card-box-shadow: "inset 0 1px 0 var(--house-atlas-rim), 0 1px 2px var(--house-atlas-shadow), 0 10px 30px var(--house-atlas-shadow)"',
+        '  ha-dialog-scrim-backdrop-filter: "brightness(70%) blur(12px) saturate(1.5)"',
     ]
     return "\n".join(lines) + "\n"
 
@@ -875,7 +906,7 @@ def main() -> None:
         CAPABILITIES / "neovim/files/nvim/lua/lib/city-ruins-signals.lua": neovim_signals(palettes),
         HOUSE_DASHBOARD / "house-atlas-theme.yaml": house_atlas(
             {
-                mode: house_atlas_mode(palettes[mode], SIGNALS[mode], ashens[mode])
+                mode: house_atlas_mode(mode, palettes[mode], SIGNALS[mode], ashens[mode])
                 for mode in ("light", "dark")
             }
         ),

@@ -2,7 +2,7 @@ import "./cards.css";
 import { svg } from "../icons.js";
 import { FINGER, TAP, embers, near, passed, springs } from "../motion.js";
 import { dial } from "./dial.js";
-import { LIFT, lighting, share } from "./light.js";
+import { LIFT, indicator, lighting, share } from "./light.js";
 import { panel } from "./picker.js";
 
 export const name = "Cards";
@@ -13,7 +13,7 @@ const glass = (c) => `rgb(${c.map((v) => Math.round(v * 0.66 + 255 * 0.34))})`;
 export function gather(host, items, act) {
   const light = lighting(host), parts = items.map((item) => (item.dims ? card : button)(item, act, true));
   host.append(...parts.map((p) => p.el));
-  for (const p of parts) p.wire(light);
+  if (light) for (const p of parts) p.wire(light);
   return { light, update(next) { next.forEach((item, i) => parts[i].update(item)); }, tint() { for (const p of parts) p.tint(); } };
 }
 export function render(host, room, act) {
@@ -41,7 +41,7 @@ function card(item, act, small) {
   el.className = `row dims${small ? " small" : ""}`;
   el.dataset.lamp = id;
   // the words are drawn twice, light on the card and dark on the part the lamp's color has filled
-  const face = `<div class="face"><b></b><span>${name}</span><div class="marks">${small ? "" : MARKS.map((m) => `<i style="left:${m}%"></i>`).join("")}</div></div>`;
+  const face = `<div class="face" aria-hidden="true"><b></b><span>${name}</span><div class="marks">${small ? "" : MARKS.map((m) => `<i style="left:${m}%"></i>`).join("")}</div></div>`;
   el.innerHTML = `<div class="card">${face}<div class="fill">${face}</div><input type="range" min="0" max="255" aria-label="${name} brightness"></div>${small ? "" : `<button class="power" aria-label="${name}">${svg("power")}</button>`}`;
   const bar = el.querySelector(".card"), range = el.querySelector("input"), power = el.querySelector(".power"), words = el.querySelectorAll("b"), marks = [...el.querySelectorAll(".marks")].map((m) => m.children), level = ({ on, level }) => (on ? (level / 255) * 100 : 0);
   let light, home, was = level(item), held = false, press = 0;
@@ -62,10 +62,14 @@ function card(item, act, small) {
     relight();
   });
   const hold = (on) => { held = on; surge.to(0, on ? 1 : 0); catches(); };
+  function brightness(value) {
+    range.value = value;
+    range.setAttribute("aria-valuetext", value ? `${Math.round(value / 255 * 100)}%` : "Off");
+  }
   const set = (value, how) => {
     if (range.disabled) return;
     if (value) act.dim(id, value); else act.restore(id, { on: false, level: item.level });
-    range.value = value; el.classList.toggle("on", value > 0); fill.to({ level: (value / 255) * 100 }, how); tint();
+    brightness(value); el.classList.toggle("on", value > 0); fill.to({ level: (value / 255) * 100 }, how); tint();
   };
   const settle = (value) => !range.disabled && (value ? act.commit(id) : act.off(id));
   if (power) power.onclick = () => act.toggle(id);
@@ -101,7 +105,7 @@ function card(item, act, small) {
       range.disabled = item.available === false;
       fill.put({ level: level(item) });
     }
-    range.value = item.on ? item.level : 0;
+    brightness(item.on ? item.level : 0);
     fill.to({ level: level(item) });
     tint();
   }
@@ -126,7 +130,7 @@ function card(item, act, small) {
 function button(item, act, small) {
   const el = document.createElement("section");
   el.className = `row switch${small ? " small" : ""}`;
-  el.innerHTML = `<button class="power"><i></i><b></b><span>${item.name}</span></button>`;
+  el.innerHTML = `<button class="power"><i></i><b aria-hidden="true"></b><span>${item.name}</span></button>`;
   const power = el.firstChild, word = el.querySelector("b");
   let light;
   const relight = () => light?.shine(), color = hues(item, relight), glow = springs({ on: item.on ? 1 : 0 }, relight);
@@ -144,7 +148,10 @@ function button(item, act, small) {
   function wire(lighting) {
     light = lighting;
     const home = light.glass(power);
-    light.source(() => { const { x, y } = light.place(power), { offsetLeft, offsetTop, offsetWidth, offsetHeight } = power.firstChild; return [{ x: x + offsetLeft + offsetWidth / 2, y: y + offsetTop + offsetHeight / 2, w: offsetWidth / 2, h: offsetHeight / 2, rgb: color.at(0), power: 1.5 * glow.at.on, lift: 22, home }]; });
+    light.source(() => {
+      const { x, y } = light.place(power), lamp = power.firstChild;
+      return [indicator(home, x + lamp.offsetLeft, y + lamp.offsetTop, lamp.offsetWidth, lamp.offsetHeight, color.at(0), glow.at.on)];
+    });
   }
   update(item);
   return { el, update, tint, wire };

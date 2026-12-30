@@ -26,15 +26,19 @@ void main() {
   for (int i = 0; i < sources; i++) {
     // each source is a strip of light: these are exact integrals along its width, so strips laid end to end glow as one
     vec2 c_ = box[i].xy - p; float half_ = max(box[i].z, 0.5), u0 = c_.x - half_, u1 = c_.x + half_, wide = 2.0 * half_;
-    float dy = sign(c_.y) * max(abs(c_.y) - box[i].w, 0.0), lift = fract(glow[i].w) * 64.0, D = sqrt(dy * dy + lift * lift);
+    float dy = sign(c_.y) * max(abs(c_.y) - box[i].w, 0.0), gone = max(abs(c_.x) - half_, 0.0);
+    bool trapped = int(glow[i].w) == mine && d < 0.0;
+    float distance2 = dy * dy + gone * gone;
+    if (!trapped && distance2 >= ${(REACH ** 2).toFixed(1)}) continue;
+    float lift = fract(glow[i].w) * 64.0, D = sqrt(dy * dy + lift * lift);
     float s0 = max(length(vec2(u0, dy)), 0.001), s1 = max(length(vec2(u1, dy)), 0.001), a0 = lift * u0 / (D * s0), a1 = lift * u1 / (D * s1);
     float open = lift * lift / D * atan(D * wide, D * D + u0 * u1) / wide;
     vec2 flow = lift / wide * vec2(atan(lift * (s1 - s0), lift * lift + s0 * s1), dy / D * atan(a1 - a0, 1.0 + a0 * a1));
     float onto = lift * lift * lift / (D * D) * (u1 / length(vec2(u1, D)) - u0 / length(vec2(u0, D))) / wide;
-    float gone = max(abs(c_.x) - half_, 0.0), fade = max(0.0, 1.0 - (dy * dy + gone * gone) / ${(REACH ** 2).toFixed(1)});
+    float fade = max(0.0, 1.0 - distance2 / ${(REACH ** 2).toFixed(1)});
     fade *= fade;
     escaping += glow[i].rgb * max(-dot(rim, flow), 0.0) * fade;
-    if (int(glow[i].w) == mine && d < 0.0) {
+    if (trapped) {
       // a source inside this pane lights it sideways: glass traps the light, so it thins with distance and not its square
       float reach = lift + abs(dy), away = length(vec2(gone, dy));
       float e = max(open, 0.55 * lift * (sign(u1) * log(1.0 + abs(u1) / reach) - sign(u0) * log(1.0 + abs(u0) / reach)) / wide * exp(-away / 150.0));
@@ -48,8 +52,11 @@ void main() {
   // frosted panel scatters what lands on it; a clear pane scatters less and keeps the rest for its edges
   vec3 c = floor_ * (in_ ? 0.34 : 0.42);
   // near edge: the polished bevel mirrors the source. far edge: light carried through the pane comes out, then pools just past it
-  c += arriving * (1.5 * line(d, -1.0, 0.8) + 0.25 * line(d, -3.5, 2.5));
-  c += leaving * (1.25 * line(d, -1.2, 1.0) + 0.45 * line(d, -4.5, 3.0) + (in_ ? 0.0 : 0.35 * exp(-d / 5.0)));
+  float bevel = clamp(1.0 + d / 4.0, 0.0, 1.0);
+  float fresnel = 0.04 + 0.96 * pow(1.0 - sqrt(1.0 - bevel * bevel), 5.0);
+  c += (arriving + leaving) * fresnel * 0.76 * line(d, 0.0, 0.61);
+  c += arriving * (2.6 * line(d, -0.92, 0.77) + 0.25 * line(d, -3.5, 2.5));
+  c += leaving * (1.8 * line(d, -1.0, 0.86) + 0.58 * line(d, -3.5, 3.2) + (in_ ? 0.0 : 0.50 * exp(-d / 5.5)));
   c += escaping * (1.7 * line(outer, -1.0, 0.9) + 0.4 * line(outer, -4.0, 3.5));
   c = pow(1.0 - exp(-c * mix(1.0, 1.8, day)), vec3(1.0 / 1.9));
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5, a = max(c.r, max(c.g, c.b));
@@ -60,6 +67,7 @@ const canvas = document.createElement("canvas");
 let gl, at;
 function prepare() {
   gl = canvas.getContext("webgl2", { alpha: true, antialias: false, depth: false });
+  if (!gl) return;
   const program = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(program, s); }
   gl.linkProgram(program);
@@ -89,15 +97,26 @@ function tile(x, y, x2, y2, all, glass, dpr, H) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 let current, previous;
-const redraw = () => current?.draw();
+export function indicator(home, x, y, w, h, rgb, intensity) {
+  return { home, x: x + w / 2, y: y + h / 2, w: w / 2, h: h / 2, rgb, power: 1.5 * intensity, lift: 22 };
+}
+export const redraw = () => current?.draw();
+function watchDensity() {
+  matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {
+    watchDensity();
+    redraw();
+  }, { once: true });
+}
+watchDensity();
 canvas.className = "light";
 canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
 canvas.addEventListener("webglcontextrestored", () => { previous = undefined; prepare(); paint(redraw); });
 new MutationObserver(() => paint(redraw)).observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
-/** The light inside one open panel. Glowing parts of the controls are its only sources, and every pane of glass answers them; nothing here follows a finger. */
-export function lighting(host) {
+/** The light inside one open panel. */
+export function lighting(host, dayMode = () => document.documentElement.dataset.theme === "light") {
   if (!gl) prepare();
+  if (!gl) return;
   const panel = host.parentElement, panes = [], sources = [], boxes = new Map();
   /** Where an element rests in the panel, ignoring any animation it is part of. */
   const place = (el) => {
@@ -112,13 +131,15 @@ export function lighting(host) {
   const self = {
     place,
     reset() { panes.length = sources.length = 0; boxes.clear(); self.shine(); },
-    /** Adds glass: an element, or a function giving a disc's { x, y, r } as it moves. Returns the number a source inside it names as `home`. */
+    /** Adds an element, a measured rectangle or a moving disc. A source names its pane by the returned number. */
     glass: (it) => panes.push(it),
     /** Adds a function listing sources: `x, y` and half sizes `w, h` in panel pixels, `rgb` as shown, `power`, and `home`. */
     source: (list) => sources.push(list),
     shine: () => paint(redraw),
     draw() {
+      if (current !== self) return;
       if (!host.isConnected) return void (current = undefined); // the panel moved on to another room or style
+      if (!panel.clientWidth || !panel.clientHeight) return;
       const { x, y } = place(host), w = panel.clientWidth, h = Math.max(panel.clientHeight, y + place(host).h + parseFloat(getComputedStyle(panel).paddingBottom)), dpr = Math.min(2, devicePixelRatio), W = Math.round(w * dpr), H = Math.round(h * dpr);
       if (!w || gl.isContextLost()) return;
       if (canvas.width !== W || canvas.height !== H) {
@@ -126,8 +147,10 @@ export function lighting(host) {
         Object.assign(canvas, { width: W, height: H });
         canvas.style.cssText = `left:${-x}px;top:${-y}px;width:${w}px;height:${h}px`;
       }
-      const all = sources.flatMap((s) => s()).filter((s) => s.power > 0.004), glass = [{ x: 0, y: 0, w, h, r: parseFloat(getComputedStyle(panel).borderTopLeftRadius) }, ...panes.map((g) => { if (typeof g !== "function") return place(g); const { x, y, r } = g(); return { x: x - r, y: y - r, w: 2 * r, h: 2 * r, r }; })];
-      const day = document.documentElement.dataset.theme === "light", signature = JSON.stringify([day, dpr, all, glass]);
+      if (canvas.style.left !== `${-x}px`) canvas.style.left = `${-x}px`;
+      if (canvas.style.top !== `${-y}px`) canvas.style.top = `${-y}px`;
+      const all = sources.flatMap((s) => s()).filter((s) => s.power > 0.004), glass = [{ x: 0, y: 0, w, h, r: parseFloat(getComputedStyle(panel).borderTopLeftRadius) }, ...panes.map((g) => { if (typeof g !== "function") return place(g); const box = g(), { x, y, r } = box; return "w" in box ? box : { x: x - r, y: y - r, w: 2 * r, h: 2 * r, r }; })];
+      const day = dayMode(), signature = JSON.stringify([day, dpr, all, glass]);
       if (signature === previous) return;
       gl.viewport(0, 0, W, H);
       gl.uniform2f(at.size, W, H);
@@ -141,8 +164,10 @@ export function lighting(host) {
     },
     /** Takes the light back from another panel that was open over this one. */
     claim() { current = self; canvas.width = 0; host.append(canvas); self.shine(); },
+    release() { resize.disconnect(); if (current === self) { current = undefined; canvas.width = 0; canvas.remove(); } },
   };
-  new ResizeObserver(() => { boxes.clear(); if (current === self) { canvas.width = 0; self.shine(); } }).observe(host);
+  const resize = new ResizeObserver(() => { boxes.clear(); self.draw(); });
+  resize.observe(host);
   canvas.style.cssText = "height:0";
   self.claim();
   return self;

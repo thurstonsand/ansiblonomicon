@@ -13,13 +13,14 @@ const write = (el, text) => { if (el.textContent !== text) el.textContent = text
 
 function lamp(item, act) {
   const { id, name, dims } = item;
-  const el = section("row", `<button class="power"><span>${name}</span><b></b></button>${dims ? `<input type="range" min="0" max="255" step="1" aria-label="${name} brightness">` : ""}`);
+  const el = section("row", `<button class="power"><span>${name}</span><b aria-hidden="true"></b></button>${dims ? `<input type="range" min="0" max="255" step="1" aria-label="${name} brightness">` : ""}`);
   const power = el.querySelector(".power"), word = el.querySelector("b"), range = el.querySelector("input");
   let held = false;
   const goals = () => ({ thumb: item.level, shown: item.on ? item.level : 0 });
   const hand = springs(goals(), ({ thumb, shown }) => {
     if (dims && !held) range.value = thumb;
     write(word, shown < 2 ? "Off" : dims ? `${Math.round((shown / 255) * 100)}%` : "On");
+    if (dims) range.setAttribute("aria-valuetext", word.textContent);
   });
   power.onclick = () => act.toggle(id);
   if (dims) {

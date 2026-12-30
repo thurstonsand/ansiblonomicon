@@ -13,5 +13,6 @@ FONT=$(name "$T/font" woff2) APP=$(name "$T/app.js" js) CSS="$T/app.css" UNPACK=
 const fs = require("fs"), zlib = require("zlib"), { FONT, APP, CSS, UNPACK } = process.env;
 fs.writeFileSync("dist/index.html", fs.readFileSync("index.html", "utf8").replace("hanken.woff2", FONT).replace("<!-- styles -->", () => `<style>${fs.readFileSync(CSS, "utf8")}</style>\n<link rel="modulepreload" href="${APP}">\n<link rel="preload" as="font" type="font/woff2" href="${FONT}" crossorigin>`).replace("app.bundle.js", APP));
 for (const f of [APP, UNPACK]) { fs.writeFileSync(`dist/${f}.br`, zlib.brotliCompressSync(fs.readFileSync(`dist/${f}`))); fs.rmSync(`dist/${f}`); }'
-cp sw.js dist/
+b glass-bench.js --outfile=dist/glass-bench.js
+cp sw.js glass.html dist/
 rm -r "$T"

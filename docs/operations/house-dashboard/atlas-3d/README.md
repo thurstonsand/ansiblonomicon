@@ -6,6 +6,12 @@ Rooms with a file in `rooms/` are modeled and lit in full; other rooms use the f
 
 ## Home Assistant release
 
+The House Atlas theme enables shared WebGL lighting on the native menu, Settings overview and light controls once the card module loads. Other themes keep the stock surfaces. The integration follows Home Assistant's shadow roots, so check these three surfaces on frontend upgrades. Scroll the list and drag a dimmer: the highlights should move with the content and the touch light should fade on release or scroll cancellation.
+
+The preview's `/glass.html` compares scrolling and dimming with and without the shader. It uses the Settings row styles and lighting with simulated data. Tap Start, keep the phone in one orientation for 20 seconds, then try the slider by hand. Look for `kind: "glass"` in the daily `metrics/` log. Width spread compares the widest and narrowest rows. Drift compares every row's position and size to the pane supplied to the shader, in CSS pixels. Frame gaps measure browser scheduling, not physical display latency.
+
+With `PORT` set to the preview port, run `node capture/shot.mjs shots ./glass.mjs` after layout changes. Chromium can show perfectly aligned rows under floating browser controls. The check also compares the rows and action button with the rightmost usable edges observed in Lens on the Duo (382 of 466 CSS pixels closed, 597 of 669 open in portrait, 879 of 951 open in landscape). These are measured clearance limits, not a simulation of Lens. For browser or layout changes, run the test in Lens in all three layouts. Confirm the browser controls clear the rows and button as you scroll, and check that scroll width spread, final right edge spread and drift are all zero. Check the real Settings list separately: the benchmark uses simulated rows.
+
 With the packed rooms in `dist/`, run `node build-ha.mjs ../dashboard.json`. Copy `ha-stage/media/local/atlas/` to `/media/atlas/` first. Only `ha-stage/local/atlas/` goes in `/config/www/atlas/`. Never publish the staging root. The loader checks the application bundle's SHA-384 integrity before running it. The bundle and model require authenticated media access.
 
 Update module resource `1607c653e0a34b52b0394ace4c0af959` to `/local/atlas/house-atlas-3d.js?v=<sha256 prefix>` using the loader's first eight hash digits. Keep `house-atlas.js` registered for fallback. Verify both views signed in. Use `capture/ha.mjs` with a disconnected fixture for command checks.
@@ -96,7 +102,7 @@ Opening a room takes its graphics memory at the tap, before the camera moves, be
 
 ## The interface over the house
 
-`?ui` lays the interface in `ui.js` over the house; without it the page is as before. Every room has a small light switch, ringed in the color of its light, and the bar at the bottom opens a sheet on lights, climate, doors or devices. Buttons are pinned to their place on the house, what shows is decided only once the view rests, and nothing glides.
+`?ui` lays the interface in `ui.js` over the house; without it the page is as before. Every room has a small light switch, ringed in the color of its light. On the Duo cover and in unfolded landscape, the controls sit along the outer edge below the status icons. In unfolded portrait they sit at the bottom. Lights, climate, doors and devices open beside the rail or above the bar. Buttons are pinned to their place on the house, what shows is decided only once the view rests, and nothing glides.
 
 A finger gets a button's name the moment it lands, plus the active scene if there is one. Lifting right away presses it. Resting on a room for half a second opens its scenes and lamps; resting on anything else, or sliding off, only looks, and names whatever the finger passes over. A mouse gets names by hovering and a room's lamps by right click. `node capture/shot.mjs shots ./ui.mjs` tests this with touches.
 

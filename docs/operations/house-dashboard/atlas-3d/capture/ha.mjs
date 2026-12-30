@@ -41,6 +41,17 @@ export default async ({ send, run, sleep, shot, logs }) => {
     await run('q("dialog[open]").close()');
     await click("[data-topic=lights]");
     await sleep(350); await shot("ha-lights");
+    for (const [width, height] of [[466, 541], [951, 571], [669, 951], [375, 812], [412, 865]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+      await run("new Promise(resolve => w.requestAnimationFrame(() => w.requestAnimationFrame(() => resolve(true))))");
+      assert.equal(await run(`(() => {
+        const sheet = q('#sheet'), bounds = sheet.getBoundingClientRect();
+        return bounds.height > 0 && [...sheet.querySelectorAll('button')].every(button => {
+          const b = button.getBoundingClientRect();
+          return b.top >= bounds.top && b.bottom <= bounds.bottom && b.left >= bounds.left && b.right <= bounds.right;
+        });
+      })()`), true, `Lights fits without scrolling at ${width}×${height}`);
+    }
     assert.equal(await run('q("[data-home=garage] span").firstChild.textContent'), "Opener light");
     const on = await run('w.atlas.lit("garage")');
     await click('[aria-label="Opener light"].tag');

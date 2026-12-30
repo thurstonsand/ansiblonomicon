@@ -1,6 +1,6 @@
 // The interface laid over the house with ?ui: a light switch in each room and a bar that opens a sheet on any subject. What stands on the house is pinned to its place there, is chosen only once the view rests, and fades rather than moves.
 import { gather } from "./controls/cards.js";
-import { lighting } from "./controls/light.js";
+import { indicator, lighting } from "./controls/light.js";
 import { svg } from "./icons.js";
 import "./ui.css";
 
@@ -54,9 +54,9 @@ export function overlay(app) {
   // Lights come as rooms, always in the same places. A tap turns one on in its usual scene for the hour, or off; one with several scenes shows them; holding one opens its lamps.
   const BRIEF = { screened_porch: "Porch", breakfast_nook: "Nook", thurston_office: "Office", main_bedroom: "Bedroom", main_floor_w_i_c: "Closet" }, brief = (id) => BRIEF[id] ?? short(id);
   let within, laid = "", controls, wait;
-  const chip = (id, { key, name, swatch, tint }) => `<button class="pane" data-scene="${key}" data-in="${id}"><i style="background:${swatch};--tint:${tint}"></i>${text(name)}</button>`;
+  const chip = (id, { key, name, swatch, tint }) => `<button class="pane" data-scene="${key}" data-in="${id}" aria-label="${text(`${name} in ${short(id)}`).replaceAll('"', '&quot;')}"><i style="background:${swatch};--tint:${tint}"></i>${text(name)}</button>`;
   const homes = () => Object.keys(rooms).filter((id) => rooms[id].lights.length).map((id) => ({ id, many: app.offers(id).scenes.length > 1 })).sort((a, b) => b.many - a.many);
-  const lights = () => `<p>Tap for on or off, hold for lamps</p><div class="homes">${homes().map(({ id, many }) => `<section data-of="${id}"${many ? ' class="many"' : ""}><button class="pane home" data-home="${id}"><i></i><span>${brief(id)}<small></small></span></button>${many ? `<div>${app.offers(id).scenes.map((s) => chip(id, s)).join("")}</div>` : ""}</section>`).join("")}</div>`;
+  const lights = () => `<div class="homes">${homes().map(({ id, many }) => `<section data-of="${id}"${many ? ' class="many"' : ""}><button class="pane home" data-home="${id}"><i></i><span>${brief(id)}<small></small></span></button>${many ? `<div>${app.offers(id).scenes.map((s) => chip(id, s)).join("")}</div>` : ""}</section>`).join("")}</div>`;
   const lampsOf = (id) => app.lamps(id).map((l) => ({ ...l, name: l.name.replace(rooms[id].name, "").replace(/^ *(.)/, (_, c) => c.toUpperCase()) || "Light" }));
   const activeScene = (id) => app.lit(id) && app.offers(id).scenes.find((s) => s.on)?.name;
   const state = (id) => activeScene(id) || (app.lit(id) ? "On" : "Off");
@@ -64,9 +64,14 @@ export function overlay(app) {
   const inside = (id) => `<div class="within">${app.offers(id).scenes.map((s) => chip(id, s)).join("")}<button class="pane" data-room="${id}">Go to room</button></div>`;
   /** Lets the small lamp set in each of these panes light the glass while its row is on. */
   function glow(light, panes, color) {
+    if (!light) return;
     for (const pane of panes) {
       const home = light.glass(pane), lamp = pane.querySelector("i");
-      if (lamp && !pane.dataset.scene) light.source(() => { if (!pane.closest(".on")) return []; const { x, y } = light.place(pane); return [{ x: x + lamp.offsetLeft + lamp.offsetWidth / 2, y: y + lamp.offsetTop + lamp.offsetHeight / 2, w: lamp.offsetWidth / 2, h: lamp.offsetHeight / 2, rgb: color(pane), power: 1.2, lift: 20, home }]; });
+      if (lamp && !pane.dataset.scene) light.source(() => {
+        if (!pane.closest(".on")) return [];
+        const { x, y } = light.place(pane);
+        return [indicator(home, x + lamp.offsetLeft, y + lamp.offsetTop, lamp.offsetWidth, lamp.offsetHeight, color(pane), 1)];
+      });
     }
   }
   /** Lays the sheet out again only when what is on it changed; lights otherwise move to their new state where they are. */
@@ -76,7 +81,7 @@ export function overlay(app) {
     const html = topic !== "lights" ? list(topic) : within ? inside(within) : lights(), top = sheet.scrollTop;
     if (`${topic} ${within} ${html}` !== laid) {
       laid = `${topic} ${within} ${html}`;
-      sheet.innerHTML = `<header>${within ? `<button class="shut" data-back aria-label="All rooms"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${short(within)}<small></small></h2><button class="shut" data-all="${within}" aria-label="${rooms[within].lightName ?? `${short(within)} lights`}">${svg("power")}</button>` : `<h2>${TOPICS[topic].name}</h2><button class="shut" data-shut aria-label="Close">${svg("close")}</button>`}</header><div data-controls="cards">${html}</div>`;
+      sheet.innerHTML = `<header>${within ? `<button class="shut" data-back aria-label="All rooms"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${short(within)}<small></small></h2><button class="shut" data-all="${within}" aria-label="${rooms[within].lightName ?? `${short(within)} lights`}">${svg("power")}</button>` : `<h2>${TOPICS[topic].name}</h2>${topic === "lights" ? "<p>Tap to toggle, hold for lamps</p>" : ""}<button class="shut" data-shut aria-label="Close">${svg("close")}</button>`}</header><div data-controls="cards">${html}</div>`;
       const host = sheet.lastChild, panes = [...host.querySelectorAll(".pane")];
       if (within) controls = gather(host, lampsOf(within), app.act);
       else { const light = lighting(host); controls = { light, tint() { if (topic === "lights") hues(); } }; }
@@ -102,7 +107,7 @@ export function overlay(app) {
     if (within || (controls && performance.now() - huedAt < 400)) return;
     huedAt = performance.now();
     for (const el of sheet.querySelectorAll("[data-of].on")) el.style.setProperty("--glow", `rgb(${hue(el.dataset.of).map(Math.round)})`);
-    controls?.light.shine();
+    controls?.light?.shine();
   }
   function show(next, room) { topic = room || next !== topic ? next : undefined; within = room; laid = ""; sheet.hidden = !topic; floorsOpen = false; if (!topic) { sheet.replaceChildren(); controls = undefined; app.relight(); } fill(); draw(); rethink(); }
   // holding a room on the sheet opens its lamps; so does a right click, or the keyboard's menu key

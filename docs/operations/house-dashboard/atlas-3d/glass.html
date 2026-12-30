@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Atlas · Glass test</title>
+<link rel="stylesheet" href="glass-bench.css">
+<style>
+*{box-sizing:border-box}body{margin:0;height:100dvh;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 16px);background:radial-gradient(ellipse at 10% 5%,#293e4d,transparent 70%),#0c1016;color:#f2f6fc;font:16px system-ui;display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:minmax(0,48rem);justify-content:center;gap:12px}
+header,footer{display:flex;gap:12px;align-items:center;justify-content:space-between}small{display:block;color:#c4d6e3;line-height:1.35;font-size:14px}button{border:1px solid #ffffff38;border-radius:50px;background:#c1e5fa;color:#112b38;font:600 16px system-ui;padding:13px 23px}button:disabled{opacity:.6}
+main{position:relative;overflow:auto;overscroll-behavior:contain;border-radius:26px;background:#0b141c99;isolation:isolate;box-shadow:inset 0 1px 1px #fff4;color-scheme:dark;display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start}
+main .atlas-row{width:auto}
+section{display:flex;justify-content:center;padding:28px}input{appearance:none;writing-mode:vertical-lr;direction:rtl;width:112px;height:clamp(158px,32dvh,320px);margin:0;border-radius:32px;background:linear-gradient(to top,#ffc255 var(--level,30%),#ffc25522 0);touch-action:none}input::-webkit-slider-thumb{appearance:none;width:48px;height:5px;background:white;border-radius:3px}
+article{flex:none;padding:12px 16px;display:flex;align-items:center;gap:18px}i{display:grid;place-items:center;font:600 19px system-ui;flex:none;width:40px;height:40px;border-radius:50%;color:white}output{font-variant-numeric:tabular-nums}footer{min-height:52px}
+main.in-list section,main.in-dimmer article{display:none}main.in-dimmer section{align-items:center}main.in-dimmer{overflow:hidden;grid-template-rows:100%}
+/* Lens shortens individual rows. Keep the whole column clear in either inner orientation. */
+@media (min-width:600px){
+  body{padding-inline:max(72px,env(safe-area-inset-left) + 16px,env(safe-area-inset-right) + 16px)}
+}
+@media (orientation:portrait) and (min-width:430px) and (min-height:500px) and (max-height:700px){
+  body{padding-right:max(84px,env(safe-area-inset-right) + 16px)}
+}
+</style>
+<header><strong>Atlas · Glass test 7</strong><output>30%</output></header>
+<main><section><input aria-label="Simulated brightness" type="range" min="0" max="100" value="30"></section></main>
+<footer><small aria-live="polite">20 seconds. Keep this tab open. No devices will change.</small><button>Start</button></footer>
+<script type="module" src="glass-bench.js"></script>

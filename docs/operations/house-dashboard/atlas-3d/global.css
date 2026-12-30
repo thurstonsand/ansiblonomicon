@@ -8,6 +8,7 @@
 #house-desk header { justify-content:space-between; padding-left:10px; font-size:20px; font-weight:600; }
 #house-desk button { justify-content:center; min-height:44px; min-width:44px; padding:0 13px; border-radius:22px; font-size:14px; font-weight:600; background:var(--well); }
 #house-desk header button { background:none; }
+#house-desk > button { width:100%; margin-top:12px; }
 #house-desk button:disabled { opacity:.55; cursor:default; }
 #house-desk section { background:var(--well); border-radius:21px; padding:6px; margin-top:6px; }
 #house-desk section > div + div { margin-top:4px; }

@@ -9,6 +9,7 @@
 .room-devices small { display:block; color:var(--muted); }
 .room-devices [data-command] { background:var(--lift); border-radius:15px; }
 @media (orientation:portrait) {
+  [data-ui] #panel { --r:var(--gap); --l:var(--gap); }
   [data-ui] #panel:has(.room-devices):has(.dial) { max-height:60%; }
 }
 [data-ui] #top::before { display:none; } [data-ui] #top { display:grid; }
@@ -41,9 +42,9 @@
 #sheet li i { position:absolute; left:14px; top:9px; width:22px; height:3px; border-radius:2px; background:var(--muted); opacity:.45; } #sheet li.on i { background:#fff2dc; opacity:1; box-shadow:0 0 6px var(--light); } #sheet li.alert i { background:#ffd2c8; box-shadow:0 0 6px var(--error); }
 #sheet li .flip { min-width:84px; padding:0 14px; border-radius:18px; font-size:14px; }
 /* Lights: every room in its own place, each a pane with a small lamp in it; those with several scenes take a whole line and show them. */
-#sheet[data-of=lights] { width:min(640px,100% - 2*var(--l)); max-height:min(100% - var(--b) - 150px,620px); } #sheet p { margin:-6px 6px 10px; font-size:13px; opacity:.8; }
-#sheet .homes { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:8px; } #sheet section.many { grid-column:1/-1; display:grid; grid-template-columns:minmax(104px,1fr) 3fr; gap:8px; }
-#sheet .home { width:100%; min-height:58px; padding:13px 14px 7px; border-radius:18px; text-align:left; font-weight:500; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-y; } #sheet .home span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#sheet[data-of=lights] { width:min(640px,100% - 2*var(--l)); max-height:calc(100% - var(--b) - 62px - var(--t)); } #sheet p { margin:0 6px; font-size:13px; opacity:.8; }
+#sheet .homes { display:grid; grid-template-columns:repeat(auto-fill,minmax(98px,1fr)); gap:8px; } #sheet section.many { grid-column:1/-1; display:grid; grid-template-columns:minmax(98px,1fr) 3fr; gap:8px; }
+#sheet .home { width:100%; min-height:58px; padding:13px 6px 7px 11px; border-radius:18px; text-align:left; font-weight:500; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:pan-y; } #sheet .home span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #sheet .home i { position:absolute; left:14px; top:8px; width:22px; height:3px; border-radius:2px; background:var(--muted); opacity:.45; transition:.4s; } #sheet .on .home i { background:color-mix(in srgb,var(--glow) 25%,#fff); opacity:1; box-shadow:0 0 6px var(--glow); }
 #sheet .many > div { display:flex; gap:8px; min-width:0; } #sheet [data-scene] { display:flex; align-items:center; justify-content:center; gap:9px; border-radius:18px; font-size:14px; } #sheet .many [data-scene] { flex:1 1 0; min-width:0; flex-direction:column; gap:7px; padding:0 4px; font-size:13px; line-height:1.15; }
 #sheet [data-scene] i { flex:none; width:26px; height:10px; border-radius:5px; opacity:.55; transition:.4s; } #sheet [data-scene][aria-pressed=true] { font-weight:600; } #sheet [data-scene][aria-pressed=true] i { opacity:1; box-shadow:0 0 10px var(--tint); }
@@ -52,7 +53,28 @@
 #peek small { display:block; font-size:12px; font-weight:400; opacity:.85; }
 .focused :is(#bar,#sheet) { opacity:0; visibility:hidden; }
 [data-ui] #porch { bottom:calc(var(--b) + 64px); }
-@media (max-width:640px) {
+@media (max-width:700px), (min-height:500px) and (max-height:700px) {
   #bar { left:var(--l); right:var(--r); translate:none; } #bar .body { flex:1; } #bar .floor span { display:none; } #bar > .floor { padding:0 15px; }
   #bar .topic { flex:1; min-width:0; flex-direction:column; justify-content:center; gap:2px; padding:5px 2px; font-size:11px; text-align:center; } #bar .topic small { font-size:11px; } #bar .topic svg { width:20px; height:20px; } #bar .topic:is(.on,.alert)::after { top:3px; bottom:auto; }
+}
+@media (min-width:430px) and (min-height:500px) and (max-height:700px) {
+  [data-ui] #top { left:16px; padding-left:env(safe-area-inset-left); }
+  #bar { flex-direction:column; left:auto; right:8px; width:70px; }
+  #bar > .floor { align-self:center; justify-content:center; width:52px; padding:0; }
+  #bar .body { flex-direction:column; padding:4px; gap:3px; border-radius:32px; }
+  #bar .topic { min-height:clamp(58px,11vh,70px); border-radius:28px; }
+  #bar .topic small { font-size:10px; }
+  #bar .floors { left:auto; right:calc(100% + 8px); top:0; bottom:auto; }
+  #sheet,#sheet[data-of=lights] { left:auto; right:86px; bottom:var(--b); translate:none; width:min(400px,100% - 96px); max-height:calc(100% - var(--b) - 90px); }
+  #sheet[data-of=lights] { width:min(640px,100% - 96px); max-height:calc(100% - var(--b) - var(--t)); }
+  .rail-left #bar { left:8px; right:auto; }
+  .rail-left #bar .floors { left:calc(100% + 8px); right:auto; }
+  .rail-left #sheet { left:86px; right:auto; }
+  [data-ui] #porch { bottom:var(--b); }
+}
+@media (max-height:600px) {
+  #sheet .homes { row-gap:4px; }
+  #sheet .home { min-height:44px; padding-block:10px 2px; line-height:1.15; }
+  #sheet .home i { top:5px; }
+  #sheet .many [data-scene] { gap:3px; }
 }

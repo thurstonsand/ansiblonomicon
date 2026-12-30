@@ -1,3 +1,4 @@
+@import "./glass.css";
 @property --c0 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
 @property --c1 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
 @property --c2 { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
@@ -6,9 +7,9 @@
 @property --glow { syntax:"<color>"; inherits:true; initial-value:#ffd6a0; }
 /* Touch shows as light, never as a change of size. light.js draws the light itself, on a canvas behind the glass. */
 [data-controls=cards] {
-  --hot:#000; --edge:inset 0 1px 0 rgb(255 255 255/.7),inset 0 0 0 1px rgb(255 255 255/.35);
+  --hot:#000;
   position:relative; isolation:isolate; display:grid; grid-template-columns:1fr 1fr; gap:8px;
-  [data-theme=dark] & { --hot:#fff; --edge:inset 0 1px 0 rgb(230 244 250/.16),inset 0 0 0 1px rgb(210 230 240/.08); }
+  [data-theme=dark] & { --hot:#fff; }
   > * { grid-column:1/-1; min-width:0; } > .switch { grid-column:auto; } > .switch.alone { grid-column:1/-1; }
   > .light { position:absolute; z-index:-1; pointer-events:none; }
   .row { position:relative; isolation:isolate; transition:--c0 .35s,--c1 .35s,--c2 .35s,--c3 .35s,--c4 .35s,--glow .35s; }
@@ -21,7 +22,9 @@
   .marks i { position:absolute; bottom:0; width:1px; height:7px; background:color-mix(in srgb,currentColor 38%,transparent); }
   .marks i::after { content:""; position:absolute; inset:0 -.5px; border-radius:1px; background:color-mix(in srgb,var(--tip) 55%,var(--hot)); box-shadow:0 0 5px 1px var(--tip); opacity:var(--lit,0); } .fill .marks i::after { background:#fff; box-shadow:0 0 5px 1px #fff,0 0 12px 3px rgb(255 255 255/.7); }
   .face { position:absolute; inset:0; padding:9px 16px 0; pointer-events:none; } .face b { display:block; font-size:36px; line-height:1.08; font-weight:300; letter-spacing:-.03em; font-variant-numeric:tabular-nums; } .face span { font-size:14px; } .card > .face { color:var(--muted); transition:color .3s; } .row.on .card > .face { color:var(--fg); }
-  .card input { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; pointer-events:none; } .card:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+  .card input { position:absolute; inset:0; width:100%; height:100%; margin:0; appearance:none; background:transparent; pointer-events:none; } .card:has(input:focus-visible) { outline:2px solid var(--accent); outline-offset:2px; }
+  .card input::-webkit-slider-thumb { appearance:none; background:transparent; }
+  .card input::-moz-range-thumb { border:none; background:transparent; }
   .dims .power { display:grid; place-items:center; border-radius:20px; background:var(--well); box-shadow:var(--edge); color:var(--muted); transition:color .3s,box-shadow .6s; } .row.on .power { color:var(--fg); }
 
   /* a lamp or fan that is only ever on or off is one button, lit by a small lamp at its top */

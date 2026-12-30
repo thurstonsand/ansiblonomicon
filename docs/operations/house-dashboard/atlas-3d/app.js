@@ -21,6 +21,7 @@ import { svg } from "./icons.js";
 import * as meter from "./meter.js";
 import { overlay } from "./ui.js";
 import { EASE, appear } from "./motion.js";
+import { redraw as redrawGlass } from "./controls/light.js";
 import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue, usual } from "./scenes.js";
 import { REACH, Yard, contains } from "./yard.js";
 import { Weather, bearing, sky, sunAt, CONDITIONS } from "./sky.js";
@@ -99,7 +100,7 @@ renderer.domElement.addEventListener("webglcontextlost", () => {
   porch.still();
   const again = setInterval(() => { if (document.createElement("canvas").getContext("webgl2")) { clearInterval(again); location.reload(); } }, 2000);
 }, { once: true });
-const SHARP = Math.min(devicePixelRatio, 2);
+let SHARP = Math.min(devicePixelRatio, 2);
 renderer.setPixelRatio(SHARP);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(24, 1, 4, 1600);
@@ -426,7 +427,14 @@ function frame(bounds, polar, azimuth) {
 const upright = () => innerHeight > innerWidth;
 /** The part of the screen that controls leave free. Offsets ignore the slide and fade the panel opens with. */
 function insets() {
-  if (skin && !room) { const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect(); return { left: 14, right: 14, top: upright() ? bottom + 14 : 16, bottom: innerHeight - bar.top + 12 }; }
+  if (skin && !room) {
+    const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect();
+    if (bar.height > bar.width) {
+      const left = bar.left < innerWidth / 2;
+      return { left: left ? bar.right + 6 : 8, right: left ? 8 : innerWidth - bar.left + 6, top: upright() ? bottom + 8 : 16, bottom: innerHeight - bar.bottom + 8 };
+    }
+    return { left: 14, right: 14, top: upright() ? bottom + 14 : 16, bottom: innerHeight - bar.top + 12 };
+  }
   const [panel, nav, top] = ["#panel", "#nav", "#top"].map($), short = innerHeight <= 640, weather = $("#weather").parentElement, rail = nav.offsetHeight > nav.offsetWidth;
   const sheet = getComputedStyle(panel).getPropertyValue("--dock") === "sheet", side = innerWidth - (room ? panel : nav).offsetLeft;
   if (!sheet) return { left: short ? 14 : 60, right: side + (short ? 10 : 34), top: short ? 34 : 56, bottom: short ? 14 : 36 };
@@ -436,7 +444,10 @@ const ANGLE = { yard: [0.86, 0.36], all: [0.5, 0], second: [0.62, 0.16], main: [
 function go() {
   const layout = arrange(view);
   let b = new THREE.Box3(), [polar, azimuth] = ANGLE[view], high;
-  if (upright() && view !== "yard") azimuth = 0;
+  if (upright() && view !== "yard") {
+    azimuth = 0;
+    if (skin && $("#bar").offsetHeight > $("#bar").offsetWidth) polar = 0.36;
+  }
   if (view === "yard") b.set(new THREE.Vector3(-8, -8, -18), new THREE.Vector3(108, 10, 96));
   else for (const id of view === "all" ? ORDER : [view]) b.union(floorBounds(id, 0).translate(new THREE.Vector3(layout[id].x, layout[id].y, layout[id].z)));
   if (room) {
@@ -954,6 +965,12 @@ function tick(t0) {
   const gap = t0 - last, dt = Math.min(0.25, gap / 1000), time = STILL ? 4.2 : t0 / 1000;
   last = t0;
   if (document.hidden) return;
+  const density = Math.min(devicePixelRatio, 2);
+  if (density !== SHARP) {
+    moving = SHARP = density;
+    dirty = true;
+    redrawGlass();
+  }
   meter.frame(t0, drew.mode, drew);
   drew.mode = undefined;
   if (tween) {
@@ -1101,7 +1118,20 @@ function reflectDeck() {
   renderer.getDrawingBufferSize(screenSize.value);
   reflectedDeck.value = puddles.getRenderTarget().texture;
 }
+let pendingSize;
 function draw(time, dt) {
+  if (pendingSize) {
+    const [w, h] = pendingSize;
+    pendingSize = undefined;
+    renderer.setSize(w, h, false);
+    miniature.width = w; miniature.height = h;
+    small.width = Math.ceil(w / 4); small.height = Math.ceil(h / 4);
+    ctx.imageSmoothingQuality = copy.imageSmoothingQuality = "high";
+    const mask = ctx.createLinearGradient(0, 0, 0, h);
+    mask.addColorStop(0.04, "black"); mask.addColorStop(0.39, "transparent");
+    mask.addColorStop(0.59, "transparent"); mask.addColorStop(0.96, "black");
+    ctx.fillStyle = mask;
+  }
   pose(time, dt);
   for (const m of modeled) if (m.probe && floors[house.rooms[m.room].floor].group.visible) m.probe(renderer, now.ambient);
   reflectDeck();
@@ -1112,19 +1142,19 @@ function draw(time, dt) {
 }
 function resize() {
   const { clientWidth: w, clientHeight: h } = $("#stage");
-  renderer.setSize(w, h, false);
-  miniature.width = w; miniature.height = h;
-  small.width = Math.ceil(w / 4); small.height = Math.ceil(h / 4);
-  ctx.imageSmoothingQuality = copy.imageSmoothingQuality = "high";
-  const mask = ctx.createLinearGradient(0, 0, 0, h);
-  mask.addColorStop(0.04, "black"); mask.addColorStop(0.39, "transparent");
-  mask.addColorStop(0.59, "transparent"); mask.addColorStop(0.96, "black");
-  ctx.fillStyle = mask;
+  pendingSize = [w, h];
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   go();
 }
 new ResizeObserver(resize).observe($("#stage"));
+// Switching Split View sides changes the status inset without resizing the scene.
+if (skin) new ResizeObserver(() => {
+  const left = parseFloat(getComputedStyle($("#top")).paddingLeft) > 0;
+  if (left === document.body.classList.contains("rail-left")) return;
+  document.body.classList.toggle("rail-left", left);
+  go();
+}).observe($("#top"), { box: "border-box" });
 for (const n of params.getAll("sim")) SIMS[n].go();
 showPreview();
 refresh();
@@ -1280,7 +1310,7 @@ if (params.has("bench")) {
 }
 const screen = (v) => { const r = canvas.getBoundingClientRect(); v.project(camera); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; };
 window.atlas = {
-  lab: { THREE, anchors, scene, camera, controls, renderer, shared, floors, modeled, yard, states, draw, ratio, SHARP, roomOf, shine(hour) { Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); for (const id of Object.keys(roomOf)) states[id].state = hour > 18 ? "on" : "off"; refresh(); return aiming; }, dressed: () => dressing, tween: () => tween },
+  lab: { THREE, anchors, scene, camera, controls, renderer, shared, floors, modeled, yard, states, draw, ratio, get SHARP() { return SHARP; }, roomOf, shine(hour) { Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); for (const id of Object.keys(roomOf)) states[id].state = hour > 18 ? "on" : "off"; refresh(); return aiming; }, dressed: () => dressing, tween: () => tween },
   look(x, y, z, polar, azimuth, distance) { tween = null; controls.enabled = false; controls.target.set(x / 12, y / 12, z / 12); camera.position.setFromSphericalCoords(distance, polar, azimuth).add(controls.target); camera.lookAt(controls.target); dirty = true; },
   /** Looks from one spot in the room to another, in plan inches, the way a photo was taken. */
   stand(eye, target, fov) { tween = null; inside = true; controls.enabled = false; camera.fov = fov; camera.near = 0.3; camera.updateProjectionMatrix(); const [a, b] = [eye, target].map(([x, y, z]) => new THREE.Vector3(x / 12, y / 12, z / 12)); controls.target.copy(b); camera.position.copy(a); camera.lookAt(b); dirty = true; },

@@ -38,6 +38,17 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
     <div><span>Auto-lock &amp; close<small></small></span><button id="auto-lock"></button></div></section>
     <p role="alert"></p><div id="house-lamps"></div><h2>Rooms</h2><nav></nav>`;
   document.body.append(desk);
+  if (window.atlasHost?.immersive) {
+    const menu = document.createElement("button");
+    menu.setAttribute("aria-label", "Home Assistant menu");
+    menu.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>`;
+    menu.onclick = () => window.atlasHost.menu();
+    trigger.after(menu);
+    const toolbar = document.createElement("button");
+    toolbar.textContent = "Show Home Assistant toolbar";
+    toolbar.onclick = () => { window.parent.location.search = "?toolbar"; };
+    desk.append(toolbar);
+  }
   const get = (selector) => desk.querySelector(selector), stamp = trigger.querySelector("span"), error = get("[role=alert]");
   trigger.onclick = () => { desk.showModal(); desk.scrollTop = 0; update(); };
   get("header button").onclick = () => desk.close();
@@ -72,6 +83,7 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
   get("section small").textContent = doors.map((d) => d.mapNote ?? d.name).join(" · ");
 
   const showLamps = lamps.map(({ entity, name, sceneArea }) => {
+    const lampName = name;
     const tile = document.createElement("section");
     tile.innerHTML = `<div><button class="lamp-toggle">${svg("power")}<b></b></button><output></output><button class="lamp-more">•••</button></div>
       <input type="range" min="1" max="255"><div class="home-scenes"></div>`;
@@ -84,7 +96,7 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
     slider.setAttribute("aria-label", `${name} brightness`);
     const percent = () => `${Math.round(slider.valueAsNumber / 255 * 100)}%`;
     let editing = false, previous;
-    slider.oninput = () => { editing = true; output.value = percent(); };
+    slider.oninput = () => { editing = true; slider.ariaValueText = output.value = percent(); };
     slider.onpointercancel = () => { editing = false; update(); };
     slider.onchange = () => {
       editing = false;
@@ -96,7 +108,7 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
       power.disabled = slider.disabled = !ready(entity);
       if (!editing) {
         slider.value = on(entity) ? states[entity].brightness ?? 255 : 1;
-        output.value = !ready(entity) ? "Unavailable" : on(entity) ? percent() : "Off";
+        slider.ariaValueText = output.value = !ready(entity) ? "Unavailable" : on(entity) ? percent() : "Off";
       }
       if (!sceneArea) return;
       const choices = live ? homeScenes(window.atlasHost?.hass, sceneArea) : [{ name: "Relax", brightness: 110 }, { name: "Read", brightness: 230 }];
@@ -106,6 +118,7 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
       scenes.replaceChildren(...choices.map(({ id, name, disabled, brightness }) => {
         const b = document.createElement("button");
         b.textContent = name;
+        b.setAttribute("aria-label", `${name} for ${lampName}`);
         b.disabled = !!disabled;
         b.onclick = () => act(() => send("hue", "activate_scene", { entity_id: id, dynamic: true }),
           () => Object.assign(states[entity], { state: "on", brightness }));
