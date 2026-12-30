@@ -12,6 +12,7 @@ locals {
     "neutarr.thurstons.house",
     "no9-type-s.thurstons.house",
     "nurb.thurstons.house",
+    "omni.thurstons.house",
     "plex.thurstons.house",
     "pod042.thurstons.house",
     "prowlarr.thurstons.house",

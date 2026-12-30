@@ -102,15 +102,23 @@ neutarr.thurstons.house {
 	import local_only neutarr:9705
 }
 
-# Exclude Lunar Tear guests (10.10.30.0/24) so ingress cannot bridge them into YoRHa.
-no9-type-s.thurstons.house {
+# Unlike local_only, exclude Lunar Tear guests (10.10.30.0/24).
+(bunker_yorha_only) {
 	@outside not remote_ip 10.10.10.0/24 10.10.20.0/24
 	respond @outside 403
-	reverse_proxy 10.10.20.188:3773
+	reverse_proxy {args[0]}
+}
+
+no9-type-s.thurstons.house {
+	import bunker_yorha_only 10.10.20.188:3773
 }
 
 nurb.thurstons.house {
 	import local_only 10.10.10.53:7373
+}
+
+omni.thurstons.house {
+	import bunker_yorha_only 10.10.10.53:8189
 }
 
 plex.thurstons.house {

@@ -14,6 +14,15 @@ http://100.97.62.24:7373, http://10.10.10.53:7373, http://nurb.thurstons.house:7
 	}
 }
 
+http://omni.thurstons.house:8189 {
+	bind 10.10.10.53
+	@outside not remote_ip 10.10.10.42
+	respond @outside 403
+	reverse_proxy 127.0.0.1:8189 {
+		header_up Host localhost:8189
+	}
+}
+
 # HearingTestAI's evidence index with its pictures and recordings, for pod153's tunnel, which puts
 # Access in front of evidence.thurstons.house. The folder also holds raw exports of a real patient's
 # records; those stay out, since the page shows pictures of them and needs none of the files.

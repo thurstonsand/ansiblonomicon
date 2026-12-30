@@ -2,6 +2,10 @@
 
 Docker plus one compose project per stack under `/etc/ansiblonomicon/containers/<stack>`, each declared as a `[bootstrap.compose.*]` resource in `mise.containers.toml` and ordered after `service:docker`. `finalize.py` fixes up the group memberships that package installation creates. Netdata reaches Docker only through the read-only socket proxy.
 
+## Omni
+
+UniFi points <https://omni.thurstons.house> at pod042. Caddy admits only Bunker and YoRHa, not Lunar Tear guests. On pod153, Caddy accepts only pod042 on `10.10.10.53:8189` and forwards to Omni on loopback. There's no public DNS record or tunnel route.
+
 ## Images built here
 
 `nextdns-pause`, `pon-monitor` and `torrent`'s `mam-updater` are built on pod042. Every containers reconcile runs `docker compose up --build` on each stack whose compose file has a `build:` section, because mise starts a build only when the Compose configuration changes. Docker's cache makes that a no-op until the source, a lockfile or a base image changes; `pull: true` checks for a newer base image each time. A new built stack needs `build:` with `pull: true` and nothing else.
