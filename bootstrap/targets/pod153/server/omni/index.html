@@ -171,6 +171,25 @@
       padding: 6px 10px;
       margin-top: 14px;
     }
+    #choices {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+      margin: 10px 0;
+    }
+    #choices label {
+      min-height: 44px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    #choices label:has(:checked) {
+      color: #dcf99c;
+    }
+    #comparison {
+      margin-bottom: 14px;
+    }
+    #cost {
+      color: #ffe1aa;
+    }
     #ratio:disabled,
     #steps:disabled {
       opacity: 1;
@@ -300,7 +319,10 @@
           <option value="omni">Omni</option>
           <option value="noct">Noct Q V4</option>
           <option value="anime">Noct Q Anime V1</option>
-          <option value="compare">Compare all local</option>
+          <optgroup id="text-only" label="Local · text only">
+            <option value="klein">FLUX.2 Klein 9B</option>
+            <option value="krea">Krea 2 Turbo</option>
+          </optgroup>
           <optgroup id="hosted" label="Venice · paid"></optgroup>
         </select>
         <select aria-label="Sampling steps" id="steps">
@@ -334,12 +356,19 @@
             <div></div>
           </details>
         </div>
-        <label
-          ><input type="checkbox" id="pair" checked />Compare with Omni · 8
-          steps</label
-        >
         <small id="disclosure"></small>
       </div>
+      <details id="comparison">
+        <summary>Compare with other models</summary>
+        <div id="choices"></div>
+        <button type="button" id="all-local">Add all local</button>
+        <button type="button" id="reset">Clear extras</button>
+        <small
+          >One seed and one optional rewrite for the whole set. Edits stay on
+          pod153.</small
+        >
+      </details>
+      <small id="cost" aria-live="polite"></small>
       <small
         >Qwen expands short prompts locally. Turn it off to use your exact
         words. Jobs run one at a time.</small
@@ -400,12 +429,46 @@
         "Noctaluna/Noct-Q-Anime-Uncensored-Qwen-Image-2.1",
         "Noct Q Anime V1 favors soft light and clean color, from close portraits to wide background paintings. Start with “an anime illustration” to make the style explicit.",
       ],
-      compare: [
-        null,
-        "Run the same prompt through Omni at 8 steps, then Noct Q V4 and Noct Q Anime V1 at 25 steps each. All three share one optional rewrite and the same seed.",
+      klein: [
+        "black-forest-labs/FLUX.2-klein-9B",
+        "FLUX.2 Klein 9B uses four steps. Try it for quick composition studies and variations. Studio runs it with SNOFS v1.4. Switching from another model loads 33.5 GiB from pod042.",
+      ],
+      krea: [
+        "krea/Krea-2-Turbo",
+        "Krea 2 Turbo is tuned for visual style. Try specifying the lighting, film stock or print process. Studio runs it with SNOFS v1.6. Switching from another model loads 34.4 GiB from pod042.",
       ],
     };
-    const pair = $("#pair");
+    const choices = $("#choices");
+    function selected() {
+      return [
+        model.value,
+        ...[...choices.querySelectorAll(":checked")].map((box) => box.value),
+      ];
+    }
+    function updateSet() {
+      const ids = selected();
+      const paid = ids.map((id) => venice[id]).filter(Boolean);
+      const cents = paid.reduce((sum, item) => sum + item[1], 0);
+      seed.max = paid.length ? 999999999 : 4294967295;
+      $("#comparison summary").textContent =
+        ids.length === 1
+          ? "Compare with other models"
+          : `Comparing ${ids.length} · ${ids.map((id) => venice[id]?.[0] ?? model.querySelector(`[value="${id}"]`).textContent).join(" + ")}`;
+      $("#cost").textContent = paid.length
+        ? `Venice · ~${cents}¢ total · ${paid.map((item) => `${item[0]} (${item[3]})`).join(", ")}. Only the final prompt and settings leave pod153.`
+        : "";
+      queue.textContent = `Queue ${ids.length > 1 ? ids.length + " jobs" : source ? "edit" : "image"}${cents ? ` · ~${cents}¢` : ""} ↗`;
+    }
+    choices.onchange = updateSet;
+    $("#all-local").onclick = () => {
+      for (const box of choices.querySelectorAll("input"))
+        if (!venice[box.value]) box.checked = true;
+      updateSet();
+    };
+    $("#reset").onclick = () => {
+      for (const box of choices.querySelectorAll("input")) box.checked = false;
+      updateSet();
+    };
     function updateSteps() {
       const cloud = venice[model.value];
       $("#local-guide").hidden = !!cloud;
@@ -417,7 +480,6 @@
         $("#local-guide p").textContent = description;
       }
       $("#cloud").hidden = !cloud;
-      seed.max = cloud ? 999999999 : 4294967295;
       if (cloud) {
         $("#description").textContent = cloud[5];
         $("#alternatives").open = false;
@@ -426,16 +488,36 @@
         $("#disclosure").textContent =
           `Studio requests ${cloud[4] === "pixels" ? "up to 1,280 px per side before upscaling" : cloud[4]} · text only · ${cloud[2].toLocaleString("en-US")} characters max. ${cloud[3] === "anonymized" ? "Venice forwards the prompt to another provider." : "Venice receives the prompt and labels this model private."}`;
       }
-      queue.textContent = cloud
-        ? `Queue · ~${cloud[1]}¢ ↗`
-        : source
-          ? "Queue edit ↗"
-          : "Queue image ↗";
+      const extras = selected().slice(1);
+      choices.replaceChildren();
+      for (const option of model.options) {
+        if (
+          option.selected ||
+          option.matches(":disabled") ||
+          option.parentElement.disabled
+        )
+          continue;
+        const box = document.createElement("input"),
+          label = document.createElement("label");
+        box.type = "checkbox";
+        box.value = option.value;
+        box.checked = extras.includes(option.value);
+        label.append(
+          box,
+          option.textContent + (box.value === "omni" ? " · 8 steps" : ""),
+        );
+        choices.append(label);
+      }
+      updateSet();
       if (!mode.disabled) lastSteps = mode.value;
       mode.disabled = model.value !== "omni";
-      mode.hidden = !!cloud || model.value === "compare";
-      if (mode.disabled) mode.replaceChildren(new Option("25 steps", "25"));
-      else {
+      mode.hidden = !!cloud;
+      if (mode.disabled) {
+        const steps = { klein: 4, krea: 8, noct: 25, anime: 25 }[model.value];
+        mode.replaceChildren(
+          ...(steps ? [new Option(`${steps} steps`, String(steps))] : []),
+        );
+      } else {
         mode.replaceChildren(...omniSteps);
         mode.value = lastSteps;
       }
@@ -468,7 +550,13 @@
       }
       upload.textContent = editing ? "Replace image" : "Upload image";
       $("#hosted").disabled = editing;
-      if (editing && venice[model.value]) model.value = "omni";
+      $("#text-only").disabled = editing;
+      if (
+        editing &&
+        (venice[model.value] ||
+          $("#text-only").contains(model.selectedOptions[0]))
+      )
+        model.value = "omni";
       updateSteps();
       input.placeholder = editing
         ? "What should change? Describe what to keep, too…"
@@ -564,7 +652,6 @@
         mode.value = job.steps;
         seed.value = job.seed;
         enhance.checked = expand;
-        if (venice[job.model]) pair.checked = !!job.comparison;
         if (job.parent == null) ratio.value = job.ratio;
       }
       card.querySelector(".reuse").onclick = () =>
@@ -595,8 +682,16 @@
         card.querySelector("footer").before(panel);
       }
       const running = job.status === "running";
+      if (job.load_seconds >= 1)
+        card.querySelector("span").textContent +=
+          ` · ${duration(job.load_seconds)} loading weights`;
+      const loading = running && !cloud && job.load_seconds === null;
       card.querySelector("b").textContent =
-        (running && job.enhance && !job.rewritten ? "enhancing" : job.status) +
+        (running && job.enhance && !job.rewritten
+          ? "enhancing"
+          : loading
+            ? "loading weights"
+            : job.status) +
         (running
           ? " " + duration(Math.max(0, Date.now() / 1000 - job.started))
           : job.seconds != null
@@ -651,16 +746,18 @@
         input.focus();
         return;
       }
-      const cloud = venice[model.value];
-      if (cloud && [...prompt].length > cloud[2]) {
+      const ids = selected();
+      const paid = ids.map((id) => venice[id]).filter(Boolean);
+      const cloud = paid.find((item) => [...prompt].length > item[2]);
+      if (cloud) {
         $("#error").textContent =
           `${cloud[0]} accepts up to ${cloud[2]} characters.`;
         return;
       }
       if (
-        cloud &&
+        paid.length &&
         !confirm(
-          `Send the ${enhance.checked ? "locally enhanced" : "exact"} prompt to Venice for ${cloud[0]} (~${cloud[1]}¢)?`,
+          `Send the ${enhance.checked ? "locally enhanced" : "exact"} prompt to ${$("#cost").textContent}\nQueue ${ids.length} job(s)?`,
         )
       )
         return;
@@ -675,7 +772,7 @@
             model: model.value,
             parent: source,
             steps: mode.hidden ? undefined : Number(mode.value),
-            pair: !!cloud && pair.checked,
+            compare: ids.slice(1),
             enhance: enhance.checked,
             ratio: ratio.value,
             seed: seed.value === "" ? undefined : Number(seed.value),
@@ -718,6 +815,7 @@
           entry.append(choice, description);
           $("#alternatives div").append(entry);
         }
+        updateSteps();
       })
       .catch(() => {
         $("#error").textContent = "Venice unavailable. Reload to retry.";

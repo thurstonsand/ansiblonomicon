@@ -221,17 +221,30 @@ class Studio(BaseHTTPRequestHandler):
             model = fields.get("model", "omni")
             if not isinstance(model, str):
                 raise ValueError
-            hosted = model in VENICE
-            pair = fields.get("pair", False)
-            allowed = {
+            extra = fields.get("compare", [])
+            if not isinstance(extra, list) or "pair" in fields:
+                raise ValueError
+            allowed: dict[str, tuple[int, ...]] = {
                 "omni": (8, 4, 35),
-                "compare": (8,),
                 "noct": (25,),
                 "anime": (25,),
+                "klein": (4,),
+                "krea": (8,),
+                **dict.fromkeys(VENICE, (0,)),
             }
-            if not hosted and model not in allowed:
+            models = [model]
+            for other in cast(list[object], extra):
+                if (
+                    not isinstance(other, str)
+                    or other in models
+                    or other not in allowed
+                ):
+                    raise ValueError
+                models.append(other)
+            if model not in allowed:
                 raise ValueError
-            choices = (0,) if hosted else allowed[model]
+            hosted = [name for name in models if name in VENICE]
+            choices = allowed[model]
             steps = fields.get("steps", choices[0])
             limit = 10**9 if hosted else 2**32
             seed = fields.get("seed", secrets.randbelow(limit))
@@ -249,14 +262,10 @@ class Studio(BaseHTTPRequestHandler):
                         type(parent) is not int
                         or not 0 < parent < 2**63
                         or ratio != "auto"
+                        or any(name not in ("omni", "noct", "anime") for name in models)
                     )
                 )
-                or not isinstance(pair, bool)
-                or (pair and not hosted)
-                or (
-                    hosted
-                    and (parent is not None or len(prompt.strip()) > VENICE[model][2])
-                )
+                or any(len(prompt.strip()) > VENICE[name][2] for name in hosted)
                 or type(seed) is not int
                 or not 0 <= seed < limit
                 or type(steps) is not int
@@ -275,18 +284,13 @@ class Studio(BaseHTTPRequestHandler):
             ):
                 self.send_error(400, "Select a completed image")
                 return
-            variants = [(model, steps)]
-            if model == "compare":
-                variants = [("omni", 8), ("noct", 25), ("anime", 25)]
-            elif pair:
-                variants.insert(0, ("omni", 8))
-            comparison = secrets.token_hex(12) if len(variants) > 1 else None
+            comparison = secrets.token_hex(12) if len(models) > 1 else None
             ids = [
                 db.execute(
                     "INSERT INTO jobs(prompt,steps,seed,enhance,ratio,parent,model,comparison) VALUES (?,?,?,?,?,?,?,?)",
                     (
                         prompt.strip(),
-                        count,
+                        steps if variant == model else allowed[variant][0],
                         seed,
                         enhance,
                         ratio,
@@ -295,7 +299,7 @@ class Studio(BaseHTTPRequestHandler):
                         comparison,
                     ),
                 ).lastrowid
-                for variant, count in variants
+                for variant in models
             ]
         READY.set()
         response = {"ids": ids} if comparison else {"id": ids[0]}
@@ -329,6 +333,10 @@ if __name__ == "__main__":
         "SELECT 1 FROM pragma_table_info('jobs') WHERE name='comparison'"
     ).fetchone():
         db.execute("ALTER TABLE jobs ADD COLUMN comparison TEXT")
+    if not db.execute(
+        "SELECT 1 FROM pragma_table_info('jobs') WHERE name='load_seconds'"
+    ).fetchone():
+        db.execute("ALTER TABLE jobs ADD COLUMN load_seconds REAL")
     db.execute(
         "UPDATE jobs SET status='interrupted' WHERE status='running' AND steps=0"
     )
@@ -344,7 +352,7 @@ if __name__ == "__main__":
             continue
         start = time.monotonic()
         db.execute(
-            "UPDATE jobs SET status='running', started=? WHERE id=?",
+            "UPDATE jobs SET status='running', started=?, load_seconds=NULL WHERE id=?",
             (time.time(), job["id"]),
         )
         ratio = job["ratio"]
@@ -382,10 +390,31 @@ if __name__ == "__main__":
             if job["model"] in VENICE:
                 status = venice(job, prompt, ratio)
             else:
+                loading = time.monotonic()
+                files = json.loads(
+                    subprocess.check_output(
+                        [
+                            ROOT / "env/bin/python",
+                            HERE / "weights.py",
+                            job["model"],
+                            str(job["steps"]),
+                        ],
+                        text=True,
+                    )
+                )
+                db.execute(
+                    "UPDATE jobs SET load_seconds=? WHERE id=?",
+                    (round(time.monotonic() - loading, 1), job["id"]),
+                )
                 subprocess.run(
                     [ROOT / "env/bin/python", HERE / "render.py"],
                     input=json.dumps(
-                        {**dict(job), "prompt": prompt, "size": SIZES[ratio]}
+                        {
+                            **dict(job),
+                            "prompt": prompt,
+                            "size": SIZES[ratio],
+                            "files": files,
+                        }
                     ),
                     text=True,
                     check=True,
