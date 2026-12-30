@@ -32,7 +32,42 @@ export default async ({ send, run, sleep, shot, logs }) => {
     assert.equal(await run(`window.w = testCard.shadowRoot.querySelector('iframe').contentWindow; window.q = s => w.document.querySelector(s); !!w.atlas`), true);
     await run("w.atlas.aimed().then(()=>0)");
     const click = async selector => assert.equal(await run(`(() => { const el = q('${selector}'); el?.click(); return !!el; })()`), true, selector);
+    if (!process.env.ATLAS_STATES) {
+      await run(`window.normal = testCard.hass;
+        const dark = Object.fromEntries(Object.entries(normal.states).filter(([id]) => !id.startsWith('light.')));
+        testCard.hass = {...normal, states: dark}`);
+      await click('#house-tools');
+      assert.equal(await run(`q('#all-off').parentElement.hidden`), true);
+      await run(`testCard.hass = {...normal, states: {...dark, [openerLight.entity_id]: {...openerLight, state:'on'}}}`);
+      assert.equal(await run(`q('#all-off').parentElement.hidden`), false);
+      await click('#all-off');
+      assert.deepEqual(await run('calls.pop()'), {domain:'light', service:'turn_off', data:{entity_id:['light.garage_opener_light']}});
+      await run(`q('dialog[open]').close(); testCard.hass = {...normal, states:{...normal.states, [openerLight.entity_id]:openerLight}}`);
+    }
     await shot("ha-main");
+    const marker = await run(`(() => {
+      const el = q('.tag.room.show[aria-label="Living Room lights"]');
+      if (!el) return null;
+      const b = el.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2, id: 1 };
+    })()`);
+    assert.ok(marker);
+    const touch = async (type, ...touchPoints) => {
+      const { error } = await send('Input.dispatchTouchEvent', { type, touchPoints });
+      assert.ifError(error);
+    };
+    await touch('touchStart', marker);
+    assert.ok(await run(`q('.tag.held') !== null`));
+    await touch('touchCancel');
+    assert.equal(await run('calls.filter(c=>c.domain).length'), 0);
+    const edge = { x: 4, y: 300, id: 2 };
+    for (const pair of [[marker, edge], [edge, marker]]) {
+      await touch('touchStart', ...pair);
+      await touch('touchEnd');
+      await sleep(500);
+      assert.equal(await run('calls.filter(c=>c.domain).length'), 0);
+      assert.equal(await run(`q('#sheet').hidden && !q('.tag.held')`), true);
+    }
     await click("[data-topic=devices]");
     await click('[data-open="vacuum.main_floor_matic"]');
     assert.equal(await run('!!q("dialog[data-matic][open]")'), true);
@@ -124,7 +159,39 @@ export default async ({ send, run, sleep, shot, logs }) => {
     await click("[data-topic=doors]");
     assert.equal(await run('w.document.querySelectorAll("[data-flip]").length'), 0);
     assert.equal(await run('calls.filter(c=>c.domain).length'), 5);
-    assert.equal(await run('q("[data-topic=doors] small").textContent'), "Unknown");
+    for (const topic of ["lights", "doors", "devices"]) assert.equal(await run(`q("[data-topic=${topic}] small").textContent`), "Unknown", topic);
+    await click("[data-topic=lights]");
+    assert.equal(await run('q("[data-home=garage] small").textContent'), "Unavailable");
+    await run('testCard.hass = {...testCard.hass, connected:true}');
+    assert.equal(await run('q("[data-home=garage] small").textContent'), on ? "On" : "Off");
     console.log("Authenticated asset requests:", await run("requests.length"), logs);
+    const recovery = await run(`(async () => {
+      const cache = await caches.open('house-atlas:atlas-test');
+      const key = (await cache.keys()).find(k => k.url.endsWith('.json.png'));
+      await cache.put(key, new Response(new Blob(['{']).stream().pipeThrough(new CompressionStream('gzip'))));
+      const start = requests.length;
+      const url = await testCard.loadApp();
+      URL.revokeObjectURL(url);
+      return { damaged: new URL(key.url).pathname, fetched: requests.slice(start).filter(path => path.endsWith('.json.png')) };
+    })()`);
+    assert.deepEqual(recovery.fetched, [recovery.damaged]);
+    assert.deepEqual(await run(`(async () => {
+      const cache = await caches.open('house-atlas:atlas-test');
+      for (const key of await cache.keys()) if (key.url.endsWith('.json.png')) await cache.delete(key);
+      const fetchAsset = testCard.hass.fetchWithAuth, modes = [];
+      testCard.hass.fetchWithAuth = (path, init) => {
+        if (!path.endsWith('.json.png')) return fetchAsset(path, init);
+        modes.push(init.cache);
+        return init.cache === 'reload' ? fetchAsset(path, init) : new Response('corrupt');
+      };
+      await (await testCard.media('house.json')).json();
+      testCard.hass.fetchWithAuth = fetchAsset;
+      return modes;
+    })()`), ['force-cache', 'reload']);
+    await run(`customElements.define('house-atlas-card', class extends HTMLElement { setConfig() {} });
+      testCard.hass.fetchWithAuth = () => new Promise(() => {});
+      testCard.setConfig(testCard.config)`);
+    for (let i = 0; i < 68 && !await run(`!!testCard.shadowRoot.querySelector('house-atlas-card')`); i++) await sleep(250);
+    assert.equal(await run(`!!testCard.shadowRoot.querySelector('house-atlas-card')`), true, 'stalled startup falls back to classic');
   } finally { server.close(); }
 };

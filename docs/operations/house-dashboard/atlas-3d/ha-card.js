@@ -72,6 +72,7 @@ class HouseAtlas3D extends HTMLElement {
       Promise.all(Object.keys(MANIFESTS).map(async name => [name, await (await this.media(name)).json()])),
     ]);
     this.manifests = Object.fromEntries(files);
+    this.stats.bundleReadyMs = performance.now() - this.#started;
     return URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
   }
   async #open(user) {
@@ -113,25 +114,41 @@ class HouseAtlas3D extends HTMLElement {
     const file = MANIFESTS[name] ?? name, path = pathOf(file), cache = await this.#cache;
     const cached = await cache?.match(path).catch(() => { this.stats.cacheErrors++; });
     init.signal?.throwIfAborted();
-    if (cached) {
-      this.stats.hits++;
-      if (init.priority === "low") return new Response();
-    } else this.stats.fetched++;
-    const response = cached ?? await this.hass.fetchWithAuth(path, { cache: "force-cache", ...init });
-    if (!response.ok) throw new Error(`${name}: ${response.status}`);
-    const bytes = await response.blob();
-    let decoded = bytes;
-    if (!name.endsWith(".webp")) {
+    if (cached && init.priority === "low") return new Response();
+    for (const mode of ["force-cache", "reload"]) {
+      const hit = cached && mode === "force-cache";
+      const response = hit ? cached : await this.hass.fetchWithAuth(path, { ...init, cache: mode });
+      if (!response.ok) throw new Error(`${name}: ${response.status}`);
+      const source = hit || !cache ? response : await response.blob();
+      try {
+        const result = await this.#decode(file, source);
+        if (hit) this.stats.hits++;
+        else {
+          this.stats.fetched++;
+          cache?.put(path, new Response(source)).catch(() => this.stats.cacheErrors++);
+        }
+        return result;
+      } catch (error) {
+        if (mode === "reload" || init.signal?.aborted) throw error;
+        this.stats.cacheErrors++;
+        if (hit) await cache.delete(path).catch(() => this.stats.cacheErrors++);
+      }
+    }
+  }
+  async #decode(file, source) {
+    let decoded;
+    if (file.endsWith(".webp")) decoded = await source.arrayBuffer();
+    else {
       const start = performance.now();
-      decoded = await new Response(bytes.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      const stream = source instanceof Blob ? source.stream() : source.body;
+      decoded = await new Response(stream.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
       this.stats.totalInflateMs += performance.now() - start;
     }
-    if (cache && !cached) {
+    if (crypto.subtle) {
       // The name hashes the original bytes, before HA's gzip wrapper.
-      const hash = await crypto.subtle.digest("SHA-256", decoded === bytes ? await bytes.arrayBuffer() : decoded);
+      const hash = await crypto.subtle.digest("SHA-256", decoded);
       const prefix = Array.from(new Uint8Array(hash, 0, 6), b => b.toString(16).padStart(2, "0")).join("");
       if (!file.startsWith(prefix)) throw new Error(`Invalid Atlas download: ${file}`);
-      cache.put(path, new Response(bytes)).catch(() => this.stats.cacheErrors++);
     }
     return new Response(decoded);
   }

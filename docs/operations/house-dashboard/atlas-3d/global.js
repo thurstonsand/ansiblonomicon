@@ -13,7 +13,7 @@ function homeScenes(hass, area) {
 
 export function globals({ states, config, house, openRoom, send, targets, live, more, refresh }) {
   const { override, lamps = [] } = config, rooms = config.floors.flatMap((f) => f.rooms);
-  const lights = [...new Set([...Object.values(house.rooms).flatMap((r) => r.lights), ...lamps.map((l) => l.entity)])];
+  const lights = () => [...new Set([...Object.values(house.rooms).flatMap((r) => r.lights), ...lamps.map((l) => l.entity)])];
   const on = (id) => states[id]?.state === "on";
   const ready = (id) => ["on", "off"].includes(states[id]?.state);
   const doors = rooms.filter((r) => /^(lock|cover)\./.test(r.entity));
@@ -69,7 +69,7 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
   off.onclick = () => act(() => {
     const available = [...new Set([...Object.keys(house.rooms).flatMap(targets), ...lamps.map((l) => l.entity)])].filter(ready);
     if (available.length) return send("light", "turn_off", { entity_id: available });
-  }, () => { for (const id of lights) if (on(id)) states[id].state = "off"; });
+  }, () => { for (const id of lights()) if (on(id)) states[id].state = "off"; });
   secure.onclick = () => act(() => Promise.all(unsecured().map(({ entity }) => entity.startsWith("lock.")
     ? send("lock", "lock", { entity_id: entity }) : send("cover", "close_cover", { entity_id: entity }))), () => {
     for (const { entity } of unsecured()) {
@@ -138,7 +138,7 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
   function update() {
     stamp.hidden = !on(override);
     if (!desk.open) return;
-    const count = lights.filter(on).length, open = unsecured();
+    const count = lights().filter(on).length, open = unsecured();
     off.parentElement.hidden = !count || document.body.classList.contains("focused");
     off.previousElementSibling.textContent = `${count} ${count === 1 ? "light" : "lights"} on`;
     secure.parentElement.hidden = !open.length;

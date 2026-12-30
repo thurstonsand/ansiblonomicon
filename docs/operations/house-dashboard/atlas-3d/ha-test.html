@@ -44,5 +44,7 @@
     add(id, state, { friendly_name: name, ...attrs });
   }
   add("weather.forecast_home", "sunny", { temperature: 72, cloud_coverage: 10, humidity: 40, dew_point: 48, wind_speed: 4, wind_bearing: 90 });
+  window.openerLight = states["light.garage_opener_light"];
+  delete states["light.garage_opener_light"];
   card.setConfig(config);
 </script>

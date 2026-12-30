@@ -603,7 +603,55 @@ export function checkActiveScenes(card, hass) {
   }
 }
 
+export async function checkThrowGestures(card) {
+  const photo = document.createElement("div");
+  // Synthetic pointers aren't in the browser's capture registry.
+  photo.setPointerCapture = () => {};
+  const actions = [];
+  card.wireThrow(photo, 0, {
+    onTap: () => actions.push("tap"),
+    onThrow: () => actions.push("throw"),
+  });
+  const send = (type, pointerId = 1, clientX = 0, target = photo) =>
+    target.dispatchEvent(
+      new PointerEvent(type, { pointerId, isPrimary: pointerId === 1, clientX }),
+    );
+  for (const type of ["pointercancel", "lostpointercapture"]) {
+    send("pointerdown");
+    send(type);
+    send("pointerup");
+    send("pointerdown");
+    send("pointermove", 1, 160);
+    send(type, 1, 160);
+    send("pointerup", 1, 160);
+    if (photo.style.transform || photo.style.opacity)
+      throw new Error("Interrupted throw did not restore the photo");
+  }
+  send("pointerdown");
+  send("pointermove", 1, 160);
+  send("pointerdown", 2, 0, document.body);
+  send("pointerup", 1, 160);
+  send("pointerup", 2, 0, document.body);
+  send("pointerdown");
+  send("pointerdown", 2);
+  send("pointerup");
+  send("pointerup", 2);
+  if (actions.length) throw new Error("Interrupted photo gesture activated");
+  send("pointerdown");
+  send("pointerup");
+  send("lostpointercapture");
+  if (actions.join() !== "tap") throw new Error("Expected exactly one photo tap");
+  send("pointerdown");
+  send("pointermove", 1, 160);
+  send("pointerup", 2);
+  send("pointerup", 1, 160);
+  if (actions.join() !== "tap") throw new Error("Throw fired before animation");
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  if (actions.join() !== "tap,throw") throw new Error("Expected exactly one throw");
+}
+
 export async function checkMapControls(card, hass) {
+  await checkThrowGestures(card);
   const calls = [];
   const fixture = {
     ...hass,

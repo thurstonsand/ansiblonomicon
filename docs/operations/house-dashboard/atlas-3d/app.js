@@ -20,6 +20,7 @@ import { loadTree, putAway, treeStands } from "./tree.js";
 import { svg } from "./icons.js";
 import * as meter from "./meter.js";
 import { overlay } from "./ui.js";
+import { pointers, single } from "./pointers.js";
 import { EASE, appear } from "./motion.js";
 import { redraw as redrawGlass } from "./controls/light.js";
 import { SCENES, drift, drifts, join, plays, scenesOf, swatch, tint as hue, usual } from "./scenes.js";
@@ -73,6 +74,8 @@ function play(id, scene) {
 const TV = "media_player.living_room_living_room", DOOR = "lock.foyer_front_door", OPEN = "binary_sensor.front_door_contact", GARAGE = "cover.garage_door";
 const POD = "media_player.main_bedroom_homepod", MATIC = "vacuum.main_floor_matic", CHARGE = "sensor.nausea_charging";
 const THERMOSTATS = config.thermostats.map((t) => t.entity);
+// Keep the fixture index independent of which HA states have arrived so far.
+const roomOf = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => r.lights.map((l) => [l, id])));
 const ha = host && connect(host, house, states);
 if (!ha) {
 play("living_room", "tokyo");
@@ -524,11 +527,7 @@ function tag(key, className, onTap, anchor) {
 }
 for (const [id, r] of Object.entries(house.rooms)) {
   const [x, z, w, d] = planOf(r.floor).slabs.filter((s) => s.room === id).sort((a, b) => b.rect[2] * b.rect[3] - a.rect[2] * a.rect[3])[0].rect;
-  const toggle = params.has("ui") && r.lights.length;
-  const el = tag(id, "room", (event) => (toggle || event.target.closest("i") ? toggleRoom(id) : openRoom(id)), { floor: r.floor, room: id, x: x + w / 2, z: z + d / 2, h: 4, area: w * d });
-  if (toggle) el.setAttribute("aria-label", r.lightName ?? `${r.name} lights`);
-  el.innerHTML = `<span>${toggle && r.lightName || r.name.replace(/^(Main|Second) Floor /, "")}</span>${r.lights.length ? `<i>${svg("power")}</i>` : ""}`;
-  el.classList.toggle("bare", !r.lights.length);
+  tag(id, "room", (event) => ((skin && r.lights.length) || event.target.closest("i") ? toggleRoom(id) : openRoom(id)), { floor: r.floor, room: id, x: x + w / 2, z: z + d / 2, h: 4, area: w * d });
 }
 for (const f of house.floors)
   for (const { entity, room, x, y } of f.fixtures)
@@ -702,7 +701,7 @@ function renderPanel() {
   panel.classList.toggle("open", !!room);
   if (!room) return void (drawn = null);
   const offered = offers(room);
-  if (drawn?.key === key) return drawn.controls?.update(offered);
+  if (drawn?.key === key && !!drawn.controls === !!offered.items.length) return drawn.controls?.update(offered);
   panel.innerHTML = `<header><button id="back" aria-label="Back to floor"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>${house.rooms[room].name}</h2>${offered.items.length ? `<select id="style" aria-label="Control style">${Object.entries(SETS).map(([key, s]) => `<option value="${key}"${key === style ? " selected" : ""}>${s.name}</option>`).join("")}</select>` : ""}</header>${offered.items.length ? "<div></div>" : anchors.some((a) => a.also === room) ? "" : '<p class="empty">Nothing to control here yet.</p>'}${house.rooms[room].credit ? `<p class="credit">${house.rooms[room].credit}</p>` : ""}`;
   $("#back").onclick = () => setView(view);
   drawn = { key, controls: offered.items.length ? equip(offered) : null };
@@ -737,6 +736,12 @@ function refreshAll() {
   active = new Map(list.map((n) => [n.entity, n]));
   for (const [id, r] of Object.entries(house.rooms)) {
     const el = tags.get(id), on = lit(id);
+    if (el.childElementCount !== (r.lights.length ? 2 : 1)) {
+      const toggle = skin && r.lights.length;
+      if (toggle) el.setAttribute("aria-label", r.lightName ?? `${r.name} lights`);
+      el.innerHTML = `<span>${toggle && r.lightName || r.name.replace(/^(Main|Second) Floor /, "")}</span>${r.lights.length ? `<i>${svg("power")}</i>` : ""}`;
+      el.classList.toggle("bare", !r.lights.length);
+    }
     el.classList.toggle("on", on);
     if (skin && r.lights.length) el.setAttribute("aria-pressed", on);
   }
@@ -834,7 +839,7 @@ if (host) {
 }
 
 // ---- pointer: tap a lamp toggles its group, hold adjusts it; tap a room opens it, hold toggles it
-const ray = new THREE.Raycaster(), pointers = new Set();
+const ray = new THREE.Raycaster();
 let press = null;
 const HOLD = 450;
 function hold() {
@@ -893,20 +898,22 @@ function hit(event) {
   return first ? { room: first.object.userData.room } : null;
 }
 const canvas = renderer.domElement;
-canvas.addEventListener("pointerdown", (e) => {
-  pointers.add(e.pointerId);
+function cancelPress() {
   clearTimeout(press?.timer);
-  if (pointers.size > 1 || e.button) return void (press = null);
+  press = null;
+}
+addEventListener("pointerdown", cancelPress, true);
+canvas.addEventListener("pointerdown", (e) => {
+  if (!single(e) || e.button) return;
   const target = hit(e);
-  press = { x: e.clientX, y: e.clientY, target, since: e.timeStamp, timer: setTimeout(hold, HOLD) };
+  press = { id: e.pointerId, x: e.clientX, y: e.clientY, target, since: e.timeStamp, timer: setTimeout(hold, HOLD) };
 });
 canvas.addEventListener("pointermove", (e) => {
-  if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) { clearTimeout(press.timer); press = null; }
+  if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) cancelPress();
 });
 canvas.addEventListener("pointerup", (e) => {
-  pointers.delete(e.pointerId);
-  if (press) meter.tap(e, "house");
-  if (!press) return;
+  if (press?.id !== e.pointerId) return;
+  meter.tap(e, "house");
   clearTimeout(press.timer);
   if (e.timeStamp - press.since >= HOLD) return hold(); // a busy page can run the timer late
   const { target } = press;
@@ -917,10 +924,12 @@ canvas.addEventListener("pointerup", (e) => {
   else if (!ORDER.includes(view)) setView(house.rooms[target.room].floor);
   else if (target.room !== room) openRoom(target.room);
 });
-canvas.addEventListener("pointercancel", (e) => { pointers.delete(e.pointerId); clearTimeout(press?.timer); press = null; });
+for (const type of ["pointercancel", "lostpointercapture"]) canvas.addEventListener(type, (e) => {
+  if (press?.id === e.pointerId) cancelPress();
+});
 canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  if (e.button !== 2 || press) return;
+  if (e.button !== 2 || e.pointerType === "touch" || press) return;
   const target = hit(e);
   if (target?.light) chooseLamp(target, true);
 });
@@ -955,7 +964,7 @@ function soften() {
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
 // A slow GPU gets fewer pixels while the view moves, never fewer than the page's own, and earns them back once it keeps up.
 let last = performance.now(), landed = 0, painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
-const roomOf = Object.fromEntries(Object.entries(house.rooms).flatMap(([id, r]) => r.lights.map((l) => [l, id]))), scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
+const scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
 const drew = {};
@@ -1169,6 +1178,7 @@ async function bench(awake) {
   const original = [null, "living_room", "kitchen", "garage", "main_bedroom", "screened_porch"];
   const rest = Object.keys(house.modeled).filter((id) => home(id) === id && !original.includes(id)).sort((a, b) => house.rooms[a].floor.localeCompare(house.rooms[b].floor) || a.localeCompare(b));
   const stops = [original, rest].flatMap((ids) => [14.5, 21].flatMap((hour) => ids.map((id) => ({ hour, id }))));
+  if (params.get("bench") === "reverse") stops.reverse();
   const visit = async (index, part) => {
     const { hour, id } = stops[index], target = house.rooms[id];
     progress.textContent = `${part} · ${index + 1} of ${stops.length}\n${target?.name ?? "Main floor"} · ${hour > 18 ? "Night" : "Day"}`;
@@ -1191,7 +1201,7 @@ async function bench(awake) {
     for (let i = 0; i < 5; i++) { const once = () => { draw(performance.now() / 1000, 0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); }; once(); once(); const start = performance.now(); for (let k = 0; k < 10; k++) once(); times.push((performance.now() - start) / 10); await frame(); } // ten at a time, since Safari's clock has steps of a millisecond
     meter.rest(false);
     times.sort((a, b) => a - b);
-    const { render } = renderer.info, one = { view: id ?? "floor", hour, ms: +times[2].toFixed(1), triangles: render.triangles, calls: render.calls };
+    const { render } = renderer.info, one = { view: id ?? "floor", hour, order: params.get("bench") || "forward", ms: +times[2].toFixed(1), triangles: render.triangles, calls: render.calls };
     meter.note("cost", one); found.push(one);
   }
   const slowest = found.sort((a, b) => b.ms - a.ms)[0];
@@ -1225,7 +1235,6 @@ async function warm() {
     if (kind.room?.probe) continue; // Don't overwrite a face of a live reflection.
     meter.timed("warm up", () => { prime(kind); draw(performance.now() / 1000, 0); }); // the browser shows only the last of these
   }
-  localStorage.setItem("shaders", meter.send.build);
 }
 /** The first visit to a new version: gets the main floor's ready behind a bar that fills, where the page would otherwise stand still on an empty sky. */
 if (localStorage.getItem("shaders") !== meter.send.build && !STILL) {
@@ -1243,6 +1252,7 @@ if (localStorage.getItem("shaders") !== meter.send.build && !STILL) {
   for (const kind of list) prime(kind);
   renderer.setScissorTest(false);
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  localStorage.setItem("shaders", meter.send.build);
   bar.style.scale = "1 1";
   meter.note("cold", { ms: Math.round(performance.now() - began), built: Math.round(built - began), kinds: list.length });
 }

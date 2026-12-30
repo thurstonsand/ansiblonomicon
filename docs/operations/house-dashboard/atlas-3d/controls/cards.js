@@ -1,6 +1,7 @@
 import "./cards.css";
 import { svg } from "../icons.js";
 import { FINGER, TAP, embers, near, passed, springs } from "../motion.js";
+import { single } from "../pointers.js";
 import { dial } from "./dial.js";
 import { LIFT, indicator, lighting, share } from "./light.js";
 import { panel } from "./picker.js";
@@ -74,19 +75,28 @@ function card(item, act, small) {
   const settle = (value) => !range.disabled && (value ? act.commit(id) : act.off(id));
   if (power) power.onclick = () => act.toggle(id);
   bar.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button || range.disabled) return;
-    const { left, width } = bar.getBoundingClientRect(), before = item, value = (x) => { const at = (x - left) / width; return at < 0.03 ? 0 : Math.round(Math.min(255, at * 255)); }, done = new AbortController(), on = (type, f) => bar.addEventListener(type, f, { signal: done.signal });
+    if (!single(e) || e.button || range.disabled) return;
+    const { left, width } = bar.getBoundingClientRect(), before = item, value = (x) => { const at = (x - left) / width; return at < 0.03 ? 0 : Math.round(Math.min(255, at * 255)); };
+    const done = new AbortController(), on = (type, f) => bar.addEventListener(type, (next) => {
+      if (next.pointerId === e.pointerId) f(next);
+    }, { signal: done.signal });
     bar.setPointerCapture(e.pointerId);
     let from = small && e.pointerType === "touch" ? e.clientX : undefined; // on a sheet that scrolls, a finger has to lift or move sideways before it means the bar
     if (from === undefined) { hold(true); set(value(e.clientX), TAP); }
     on("pointermove", (e) => {
-      if (!e.isPrimary || (from !== undefined && Math.abs(e.clientX - from) < 6)) return;
+      if (from !== undefined && Math.abs(e.clientX - from) < 6) return;
       if (from !== undefined) { from = undefined; hold(true); }
       set(value(e.clientX), FINGER);
     });
     on("pointerup", (e) => { done.abort(); if (from !== undefined) set(value(e.clientX), TAP); hold(false); settle(value(e.clientX)); });
-    // the finger turned out to be scrolling the panel
-    on("pointercancel", () => { done.abort(); hold(false); if (from === undefined && !range.disabled) act.restore(id, before); });
+    const cancel = () => {
+      done.abort();
+      hold(false);
+      if (from === undefined) act.restore(id, before);
+    };
+    on("pointercancel", cancel);
+    on("lostpointercapture", cancel);
+    addEventListener("pointerdown", cancel, { capture: true, signal: done.signal });
   };
   range.oninput = () => set(+range.value, TAP);
   range.onchange = () => settle(+range.value);

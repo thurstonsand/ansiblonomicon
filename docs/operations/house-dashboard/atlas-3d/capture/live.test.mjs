@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { connect } from "../live.js";
+
+test("late lights and controls rejoin without exposing a plain fixture", async () => {
+  const opener = "light.garage_opener_light", plain = "light.garage_bare_bulbs", fan = "fan.garage";
+  const garage = { lights: [opener, plain], controls: [{ entity: fan }] };
+  const house = { rooms: { garage }, entities: { [opener]: { name: "Opener light" }, [plain]: {}, [fan]: {} } };
+  const hass = { connected: false, states: {} };
+  const live = connect({ config: { floors: [{ rooms: [{ id: "garage", fan }] }], thermostats: [] }, hass }, house, {});
+  assert.deepEqual(garage.lights, []);
+  assert.deepEqual(garage.controls, []);
+  hass.connected = true;
+  live.sync();
+  hass.states = { [opener]: { state: "unavailable" }, [fan]: { state: "off" } };
+  assert.equal(live.sync(), true);
+  assert.deepEqual(garage.lights, [opener]);
+  assert.equal(garage.lightName, "Opener light");
+  assert.deepEqual(garage.controls, [{ entity: fan }]);
+  assert.deepEqual(live.targets("garage"), []);
+  await assert.rejects(live.send("light", "turn_on", { entity_id: opener }), /Opener light unavailable/);
+  const online = { ...hass.states, [opener]: { state: "on" } };
+  hass.states = online;
+  live.sync();
+  assert.deepEqual(live.targets("garage"), [opener]);
+  hass.connected = false;
+  hass.states = {};
+  live.sync();
+  assert.deepEqual(garage.lights, [opener]);
+  assert.equal(live.available(opener), false);
+  hass.connected = true;
+  hass.states = online;
+  live.sync();
+  assert.deepEqual(live.targets("garage"), [opener]);
+  assert.equal(live.sync(), false);
+});

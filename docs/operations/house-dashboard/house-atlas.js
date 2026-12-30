@@ -1508,34 +1508,46 @@ class HouseAtlas extends HTMLElement {
       return [dx, dy, Math.hypot(dx, dy)];
     };
     element.addEventListener("pointerdown", (event) => {
-      start = { x: event.clientX, y: event.clientY };
+      if (start) {
+        reset();
+        return;
+      }
+      if (event.button || !event.isPrimary) return;
+      start = { id: event.pointerId, x: event.clientX, y: event.clientY };
       element.setPointerCapture(event.pointerId);
       element.classList.add("grab");
+      element.ownerDocument.addEventListener("pointerdown", reset, true);
     });
     element.addEventListener("pointermove", (event) => {
-      if (!start) return;
+      if (!start || start.id !== event.pointerId) return;
       const [dx, dy, d] = distance(event);
       element.style.transform = `translate(${dx}px,${dy}px) rotate(${tilt + dx / 10}deg) scale(${1 + Math.min(d, THROW) / 900})`;
       element.style.opacity = Math.max(0.25, 0.94 - d / 320);
       element.classList.toggle("armed", d > THROW);
     });
-    const release = (event) => {
-      if (!start) return;
-      const [dx, dy, d] = distance(event);
+    const reset = () => {
+      element.ownerDocument.removeEventListener("pointerdown", reset, true);
       start = null;
       element.classList.remove("grab", "armed");
-      if (event.type === "pointerup" && d > THROW) {
+      element.style.removeProperty("transform");
+      element.style.removeProperty("opacity");
+    };
+    const release = (event) => {
+      if (!start || start.id !== event.pointerId) return;
+      const [dx, dy, d] = distance(event);
+      reset();
+      if (event.type !== "pointerup") return;
+      if (d > THROW) {
         element.style.transform = `translate(${dx * 5}px,${dy * 5}px) rotate(${tilt + dx / 2}deg)`;
         element.style.opacity = 0;
         setTimeout(onThrow, 300);
         return;
       }
-      element.style.removeProperty("transform");
-      element.style.removeProperty("opacity");
       if (d < 6) onTap();
     };
     element.addEventListener("pointerup", release);
     element.addEventListener("pointercancel", release);
+    element.addEventListener("lostpointercapture", release);
   }
 
   dismissedPolaroids() {

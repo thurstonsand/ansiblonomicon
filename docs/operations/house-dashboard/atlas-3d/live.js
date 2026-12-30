@@ -9,7 +9,9 @@ export function connect(host, house, states) {
   const { config } = host;
   const rooms = new Map(config.floors.flatMap((f) => f.rooms.map((r) => [r.id, r])));
   const thermostats = new Map(config.thermostats.map((t) => [t.entity, t.statusEntity]));
-  const ids = new Set([...Object.keys(house.entities), ...JSON.stringify(config).match(/[a-z_]+\.[a-z_][a-z0-9_]+/g)]);
+  const ids = new Set([...Object.keys(house.entities), ...(JSON.stringify(config).match(/[a-z_]+\.[a-z_][a-z0-9_]+/g) ?? [])]);
+  // A state, even an unavailable one, distinguishes a smart fixture from a plain bulb.
+  const seen = new Set(), fixtures = Object.values(house.rooms).map((room) => ({ room, lights: room.lights, controls: room.controls, lightName: room.lightName }));
   const scenes = new Map(), selectors = new Map();
   let registry, devices, previous, connected;
   function catalog(hass) {
@@ -60,15 +62,16 @@ export function connect(host, house, states) {
         [s.min_temp, s.max_temp] = config.thermostatScale;
       }
       states[id] = s;
+      if (row) seen.add(id);
+    }
+    for (const { room, lights, controls, lightName } of fixtures) {
+      room.lights = lights.filter((id) => seen.has(id));
+      room.controls = controls.filter((c) => seen.has(c.entity));
+      room.lightName = room.lights.length === 1 && room.lights[0] === "light.garage_opener_light" ? states[room.lights[0]].name : lightName;
     }
     return true;
   }
   sync();
-  for (const r of Object.values(house.rooms)) {
-    r.lights = r.lights.filter((id) => host.hass.states[id]);
-    if (r.lights.length === 1 && r.lights[0] === "light.garage_opener_light") r.lightName = states[r.lights[0]].name;
-    r.controls = r.controls.filter((c) => host.hass.states[c.entity]);
-  }
   const available = (id) => !!states[id] && !["unknown", "unavailable"].includes(states[id].state);
   async function send(domain, service, data) {
     const hass = host.hass;

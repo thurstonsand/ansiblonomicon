@@ -15,6 +15,30 @@ export default async ({ open, shot, run, settle, sleep, send, expect, logs }) =>
         for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
         expect("Enter toggles the room lights without navigating", [await lit("living_room"), await run(`${button}.getAttribute('aria-pressed')`), await run("atlas.room")].join(), `${pressed},${pressed},`);
       }
+      const [x, y] = await pin("Living Room"), [otherX, otherY] = await pin("Main Bedroom");
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }, { x: otherX, y: otherY, id: 2 }] });
+      await touch("touchEnd");
+      await touch("touchStart", x, y);
+      await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+      await sleep(600);
+      expect("overlapping and cancelled touches leave no tap or hold", await run(`JSON.stringify([atlas.lit("living_room"), atlas.lit("main_bedroom"), document.querySelector("#sheet").hidden, document.querySelectorAll(".held").length])`), "[true,true,true,0]");
+      await run(`document.querySelector("[data-topic=doors]").click()`);
+      expect("opening the sheet focuses Close", await run(`document.activeElement.matches("[data-shut]")`), true);
+      await run(`(() => {
+        const close = document.querySelector("[data-shut]"), unlock = document.querySelector('[data-flip="lock.foyer_front_door"]');
+        const fire = (el, type, pointerId) => el.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: "touch", isPrimary: pointerId === 1, bubbles: true, detail: type === "click" ? 1 : 0 }));
+        fire(close, "pointerdown", 1);
+        fire(unlock, "pointerdown", 2);
+        fire(close, "pointerup", 1);
+        fire(unlock, "pointerup", 2);
+        fire(unlock, "lostpointercapture", 2);
+        fire(unlock, "click", 2);
+      })()`);
+      expect("a click after overlapping buttons lose capture cannot unlock the door", await on("lock.foyer_front_door"), "locked");
+      await run(`document.querySelector('[data-flip="lock.foyer_front_door"]').focus(); document.activeElement.click()`);
+      expect("the same door stays focused and names its new action", await run(`document.activeElement.getAttribute("aria-label")`), "Lock Front Door in Foyer");
+      await run(`document.querySelector("[data-shut]").click()`);
+      expect("closing the sheet returns to its opener", await run(`document.activeElement.dataset.topic`), "doors");
       await start(w, h);
     }
     let [x, y] = await pin("Living Room");

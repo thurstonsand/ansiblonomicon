@@ -60,6 +60,7 @@ function failed(error) {
   wait.querySelector("button").onclick = () => window.atlasHost.setConfig(window.atlasHost.config);
   window.atlasHost.classic();
 }
+setTimeout(() => failed(new Error("Startup exceeded 15 seconds")), 15000);
 addEventListener("error", failed);
 addEventListener("unhandledrejection", e => { if (e.reason?.name !== "AbortError") failed(e.reason); });
 </script>
