@@ -121,7 +121,7 @@ The work account is not in `admin`, so in-app updaters such as Sparkle cannot re
 | `bootstrap/targets/ML-DFC6YK6VJQ/language-tools.local.toml` | Native private language-tool additions |
 | `mise.local.toml`                                           | Work-only exclusions for project tools |
 
-`mise.local.toml` disables tools this host does not use: `gcloud`, which only personal Google Cloud and scrypted work needs and whose installer rejects the corporate TLS-inspection certificate; `npm:mcp-remote`, whose only consumer is the Cloudflare skill's Amp-only MCP declaration; and `npm:wrangler`, because Cloudflare work does not happen here. It replaces `workers:typecheck` and `pi:check` with no-ops so `mise run check` stays green: the first needs Wrangler, and the second needs npm packages Artifactory does not carry. `language-tools.local.toml` is required before `language-tools` runs; an empty file explicitly confirms there are no private extras. The native task validates this inventory and applies the private Python-index configuration before running package managers.
+`mise.local.toml` disables tools this host does not use: `gcloud`, which only personal Google Cloud and scrypted work needs and whose installer rejects the corporate TLS-inspection certificate, and `npm:wrangler`, because Cloudflare work does not happen here. It replaces `workers:typecheck` and `pi:check` with no-ops so `mise run check` stays green: the first needs Wrangler, and the second needs npm packages Artifactory does not carry. `language-tools.local.toml` is required before `language-tools` runs; an empty file explicitly confirms there are no private extras. The native task validates this inventory and applies the private Python-index configuration before running package managers.
 
 ```toml
 [tools.ruby]
@@ -156,7 +156,7 @@ Declared for the `work` profile in `bootstrap/capabilities/agent-harness/catalog
 
 ## MCP Servers
 
-Native agent configuration merges the catalogued plugins' own servers with `[[mcp_servers]]` from the host-local `data.toml`, where an entry named like a plugin server overrides its fields, and registers Claude user-scope servers, Codex `[mcp_servers]` tables, and Pi's `~/.pi/agent/mcp.json`. An HTTP entry's `bearer_token_env_var` names the environment variable holding its bearer token. The repo's pi extension `.pi/extensions/mcp.ts` skips the Cloudflare and Home Assistant MCP servers on this host. Claude's project `.mcp.json` still reaches both over HTTP directly. With no Amp here, the Cloudflare skill's `mcp-remote` adapter is not installed.
+Native agent configuration merges the catalogued plugins' own servers with `[[mcp_servers]]` from the host-local `data.toml`, where an entry named like a plugin server overrides its fields, and registers Claude user-scope servers, Codex `[mcp_servers]` tables, and Pi's `~/.pi/agent/mcp.json`. An HTTP entry's `bearer_token_env_var` names the environment variable holding its bearer token. Claude and Pi reach Cloudflare and Home Assistant through the project's Executor connection.
 
 ## Python Package Indexes (uv + pip)
 
