@@ -4,8 +4,10 @@ import gc
 from importlib import import_module
 import json
 from pathlib import Path
+import shutil
 import sys
 import time
+from typing import Any
 
 root = Path.home() / ".local/share/comfyui"
 job = json.load(sys.stdin)
@@ -32,6 +34,23 @@ nodes = import_module("nodes")
 memory = import_module("comfy.model_management")
 qwen = import_module("comfy_extras.nodes_qwen")
 torch = import_module("torch")
+checkpoints = root / "checkpoints" / str(job["id"])
+prediction = 0
+
+
+def checkpoint(execute: Any, x: Any, *args: Any, **kwargs: Any) -> Any:
+    # Replay predictions through the seeded sampler to reconstruct ER-SDE's
+    # multistep history and noise stream without running the network again.
+    global prediction
+    prediction += 1
+    path = checkpoints / f"{prediction}.pt"
+    if path.exists():
+        return torch.load(path, weights_only=True).to(x.device)
+    result = execute(x, *args, **kwargs)
+    partial = path.with_suffix(".part")
+    torch.save(result.cpu(), partial)
+    partial.replace(path)
+    return result
 
 
 def release() -> None:
@@ -92,6 +111,12 @@ with torch.inference_mode():
     if variant == "omni":
         flux = import_module("comfy_extras.nodes_model_advanced").ModelSamplingFlux()
         (model,) = flux.patch(model, 0.6935483870967742, 0.5, width, height)
+    checkpoints.mkdir(parents=True, exist_ok=True)
+    model.add_wrapper_with_key(
+        import_module("comfy.patcher_extension").WrappersMP.PREDICT_NOISE,
+        "omni_checkpoint",
+        checkpoint,
+    )
     if variant == "klein":
         custom = import_module("comfy_extras.nodes_custom_sampler")
         (sigmas,) = (
@@ -125,6 +150,8 @@ with torch.inference_mode():
     (vae,) = nodes.VAELoader().load_vae(files["vae"])
     (images,) = nodes.VAEDecode().decode(vae, samples)
     pixels = images[0].cpu().mul(255).clamp(0, 255).byte().numpy()
-    import_module("PIL.Image").fromarray(pixels).save(
-        root / "output" / f"{job['id']}.png"
-    )
+    output = root / "output" / f"{job['id']}.png"
+    partial = output.with_suffix(".part")
+    import_module("PIL.Image").fromarray(pixels).save(partial, format="PNG")
+    partial.replace(output)
+    shutil.rmtree(checkpoints)
