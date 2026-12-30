@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Omni · pod153</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #171816;
+      color: #f6f3e9;
+      font: 16px/1.45 system-ui;
+      margin: 0;
+      color-scheme: dark;
+    }
+    main {
+      max-width: 920px;
+      margin: auto;
+      padding: clamp(16px, 5vw, 48px);
+    }
+    header,
+    footer,
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font: italic 52px Georgia;
+      margin: 0;
+    }
+    small,
+    nav,
+    summary {
+      color: #b2b4a9;
+      font:
+        13px/1.5 ui-monospace,
+        monospace;
+    }
+    header {
+      border-bottom: 1px solid #393b34;
+      padding-bottom: 16px;
+    }
+    form,
+    article {
+      background: #222420;
+      border: 1px solid #3b3e35;
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    form {
+      margin: 24px 0 32px;
+      padding: 16px;
+    }
+    textarea {
+      display: block;
+      resize: vertical;
+      width: 100%;
+      min-height: 106px;
+      padding: 0 2px;
+      background: none;
+      border: 0;
+      font: 18px/1.5 system-ui;
+    }
+    textarea::placeholder {
+      color: #aaac9f;
+    }
+    button,
+    select,
+    a {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+    input[type="number"] {
+      width: 10em;
+      font: inherit;
+    }
+    label {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+    }
+    input[type="checkbox"] {
+      accent-color: #dcf99c;
+      width: 18px;
+      height: 18px;
+    }
+    button,
+    input[type="number"],
+    select {
+      padding: 11px 14px;
+      border: 1px solid #484c41;
+      background: #2c2e29;
+      border-radius: 10px;
+    }
+    #queue,
+    .edit {
+      font-weight: 600;
+      background: #dcf99c;
+      color: #172206;
+      border: 0;
+    }
+    .source {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #393b34;
+    }
+    #reference:not([hidden]) {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+    }
+    #reference img {
+      width: 84px;
+      height: 84px;
+      border-radius: 8px;
+      object-fit: contain;
+      background: #171816;
+    }
+    .lineage {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      color: #b2b4a9;
+      font:
+        14px ui-monospace,
+        monospace;
+    }
+    .lineage a {
+      padding: 10px 6px;
+    }
+    .lineage a:first-child {
+      padding-left: 0;
+    }
+    article:target {
+      border-color: #dcf99c;
+      scroll-margin-top: 16px;
+    }
+    #model,
+    #steps,
+    #queue {
+      flex: 1 1 auto;
+      max-width: 100%;
+    }
+    [hidden] {
+      display: none;
+    }
+    #cloud {
+      margin-top: 14px;
+      color: #ffe1aa;
+    }
+    #local-guide,
+    #guide {
+      border-block: 1px solid #393b34;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      color: #f6f3e9;
+      font-size: 15px;
+    }
+    #guide button {
+      font-size: 14px;
+      padding: 6px 10px;
+      margin-top: 14px;
+    }
+    #ratio:disabled,
+    #steps:disabled {
+      opacity: 1;
+      color: #b2b4a9;
+    }
+    button:disabled {
+      opacity: 0.5;
+    }
+    footer {
+      margin-top: 14px;
+    }
+    nav {
+      margin-bottom: 14px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    #state,
+    b {
+      color: #dcf99c;
+    }
+    #gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+    article {
+      min-width: 0;
+    }
+    article > div {
+      padding: 16px;
+    }
+    img {
+      width: 100%;
+      display: block;
+    }
+    p {
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      margin: 10px 0;
+    }
+    summary {
+      cursor: pointer;
+    }
+    article button,
+    article footer {
+      font-size: 14px;
+    }
+    article button {
+      padding: 8px 12px;
+    }
+    #error {
+      color: #ffb599;
+    }
+    small {
+      display: block;
+    }
+    form small {
+      margin-top: 13px;
+    }
+    a {
+      text-underline-offset: 4px;
+    }
+    @media (max-width: 480px) {
+      form {
+        padding: 12px;
+      }
+      select,
+      button {
+        font-size: 15px;
+        padding: 11px 9px;
+      }
+      h1 {
+        font-size: 40px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Omni</h1>
+      <small>Omni Studio<br />pod153 / 1 megapixel</small>
+    </header>
+    <form>
+      <div class="source">
+        <div id="reference" hidden>
+          <img alt="Selected reference" />
+          <div>
+            <b>Editing from reference</b>
+            <div class="lineage"></div>
+          </div>
+        </div>
+        <input hidden id="file" type="file" accept="image/*" />
+        <button type="button" id="upload">Upload image</button>
+        <button type="button" id="clear" hidden>New image</button>
+      </div>
+      <textarea
+        aria-label="Image prompt"
+        required
+        maxlength="8000"
+        placeholder="Describe a scene, its light and any words you want in the image…"
+      ></textarea>
+      <footer>
+        <label
+          ><input type="checkbox" id="enhance" checked />Enhance prompt</label
+        >
+        <select aria-label="Aspect ratio" id="ratio">
+          <option value="auto">Auto ratio</option>
+          <option>1:1</option>
+          <option>4:3</option>
+          <option>3:4</option>
+          <option>3:2</option>
+          <option>2:3</option>
+          <option>16:9</option>
+          <option>9:16</option>
+        </select>
+        <input
+          aria-label="Seed"
+          id="seed"
+          type="number"
+          min="0"
+          max="4294967295"
+          placeholder="Random seed"
+        />
+      </footer>
+      <footer>
+        <select aria-label="Model" id="model">
+          <option value="omni">Omni</option>
+          <option value="noct">Noct Q V4</option>
+          <option value="anime">Noct Q Anime V1</option>
+          <option value="compare">Compare all local</option>
+          <optgroup id="hosted" label="Venice · paid"></optgroup>
+        </select>
+        <select aria-label="Sampling steps" id="steps">
+          <option value="8">Turbo · 8 steps</option>
+          <option value="35">Original · 35 steps</option>
+          <option value="4">Draft · 4 steps</option>
+        </select>
+        <button id="queue">Queue image ↗</button>
+      </footer>
+      <div id="local-guide" aria-live="polite">
+        <small
+          >On pod153 &nbsp;
+          <a target="_blank" rel="noreferrer">Model card ↗</a></small
+        >
+        <p></p>
+      </div>
+      <div id="cloud" hidden>
+        <div id="guide">
+          <small
+            ><a
+              href="https://api.venice.ai/api/v1/models?type=image"
+              target="_blank"
+              rel="noreferrer"
+              >Venice model catalog</a
+            >
+            · official descriptions</small
+          >
+          <p id="description" aria-live="polite"></p>
+          <details id="alternatives">
+            <summary>Compare the other Venice models</summary>
+            <div></div>
+          </details>
+        </div>
+        <label
+          ><input type="checkbox" id="pair" checked />Compare with Omni · 8
+          steps</label
+        >
+        <small id="disclosure"></small>
+      </div>
+      <small
+        >Qwen expands short prompts locally. Turn it off to use your exact
+        words. Jobs run one at a time.</small
+      >
+    </form>
+    <p id="error" role="alert"></p>
+    <nav>Contact sheet <span id="state" role="status">Connecting…</span></nav>
+    <section id="gallery"></section>
+    <template
+      ><article>
+        <div>
+          <small><b></b> · <span></span></small>
+          <div class="lineage"></div>
+          <details>
+            <summary></summary>
+            <p></p>
+          </details>
+          <footer>
+            <button class="edit" hidden>Edit image</button
+            ><button class="reuse">Reuse prompt</button>
+          </footer>
+        </div>
+      </article></template
+    >
+  </main>
+  <script>
+    const $ = (s) => document.querySelector(s),
+      form = $("form"),
+      input = $("textarea"),
+      model = $("#model"),
+      mode = $("#steps"),
+      omniSteps = [...mode.options],
+      upload = $("#upload"),
+      file = $("#file"),
+      queue = $("#queue"),
+      reference = $("#reference"),
+      seed = $("#seed"),
+      ratio = $("#ratio"),
+      enhance = $("#enhance"),
+      gallery = $("#gallery");
+    const duration = (s) =>
+      `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+    let source,
+      parents = new Map(),
+      lastSteps = mode.value,
+      lastRatio = ratio.value;
+    let venice = {};
+    const local = {
+      omni: [
+        "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
+        "Omni v0.2 is the generalist for new images and edits. ChatR Labs tuned it for natural anatomy and closer attention to prompt keywords. Try 8 steps first, 4 for drafts or 35 without Turbo.",
+      ],
+      noct: [
+        "Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1",
+        "Noct Q V4 focuses on adult photorealism, including daylight, flash and night scenes. Noctaluna recommends plain captions: describe the subject, action, setting and light.",
+      ],
+      anime: [
+        "Noctaluna/Noct-Q-Anime-Uncensored-Qwen-Image-2.1",
+        "Noct Q Anime V1 favors soft light and clean color, from close portraits to wide background paintings. Start with “an anime illustration” to make the style explicit.",
+      ],
+      compare: [
+        null,
+        "Run the same prompt through Omni at 8 steps, then Noct Q V4 and Noct Q Anime V1 at 25 steps each. All three share one optional rewrite and the same seed.",
+      ],
+    };
+    const pair = $("#pair");
+    function updateSteps() {
+      const cloud = venice[model.value];
+      $("#local-guide").hidden = !!cloud;
+      if (!cloud) {
+        const [repo, description] = local[model.value];
+        const link = $("#local-guide a");
+        link.hidden = !repo;
+        if (repo) link.href = `https://huggingface.co/${repo}`;
+        $("#local-guide p").textContent = description;
+      }
+      $("#cloud").hidden = !cloud;
+      seed.max = cloud ? 999999999 : 4294967295;
+      if (cloud) {
+        $("#description").textContent = cloud[5];
+        $("#alternatives").open = false;
+        for (const entry of $("#alternatives div").children)
+          entry.hidden = entry.dataset.model === model.value;
+        $("#disclosure").textContent =
+          `Studio requests ${cloud[4] === "pixels" ? "up to 1,280 px per side before upscaling" : cloud[4]} · text only · ${cloud[2].toLocaleString("en-US")} characters max. ${cloud[3] === "anonymized" ? "Venice forwards the prompt to another provider." : "Venice receives the prompt and labels this model private."}`;
+      }
+      queue.textContent = cloud
+        ? `Queue · ~${cloud[1]}¢ ↗`
+        : source
+          ? "Queue edit ↗"
+          : "Queue image ↗";
+      if (!mode.disabled) lastSteps = mode.value;
+      mode.disabled = model.value !== "omni";
+      mode.hidden = !!cloud || model.value === "compare";
+      if (mode.disabled) mode.replaceChildren(new Option("25 steps", "25"));
+      else {
+        mode.replaceChildren(...omniSteps);
+        mode.value = lastSteps;
+      }
+    }
+    model.onchange = updateSteps;
+    updateSteps();
+
+    function lineage(container, id) {
+      container.replaceChildren();
+      while (id != null) {
+        const link = document.createElement("a");
+        link.href = "#job" + id;
+        link.textContent = "#" + id;
+        if (container.firstChild) container.prepend(" → ");
+        container.prepend(link);
+        id = parents.get(id);
+      }
+    }
+    function selectSource(id) {
+      source = id ?? undefined;
+      const editing = source != null;
+      if (!ratio.disabled) lastRatio = ratio.value;
+      ratio.disabled = editing;
+      ratio.value = editing ? "auto" : lastRatio;
+      ratio.options[0].textContent = editing ? "Source size" : "Auto ratio";
+      reference.hidden = $("#clear").hidden = !editing;
+      if (editing) {
+        $("#reference img").src = id + ".png";
+        lineage($("#reference .lineage"), id);
+      }
+      upload.textContent = editing ? "Replace image" : "Upload image";
+      $("#hosted").disabled = editing;
+      if (editing && venice[model.value]) model.value = "omni";
+      updateSteps();
+      input.placeholder = editing
+        ? "What should change? Describe what to keep, too…"
+        : sceneHint;
+      input.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    }
+    const sceneHint = input.placeholder;
+    $("#clear").onclick = () => selectSource(null);
+
+    async function pngFromFile(image) {
+      const bitmap = await createImageBitmap(image, {
+        imageOrientation: "from-image",
+      });
+      const canvas = document.createElement("canvas");
+      try {
+        const { width, height } = bitmap;
+        const longest = Math.max(width, height);
+        if (longest > 4 * Math.min(width, height)) throw new RangeError();
+        const scale = Math.min(1, 1536 / longest);
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        canvas
+          .getContext("2d")
+          .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      } finally {
+        bitmap.close();
+      }
+      const png = await new Promise((resolve) =>
+        canvas.toBlob(resolve, "image/png"),
+      );
+      if (!png) throw Error();
+      return png;
+    }
+    upload.onclick = () => file.click();
+    file.onchange = async () => {
+      const image = file.files[0];
+      if (!image) return;
+      file.value = "";
+      const label = upload.textContent;
+      upload.disabled =
+        queue.disabled =
+        $("#clear").disabled =
+        gallery.inert =
+          true;
+      upload.textContent = "Uploading…";
+      $("#error").textContent = "";
+      try {
+        const res = await fetch("uploads", {
+          method: "POST",
+          headers: { "Content-Type": "image/png" },
+          body: await pngFromFile(image),
+        });
+        if (res.status !== 201) throw Error();
+        const { id } = await res.json();
+        selectSource(id);
+        await refresh();
+      } catch (err) {
+        upload.textContent = label;
+        $("#error").textContent =
+          err instanceof RangeError
+            ? "Choose an image no wider or taller than 4:1."
+            : "Could not upload this image. Try a JPEG or PNG.";
+      } finally {
+        upload.disabled =
+          queue.disabled =
+          $("#clear").disabled =
+          gallery.inert =
+            false;
+      }
+    };
+
+    function show(job) {
+      const uploaded = job.model === "upload";
+      let card = document.getElementById("job" + job.id);
+      if (!card) {
+        card = $("template").content.firstElementChild.cloneNode(true);
+        card.id = "job" + job.id;
+        lineage(card.querySelector(".lineage"), job.id);
+        card.querySelector("details").hidden = card.querySelector(
+          ".reuse",
+        ).hidden = uploaded;
+        card.querySelector("summary").textContent = "Prompt #" + job.id;
+        card.querySelector("p").textContent = job.prompt;
+        card.querySelector("details").open = true;
+        gallery.prepend(card);
+      }
+      function reuse(text, expand) {
+        input.value = text;
+        selectSource(job.parent);
+        model.value = job.model;
+        updateSteps();
+        mode.value = job.steps;
+        seed.value = job.seed;
+        enhance.checked = expand;
+        if (venice[job.model]) pair.checked = !!job.comparison;
+        if (job.parent == null) ratio.value = job.ratio;
+      }
+      card.querySelector(".reuse").onclick = () =>
+        reuse(job.prompt, job.enhance);
+      const size =
+        job.parent != null
+          ? "source size"
+          : job.ratio === "auto" && !job.enhance
+            ? "1:1"
+            : job.ratio;
+      const cloud = venice[job.model];
+      const label = cloud
+        ? `Venice · ${cloud[0]} · ~${cloud[1]}¢`
+        : `${model.querySelector(`[value="${job.model}"]`)?.textContent ?? job.model} · ${job.steps} steps`;
+      card.querySelector("span").textContent = uploaded
+        ? job.prompt
+        : `${label} · seed ${job.seed} · ${size}${job.comparison ? ` · set ${job.comparison.slice(0, 4)}` : ""}${cloud && ["failed", "interrupted"].includes(job.status) ? " · Check billing before retrying" : ""}`;
+      if (job.rewritten && !card.querySelector(".rewrite")) {
+        const panel = document.createElement("details");
+        panel.className = "rewrite";
+        panel.innerHTML =
+          "<summary></summary><p></p><button>Edit rewrite</button>";
+        panel.querySelector("summary").textContent =
+          `Qwen rewrite · ${job.enhance_seconds}s`;
+        panel.querySelector("p").textContent = job.rewritten;
+        panel.querySelector("button").onclick = () =>
+          reuse(job.rewritten, false);
+        card.querySelector("footer").before(panel);
+      }
+      const running = job.status === "running";
+      card.querySelector("b").textContent =
+        (running && job.enhance && !job.rewritten ? "enhancing" : job.status) +
+        (running
+          ? " " + duration(Math.max(0, Date.now() / 1000 - job.started))
+          : job.seconds != null
+            ? " " + duration(job.seconds)
+            : "");
+      if (job.status === "ready" && !card.querySelector("img")) {
+        const link = document.createElement("a"),
+          img = new Image();
+        link.href = img.src = job.id + ".png";
+        img.alt = job.prompt;
+        img.loading = "lazy";
+        link.append(img);
+        card.prepend(link);
+        const edit = card.querySelector(".edit");
+        edit.hidden = false;
+        edit.onclick = () => selectSource(job.id);
+        const download = document.createElement("a");
+        download.href = link.href;
+        download.download = uploaded
+          ? `upload-${job.id}.png`
+          : `${job.model}-${job.seed}.png`;
+        download.textContent = "Save PNG";
+        card.querySelector("footer").append(download);
+        card.querySelector("details").open = false;
+      }
+    }
+    let serial = 0;
+    async function refresh() {
+      const n = ++serial;
+      try {
+        const response = await fetch("jobs");
+        if (!response.ok) throw Error();
+        const jobs = await response.json();
+        if (n !== serial) return;
+        parents = new Map(jobs.map((job) => [job.id, job.parent]));
+        jobs.reverse().forEach(show);
+        const queued = jobs.filter((j) => j.status === "queued").length;
+        $("#state").textContent =
+          (jobs.some((j) => j.status === "running") ? "Rendering" : "Idle") +
+          " · " +
+          queued +
+          " queued";
+      } catch {
+        if (n === serial) $("#state").textContent = "Offline · retrying";
+      }
+    }
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (queue.disabled) return;
+      const prompt = input.value.trim();
+      if (!prompt) {
+        input.focus();
+        return;
+      }
+      const cloud = venice[model.value];
+      if (cloud && [...prompt].length > cloud[2]) {
+        $("#error").textContent =
+          `${cloud[0]} accepts up to ${cloud[2]} characters.`;
+        return;
+      }
+      if (
+        cloud &&
+        !confirm(
+          `Send the ${enhance.checked ? "locally enhanced" : "exact"} prompt to Venice for ${cloud[0]} (~${cloud[1]}¢)?`,
+        )
+      )
+        return;
+      queue.disabled = upload.disabled = true;
+      $("#error").textContent = "";
+      try {
+        const res = await fetch("jobs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt,
+            model: model.value,
+            parent: source,
+            steps: mode.hidden ? undefined : Number(mode.value),
+            pair: !!cloud && pair.checked,
+            enhance: enhance.checked,
+            ratio: ratio.value,
+            seed: seed.value === "" ? undefined : Number(seed.value),
+          }),
+        });
+        if (res.status !== 202) throw Error();
+        if (input.value.trim() === prompt) input.value = "";
+        await refresh();
+      } catch {
+        $("#error").textContent =
+          "Could not confirm submission. Check the queue before retrying.";
+      } finally {
+        queue.disabled = upload.disabled = false;
+      }
+    };
+    async function poll() {
+      await refresh();
+      setTimeout(poll, 4000);
+    }
+    fetch("venice")
+      .then((r) => r.json())
+      .then((models) => {
+        venice = models;
+        for (const [id, [name, cents, , privacy, , text]] of Object.entries(
+          models,
+        )) {
+          $("#hosted").append(new Option(`Venice · ${name} · ${cents}¢`, id));
+          const entry = document.createElement("section"),
+            choice = document.createElement("button"),
+            description = document.createElement("p");
+          entry.dataset.model = id;
+          choice.type = "button";
+          choice.textContent = `Use ${name} · ${cents}¢ · ${privacy}`;
+          choice.onclick = () => {
+            model.value = id;
+            updateSteps();
+            model.focus();
+          };
+          description.textContent = text;
+          entry.append(choice, description);
+          $("#alternatives div").append(entry);
+        }
+      })
+      .catch(() => {
+        $("#error").textContent = "Venice unavailable. Reload to retry.";
+      })
+      .finally(poll);
+  </script>
+</html>
