@@ -8,11 +8,21 @@ export default async ({ open, shot, run, settle, sleep, send, expect, logs }) =>
   for (const [size, w, h] of [["duo", 951, 649], ["phone", 402, 874]]) {
     await start(w, h);
     await shot(`ui-${size}`);
+    if (size === "duo") {
+      const button = `document.querySelector('.tag.room.show[aria-label="Living Room lights"]')`;
+      await run(`${button}.focus()`);
+      for (const pressed of [false, true]) {
+        for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
+        expect("Enter toggles the room lights without navigating", [await lit("living_room"), await run(`${button}.getAttribute('aria-pressed')`), await run("atlas.room")].join(), `${pressed},${pressed},`);
+      }
+      await start(w, h);
+    }
     let [x, y] = await pin("Living Room");
     await touch("touchStart", x, y); await sleep(200);
     const said = await peek(); expect(`${size}: the name shows before anything changes`, [said[0], said[1], said[2] < y - 30, await lit("living_room")].join(), "Living RoomTokyo. Tap for off,true,true,true");
+    await touch("touchEnd");
     await shot(`ui-peek-${size}`);
-    await touch("touchEnd"); await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200); expect("lifting right away turns it off", await lit("living_room"), false);
+    expect("lifting right away turns it off", await lit("living_room"), false);
     await touch("touchStart", x, y); await touch("touchEnd"); await sleep(200); expect("and again plays Evening lights, as the TV is off", [await scene(), await on("light.living_room_front_right_floor_lamp")].join(), "Evening lights,on");
     await touch("touchStart", x, y); await sleep(650); await touch("touchEnd"); await sleep(200); expect("resting on it opens its lamps and changes nothing", [await inside(), await scene()].join(), "Living Room,Evening lights");
     await run(`document.querySelector("[data-back]").click()`); expect("back shows every room", await run(`document.querySelectorAll("[data-home]").length`), 15); await run(`document.querySelector("[data-shut]").click()`); await settle();

@@ -1,5 +1,5 @@
 export default async ({ open, run, settle, sleep, shot, expect }) => {
-  for (const [room, name, { view = "main", label = "Ceiling fan", id = `fan.${room}_ceiling_fan`, count = 1 } = {}] of [["main_bedroom", "fan-bedroom"], ["living_room", "fan-living"], ["thurston_office", "fan-office", { view: "second" }], ["guest_bedroom", "fan-guest", { view: "second" }], ["screened_porch", "fan-porch", { label: "Fan over the table", id: "fan.screened_porch_fan_table", count: 2 }]]) {
+  for (const [room, name, { view = "main", label = "Ceiling fan", id = `fan.${room}_ceiling_fan`, count = 1 } = {}] of [["main_bedroom", "fan-bedroom"], ["living_room", "fan-living"], ["thurston_office", "fan-office", { view: "second" }], ["yanie_office", "fan-yanie", { view: "second" }], ["guest_bedroom", "fan-guest", { view: "second" }], ["screened_porch", "fan-porch", { label: "Fan over the table", id: "fan.screened_porch_fan_table", count: 2 }]]) {
     await open(`view=${view}&room=${room}&hour=16`, 1280, 800); await sleep(800);
     const row = `[...document.querySelectorAll("#panel .row")].find((r) => r.textContent.includes("${label}"))`;
     if (!(await run(`!!${row}`))) { console.log("no fan in", room); continue; }

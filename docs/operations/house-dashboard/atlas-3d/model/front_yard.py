@@ -376,7 +376,7 @@ def grounds():
             )
         )
     # the land itself, everywhere but under the paving and the house
-    (ax, az, aw, _ad), (bx, bz, bw, bd) = ([12 * v for v in r] for r in LAND["rects"])
+    (ax, az, aw, _ad), (bx, bz, bw, bd) = ([12 * v for v in r] for r in F["land"])
     land = [
         (ax, az),
         (ax + aw, az),
@@ -386,8 +386,8 @@ def grounds():
         (ax, bz + bd),
     ]
     below = [
-        (351, 30),
-        (928, 30),
+        (351, 180),
+        (928, 180),
         (928, 787.6),
         (744, 787.6),
         (744, 709),
@@ -402,9 +402,9 @@ def grounds():
     return o
 
 
-def shades():
+def shades(yard):
     """Plain shapes where the plants stand, which shade the ground and the walls behind them and are then left out."""
-    for p in F["plants"]:
+    for p in yard["plants"]:
         if p["high"] < 20:
             continue
         x, z, w, d = (p[k] for k in ("x", "z", "w", "d"))
@@ -424,7 +424,7 @@ def shades():
         o.matrix_world = Matrix.Translation(at(x, z, foot)) @ Matrix.Rotation(
             -math.radians(p.get("turn", 0)), 4, "Z"
         )
-    for t in F["trees"]:
+    for t in yard["trees"]:
         y = height(t["x"], t["z"])
         lathe(
             "shade",
@@ -1368,14 +1368,16 @@ def pose(name, ajar):
 
 
 # ---- fence, stairs and mailbox
-def fence():
+def fence(run, joined=False):
     """Three pine rails on posts, stepping down the slope, wire mesh behind them, and a braced gate across the walk."""
     o = []
-    pine, posts, gate = "fence pine", F["fence"]["posts"], F["fence"]["gate"]
+    pine, posts, gate = "fence pine", run["posts"], run["gate"]
     high = 50
     foot = lambda p: height(*p)
     turn = lambda p, q: math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))
     for i, p in enumerate(posts):
+        if joined and not i:
+            continue
         q = posts[i + 1] if i + 1 < len(posts) else posts[i - 1]
         o.append(
             post("post", *p, 5.4, foot(p) - 6, foot(p) + high + 0.4, pine, turn(p, q))
@@ -1383,7 +1385,7 @@ def fence():
     level = foot(posts[gate])
     for i, (p, q) in enumerate(zip(posts, posts[1:])):
         long = math.dist(p, q)
-        n = 1 if i in (0, gate) else max(1, round(long / 92))
+        n = 1 if i == gate else max(1, round(long / 92))
         spots = [along(p, q, k / n) for k in range(n + 1)]
         for a in spots[1:-1]:
             o.append(
@@ -1471,70 +1473,6 @@ def fence():
                     "wire",
                 )
             )
-    return o
-
-
-def stairs():
-    """The flight beyond the gate, up to the screened porch's door."""
-    t = F["stairs"]
-    (x0, x1), z, (l0, l1), top = t["x"], t["foot"], t["landing"], t["top"]
-    m, tread = "stair timber", "stair timber"
-    base = height((x0 + x1) / 2, z)
-    n = 9
-    rise, run = (top - base) / n, (z - l1) / (n - 1)
-    o = []
-    for i in range(1, n):
-        y, a = base + rise * i, z - run * (i - 0.5)
-        for s in (-0.26, 0.26):
-            o.append(
-                box(
-                    "tread",
-                    (x0 + x1) / 2,
-                    a + s * run,
-                    x1 - x0 - 3,
-                    run / 2 - 0.3,
-                    y - 1.4,
-                    y,
-                    tread,
-                )
-            )
-        o.append(
-            box(
-                "riser",
-                (x0 + x1) / 2,
-                a + run / 2 - 0.8,
-                x1 - x0 - 3,
-                1.2,
-                y - 6,
-                y - 1.5,
-                m,
-            )
-        )
-    k = round((l1 - l0) / 5.75)
-    for i in range(k):
-        a = l0 + (l1 - l0) * (i + 0.5) / k
-        o.append(
-            box(
-                "board",
-                (x0 + x1) / 2,
-                a,
-                x1 - x0,
-                (l1 - l0) / k - 0.3,
-                top - 1.3,
-                top,
-                tread,
-            )
-        )
-    for x in (x0, x1):
-        o.append(beam("rim", (x, l0, top - 10.5), (x, l1, top - 10.5), 1.6, 9.2, m))
-        o.append(beam("string", (x, l1, top - 12), (x, z, base - 3), 1.6, 11, m))
-        o.append(post("post", x, z, 4.2, base - 5, base + 34, m))
-        o.append(post("post", x, l1, 4.2, height(x, l1) - 5, top + 34.4, m))
-        o.append(post("post", x, l0, 4.2, height(x, l0) - 5, top + 34.4, m))
-        o += railing((x, l1, top), (x, z, base + rise * 0.3), m, 2, 2)
-    o += railing((x0, l0, top), (x0, l1, top), m, 2, 2)
-    o += railing((x0, l0, top), (x1, l0, top), m, 2, 2)
-    o.append(beam("rim", (x0, l0, top - 10.5), (x1, l0, top - 10.5), 1.6, 9.2, m))
     return o
 
 
@@ -1647,7 +1585,7 @@ CLEAR = []
 
 
 def furnish(main):
-    shades()
+    shades(F)
     stiles()
     keep = (
         grounds()
@@ -1655,8 +1593,7 @@ def furnish(main):
         + bench()
         + doorbell()
         + facades()
-        + fence()
-        + stairs()
+        + fence(F["fence"])
         + mailbox()
     )
     for i, (x, z) in enumerate(F["pots"]):

@@ -43,7 +43,7 @@ export const FRONT = {
   lanterns: LANTERNS,
   doorbell: [719, 45],
   mailbox: [-263, 435],
-  fence: { posts: [[345, 281], [281, 261], [229, 246], [140, 219], [55, 192], [-32, 176], [-120, 160], [-208, 146]], gate: 1 },
+  fence: { posts: [[345, 281], [281, 261], [229, 246], [163, 219], [102, 194]], gate: 1 },
   /** Each plant: its kind, x, z, how wide and deep, its foot when that is not the ground, how high it stands above it, and the turn of its length. */
   plants: [
     { kind: "holly", x: 582, z: 812, w: 94, d: 74, high: 82, turn: 28 }, { kind: "holly", x: 290, z: 757, w: 88, d: 76, high: 95 },
@@ -63,8 +63,6 @@ export const FRONT = {
     { kind: "oak", x: 40, z: 236, r: 10, high: 50 }, { kind: "oak", x: 176, z: 126, r: 12, high: 56 }, { kind: "oak", x: 118, z: 66, r: 10, high: 52 },
     { kind: "magnolia", x: 300, z: 1130, r: 5, high: 24 }, { kind: "hemlock", x: 1010, z: 760, r: 5, high: 30 },
   ],
-  /** The stairs beyond the gate, up to the screened porch: the flight's sides along x, where it starts along z and what it climbs to. */
-  stairs: { x: [303, 350], foot: 206, landing: [40, 126], top: -1.5 },
   door: DOOR,
 };
 

@@ -180,10 +180,8 @@ export class Yard {
     this.cover.coverNear.value = this.covered(near.x, near.z, near.w - 1, near.d - 1, 2048);
 
     const land = new THREE.PlaneGeometry(data.size, data.size, data.n - 1, data.n - 1).rotateX(-Math.PI / 2).translate(data.x + data.size / 2, 0, data.z + data.size / 2);
-    for (let i = 0; i < data.heights.length; i++) {
-      const x = land.attributes.position.getX(i), z = land.attributes.position.getZ(i), under = near.rects.some(([a, b, w, d]) => x > a && z > b && x < a + w && z < b + d) || (x === 31 && z > 52 && z < 82); // the front yard's own ground lies over it here
-      land.attributes.position.setY(i, data.heights[i] - (under ? 2 : 0));
-    }
+    for (let i = 0; i < data.heights.length; i++) land.attributes.position.setY(i, data.heights[i]);
+    for (const i of near.interior) land.attributes.position.setY(i, data.heights[i] - 2);
     land.computeVertexNormals();
     // the yard has faded out by REACH, so the ground's corners past it would never show
     const seen = (i) => Math.hypot(land.attributes.position.getX(i) - CENTER.x, land.attributes.position.getZ(i) - CENTER.y) < REACH, corners = land.index.array;
@@ -196,7 +194,6 @@ export class Yard {
     for (const t of trees) {
       const y = this.heightAt(t.x, t.z);
       t.stem = [t.x, y, t.z, t.h];
-      t.round = new THREE.Sphere(new THREE.Vector3(t.x, y + t.h / 2, t.z), 0.75 * t.h);
       t.matrix = new THREE.Matrix4().compose(new THREE.Vector3(t.x, y - 0.3, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.turn), new THREE.Vector3(t.h * t.wide, t.h, t.h * t.wide));
     }
     const kinds = { leaves: surface({ LEAF: 1 }), wood: surface(), tree: surface({ TREE: 1, BARK: 1 }), canopy: surface({ TREE: 1, LEAF: 1 }) };
@@ -206,7 +203,8 @@ export class Yard {
         const mesh = new THREE.InstancedMesh(geometry, drawn, some.length);
         geometry.setAttribute("stem", new THREE.InstancedBufferAttribute(new Float32Array(4 * some.length), 4));
         mesh.frustumCulled = false; // `look` does it tree by tree
-        this.stands.push({ mesh, some });
+        geometry.computeBoundingBox();
+        this.stands.push({ mesh, some: some.map(({ matrix, stem }) => ({ matrix, stem, box: geometry.boundingBox.clone().applyMatrix4(matrix) })) });
         this.group.add(mesh);
       }
     }
@@ -226,7 +224,7 @@ export class Yard {
     camera.updateMatrixWorld();
     const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const stand of this.stands) {
-      const { mesh, some } = stand, { stem } = mesh.geometry.attributes, seen = some.filter((t) => view.intersectsSphere(t.round));
+      const { mesh, some } = stand, { stem } = mesh.geometry.attributes, seen = some.filter((t) => view.intersectsBox(t.box));
       if (seen.length === stand.seen?.length && seen.every((t, i) => t === stand.seen[i])) continue;
       stand.seen = seen;
       mesh.visible = seen.length > 0;

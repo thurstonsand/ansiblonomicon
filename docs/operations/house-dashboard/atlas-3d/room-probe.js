@@ -4,29 +4,31 @@ import * as THREE from "three";
 export function roomProbe(room, mesh, at) {
   const plain = mesh.material, { uniforms: u, side, vertexShader, fragmentShader } = plain;
   const center = new THREE.Vector3(...at);
-  let release;
+  const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const source = new THREE.ShaderMaterial({
+    side, vertexShader, fragmentShader, defines: { ROOM_CAPTURE: 1 },
+    uniforms: { ...u, skyColor: { value: new THREE.Vector3() }, place: { value: new THREE.Vector3() }, focus: { value: 1 }, inFocus: { value: 1 }, sides: { value: new THREE.Vector4(1, 1, 1, 1) } },
+  });
+  const reflection = new THREE.ShaderMaterial({
+    side, vertexShader, fragmentShader, transparent: true, defines: { ROOM_REFLECTION: 1 },
+    uniforms: { ...u, roomMap: { value: target.texture }, probeCenter: { value: center } },
+  });
+  room.probePasses = [
+    { o: new THREE.Mesh(room.far.surface, source), target, room },
+    { o: new THREE.Mesh(room.far.surface, reflection), blending: THREE.NoBlending },
+  ];
   room.reflect = (detail) => {
     if (detail === room.far) {
       room.probe = undefined;
-      release();
-      release = undefined;
-      mesh.material.dispose();
+      target.dispose();
       mesh.material = plain;
       return;
     }
-    const target = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const eye = new THREE.CubeCamera(0.04, 14, target);
     eye.position.copy(center).divideScalar(12);
-    const scene = new THREE.Scene(), source = new THREE.ShaderMaterial({
-      side, vertexShader, fragmentShader, defines: { ROOM_CAPTURE: 1 },
-      uniforms: { ...u, skyColor: { value: new THREE.Vector3() }, place: { value: new THREE.Vector3() }, focus: { value: 1 }, inFocus: { value: 1 }, sides: { value: new THREE.Vector4(1, 1, 1, 1) } },
-    });
+    const scene = new THREE.Scene();
     scene.add(new THREE.Mesh(detail.surface, source));
-    mesh.material = new THREE.ShaderMaterial({
-      side, vertexShader, fragmentShader, transparent: true, defines: { ROOM_REFLECTION: 1 },
-      uniforms: { ...u, roomMap: { value: target.texture }, probeCenter: { value: center } },
-    });
-    release = () => { source.dispose(); target.dispose(); };
+    mesh.material = reflection;
     let sun, bounce, lamps;
     room.probe = (renderer, ambient) => {
       // The lamp and its streamed layer fade independently. Sample the fade in steps instead of redrawing six faces every frame.

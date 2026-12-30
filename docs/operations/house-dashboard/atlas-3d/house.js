@@ -252,6 +252,17 @@ export const hinged = (g) => { const n = g.attributes.position.count; return g.s
 /** Walls of the open room rise to its ceiling; until then every wall stops at the floor's cut. */
 const raisable = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n), 1)).setAttribute("walls", new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); };
 
+// Only the standalone demo drives lanes. A room report gives no route between fixes.
+function placeMatic(f, robot, light, states) {
+  robot.visible = f.reported !== null;
+  if (!robot.visible) return true;
+  if (!f.reported) return false;
+  robot.position.set(f.reported[0] * FT, 0.3 * FT, f.reported[1] * FT);
+  robot.rotation.y = f.parked ?? 0;
+  light.material.color.set(states[f.entity].state === "cleaning" ? 0x7fd4ff : 0x5d666b);
+  return true;
+}
+
 export class Floor {
   constructor(data, rooms, lightmap, shared, buildFan, modeled) {
     Object.assign(this, { rooms, modeled: new Map(modeled.map((m) => [m.id, m])), buildFan, fans: [] });
@@ -356,12 +367,6 @@ export class Floor {
         if (f.label.endsWith("counter")) parts.push(box(f.x, f.y, f.w + 1, f.d + 1, h, h + 1.2, 0x44494b));
       }
     }
-    if (this.id === "main") {
-      for (const { ends: [{ x: [low] }, { x: [, high] }] } of this.data.porches ?? []) for (const x of [low + 3, (low + high) / 2, high - 3]) parts.push(box(x, 35, 6, 6, -150, 0, 0x8a7560));
-      // under a modeled deck's boards: its joists, and round posts down to the yard
-      for (const { joists, ground } of decks) parts.push(...joists.map((points) => flat(points, -9.6, -0.8, 0x4a3c30)), ...ground.map(([x, z]) => rod(x, z, 3, -150, -9, 0x4a3c30)));
-    }
-    if (this.id === "basement") this.rails(parts, [[349, 28, 757, 28], [349, 28, 349, 180], [757, 28, 757, 180]]);
     for (const f of fixtures) if (f.entity.startsWith("light.")) this.lamp(f, parts);
     let from = 0;
     this.bounds = [];
@@ -453,13 +458,13 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
   /** Two leaves; the one that opens hangs from the +x jamb. `inward` is the side it swings to: 1 for +z, -1 for -z. */
   doubleDoor(lock, contact, leaf, inward, color) {
     const { x, y: z } = this.data.fixtures.find((f) => f.entity === lock);
-    const panels = (cx) => [box(cx, 0, leaf - 1, 2.6, 0.5, 80, color, "wall"), ...[14, 38].map((y) => box(cx, 0, leaf - 12, 3.4, y, y + 18, new THREE.Color(color).multiplyScalar(0.75).getHex(), "wall"))];
-    this.mesh(mergeGeometries(panels(-leaf / 2))).position.set(x * FT, 0, z * FT);
-    const swing = this.mesh(mergeGeometries(panels(-leaf / 2)));
+    const panels = (cx) => [box(cx, 0, leaf - 0.4, 1.8, 0.5, 80, color, "wall"), box(cx, 0, leaf - 8, 2.3, 10, 75, 0x495048, "wall"), ...[-1, 1].map((s) => box(cx + s * (leaf / 2 - 3.8), 0, 0.8, 2.6, 9, 76, color, "wall"))];
+    this.mesh(mergeGeometries([...panels(-leaf / 2), box(0, -1, 1, 0.45, 0.5, 80, color, "wall")])).position.set(x * FT, 0, z * FT);
+    const handle = -leaf + 2.5;
+    const swing = this.mesh(mergeGeometries([...panels(-leaf / 2), box(handle, 0, 3.4, 3.5, 39, 44, 0x46423e, "wall"), box(handle, 0, 2.7, 4, 33, 36, 0x46423e, "wall"), box(handle, -2.5, 2.2, 2.8, 33.4, 35.6, 0x615a50, "wall")]));
     swing.position.set((x + leaf) * FT, 0, z * FT);
-    const bolt = this.emissive(paint(new THREE.SphereGeometry(2.1 * FT, 12, 10), 0xffffff), 0xffffff);
-    bolt.position.set((-leaf + 6) * FT, 38 * FT, 0);
-    bolt.scale.z = 1.9;
+    const bolt = this.emissive(paint(new THREE.SphereGeometry(0.42 * FT, 12, 10), 0xffffff), 0xffffff);
+    bolt.position.set(handle * FT, 42 * FT, -1.76 * FT);
     swing.add(bolt);
     this.updates.push((states) => {
       bolt.material.color.set(states[lock].state === "locked" ? 0x5abb88 : 0xff5a36);
@@ -487,7 +492,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       lamp.position.set(brew.x * FT, 47.6 * FT, brew.y * FT);
       this.updates.push((states) => { lamp.material.color.set(states[brew.entity].state === "on" ? 0xffa43a : 0x3a3024); });
     }
-    if (this.id === "basement") this.doubleDoor("lock.basement_door", "binary_sensor.basement_door_contact", 30, 1, 0x6d7a80);
+    if (this.id === "basement") this.doubleDoor("lock.basement_door", "binary_sensor.basement_door_contact", 30.7, 1, 0xc4bcae);
     if (this.id === "second") {
       // the lit face of the Nest Hub on his desk, over the one in model/thurston_office.py
       const face = () => box(0, 0, 6.2, 0.06, 0, 3.85, 0xffffff).rotateX(-Math.PI / 9).rotateY((24 * Math.PI) / 180).translate(0.36 * FT, 27.8 * FT, 1.55 * FT);
@@ -506,6 +511,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       const eye = this.emissive(rod(0, 0, 1.6, 9, 11, 0xffffff), 0xffffff);
       robot.add(eye);
       this.updates.push((states, time) => {
+        if (placeMatic(f, robot, eye, states)) return;
         const cleaning = states[f.entity].state === "cleaning", a = cleaning ? time * 0.6 : 0, r = cleaning ? 20 : 0;
         robot.position.set((f.x + r * Math.sin(a)) * FT, 0, (f.y + 14 + r * (1 - Math.cos(a))) * FT);
         eye.material.color.set(cleaning ? 0x7fd4ff : 0x5d666b);
@@ -545,6 +551,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     const { lane, parked: rest } = f;
     let heading = rest, leg = 0;
     this.updates.push((states, time, dt) => {
+      if (placeMatic(f, robot, light, states)) return;
       const cleaning = states[f.entity].state === "cleaning", goal = cleaning ? lane[leg % lane.length] : [f.x, f.y], gap = new THREE.Vector2(...goal).sub(here), reach = gap.length();
       if (dt >= 1) here.set(...goal);
       else if (reach > 0.5) {
@@ -723,16 +730,6 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
   // The two double-height rooms open into the storey above instead of having a ceiling, and what lies under a gable has its own.
   ceiling({ room, rect }, grow, wells) {
     return (this.id === "main" && (room === "living_room" || room === "foyer")) || this.data.porches?.some((p) => p.room === room) || this.data.gables?.some(({ room: own, rect: [x, z, w, d] }) => own === room && Math.abs(rect[0] + rect[2] / 2 - x - w / 2) < w / 2 && Math.abs(rect[1] + rect[3] / 2 - z - d / 2) < d / 2) ? [] : wells.reduce((left, w) => left.flatMap((r) => without(r, w.rect)), [rect]).map((r) => (r === rect ? grow(r) : slab(r, FULL, FULL + 9, 0)));
-  }
-
-  rails(parts, lines) {
-    for (const [x1, z1, x2, z2] of lines) {
-      const length = Math.hypot(x2 - x1, z2 - z1), rot = (Math.atan2(z2 - z1, x2 - x1) * 180) / Math.PI;
-      const mid = [(x1 + x2) / 2, (z1 + z2) / 2];
-      parts.push(box(...mid, length, 3, 34, 37, 0xb8a48c, "plain", rot));
-      const n = Math.round(length / 14);
-      for (let i = 0; i <= n; i++) parts.push(box(x1 + ((x2 - x1) * i) / n, z1 + ((z2 - z1) * i) / n, 1.6, 1.6, 0, 34, 0xb8a48c));
-    }
   }
 
   lamp(f, parts) {

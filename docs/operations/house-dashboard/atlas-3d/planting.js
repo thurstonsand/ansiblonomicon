@@ -8,6 +8,9 @@ const linear = (hex) => new THREE.Color(hex);
 
 /** Leaves by kind: how many to a sprig, their length and width in inches, how far they stand up from the bush, how much they droop, and their colors. */
 const LEAVES = {
+  aucuba: { count: 6, long: 6.2, wide: 2.5, rise: 0.42, droop: 0.65, tones: [0x82973b, 0x96a847, 0x506c27, 0xa7ae4d] },
+  fatsia: { count: 9, long: 7, wide: 3.4, rise: 0.48, droop: 0.55, tones: [0x4f7227, 0x769131, 0x39571c, 0x9ba949] },
+  camellia: { count: 7, long: 2.9, wide: 1.45, rise: 0.5, droop: 0.12, tones: [0x243a22, 0x375132, 0x172c19, 0x475d36] },
   holly: { count: 7, long: 2.1, wide: 1.05, rise: 0.55, droop: 0.1, tones: [0x2f3d1f, 0x3f4e29, 0x222d17, 0x555f33, 0x4a4426] },
   rhododendron: { count: 8, long: 3.9, wide: 1.25, rise: 0.3, droop: 0.25, tones: [0x36421f, 0x4a5629, 0x283218, 0x5e6334, 0x57482a] },
   laurel: { count: 7, long: 3.1, wide: 0.95, rise: 0.6, droop: 0.15, tones: [0x4a5a2b, 0x616f38, 0x37451f, 0x7d8746] },
@@ -23,6 +26,7 @@ const LEAVES = {
 };
 /** How each bush grows: `dense` ones as a dark heart under so many sprigs to the square foot, the others as canes. */
 const HABIT = {
+  aucuba: { canes: 13, along: 6, lean: 0.84 }, fatsia: { canes: 7, along: 4, lean: 0.8 }, camellia: { sprigs: 18, square: 2, rough: 0.22, heart: 0.74 },
   holly: { sprigs: 24, square: 2.7, rough: 0.09 }, rhododendron: { sprigs: 13, square: 2.6, rough: 0.14 }, laurel: { sprigs: 18, square: 2.1, rough: 0.18 }, cypress: { sprigs: 14, square: 1.7, rough: 0.34, heart: 0.66 }, azalea: { sprigs: 42, square: 2.4, rough: 0.2, heart: 0.86, wood: 0x6e5a3c },
   loropetalum: { canes: 26, along: 15, lean: 0.75 }, rose: { canes: 22, along: 9, lean: 0.95 }, sunny: { canes: 24, along: 22, lean: 0.6 },
 };
@@ -32,7 +36,7 @@ const FALLEN = [0x7a4a2c, 0x8f5f3c, 0x5c3a26, 0x86502e, 0x4c3426, 0xa08060, 0x74
 const colored = (g, color) => { const n = g.attributes.position.count, out = new Float32Array(n * 3); for (let i = 0; i < n; i++) color.toArray(out, i * 3); g.setAttribute("color", new THREE.BufferAttribute(out, 3)); return g; };
 /** A few leaves growing from one point, up from it, each folded along its middle unless it is `flat`. Their normals lean the way the sprig does, so a bush shades as one round thing. */
 function sprig({ count, long, wide, rise, droop, flat }, seed) {
-  const random = seeded(seed), position = [], normal = [], color = [];
+  const random = seeded(seed), position = [], normal = [], color = [], index = [];
   for (let i = 0; i < count; i++) {
     const turn = (i / count) * 6.283 + random() * 0.8, lift = rise * (0.5 + random()), l = long * FT * (0.75 + 0.5 * random()), w = (wide * FT * (0.85 + 0.3 * random())) / 2;
     const out = v3(Math.cos(turn), lift, Math.sin(turn)).normalize(), side = v3(-Math.sin(turn), 0, Math.cos(turn)), over = side.clone().cross(out).normalize();
@@ -40,9 +44,12 @@ function sprig({ count, long, wide, rise, droop, flat }, seed) {
     const root = v3(0, 0, 0).addScaledVector(out, 0.12 * l), mid = root.clone().addScaledVector(out, 0.5 * l), tip = root.clone().addScaledVector(out, l).add(v3(0, -droop * l * 0.6, 0)), a = mid.clone().addScaledVector(side, w).addScaledVector(over, w * 0.35), b = mid.clone().addScaledVector(side, -w).addScaledVector(over, w * 0.35);
     mid.addScaledVector(over, -w * 0.1);
     const n = over.clone().multiplyScalar(0.55).add(v3(0, 0.75, 0)).addScaledVector(out, 0.25).normalize(), tone = 0.82 + 0.36 * random();
-    for (const [p, k] of flat ? [[root, 0.72], [a, 1], [tip, 1.12], [root, 0.72], [tip, 1.12], [b, 1]] : [[root, 0.72], [a, 1], [mid, 0.9], [mid, 0.9], [a, 1], [tip, 1.12], [root, 0.72], [mid, 0.9], [b, 1], [mid, 0.9], [tip, 1.12], [b, 1]]) { position.push(p.x, p.y, p.z); normal.push(n.x, n.y, n.z); color.push(tone * k, tone * k, tone * k); }
+    const start = position.length / 3;
+    for (const j of flat ? [0, 1, 2, 0, 2, 3] : [0, 1, 4, 4, 1, 2, 0, 4, 3, 4, 2, 3]) index.push(start + j);
+    for (const [p, k] of [[root, 0.72], [a, 1], [tip, 1.12], [b, 1], ...flat ? [] : [[mid, 0.9]]]) { position.push(p.x, p.y, p.z); normal.push(n.x, n.y, n.z); color.push(tone * k, tone * k, tone * k); }
   }
   const g = new THREE.BufferGeometry();
+  g.setIndex(index);
   for (const [name, list] of [["position", position], ["normal", normal], ["color", color]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, 3));
   return g;
 }
@@ -117,6 +124,7 @@ export class Planting {
       const random = seeded(101 + order * 977), { kind } = p, habit = HABIT[kind], leaves = LEAVES[kind], tones = (!winter && leaves.summer) || leaves.tones, foot = v3(p.x * FT, heightAt(p.x * FT, p.z * FT), p.z * FT), half = v3((p.w * FT) / 2, (p.high * FT) / 2, (p.d * FT) / 2), swing = new THREE.Matrix4().makeRotationY((-(p.turn ?? 0) * Math.PI) / 180), place = (q) => { q.applyMatrix4(swing).add(foot); return q; };
       if (kind === "liriope") { for (let i = 0; i < 26; i++) { const a = random() * 6.283, s = Math.sqrt(random()), at = v3(Math.cos(a) * s * half.x, 0, Math.sin(a) * s * half.z); place(at); at.y = heightAt(at.x, at.z); put(kind, pose(at, v3(random() - 0.5, 2.6, random() - 0.5).normalize(), random() * 6, (0.8 + 0.4 * random()) * (p.high / 11)), tint(tones, random, 1)); } return; }
       if (habit.sprigs) {
+        if (kind === "camellia") for (const x of [-1, 0, 1]) hearts.push(stick([place(v3(0, -0.3, 0)), place(v3(x * 0.1, 0.45, 0)), place(v3(x * half.x * 0.45, half.y, x * 0.18))], 0.07, 0.024, 7, linear(0x584433)));
         const bumps = Array.from({ length: 9 }, () => [v3(random() - 0.5, random() - 0.4, random() - 0.5).normalize(), 0.5 + random()]), lump = (d) => bumps.reduce((sum, [way, size]) => sum + size * Math.exp(6 * (d.dot(way) - 1)), 0) / 1.6;
         /** How far out the bush reaches one way: a box with round shoulders, uneven, narrower at its foot. */
         const reach = (d) => { const e = habit.square, r = (Math.abs(d.x) ** e + Math.abs(d.y) ** e + Math.abs(d.z) ** e) ** (-1 / e) * (1 - habit.rough + 2 * habit.rough * lump(d)), under = p.low ? 0.12 : 0.24; return v3(d.x * r * half.x, 0, d.z * r * half.z).multiplyScalar(d.y < 0 ? 1 + under * d.y : 1).setY((d.y * r + 1.02) * half.y); };
@@ -133,6 +141,7 @@ export class Planting {
           const way = v3(d.x / half.x, d.y / half.y, d.z / half.z).normalize().add(v3((random() - 0.5) * 0.5, 0.35 + (random() - 0.5) * 0.3, (random() - 0.5) * 0.5)).normalize(), light = (0.45 + 0.55 * Math.min(1, o.y / (1.1 * half.y))) * (0.55 + 0.45 * ((depth - 0.9) / 0.12));
           place(o); way.applyMatrix4(swing);
           put(kind, pose(o, way, random() * 6.283, 0.85 + 0.4 * random()), tint(tones, random, light));
+          if (kind === "camellia" && (month >= 10 || month < 3) && d.y > -0.55 && random() < 0.045) put("bloom", pose(o.clone().addScaledVector(way, 0.17), way, random() * 6, 1.15), tint([0xf07794, 0xcc325b, 0xf4a6ac], random, 1));
           if (falling && d.y > 0.2 && ["holly", "rhododendron"].includes(kind) && random() < 0.10 * d.y) fallen.push([pose(o.clone().addScaledVector(way, 0.08), way, random() * 6, 0.8 + 0.5 * random()), tint(FALLEN, random, 0.9)]);
         }
         return;
@@ -164,7 +173,10 @@ export class Planting {
       this.group.add(mesh);
       return mesh;
     };
-    for (const [kind, some] of bushes) scattered(kind === "bloom" ? sprig({ count: 9, long: 1.5, wide: 1.5, rise: 0.8, droop: 0 }, 5) : sprig(LEAVES[kind], 31), some, "leaves");
+    for (const [kind, some] of bushes) {
+      const geometry = kind === "bloom" ? sprig({ count: 9, long: 1.5, wide: 1.5, rise: 0.8, droop: 0 }, 5) : sprig(LEAVES[kind], 31);
+      for (const patch of Map.groupBy(some, ([m]) => `${Math.floor(m.elements[12] / 16)},${Math.floor(m.elements[14] / 16)}`).values()) scattered(geometry, patch, "leaves");
+    }
     if (fallen.length) scattered(leaf(4.6), fallen, "leaves");
     this.group.add(new THREE.Mesh(mergeGeometries(hearts.map((g) => (g.index ? g.toNonIndexed() : g))), material("wood")));
 
@@ -189,7 +201,7 @@ export class Planting {
       }
     });
     stands.forEach((some, i) => { if (!some.length) return; if (grown[i]) scattered(grown[i].wood, some, "tree"); else scattered(some[1], [some[0]], "tree"); });
-    this.crowns = [...new Set(foliage.map(([k]) => k))].map((kind) => scattered(sprig(LEAVES[kind], 91), foliage.filter(([k]) => k === kind).map(([, ...rest]) => rest), "canopy"));
+    this.crowns = [...Map.groupBy(foliage, ([, , , stem]) => stem).values()].map((crown) => scattered(sprig(LEAVES[crown[0][0]], 91), crown.map(([, ...rest]) => rest), "canopy"));
   }
 
   /** What of the plants stops the sun: the trunks and bushes as one shape, and every sprig of the trees' crowns. */

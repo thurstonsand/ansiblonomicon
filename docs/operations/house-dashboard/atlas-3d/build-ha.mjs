@@ -1,0 +1,80 @@
+// From atlas-3d: node build-ha.mjs [path/to/dashboard.json]
+// Install ONLY ha-stage/local/atlas in /config/www/atlas (module: /local/atlas/house-atlas-3d.js)
+// and ha-stage/media/local/atlas in /media/atlas. Never publish the staging root.
+import { build } from "esbuild";
+import { createHash } from "node:crypto";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+import { brotliDecompressSync, gzipSync } from "node:zlib";
+
+const outdir = "ha-stage/local/atlas", media = "ha-stage/media/local/atlas";
+const bundle = async (entry, options = {}) => (await build({
+  entryPoints: [entry], bundle: true, format: "esm", target: "es2022", minify: true,
+  write: false, outdir, entryNames: "[hash]", ...options,
+})).outputFiles;
+const [worker] = await bundle("unpack.js");
+const [app, css] = await bundle("app.js", {
+  banner: { js: `const UNPACK = new URL("/local/atlas/${basename(worker.path)}", document.baseURI);` },
+  plugins: [{ name: "ha", setup(b) {
+    b.onResolve({ filter: /\.json$/ }, ({ path }) => {
+      if (path === "../dashboard.json") return { path, namespace: "dashboard" };
+      if (!/^\.\/dist\/(house|yard|packed\/rooms)\.json$/.test(path)) throw new Error(`Unexpected JSON: ${path}`);
+      return { path: basename(path), namespace: "media" };
+    });
+    b.onLoad({ filter: /.*/, namespace: "dashboard" }, () => ({ contents: "export default {};" }));
+    b.onLoad({ filter: /.*/, namespace: "media" }, ({ path }) => ({
+      contents: `export default await (await window.atlasHost.media("${path}")).json();`,
+    }));
+    b.onLoad({ filter: /\/meter\.js$/ }, () => ({ contents: `
+      export const note = () => {}, describe = note, begin = note, frame = note, tap = note, rest = note;
+      export const timed = (_, fn) => fn(), send = Object.assign(() => {}, { build: import.meta.url });`,
+    }));
+  } }],
+});
+const font = readFileSync("node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2", "base64");
+// Replace the whole preview bootstrap, including cache, metrics and service worker registration.
+const html = readFileSync("index.html", "utf8").split("<script")[0]
+  .replace("hanken.woff2", `data:font/woff2;base64,${font}`)
+  .replace("<!-- styles -->", () => `<style>${css.text}</style>`) + `
+<script>
+window.atlasHost = frameElement.getRootNode().host;
+function failed(error) {
+  const wait = document.querySelector("#wait");
+  if (!wait || wait.classList.contains("failed")) return;
+  wait.classList.add("failed");
+  wait.querySelector("b").textContent = "The house did not load";
+  const detail = document.createElement("small");
+  detail.textContent = error?.message;
+  wait.append(detail);
+  wait.querySelector("button").onclick = () => window.atlasHost.setConfig(window.atlasHost.config);
+  window.atlasHost.classic();
+}
+addEventListener("error", failed);
+addEventListener("unhandledrejection", e => { if (e.reason?.name !== "AbortError") failed(e.reason); });
+</script>
+<script type="module">
+const url = await window.atlasHost.loadApp();
+try { await import(url); } finally { URL.revokeObjectURL(url); }
+</script></html>`;
+const code = gzipSync(app.contents);
+const integrity = "sha384-" + createHash("sha384").update(code).digest("base64");
+const [card] = await bundle("ha-card.js", { define: { PAGE: JSON.stringify(html), APP: JSON.stringify(basename(app.path) + ".png"), INTEGRITY: JSON.stringify(integrity) } });
+
+rmSync("ha-stage", { recursive: true, force: true });
+mkdirSync(outdir, { recursive: true });
+mkdirSync(media, { recursive: true });
+writeFileSync(`${outdir}/house-atlas-3d.js`, card.contents);
+writeFileSync(worker.path, worker.contents);
+writeFileSync(`${media}/${basename(app.path)}.png`, code);
+const pack = (name, bytes) => writeFileSync(`${media}/${name}.png`, gzipSync(bytes, { level: 1 }));
+for (const file of ["house.json", "yard.json", "packed/rooms.json"]) pack(basename(file), readFileSync(`dist/${file}`));
+const assets = new Set(readFileSync("dist/packed/rooms.json", "utf8").match(/[a-f0-9]{12}\.(?:webp|mesh|light|glb)/g));
+for (const name of assets) {
+  if (name.endsWith(".webp")) copyFileSync(`dist/packed/${name}`, `${media}/${name}`);
+  else pack(name, brotliDecompressSync(readFileSync(`dist/packed/${name}.br`)));
+}
+if (process.argv[2]) {
+  copyFileSync(process.argv[2], "ha-stage/dashboard.json");
+  copyFileSync("ha-test.html", "ha-stage/test.html");
+}
+console.log(`${outdir}/house-atlas-3d.js and ${assets.size} packed assets plus metadata in ${media}`);

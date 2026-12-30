@@ -1,4 +1,16 @@
-[data-ui] :is(#nav,#news,#status,#toast) { display:none; }
+[data-ui] :is(#nav,#news,#status) { display:none; }
+[data-ui] #toast.show { display:block; bottom:110px; z-index:30; pointer-events:none; }
+#fixture-choice { background:var(--wash); color:var(--fg); border:none; border-radius:24px; box-shadow:var(--rim); backdrop-filter:var(--lens); }
+#fixture-choice button { display:block; width:100%; padding:14px; border-radius:16px; }
+#fixture-choice button:hover { background:var(--lift); }
+.room-devices > div { display:flex; align-items:center; gap:4px; background:var(--well); margin-bottom:6px; border-radius:18px; padding:4px; }
+.room-devices button { min-height:44px; display:flex; align-items:center; text-align:left; gap:10px; padding:4px 12px; font-size:15px; }
+.room-devices [data-details] { flex:1; }
+.room-devices small { display:block; color:var(--muted); }
+.room-devices [data-command] { background:var(--lift); border-radius:15px; }
+@media (orientation:portrait) {
+  [data-ui] #panel:has(.room-devices):has(.dial) { max-height:60%; }
+}
 [data-ui] #top::before { display:none; } [data-ui] #top { display:grid; }
 [data-ui] #top h1 { order:-1; font-size:30px; font-weight:300; letter-spacing:-.02em; } [data-ui] #top h1 small { margin-left:4px; font-size:14px; }
 [data-ui] #top :is(p,#date) { margin:2px 0 0; font-size:13px; }

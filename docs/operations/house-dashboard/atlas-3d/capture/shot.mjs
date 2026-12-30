@@ -32,7 +32,11 @@ ws.onmessage = ({ data }) => {
   else if (m.method === "Runtime.consoleAPICalled" && ["error", "warning"].includes(m.params.type)) logs.push(m.params.args.map((a) => a.value).join(" ").slice(0, 600));
 };
 const send = (method, params = {}) => new Promise((r) => { waiting.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
-const run = async (expression) => (await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })).result.result?.value;
+const run = async (expression) => {
+  const { result, error } = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+  if (error || result.exceptionDetails) throw new Error(error?.message ?? result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+  return result.result.value;
+};
 await send("Runtime.enable");
 await send("Page.enable");
 const settle = async () => {
@@ -60,8 +64,12 @@ const tap = async ([x, y], hold = 60) => {
   await send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 });
   await settle();
 };
-const expect = (label, got, want) => console.log(got === want ? "ok  " : "FAIL", label, got === want ? "" : `got ${got}, want ${want}`);
+const expect = (label, got, want) => {
+  if (got !== want) process.exitCode = 1;
+  console.log(got === want ? "ok  " : "FAIL", label, got === want ? "" : `got ${got}, want ${want}`);
+};
 
 await import(process.argv[3]).then((m) => m.default({ open, shot, tap, run, settle, sleep, expect, send, on, logs }));
-console.log("tab", await run("document.visibilityState"), "triangles", await run("atlas.info.render.triangles"), "draw calls", await run("atlas.info.render.calls"), "problems", [...new Set(logs)], ...((await run("atlas.lab.renderer.getContext().getError()")) ? ["FAIL the graphics card refused something"] : []));
+console.log("tab", await run("document.visibilityState"), "triangles", await run("window.atlas?.info.render.triangles"), "draw calls", await run("window.atlas?.info.render.calls"), "problems", [...new Set(logs)]);
+if (await run("window.atlas?.lab.renderer.getContext().getError()")) throw new Error("The graphics card refused something");
 process.exit();

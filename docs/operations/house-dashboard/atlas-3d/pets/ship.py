@@ -127,10 +127,10 @@ def ship(name):
     pose = B.pose(name)
     animal = B.animal(name.split("-")[0])
     body = animal.posed(pose)
-    full, light = live(animal, body, B.surfaces(pose))
-    under = ground(animal, *full[:2], B.surfaces(pose))
-    slight = ground(animal, *full[:2], B.surfaces(pose), 14)
-    for file, pet, shadow in ((name, full, under), (f"{name}.far", light, slight)):
+    planes = B.surfaces(pose)
+    full, light = live(animal, body, planes)
+    for file, pet, cells in ((name, full, 132), (f"{name}.far", light, 14)):
+        shadow = ground(animal, *full[:2], planes, cells, pose.get("shadow_bounds"))
         write(file, name, pose, pet, shadow)
 
 

@@ -1,4 +1,4 @@
-import { MODES } from "../climate.js";
+import { MODES, cancelClimate, limits } from "../climate.js";
 import { FINGER, appear, embers, near, passed, springs } from "../motion.js";
 import { LIFT, share } from "./light.js";
 
@@ -18,14 +18,15 @@ export function dial(item, act) {
   const $ = (q) => el.querySelector(q), each = (q) => Object.fromEntries(KINDS.map((k) => [k, $(`${q}.${k}`)]));
   const ring = $("svg"), lines = [...$(".ticks").children], steps = el.querySelectorAll(".steps button"), knob = each(".knob"), arc = each(".arc"), glow = each(".embers"), handle = { heat: knob.heat.firstChild, cool: knob.cool.firstChild };
   const target = (kind) => item.targets.find((t) => t.kind === kind), chosen = () => item.targets.find((t) => t.key === moves) ?? item.targets[0], working = (kind) => (item.action === `${kind}ing` ? 1 : 0);
-  let grip = null, mode, light;
+  let grip = null, mode, light, timer;
   const press = { heat: 0, cool: 0 }, relight = () => light?.shine(), surge = embers(2, (i, v) => { press[KINDS[i]] = v; knob[KINDS[i]].style.setProperty("--press", v.toFixed(3)); relight(); });
   const lit = Object.fromEntries(KINDS.map((k) => [k, embers(lines.length, (i, v) => { glow[k].children[i].style.opacity = v.toFixed(3); })])), was = {};
   /** Ticks burn between the room and where it is heading, and brightest around a held marker. */
   const shine = (v) => { for (const k of KINDS) { const [a, b] = [item.now, v[k]].sort((m, n) => m - n), ahead = k === "heat" ? v[k] > item.now : v[k] < item.now; lines.forEach((_, i) => { const t = min + i; lit[k].to(i, Math.max(working(k) && ahead && target(k) && t >= a && t <= b ? 0.62 : 0, grip?.kind === k ? near(t - grip.value, 2.2) : 0)); }); } };
 
-  const goals = () => Object.fromEntries([["now", item.now], ...KINDS.flatMap((k) => [...(target(k) ? [[k, target(k).value]] : []), [`${k}Shown`, target(k) ? 1 : 0], [`${k}Works`, working(k)], [`${k}Held`, grip?.kind === k ? 1 : 0]])]);
-  const hand = springs({ heat: item.now, cool: item.now, ...goals() }, (v) => {
+  const now = () => Math.max(min, Math.min(max, item.now ?? min));
+  const goals = () => Object.fromEntries([["now", now()], ...KINDS.flatMap((k) => [...(target(k) ? [[k, target(k).value]] : []), [`${k}Shown`, target(k) ? 1 : 0], [`${k}Works`, working(k)], [`${k}Held`, grip?.kind === k ? 1 : 0]])]);
+  const hand = springs({ heat: now(), cool: now(), ...goals() }, (v) => {
     for (const k of KINDS) {
       if (v[`${k}Shown`] > 0.3 && k in was && grip?.kind !== k) passed(was[k], v[k], 1, (t) => lit[k].flash(t - min));
       was[k] = v[k];
@@ -47,11 +48,14 @@ export function dial(item, act) {
     const before = item;
     item = next;
     // a target that was not showing sets out from the one that was
-    for (const k of KINDS) if (target(k) && hand.at[`${k}Shown`] < 0.05) { const other = KINDS.find((o) => o !== k); hand.put({ [k]: hand.at[`${other}Shown`] > 0.5 ? hand.at[other] : item.now }); }
-    if (mode !== item.mode) {
+    for (const k of KINDS) if (target(k) && hand.at[`${k}Shown`] < 0.05) { const other = KINDS.find((o) => o !== k); hand.put({ [k]: hand.at[`${other}Shown`] > 0.5 ? hand.at[other] : now() }); }
+    if (mode !== item.mode || before.targets.length !== item.targets.length) {
+      clearTimeout(timer);
+      timer = undefined;
+      if (grip) { surge.to(KINDS.indexOf(grip.kind), 0); grip = null; }
       const first = mode === undefined;
       mode = item.mode;
-      $(".aims").innerHTML = item.targets.length ? item.targets.map((t) => `<button data-aim="${t.key}" data-kind="${t.kind}">${Math.round(hand.at[t.kind])}</button>`).join("<i></i>") : "<b>Off</b>";
+      $(".aims").innerHTML = item.targets.length ? item.targets.map((t) => `<button data-aim="${t.key}" data-kind="${t.kind}">${Math.round(hand.at[t.kind])}</button>`).join("<i></i>") : mode === "off" ? "<b>Off</b>" : "<b>—</b>";
       for (const b of el.querySelectorAll("[data-aim]")) b.onclick = () => { moves = b.dataset.aim; update(item); };
       if (!first) appear($(".aims"), { opacity: 0, scale: 0.9 });
       $(".modes").dataset.mode = mode;
@@ -60,9 +64,22 @@ export function dial(item, act) {
     }
     const doing = working("heat") || working("cool") ? item.action[0].toUpperCase() + item.action.slice(1) : item.targets.length ? "Holding" : "";
     if ($(".doing").textContent !== doing) { $(".doing").textContent = doing; if (before !== next) appear($(".doing"), { opacity: 0, translate: "0 5px" }); }
-    $(".room-now").innerHTML = `Now <strong>${item.now}°</strong>`;
-    $(".humid").textContent = `${item.humidity}% humidity`;
-    for (const k of KINDS) { const t = target(k); handle[k].toggleAttribute("data-key", !!t); if (t) { handle[k].dataset.key = t.key; handle[k].setAttribute("aria-valuenow", t.value); } handle[k].setAttribute("tabindex", t ? 0 : -1); handle[k].setAttribute("aria-hidden", !t); }
+    $(".now").style.opacity = item.now == null ? 0 : 1;
+    $(".room-now").innerHTML = item.now == null ? "" : `Now <strong>${item.now}°</strong>`;
+    $(".humid").textContent = item.humidity == null ? "" : `${item.humidity}% humidity`;
+    for (const k of KINDS) {
+      const t = target(k), h = handle[k];
+      h.toggleAttribute("data-key", !!t);
+      h.setAttribute("tabindex", t ? 0 : -1);
+      h.setAttribute("aria-hidden", !t);
+      if (t) {
+        const [lo, hi] = limits(t.key, min, max);
+        h.dataset.key = t.key;
+        h.setAttribute("aria-valuemin", lo);
+        h.setAttribute("aria-valuemax", hi);
+        h.setAttribute("aria-valuenow", t.value);
+      }
+    }
     for (const b of el.querySelectorAll("[data-aim]")) { const t = item.targets.find((t) => t.key === b.dataset.aim); b.classList.toggle("chosen", t === chosen()); b.setAttribute("aria-label", `${MODES[t.kind]} to ${t.value}°`); }
     for (const b of steps) b.disabled = !item.targets.length;
     // under a finger the knob follows the turn itself and settles on the whole degree when let go
@@ -70,41 +87,53 @@ export function dial(item, act) {
     shine(hand.at);
   }
   const turn = (key, value, how) => { moves = key; update(act.aim(id, key, value), how); };
-  steps.forEach((b, i) => { b.onclick = () => { turn(chosen().key, chosen().value + (i ? 1 : -1)); act.commit(id); }; });
-  for (const b of el.querySelectorAll(".modes button")) b.onclick = () => act.mode(id, b.dataset.mode);
+  // A run of steps, even across both targets, shares one preview and one commit.
+  const commit = () => { clearTimeout(timer); timer = undefined; act.commit(id); };
+  const nudge = (t, by) => {
+    if (!t || grip) return;
+    turn(t.key, t.value + by);
+    clearTimeout(timer);
+    timer = setTimeout(commit, 700);
+  };
+  steps.forEach((b, i) => { b.onclick = () => nudge(chosen(), i ? 1 : -1); });
+  for (const b of el.querySelectorAll(".modes button")) b.onclick = () => { clearTimeout(timer); timer = undefined; act.mode(id, b.dataset.mode); };
   ring.onkeydown = (e) => {
     const step = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
     const { key } = e.target.dataset;
-    turn(key, item.targets.find((t) => t.key === key).value + step);
-    act.commit(id);
+    nudge(item.targets.find((t) => t.key === key), step);
   };
   // a drag moves the target by how far the finger turns, so a stray tap on the ring changes nothing
   const angle = (e) => { const r = ring.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 280 - C[0], y = ((e.clientY - r.top) / r.height) * 214 - C[1]; return { deg: (Math.atan2(x, -y) * 180) / Math.PI, r: Math.hypot(x, y) }; };
   ring.onpointerdown = (e) => {
     const { deg, r } = angle(e);
-    if (r < 74 || !item.targets.length) return;
+    if (grip || r < 74 || !item.targets.length) return;
+    clearTimeout(timer);
     const near = item.targets.toSorted((a, b) => Math.abs(at(a.value) - deg) - Math.abs(at(b.value) - deg))[0];
-    grip = { ...near, from: near.value, deg };
+    grip = { ...near, from: item.targets, deg, pointer: e.pointerId };
     surge.to(KINDS.indexOf(near.kind), 1);
     ring.setPointerCapture(e.pointerId);
     update(item);
   };
   ring.onpointermove = (e) => {
-    if (!grip) return;
+    if (grip?.pointer !== e.pointerId) return;
     const { deg } = angle(e), by = ((deg - grip.deg + 540) % 360) - 180;
     grip.deg = deg;
-    grip.value = Math.min(max, Math.max(min, grip.value + (by / SWEEP) * (max - min)));
+    const [lo, hi] = limits(grip.key, min, max);
+    grip.value = Math.min(hi, Math.max(lo, grip.value + (by / SWEEP) * (max - min)));
     turn(grip.key, Math.round(grip.value), FINGER);
   };
-  ring.onpointerup = ring.onpointercancel = () => {
-    if (!grip) return;
-    const { key, kind, from } = grip;
+  ring.onpointerup = ring.onpointercancel = (e) => {
+    if (grip?.pointer !== e.pointerId) return;
+    const { kind, from } = grip;
     grip = null;
     surge.to(KINDS.indexOf(kind), 0);
-    if (item.targets.find((t) => t.key === key).value !== from) act.commit(id);
+    if (e.type === "pointercancel") {
+      update(cancelClimate(act, id, from, timer !== undefined));
+    } else if (from.some(({ key, value }) => item.targets.find((t) => t.key === key).value !== value)) return commit();
     else update(item);
+    if (timer) timer = setTimeout(commit, 700);
   };
   update(item);
   /** Heat still to come is a lit tube in the groove, and each handle is a glass bead with a lamp in it. A bead is round, so its light is too. */

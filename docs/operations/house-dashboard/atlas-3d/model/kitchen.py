@@ -433,7 +433,7 @@ class Run:
 
 
 SOUTH_RUN = Run(814.4, (1, 0), 790.5)
-NORTH_RUN = Run(945, (-1, 0), NORTH)
+NORTH_RUN = Run(945, (-1, 0), 968)
 EAST_RUN = Run(608.4, (0, -1), EAST)
 BAR = Run(522.8, (0, 1), 498.6)
 SOUTH_HIGH = Run(802.5, (1, 0), 790.5, "south")
@@ -888,6 +888,16 @@ def cabinets():
     )
     o.append(n.box("carcass", 547.6, 578.8, -1.2, 0, 26, 34.7, "joinery"))
     o += [
+        # Keep the back inside the wall cut so lowering it never exposes the sink bowl.
+        quad(
+            "back",
+            [
+                (n.back, z, h)
+                for z, h in ((499, 0.3), (631.6, 0.3), (631.6, 34.7), (499, 34.7))
+            ],
+            (1, 0, 0),
+            "cut",
+        ),
         n.box("filler", 604.4, 608.4, -2, 0, 0.3, 34.7, "joinery"),
         *n_vent(n, 551.5, 566),
     ]

@@ -28,7 +28,7 @@ def landed(animal, pose):
     names = [
         f"{n}_{s}" for n in pose["lands"] for s in ("LR" if n in LIMBS else "")
     ] or []
-    names += [n for n in pose["lands"] if n not in LIMBS]
+    names += [n for n in pose["lands"] if n not in LIMBS and n != "tail"]
     rng = np.random.default_rng(1)
     some = lambda i, n: rng.choice(i, min(n, len(i)), False)
     parts = {}
@@ -46,8 +46,15 @@ def landed(animal, pose):
     tail = [i for i, n in enumerate(animal.rig.names) if n.startswith("tail")]
     rest = some(np.flatnonzero(~np.isin(joint, tail)), 900)
     legs = [n for n in LEGS if n in pose]
-    was = np.array([pose[n] for n in legs], float)
-    limit = np.array([LIMITS[n[:-2]][0] for n in legs], float)
+    if "tail" in pose["lands"]:
+        legs += ["tail_root", "tail_middle", "tail_tip"]
+        # Leave the base free to descend from the pelvis, then support the whole length.
+        for i in tail[6:]:
+            own = np.flatnonzero(joint == i)
+            if len(own):
+                parts[animal.rig.names[i]] = some(own, 120)
+    was = np.array([pose.get(n, (0, 0, 0)) for n in legs], float)
+    limit = np.array([LIMITS[n if n in LIMITS else n[:-2]][0] for n in legs], float)
     start = np.clip(was[:, 0], limit[:, 0] + 0.1, limit[:, 1] - 0.1)
     (point, normal), *_ = B.surfaces(pose)
 
@@ -74,9 +81,7 @@ def landed(animal, pose):
 
     def miss(q):
         frames = animal.poser.frames(moved(q))
-        touch = [
-            np.partition(height(frames, i), 8)[:8].mean() * 300 for i in parts.values()
-        ]
+        touch = [np.sort(height(frames, i))[:8].mean() * 300 for i in parts.values()]
         sunk = np.minimum(height(frames, rest) + 0.004 * animal.scale, 0) * 100
         return np.concatenate([touch, sunk, (q[:-2] - start) / 22, [q[-2] / 14]])
 
@@ -93,7 +98,7 @@ def landed(animal, pose):
     out = moved(best.x)
     return {
         k: [round(float(x), 4 if k == "at" else 1) for x in v]
-        if isinstance(v, np.ndarray) or k in LEGS
+        if isinstance(v, np.ndarray) or k in legs
         else v
         for k, v in out.items()
     }

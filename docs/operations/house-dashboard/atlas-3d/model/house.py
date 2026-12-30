@@ -323,11 +323,14 @@ def build(room):
         for d in basement["doors"]:
             rect(span(d), DOWN + HEAD, -6, "wall")
         for s in basement["slabs"]:
+            if s.get("open"):
+                continue
             x, z, w, d = s["rect"]
             rect([x - 3.5, z - 3.5, w + 7, d + 7], DOWN - 6, DOWN - 0.05, "floor")
-        shell.append(
-            slope_outside([s for s in basement["slabs"] if s["room"] == "basement"])
-        )
+        if room != "back_yard":
+            shell.append(
+                slope_outside([s for s in basement["slabs"] if s["room"] == "basement"])
+            )
     for floor, y in ((main, 0), (second, UP)):
         for w in floor["walls"]:
             if y and w[1] == 179.8 and w[0] > 630 and w[0] < 900:

@@ -20,9 +20,8 @@ const edge = outward(1.8), [start, corner, , turn, end] = edge;
 
 export const DECK = {
   room: "wood_deck", line: LINE, walls: { porch: PORCH, living: LIVING, run: RUN, kitchen: KITCHEN },
-  // its floor, where the boards run along x in the first three pieces and along z in the last; and the joists under it, set back so they never share a face with the rim
+  // its floor, where the boards run along x in the first three pieces and along z in the last
   parts: pieces(edge),
-  joists: pieces(outward(-1.2)),
   edge,
   // the cap, the board on its inner side and the one at the foot, each as (corners, foot, top)
   rails: [...strip(0, 5.5, 37.4, 38.9), ...strip(0.3, 1.8, 33.9, 37.4), ...strip(0.3, 1.8, 1.7, 5.2)],
@@ -30,8 +29,6 @@ export const DECK = {
   balusters: [[0, 3.5, 27, 6], [1, 3, 19, 4], [2, 6.5, 55.7, 10], [2, 60.7, 104.5, 9], [3, 5.5, 71.9, 16], [3, 83.8, 118.6, 9], [4, 2.6, 70.3, 16], [4, 82.7, 150.3, 16], [4, 162.7, 224.2, 15]]
     .flatMap(([leg, a, b, n]) => Array.from({ length: n }, (_, i) => spot(leg, a + ((b - a) * i) / (n - 1), 2.55))),
   posts: [[0, 31.05], [2, 4], [2, 58.2], [2, 107], [3, 78], [3, 124.35], [4, 76.5], [4, 156.5]].map(([leg, along]) => spot(leg, along, 3.55)),
-  // round posts from under it to the ground: placeholders until the deck below is scanned
-  ground: [[770, 43], [785, 78], [849, 143], [915, 143], [969, 144], [969, 255], [969, 340]],
   // the eaves of the living room and of the run, closed on top where the roof is left out
   eaves: [[[[PORCH, 161.5], [946, 161.5], [RUN, LIVING], [PORCH, LIVING]], 85.2, 90.4], [[[946, 161.5], [946, KITCHEN], [RUN, KITCHEN], [RUN, LIVING]], 85.2, 90.4]],
 };

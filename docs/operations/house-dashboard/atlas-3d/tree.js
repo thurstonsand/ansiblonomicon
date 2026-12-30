@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { SCENES } from "./scenes.js";
+import { loadAsset, offload } from "./stream.js";
 
 export const TREE = "light.breakfast_nook_christmas_tree_lights";
 
@@ -24,20 +25,12 @@ export function putAway(house) {
 
 /** The tree and its bulbs, standing where its fixture is on the plan. model/tree.py makes its full and light versions. */
 export async function loadTree(house, file) {
-  const { x, y } = house.floors.flatMap((f) => f.fixtures).find((f) => f.entity === TREE), { scene } = await new GLTFLoader().loadAsync(`packed/${file}`);
+  const { x, y } = house.floors.flatMap((f) => f.fixtures).find((f) => f.entity === TREE), { scene } = await loadAsset(new GLTFLoader(), file);
   const [body, bulbs] = ["tree", "lights"].map((name) => scene.getObjectByName(name).geometry), at = body.attributes.position, n = at.count, spots = bulbs.attributes.position;
   // four corners to a bulb, and in `which` the one of the string's five colors it shows
   const which = Float32Array.from({ length: spots.count }, (_, i) => bulbs.attributes._look.getW(i)), lights = [];
   for (let i = 0; i < spots.count; i += 4) lights.push([spots.getX(i), spots.getY(i), spots.getZ(i), which[i]]);
-  // how much light of each color reaches each corner of the tree; the needles let little past a hand's width
-  const near = new Float32Array(5 * n), p = at.array, stride = p.length / n;
-  for (let i = 0; i < n; i++) {
-    const x = p[i * stride], y = p[i * stride + 1], z = p[i * stride + 2];
-    for (const [a, b, c, k] of lights) {
-      const far = (x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2;
-      if (far < 1) near[i * 5 + k] += Math.exp(-5 * Math.sqrt(far)) / (far + 0.006) / 180;
-    }
-  }
+  const near = await offload("tree", { positions: at.array, lights }, []);
   const strands = new THREE.InterleavedBuffer(near, 5);
   body.setAttribute("near", new THREE.InterleavedBufferAttribute(strands, 3, 0)).setAttribute("nearer", new THREE.InterleavedBufferAttribute(strands, 2, 3)).setAttribute("kind", new THREE.BufferAttribute(new Float32Array(n), 1));
   bulbs.setAttribute("which", new THREE.BufferAttribute(which, 1));

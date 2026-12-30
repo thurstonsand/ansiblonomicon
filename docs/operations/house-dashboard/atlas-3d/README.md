@@ -1,6 +1,14 @@
 # House Atlas 3D
 
-A live 3D version of the House Atlas map, built on the `house-atlas-3d` branch until it is ready to replace the flat map in one release. Rooms with a file in `rooms/` are modeled and lit in full; every other room is still plain geometry from the floor plan. The page simulates device states and sends no commands. Two things are live: the weather, and the front door. When the doorbell sees someone, Chance sits by the door for ten minutes; when it sees a package, he stays until the door is opened, or for two hours at most. Either one also brings up a card from the doorbell (`porch.js`): live video while someone is there, and for a package its photo, a box on the porch, and a button for the video. The video goes straight from Google to the browser; the server only passes the offer and answer between the page and Home Assistant. `?caller` pretends it has. Adding `?test` to the address brings back a drawer that pretends another hour, another sky, or an event such as an open garage.
+Home Assistant opens `custom:house-atlas-3d` at `/house-atlas/home`. Its controls operate real devices through the signed-in user's session. Append `?classic` to use the flat map. The standalone preview simulates commands but can show live weather and doorbell events. Use `?caller` or `?test` there to simulate events.
+
+Rooms with a file in `rooms/` are modeled and lit in full; other rooms use the floor plan. When the doorbell sees someone, Chance sits by the door for ten minutes. For a package he stays until the door opens or two hours pass. `porch.js` shows live video for a visitor and a photo with a video button for a package.
+
+## Home Assistant release
+
+With the packed rooms in `dist/`, run `node build-ha.mjs ../dashboard.json`. Copy `ha-stage/media/local/atlas/` to `/media/atlas/` first. Only `ha-stage/local/atlas/` goes in `/config/www/atlas/`. Never publish the staging root. The loader checks the application bundle's SHA-384 integrity before running it. The bundle and model require authenticated media access.
+
+Update module resource `1607c653e0a34b52b0394ace4c0af959` to `/local/atlas/house-atlas-3d.js?v=<sha256 prefix>` using the loader's first eight hash digits. Keep `house-atlas.js` registered for fallback. Verify both views signed in. Use `capture/ha.mjs` with a disconnected fixture for command checks.
 
 ## Private inputs
 
@@ -22,7 +30,9 @@ This repository is public. `site/` (coordinates, survey, map data), `photos/` an
 | Bundle the page                          | `sh build.sh`                          | `dist/index.html` and the scripts it names       |
 | Serve it                                 | `PORT=… ./serve.sh`                    |                                                  |
 
-`bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout. Full bakes take turns; drafts do not wait. Run `bake-yard.mjs` again after any change to a height or outline in `rooms/front_yard.mjs`. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
+`bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout. Full bakes take turns; drafts do not wait. Run `bake-yard.mjs` again after changing a height or outline in `rooms/front_yard.mjs` or `rooms/back_yard.mjs`. Both yards use the same grid, measured from the main floor. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
+
+The basement loads the back yard and covered deck. Tap the back yard from the main floor to see both flights and the side path up past the condensers. Open the covered deck from the basement to lift off the porch and see the boards below. The covered deck owns the joists and columns under both upstairs decks.
 
 When pod153 already has a queue, `bake-colab.sh` bakes a room on a Google Colab GPU with the same arguments. Colab time is limited, so pod153 comes first.
 
@@ -159,7 +169,7 @@ ONLY=c-table,s-day node capture/shot.mjs shots ./lamps.mjs   # named views; at m
 
 ## Fans
 
-The `fans` list in `rooms/ROOM.mjs` gives a fan's position, blade height, blade count, span, ceiling height and style, in inches. `classic` is the living room's, `drum` the main bedroom's and `chains` Thurston's office's, which hangs 11 inches under a flat ceiling, and `bowl` the screened porch's two. Yanie's office and the guest bedroom have one each; add each when its room is modeled.
+The `fans` list in `rooms/ROOM.mjs` gives each fan's position, blade height, blade count, span, ceiling height and style. Dimensions are in inches. The living room uses `classic`, the main bedroom uses `drum`, both offices and the guest bedroom use `chains`, and the two screened porch fans use `bowl`.
 
 ## Pets
 

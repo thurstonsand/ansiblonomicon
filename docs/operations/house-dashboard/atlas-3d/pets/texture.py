@@ -196,7 +196,7 @@ def unwrap(v, f):
         a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
         flat = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
         scale = np.sqrt(np.abs(flat) / np.maximum(area, 1e-12))
-        squeezed = scale < 0.4 * np.median(scale)
+        squeezed = scale <= 0.4 * np.median(scale)
         crushed = [
             k
             for k in range(chart.max() + 1)
@@ -211,6 +211,8 @@ def unwrap(v, f):
                     q @ np.linalg.svd(q, full_matrices=False)[2][0] > 0
                 ]
             ] = chart.max() + 1
+    if np.abs(flat).sum() / 2 < 0.01:
+        raise ValueError("The skin covers less than 1% of the coat texture")
     print(
         "charts",
         chart.max() + 1,

@@ -67,6 +67,9 @@ def room(big, planes, front):
             size=0.9 * big if i or len(planes) > 1 else 20, location=point
         )
         o = bpy.context.object
+        o.visible_camera = (
+            i == 0
+        )  # See through the back cushion without losing its shadow.
         o.rotation_euler = Vector(normal).to_track_quat("Z", "Y").to_euler()
         o.data.materials.append(plain("rest", (0.30, 0.28, 0.26), 0.9))
 
@@ -103,9 +106,12 @@ def dressed(animal, body, layer, planes, hairs):
             studio.printed("collar", *part[:2], uv, *tooled(4096, 118), rough)
     claw = plain("claw", CLAW[animal.who], 0.3)
     for s in "LR":
-        studio.painted("eye", *body["eyes"][s], eyes.painted(animal, s), 0.15, 1.0)
         if body["look"].get("eyes", 0) >= 0.7:
             studio.painted("lashes", *lashes(animal, body, s), 0.8)
+        else:
+            turn = body["frames"][0][animal.rig.index["head"]]
+            p, f, _, c = eyes.eye(animal.who, s, body["eyes"][s][0], turn, body["look"])
+            studio.painted("eye", p, f, c, 0.15, 1.0)
         A.mesh("claw", *body["claws"][s], [claw])
 
 
@@ -130,7 +136,6 @@ def camera(animal, body, view, name):
         )
         bpy.context.collection.objects.link(o)
         return o, size
-    middle = Vector(body["skin"][0].mean(0))
     if view == "face":
         turn = body["frames"][0][animal.rig.index["head"]]
         middle = Vector(np.mean([v.mean(0) for v, _ in body["eyes"].values()], 0))
@@ -175,11 +180,15 @@ def camera(animal, body, view, name):
         lens.angle = math.radians(26)
         return aimed(o, middle + Vector(way) * big, middle), (900, 720)
     lens.angle = math.radians(26)
-    return aimed(
-        o,
-        middle + Vector(VIEWS[view]) * np.ptp(body["skin"][0], axis=0).max() * 1.5,
-        middle,
-    ), (900, 720)
+    way = Vector(VIEWS[view]).normalized()
+    axes = np.array((-way).to_track_quat("-Z", "Y").to_matrix())
+    xyz = body["skin"][0] @ axes
+    center = (xyz.min(0) + xyz.max(0)) / 2
+    x, y, z = (xyz - center).T
+    width = np.maximum(abs(x), abs(y) * 900 / 720)
+    distance = np.max(z + 1.16 * width / math.tan(lens.angle / 2))
+    middle = Vector(axes @ center)
+    return aimed(o, middle + way * float(distance), middle), (900, 720)
 
 
 def shoot(path, eye, size, samples=64):

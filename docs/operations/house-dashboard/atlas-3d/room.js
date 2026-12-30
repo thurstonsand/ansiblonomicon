@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Bounce, Layers, dropMesh, expected, loadMesh, stash, weigh } from "./stream.js";
+import { Bounce, Layers, dropMesh, expected, loadAsset, loadMesh, stash, weigh } from "./stream.js";
 import { TREE } from "./tree.js";
 import { MAX_LIGHTS, OUTLINE, PLANKS, SCREENED, SUNLIGHT, paint } from "./house.js";
 import { AIR, GROUND } from "./yard.js";
-import { COATING, coatings } from "./finishes.js";
+import { COATING } from "./finishes.js";
 import { REFLECTION, roomProbe } from "./room-probe.js";
 
 const MAX = MAX_LIGHTS, ZONED = 4, MIRRORS = 4;
@@ -23,6 +23,9 @@ const LAYERS = 32;
 const CUTAWAY = `
 uniform vec4 edges, roof, sides, well, beside; uniform float ridge, ridgeFrom, crown, cut, focus, inFocus; // well is for a room open to the storey above: that storey's floor, how much of it shows, how far the room beside the well is open, and how bright; a ridge above 0 is where along x the ceiling peaks, past z = ridgeFrom; without one it climbs with z
 float topAt(vec3 at, bool hung) {
+#ifdef WALKOUT
+  if (cut > 8.0) return roof.x / 12.0;
+#endif
   float lip = at.y > 87.5 ? crown : 0.0; // crown molding goes with its wall
   vec4 lowered = vec4(at.x < edges.x + lip, at.x > edges.y - lip, at.z < edges.z + lip, at.z > edges.w - lip || hung) * (1.0 - sides);
   float down = max(max(lowered.x, lowered.y), max(lowered.z, lowered.w)), full = (well.x > 0.0 || at.z < ridgeFrom ? roof.x : min(roof.x, max(roof.y - 1.0, roof.y + roof.z * (ridge > 0.0 ? roof.w - abs(at.x - ridge) : at.z - roof.w)))) / 12.0;
@@ -271,7 +274,11 @@ vec3 carpet(vec3 c, vec2 p) {
   return mix(c, loops, near) * (0.93 + 0.14 * cloudy(p * 0.06)) * (0.96 + 0.08 * smoothNoise(p * 0.45));
 }
 /** How open to the weather a spot on the deck is: nothing falls under the eaves, whose edge the wind blurs. */
+#ifdef WALKOUT
+float exposed(vec3 p) { return 0.0; }
+#else
 float exposed(vec3 p) { return 1.0 - smoothstep(158.0, 166.0, p.z + 5.0 * (smoothNoise(p.xz * 0.4) - 0.5)) * smoothstep(950.0, 942.0, p.x + 5.0 * (smoothNoise(p.xz * 0.4) - 0.5)); }
+#endif
 #ifdef PUDDLES
 uniform sampler2D reflectedDeck;
 uniform vec2 screenSize;
@@ -393,6 +400,7 @@ void main() {
   bool hung = finish.x > 3.5 && finish.x < 4.75;
 #ifdef GROUNDS
   bool lies = finish.x > 39.5 && finish.x < 41.5 || finish.x > 43.5 && finish.x < 45.5; // the ground and what stands far out on it stay whichever room is open
+  lies = lies || (vWorld.y < vPos.y && finish.x > 42.5 && finish.x < 43.5); // the stairs meet a landing one storey up
 #else
   const bool lies = false;
 #endif
@@ -417,9 +425,10 @@ void main() {
 #endif
 #ifdef GROUNDS
   float film = 0.0;
-  if (finish.x > 39.5) {
+  if (finish.x > 22.5 && finish.x < 23.5) base = siding(albedo, face);
+  else if (finish.x > 39.5) {
     base = finish.x < 40.5 ? ground(vWorld.xz) : finish.x < 41.5 ? concrete(albedo, at.xz, finish.y) : finish.x < 43.5 ? timber(albedo, at, n, 0.0) : finish.x < 44.5 ? timber(albedo, at, n, 1.0) : finish.x < 45.5 ? albedo * (0.86 + 0.28 * cloudy(at.xz * 0.3 + at.y * 0.2)) : finish.x < 46.5 ? cladding(albedo, face) : shingled(albedo, face);
-    float open = 1.0 - step(614.0, at.x) * step(at.x, 744.0) * (1.0 - smoothstep(716.0, 734.0, at.z + 9.0 * (smoothNoise(at.xz * 0.3) - 0.5))); // the eaves keep the doorstep dry
+    float open = 1.0 - step(614.0, at.x) * step(at.x, 744.0) * step(600.0, at.z) * (1.0 - smoothstep(716.0, 734.0, at.z + 9.0 * (smoothNoise(at.xz * 0.3) - 0.5))); // the eaves keep the doorstep dry
     float lying = snow * open * smoothstep(0.35, 0.75, n.y); base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), lying);
     if (finish.x > 40.5) {
       film = wet * open * step(0.5, n.y) * (1.0 - snow);
@@ -454,7 +463,8 @@ void main() {
   else if (finish.x > 26.5) { // out in the weather
     vec4 film;
     base = finish.x > 27.5 ? weathered(albedo, at, finish.y) : decking(albedo, at.xz, film);
-    float open = exposed(at); base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), snow * open * smoothstep(0.35, 0.75, n.y));
+    float open = exposed(at);
+    base = mix(base * (1.0 - 0.38 * wet * open * step(0.5, n.y)), vec3(0.86, 0.9, 0.95), snow * open * smoothstep(0.35, 0.75, n.y));
     shine = 0.5 * skyColor * wet * open * step(0.5, n.y) * (1.0 - snow) * pow(1.0 - abs(dot(n, eye)), 3.0);
 #ifdef PUDDLES
     if (finish.x < 27.5 && n.y > 0.99 && screenSize.x > 0.0 && wet * open > 0.0) {
@@ -699,7 +709,7 @@ const REFLECTED = {
 /** Ceiling fans differ in blade count, span and downrod, so each is put together from the same modeled parts. Lengths are in inches. */
 export async function loadFans(file) {
   const parts = {}, inch = 1 / 0.0254 / 12;
-  (await new GLTFLoader().loadAsync(`packed/${file}`)).scene.traverse((o) => { if (o.isMesh) { o.updateWorldMatrix(true, false); parts[o.name] = paint(o.geometry.applyMatrix4(o.matrixWorld).scale(inch, inch, inch), o.material.color); } });
+  (await loadAsset(new GLTFLoader(), file)).scene.traverse((o) => { if (o.isMesh) { o.updateWorldMatrix(true, false); parts[o.name] = paint(o.geometry.applyMatrix4(o.matrixWorld).scale(inch, inch, inch), o.material.color); } });
   return ({ style, blades, span, rod }) => {
     const root = 8.5 / 12, stretch = (span / 24 - root) / (30 / 12 - root), part = (name) => parts[`${style}_${name}`], blade = part("blade").clone(), p = blade.attributes.position;
     for (let i = 0; i < p.count; i++) p.setX(i, root + (p.getX(i) - root) * stretch);
@@ -746,7 +756,7 @@ class Detail {
 
 /** A room modeled in Blender. Its lighting is path traced ahead of time, one layer per lamp, and mixed here by live color and brightness. Floor views draw the `far` version; the full one is fetched when `room`, the one it opens with, is opened, and can be let go again. `tree` fetches the Christmas tree for a room that has it up. */
 export async function loadRoom(meta, id, room, tree) {
-  const far = new Detail(meta, "far"), [, , stain] = await Promise.all([far.load(tree?.("far")), far.reach(["ao", "sky"]), meta.stain && new THREE.TextureLoader().loadAsync(`packed/${meta.stain.image}`).then((t) => Object.assign(t, { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true }))]);
+  const far = new Detail(meta, "far"), [, , stain] = await Promise.all([far.load(tree?.("far")), far.reach(["ao", "sky"]), meta.stain && loadAsset(new THREE.TextureLoader(), meta.stain.image).then((t) => Object.assign(t, { flipY: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, needsUpdate: true }))]);
   const layers = new Map(meta.layers.map((l, i) => [l.id, { index: i, scale: l.scale, near: l.near, zones: l.zones }]));
   far.light.tend(1);
   let full, coming;
@@ -810,7 +820,7 @@ export async function loadRoom(meta, id, room, tree) {
         ...(meta.outdoors && { indoors: { value: 1 } }), // seen by the same eye as the yard round it, not one used to a room
         ...(meta.grounds && { opacity: { value: 1 } }), // it comes and goes with the yard
       };
-      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }), ...(coatings[id] && { SATIN: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
+      const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }), ...(meta.satin && { SATIN: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
       const index = (id) => layers.get(id)?.index ?? -1;
       if (meta.motion) {
         const pads = (make) => Array.from({ length: LAYERS }, (_, i) => make(meta.layers[i]?.id));
@@ -830,6 +840,8 @@ export async function loadRoom(meta, id, room, tree) {
           left: { value: meta.layers.flatMap(({ id }) => LEFT.map((car) => index(`${car}:${id}`))) },
         });
       }
+      if (id === "covered_deck") defines.WALKOUT = 1;
+      if (id === "back_yard") uniforms.cut = { value: 0 };
       const mesh = new THREE.Mesh(far.surface, solid(uniforms));
       if (id === "laundry") roomProbe(this, mesh, [782, 30, 423]);
       if (meta.grounds) mesh.renderOrder = 0.5; // after what stands in front of it, which hides most of it

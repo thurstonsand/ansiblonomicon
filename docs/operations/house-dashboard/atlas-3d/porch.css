@@ -1,0 +1,19 @@
+#porch:has(.door-events) { max-width:calc(100% - var(--l) - var(--r)); max-height:calc(100% - var(--t) - var(--b) - 90px); overflow:auto; scrollbar-width:none; }
+.focused #porch:has(.door-events) { max-height:calc(100% - var(--t) - var(--b) - 130px); }
+#porch:has(.door-events) .view { display:grid; place-items:center; max-height:calc(100vh - var(--t) - var(--b) - 330px); min-height:88px; }
+#porch:has(.door-events) .view > svg,.door-photo div svg { width:36px; height:36px; }
+#porch .door-events { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+#porch .door-events:empty,.door-photo img:not([src]) { display:none; }
+#porch .door-events button { position:relative; display:grid; place-items:center; height:74px; background:rgb(0 0 0/.48); color:white; border-radius:14px; overflow:hidden; touch-action:pan-y; animation:door-age linear forwards; }
+#porch .door-events svg { margin-bottom:28px; }
+#porch .door-events img { pointer-events:none; }
+#porch .door-events span { position:absolute; inset:auto 0 0; background:linear-gradient(transparent,#000c 60%); padding:14px 0 4px; font-size:11px; line-height:1.2; font-weight:600; }
+@keyframes door-age { to { opacity:.55; } }
+.door-photo { background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); color:var(--fg); border:0; padding:0 10px 10px; border-radius:26px; width:min(100vw - 20px,100vh - 100px); max-width:none; max-height:100%; }
+.door-photo::backdrop { background:rgb(0 0 0/.65); }
+.door-photo header,.door-photo footer,.door-photo button { display:flex; align-items:center; gap:8px; }
+.door-photo header { justify-content:space-between; padding-left:10px; }
+.door-photo button { justify-content:center; min-width:44px; min-height:44px; }
+.door-photo footer button { flex:1; background:var(--lift); border-radius:17px; margin-top:8px; }
+.door-photo div { position:relative; display:grid; place-items:center; aspect-ratio:1; background:rgb(0 0 0/.4); border-radius:17px; overflow:hidden; }
+.door-photo img { position:absolute; width:100%; height:100%; object-fit:contain; }

@@ -7,7 +7,7 @@ import numpy as np
 import body as B
 import sculpt
 from coat import Place, normals
-from eyes import LOOK, gaze, iris
+from eyes import eye
 from groom import carried, flow, grow
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -109,8 +109,15 @@ def live(animal, body, planes):
     out.append(wisps(animal, body, planes, TUFTS[animal.who], p, t, uv, light))
     for s in "LR":
         if body["look"].get("eyes", 0) < 0.7:
-            out.append(eye(animal, body, s))
-            slight.append(eye(animal, body, s, 6))
+            args = (
+                animal.who,
+                s,
+                body["eyes"][s][0],
+                body["frames"][0][animal.rig.index["head"]],
+                body["look"],
+            )
+            out.append((*eye(*args), WET))
+            slight.append((*eye(*args, 8), WET))
         else:
             v, f, c = lashes(animal, body, s)
             out.append((v, f, normals(v, f), c, HORN))
@@ -190,17 +197,19 @@ def lie(animal, posed, k, w, n):
     return np.hstack([way * (1 - blend(bare)), blend(wet)])
 
 
-def ground(animal, v, f, planes, cells=132):
+def ground(animal, v, f, planes, cells, bounds):
     """The shadow an animal leaves on what it lies on, as (vertices, triangles, how dark each corner is)."""
     point, normal = planes[0]
     side = np.cross([0, 1, 0], normal)
     side /= np.linalg.norm(side)
     up = np.cross(normal, side)
-    margin = 0.05 * animal.scale
-    a, b = (
-        np.linspace(x.min() - margin, x.max() + margin, cells + 1)
-        for x in ((v - point) @ side, (v - point) @ up)
-    )
+    if bounds is None:
+        margin = 0.05 * animal.scale
+        bounds = [
+            (x.min() - margin, x.max() + margin)
+            for x in ((v - point) @ side, (v - point) @ up)
+        ]
+    a, b = (np.linspace(low, high, cells + 1) for low, high in bounds)
     a, b = (q.ravel() for q in np.meshgrid(a, b, indexing="ij"))
     p = point + normal * 0.005 + np.outer(a, side) + np.outer(b, up)
     tree = BVHTree.FromPolygons(v.tolist(), f.tolist())
@@ -311,72 +320,6 @@ def wisps(animal, body, planes, count, p, t, uv, light):
         look.reshape(-1, 2),
         np.repeat(np.hstack([lean, np.zeros((count, 1))]), 3, 0),
     )
-
-
-def eye(animal, body, s, across=48):
-    """The front of the eyeball only."""
-    v, _f = body["eyes"][s]
-    rest = animal.eyes[s][0]
-    middle, radius = (
-        v.mean(0),
-        np.ptp(rest[:, 0])
-        / 2
-        * body["frames"][2]
-        * (
-            np.linalg.norm(v - v.mean(0), axis=1).max()
-            / max(
-                np.linalg.norm(rest - rest.mean(0), axis=1).max() * body["frames"][2],
-                1e-9,
-            )
-        ),
-    )
-    r = body["frames"][0][animal.rig.index["head"]]
-    fore, look = gaze(animal.who, s), LOOK[animal.who]
-    u = np.cross(fore, [0, 0, 1])
-    u /= np.linalg.norm(u)
-    w = np.cross(u, fore)
-    dirs, tri = [fore], []
-    # rings where its color changes, so the edges are crisp
-    turns = [
-        look.pupil - 1.5,
-        look.pupil + 1.5,
-        look.iris - 7,
-        look.iris,
-        look.iris + 3,
-    ]
-    if across > 16:  # near enough to see the iris darken outward and the ball's outline
-        turns[2:2] = np.linspace(turns[1], turns[2], 8)[1:-1]
-        turns += np.linspace(turns[-1], 86, 6)[1:-1].tolist()
-    rings = len(turns) + 1
-    for t in np.radians([*turns, 86]):
-        dirs += [
-            fore * np.cos(t) + (u * np.cos(q) + w * np.sin(q)) * np.sin(t)
-            for q in np.arange(across) * 2 * np.pi / across
-        ]
-    for i in range(across):
-        j = (i + 1) % across
-        tri.append((0, 1 + i, 1 + j))
-        for a in range(rings - 1):
-            x, y = 1 + a * across, 1 + (a + 1) * across
-            tri += [(x + i, y + i, y + j), (x + i, y + j, x + j)]
-    dirs = np.array(dirs)
-    c = iris(animal.who, s, dirs)
-    p, n = middle + dirs @ r.T * radius, dirs @ r.T
-    tri = np.array(tri)
-    if np.cross(p[tri[0, 1]] - p[tri[0, 0]], p[tri[0, 2]] - p[tri[0, 0]]) @ n[0] < 0:
-        tri = tri[:, ::-1]
-    # a dark lining behind it: past the edge of his lids one would look clean through the hollow head
-    ring = np.cos(q := np.arange(across) * 2 * np.pi / across)[:, None] * u
-    ring = (ring + np.sin(q)[:, None] * w) * 1.35 - 0.3 * fore
-    k = len(p)
-    lining = np.array([(k, k + 1 + i, k + 1 + (i + 1) % across) for i in range(across)])
-    back = np.vstack([-0.3 * fore, ring]) @ r.T * radius + middle
-    if np.cross(back[1] - back[0], back[2] - back[0]) @ (r @ fore) < 0:
-        lining = lining[:, ::-1]
-    p, tri = np.vstack([p, back]), np.vstack([tri, lining])
-    n = np.vstack([n, np.tile(r @ fore, (len(back), 1))])
-    c = np.vstack([c, np.full((len(back), 3), 0.004)])
-    return p, tri, n, c, WET
 
 
 def lashes(animal, body, s, steps=33):

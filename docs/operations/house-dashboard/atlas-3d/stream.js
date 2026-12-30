@@ -15,15 +15,22 @@ const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 /** A phone drops its connection whenever it wakes or changes networks, so a file that did not come through is asked for again, for about 15 seconds. */
 export const fetched = async (name, as, { signal, priority = "auto" } = {}, tries = 15) => {
   try {
-    const r = await fetch(FOLDER + name, { signal, priority });
+    const r = window.atlasHost ? await window.atlasHost.media(name, { signal, priority }) : await fetch(FOLDER + name, { signal, priority });
     if (r.ok) return await r[as]();
     throw new Error(`${name}: ${r.status}`);
-  } catch (error) { if (!(error instanceof TypeError) || tries === 1) throw error; note("retry", { name, left: tries }); }
+  } catch (error) { if (error?.name !== "TypeError" || tries === 1) throw error; note("retry", { name, left: tries }); }
   if (tries < 15) await pause(1000); // a connection that had just closed is no reason to wait
   return fetched(name, as, { signal, priority }, tries - 1);
 };
 /** Leaves a file in the browser's cache for when it is wanted. */
 export const stash = (name, signal) => fetched(name, "arrayBuffer", { signal, priority: "low" });
+
+/** Loaders that take URLs can't send HA's authorization header. */
+export async function loadAsset(loader, name) {
+  if (!window.atlasHost) return loader.loadAsync(FOLDER + name);
+  const url = URL.createObjectURL(await fetched(name, "blob"));
+  try { return await loader.loadAsync(url); } finally { URL.revokeObjectURL(url); }
+}
 
 // ---- unpacking
 const answers = new Map();
@@ -39,9 +46,13 @@ export function attach(to, arrived) {
   });
 }
 async function unpacked(kind, name, options) {
-  const buffer = await fetched(name, "arrayBuffer", options), id = ++asked, helper = helpers.reduce((a, b) => (b.busy < a.busy ? b : a));
+  const buffer = await fetched(name, "arrayBuffer", options);
+  return offload(kind, buffer, [buffer]);
+}
+export function offload(kind, input, transfer) {
+  const id = ++asked, helper = helpers.reduce((a, b) => (b.busy < a.busy ? b : a));
   helper.busy++;
-  return new Promise((resolve, reject) => { answers.set(id, [resolve, reject]); helper.worker.postMessage({ id, kind, buffer }, [buffer]); });
+  return new Promise((resolve, reject) => { answers.set(id, [resolve, reject]); helper.worker.postMessage({ id, kind, input }, transfer); });
 }
 
 /** What a mesh takes on the graphics card, in bytes. */
@@ -155,13 +166,17 @@ export class Layers {
     this.holder[at] = i;
     return at;
   }
-  /** Makes places for `count` layers before any of them comes. The browser blanks the whole array when it is first written to, which takes a frame or two, so this is for a moment when nothing moves. */
+  /** WebKit stalls on the first partial write while it clears every layer. Fill the entire array from a zeroed unpack buffer instead, without a copy on the JS heap. */
   make(count) {
     if (!count) return;
     this.grow(count);
     tidy(1);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.texture.sourceTexture);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 1, 1, 1, this.channels === 1 ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(this.channels));
+    const zeros = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, zeros);
+    gl.bufferData(gl.PIXEL_UNPACK_BUFFER, this.bytes, gl.STREAM_DRAW);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, this.size, this.size, this.room, this.channels === 1 ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+    gl.deleteBuffer(zeros);
     renderer.resetState();
   }
   grow(room) {

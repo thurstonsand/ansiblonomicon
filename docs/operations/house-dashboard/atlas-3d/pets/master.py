@@ -57,9 +57,8 @@ if __name__ == "__main__":
     studio.fur(g, 0.00006 if ask.who == "mochi" else 0.00008)
     _, balls = standing(animal)
     for s in "LR":
-        studio.painted(
-            f"eye_{s}", balls[s], animal.eyes[s][1], eyes.painted(animal, s), 0.15, 1.0
-        )
+        p, f, _, c = eyes.eye(animal.who, s, balls[s], np.eye(3), {})
+        studio.painted(f"eye_{s}", p, f, c, 0.15, 1.0)
         A.mesh(f"claws_{s}", *animal.claws[s])
     for n, (p, f) in animal.bones.items():
         A.mesh(n, p, f).hide_set(True)

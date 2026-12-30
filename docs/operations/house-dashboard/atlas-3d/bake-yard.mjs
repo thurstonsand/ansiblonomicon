@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { ground, survey, buildings, roads } from "./geo.mjs";
 import { FRONT } from "./rooms/front_yard.mjs";
+import { BACK } from "./rooms/back_yard.mjs";
 
 // Main floor elevation: the garage apron sits half a foot below it.
 const LEVEL = 1053.6;
@@ -9,7 +10,7 @@ const EXTENT = { x: -185, z: -200, size: 480, step: 6 };
 // the curb in the scan stands this much further from the house than the map's road has it, in feet
 const CURB = -6.9;
 const round = (v) => Math.round(v * 10) / 10, fine = (v) => Math.round(v * 1000) / 1000, tidy = (pts) => pts.map((p) => p.map(round));
-const spots = Array.from({ length: FRONT.spots.length / 3 }, (_, i) => { const [x, z, y] = FRONT.spots.slice(i * 3, i * 3 + 3).map((v) => v / 12); return { x, z, off: y - (ground(x, z) - LEVEL) }; });
+const spots = [FRONT, BACK].flatMap(({ spots }) => Array.from({ length: spots.length / 3 }, (_, i) => { const [x, z, y] = spots.slice(i * 3, i * 3 + 3).map((v) => v / 12); return { x, z, off: y - (ground(x, z) - LEVEL) }; }));
 /** The land's height in feet above the main floor. Close to where the scan saw it, the scan's; past that it eases into the map's. */
 const height = (x, z) => {
   let sum = 0, all = 0;
@@ -23,10 +24,12 @@ const coarse = (x, z) => {
   const a = (x - EXTENT.x) / EXTENT.step, b = (z - EXTENT.z) / EXTENT.step, i = Math.min(n - 2, Math.floor(a)), j = Math.min(n - 2, Math.floor(b)), p = a - i, q = b - j, h = (u, v) => heights[v * n + u];
   return (h(i, j) * (1 - p) + h(i + 1, j) * p) * (1 - q) + (h(i, j + 1) * (1 - p) + h(i + 1, j + 1) * p) * q;
 };
-// the front yard's own ground, foot by foot; along its edge it is the coarse land's, so the two meet
-const x0 = Math.min(...FRONT.land.map(([x]) => x)), z0 = Math.min(...FRONT.land.map(([, z]) => z)), w = Math.max(...FRONT.land.map(([x, , w]) => x + w)) - x0, d = Math.max(...FRONT.land.map(([, z, , d]) => z + d)) - z0;
-const within = (x, z) => FRONT.land.some(([a, b, c, e]) => x > a && z > b && x < a + c && z < b + e), inner = (x, z) => [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].every(([a, b]) => within(x + a, z + b));
-const near = { x: x0, z: z0, w: w + 1, d: d + 1, rects: FRONT.land, heights: [] };
+// Both yards share one grid, including the seam between bakes.
+const rects = [...FRONT.land, ...BACK.land];
+const x0 = Math.min(...rects.map(([x]) => x)), z0 = Math.min(...rects.map(([, z]) => z)), w = Math.max(...rects.map(([x, , w]) => x + w)) - x0, d = Math.max(...rects.map(([, z, , d]) => z + d)) - z0;
+const within = (x, z) => rects.some(([a, b, c, e]) => x > a && z > b && x < a + c && z < b + e), inner = (x, z) => [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].every(([a, b]) => within(x + a, z + b));
+const interior = heights.flatMap((_, i) => inner(EXTENT.x + (i % n) * EXTENT.step, EXTENT.z + Math.floor(i / n) * EXTENT.step) ? [i] : []);
+const near = { x: x0, z: z0, w: w + 1, d: d + 1, rects, interior, heights: [] };
 for (let j = 0; j <= d; j++) for (let i = 0; i <= w; i++) near.heights.push(fine((inner(x0 + i, z0 + j) ? height : coarse)(x0 + i, z0 + j)));
 
 fs.writeFileSync("dist/yard.json", JSON.stringify({

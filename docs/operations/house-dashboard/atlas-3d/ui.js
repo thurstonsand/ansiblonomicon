@@ -2,10 +2,10 @@
 import { gather } from "./controls/cards.js";
 import { lighting } from "./controls/light.js";
 import { svg } from "./icons.js";
-import { scenesOf } from "./scenes.js";
 import "./ui.css";
 
 const HOLD = 450;
+const text = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const FLOORS = { all: "All", second: "Second", main: "Main", basement: "Basement", yard: "Yard" };
 const layers = (id) => `<svg viewBox="0 0 24 24">${id === "yard" ? '<path d="M12 21v-8M12 17l3.5-2.5M12 3a5 5 0 0 0-4.6 7A4 4 0 0 0 9 17h6a4 4 0 0 0 1.6-7A5 5 0 0 0 12 3z"/>' : ['M12 3.5l8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 16.5l8 4 8-4'].map((d, i) => `<path${id === "all" || ["second", "main", "basement"][i] === id ? "" : ' class="off"'} d="${d}"/>`).join("")}</svg>`;
 const BULB = '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.1 1 1.9V16h5v-.2c0-.8.3-1.4 1-1.9A6 6 0 0 0 12 3z"/></svg>';
@@ -27,22 +27,36 @@ export function overlay(app) {
   const some = (list) => list.map((id) => app.active.get(id)).filter(Boolean);
   const TOPICS = {
     lights: { name: "Lights", icon: BULB, value: () => (lit().length ? `${lit().length} rooms on` : "All off"), shows: (a) => !a.device && !a.storey && rooms[a.room].lights.length },
-    climate: { name: "Climate", icon: svg("heat"), value: () => { const t = of("climate").map((id) => states[id].current_temperature); return [...new Set([Math.min(...t), Math.max(...t)])].join("–") + "°"; }, shows: (a) => kind(a.key) === "climate" },
-    doors: { name: "Doors", icon: svg("locked"), value: () => { const n = alerts().length; return n ? `${n} open` : "Secure"; }, shows: (a) => ["lock", "cover", "camera"].includes(kind(a.key)) },
+    climate: { name: "Climate", icon: svg("heat"), value: () => { const t = of("climate").filter((id) => !app.ha || app.ha.available(id)).map((id) => states[id].current_temperature).filter(Number.isFinite); return t.length ? [...new Set([Math.min(...t), Math.max(...t)])].join("–") + "°" : "Unavailable"; }, shows: (a) => kind(a.key) === "climate" },
+    doors: { name: "Doors", icon: svg("locked"), value: () => {
+      const ids = of("lock", "cover");
+      if (app.ha && [...ids, "binary_sensor.front_door_contact", "binary_sensor.basement_door_contact"].some((id) => !app.ha.available(id))) return "Unknown";
+      const n = ids.filter((id) => app.active.has(id)).length;
+      return n ? `${n} open` : "Secure";
+    }, shows: (a) => ["lock", "cover", "camera"].includes(kind(a.key)) },
     devices: { name: "Devices", icon: svg("media"), value: () => { const n = some(of("media_player", "vacuum", "switch", "sensor")).length; return n ? `${n} running` : "All idle"; }, shows: (a) => ["media_player", "vacuum", "switch", "sensor"].includes(kind(a.key)) },
   };
   const ICONS = { lock: (s) => (s.state === "locked" ? "locked" : "unlocked"), cover: () => "cover", camera: () => "camera", media_player: () => "media", vacuum: () => "robot", switch: () => "switch", sensor: () => "charge", climate: () => "heat" };
 
   // ---- the sheet, opened by whichever button asks for it. Lights come as rooms side by side: the lit ones with their lamps, the dark ones as one short line.
-  const rowsOf = (key) => anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => { const k = kind(id), n = app.active.get(id); return { id, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: says(id), icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open: () => (k === "camera" || !rooms[room] ? app.tapDevice(id) : app.openRoom(room)), flip: ["lock", "cover", "switch", "media_player", "vacuum"].includes(k) && (() => app.tapDevice(id)) }; }).sort((a, b) => b.alert - a.alert || b.on - a.on);
-  const VERB = { lock: (s) => (s === "locked" ? "Unlock" : "Lock"), cover: (s) => (s === "closed" ? "Open" : s.endsWith("ing") ? "Stop" : "Close"), switch: (s) => (s === "on" ? "Turn off" : "Turn on"), media_player: (s) => (s === "playing" ? "Pause" : "Play"), vacuum: (s) => (s === "cleaning" ? "Dock" : "Clean") };
+  const rowsOf = (key) => anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => {
+    const k = kind(id), n = app.active.get(id), ready = !app.ha || app.ha.available(id);
+    const open = () => {
+      if (k === "camera" || k === "vacuum") return app.tapDevice(id);
+      if (app.ha && (!ready || k !== "climate")) return app.more(id);
+      app.openRoom(room);
+    };
+    const canFlip = ready && VERB[k] && (k !== "lock" || ["locked", "unlocked"].includes(states[id].state));
+    return { id, room, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: ready ? text(says(id)) : "Unavailable", icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open, flip: canFlip && (() => app.tapDevice(id)) };
+  }).sort((a, b) => b.alert - a.alert || b.on - a.on);
+  const VERB = { lock: (s) => (s === "locked" ? "Unlock" : "Lock"), cover: (s) => (s === "closed" ? "Open" : s.endsWith("ing") ? "Stop" : "Close"), switch: (s) => (s === "on" ? "Turn off" : "Turn on"), media_player: (s) => (s === "playing" ? "Pause" : "Play") };
   const list = (key) => `<ul>${rowsOf(key).map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button class="pane" data-open="${r.id}"><i></i>${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button class="pane flip" data-flip="${r.id}">${VERB[kind(r.id)](states[r.id].state)}</button>` : ""}</li>`).join("")}</ul>`;
   // Lights come as rooms, always in the same places. A tap turns one on in its usual scene for the hour, or off; one with several scenes shows them; holding one opens its lamps.
   const BRIEF = { screened_porch: "Porch", breakfast_nook: "Nook", thurston_office: "Office", main_bedroom: "Bedroom", main_floor_w_i_c: "Closet" }, brief = (id) => BRIEF[id] ?? short(id);
   let within, laid = "", controls, wait;
-  const chip = (id, { key, name, swatch, tint }) => `<button class="pane" data-scene="${key}" data-in="${id}"><i style="background:${swatch};--tint:${tint}"></i>${name}</button>`;
-  const homes = Object.keys(rooms).filter((id) => rooms[id].lights.length).map((id) => ({ id, many: scenesOf(id).length > 1 })).sort((a, b) => b.many - a.many);
-  const lights = () => `<p>Tap for on or off, hold for lamps</p><div class="homes">${homes.map(({ id, many }) => `<section data-of="${id}"${many ? ' class="many"' : ""}><button class="pane home" data-home="${id}"><i></i><span>${brief(id)}<small></small></span></button>${many ? `<div>${app.offers(id).scenes.map((s) => chip(id, s)).join("")}</div>` : ""}</section>`).join("")}</div>`;
+  const chip = (id, { key, name, swatch, tint }) => `<button class="pane" data-scene="${key}" data-in="${id}"><i style="background:${swatch};--tint:${tint}"></i>${text(name)}</button>`;
+  const homes = () => Object.keys(rooms).filter((id) => rooms[id].lights.length).map((id) => ({ id, many: app.offers(id).scenes.length > 1 })).sort((a, b) => b.many - a.many);
+  const lights = () => `<p>Tap for on or off, hold for lamps</p><div class="homes">${homes().map(({ id, many }) => `<section data-of="${id}"${many ? ' class="many"' : ""}><button class="pane home" data-home="${id}"><i></i><span>${brief(id)}<small></small></span></button>${many ? `<div>${app.offers(id).scenes.map((s) => chip(id, s)).join("")}</div>` : ""}</section>`).join("")}</div>`;
   const lampsOf = (id) => app.lamps(id).map((l) => ({ ...l, name: l.name.replace(rooms[id].name, "").replace(/^ *(.)/, (_, c) => c.toUpperCase()) || "Light" }));
   const state = (id) => (app.lit(id) ? (app.offers(id).scenes.find((s) => s.on)?.name ?? "On") : "Off");
   const hue = (id) => { const colors = app.lamps(id).find((l) => l.on)?.shows(); return colors?.length ? colors[Math.floor(colors.length / 2)] : [255, 190, 110]; };
@@ -119,7 +133,7 @@ export function overlay(app) {
   const named = new Map(anchors.filter((a) => !a.storey).map((a) => [a.el, a.device ? (kind(a.key) === "climate" ? `${home(a.key)} thermostat` : kind(a.key) === "cover" ? "Garage door" : states[a.key].name) : short(a.key)]));
   const homeOf = new Map(anchors.filter((a) => !a.storey && !a.device && rooms[a.key].lights.length).map((a) => [a.el, a.key]));
   /** What a button is and, for a room, what a tap would do. */
-  const saying = (el) => { const id = homeOf.get(el); return `${named.get(el)}${id ? `<small>${app.lit(id) ? `${state(id)}. Tap for off` : `Off. Tap for ${app.usual(id) ?? "on"}`}</small>` : ""}`; };
+  const saying = (el) => { const id = homeOf.get(el); return `${named.get(el)}${id ? `<small>${app.lit(id) ? `${text(state(id))}. Tap for off` : `Off. Tap for ${app.usual(id) ?? "on"}`}</small>` : ""}`; };
   let quiet, touch, told;
   /** Says what a button is, beside it and clear of a finger on it. */
   function name(el, far) {
@@ -136,7 +150,11 @@ export function overlay(app) {
     const el = under(e.clientX, e.clientY);
     if (e.pointerType === "mouse" || !el) return;
     tags.setPointerCapture(e.pointerId);
-    touch = { el, at: el, timer: setTimeout(() => { const id = homeOf.get(el); if (id && touch.at === el && !touch.looking) { el.classList.remove("held"); touch = undefined; hush(); show("lights", id); } else { touch.looking = true; peek.classList.add("looking"); } }, HOLD) };
+    touch = { el, at: el, timer: setTimeout(() => {
+      if (touch.at === el && !touch.looking && details(el)) {
+        el.classList.remove("held"); touch = undefined; hush();
+      } else { touch.looking = true; peek.classList.add("looking"); }
+    }, HOLD) };
     el.classList.add("held");
     name(el, 26);
   });
@@ -156,12 +174,21 @@ export function overlay(app) {
     peek.classList.remove("looking");
     touch = undefined;
     hush(looking ? 0 : 1100);
-    if (e.type === "pointerup" && !looking) (el.querySelector("i") ?? el).click();
+    if (e.type === "pointerup" && !looking) el.click();
   };
   for (const type of ["pointerup", "pointercancel"]) tags.addEventListener(type, lift);
   // the browser's own click after a touch would press it a second time, or press what was only looked at
   tags.addEventListener("click", (e) => { if (e.isTrusted && e.pointerType !== "mouse" && e.detail) e.stopImmediatePropagation(); }, { capture: true });
-  tags.addEventListener("contextmenu", (e) => { e.preventDefault(); const id = homeOf.get(e.target.closest(".tag")); if (id && !touch) { hush(); show("lights", id); } });
+  function details(el) {
+    const id = homeOf.get(el), device = anchors.find((a) => a.el === el && a.device);
+    if (id) show("lights", id);
+    else if (device && app.ha) {
+      if (["camera", "vacuum", "climate"].includes(kind(device.key))) app.tapDevice(device.key);
+      else app.more(device.key);
+    } else return false;
+    return true;
+  }
+  tags.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!touch && details(e.target.closest(".tag"))) hush(); });
   tags.addEventListener("pointerover", (e) => { const el = e.target.closest(".tag"); if (e.pointerType === "mouse" && named.has(el)) name(el, 8); });
   tags.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse") hush(); });
   let shown = [], was = "", movedAt = 0, stale = true, timer;
@@ -201,6 +228,22 @@ export function overlay(app) {
   }
   return {
     place,
+    focus(panel, room) {
+      const rows = [...rowsOf("doors"), ...rowsOf("devices")].filter((r) => r.room === room || (room === "foyer" && kind(r.id) === "camera"));
+      if (!rows.length) { panel.querySelector(".room-devices")?.remove(); return; }
+      panel.querySelector(".empty")?.remove();
+      const box = panel.querySelector(".room-devices") ?? document.createElement("div");
+      box.className = "room-devices";
+      if (!box.isConnected) panel.querySelector("header").after(box);
+      rows.sort((a, b) => Number(kind(b.id) === "camera") - Number(kind(a.id) === "camera"));
+      const markup = rows.map((r) => `<div><button data-details="${r.id}">${r.icon}<span>${r.name}<small>${r.say}</small></span></button>${r.flip ? `<button data-command="${r.id}">${VERB[kind(r.id)](states[r.id].state)}</button>` : ""}</div>`).join("");
+      if (box.dataset.layout === markup) return;
+      box.innerHTML = box.dataset.layout = markup;
+      for (const row of rows) {
+        box.querySelector(`[data-details="${row.id}"]`).onclick = row.open;
+        if (row.flip) box.querySelector(`[data-command="${row.id}"]`).onclick = row.flip;
+      }
+    },
     refresh() {
       stale = true;
       draw(); fill();

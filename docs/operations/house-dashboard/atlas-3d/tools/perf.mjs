@@ -8,11 +8,17 @@ for (const l of lines) {
   const key = `${l.build}  ${device(l)}`, g = groups.get(key) ?? { from: l.sent, log: [], sessions: new Set() };
   groups.set(key, g); g.sessions.add(l.session); g.to = l.sent; g.log.push(...l.log);
 }
-const mid = (list, q = 0.5) => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * q))], by = (list, f) => Object.entries(Object.groupBy(list, f)), clock = (t) => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+function mid(list) {
+  const sorted = list.toSorted((a, b) => a - b), center = (sorted.length - 1) / 2;
+  return (sorted[Math.floor(center)] + sorted[Math.ceil(center)]) / 2;
+}
+const by = (list, f) => Object.entries(Object.groupBy(list, f)), clock = (t) => new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 for (const [key, { from, to, log, sessions }] of [...groups].sort(([, a], [, b]) => a.from - b.from)) {
   const of = (kind) => log.filter((e) => e.kind === kind), say = (what, text) => text && console.log(`  ${what.padEnd(10)}${text}`);
   console.log(`\n${key}  ${sessions.size} visits, ${clock(from)} to ${clock(to)}`);
-  for (const [kept, list] of by(of("start"), (e) => (e.fetched > 500 ? "fetching" : "kept"))) say("start", `${kept.padEnd(9)} typical ${mid(list.map((e) => e.ms))} ms, slowest ${Math.max(...list.map((e) => e.ms))} ms, ${list.length} times`);
+  for (const [kept, list] of by(of("start"), (e) => (e.fetched > 500 ? "fetching" : "kept"))) say("start", `${kept.padEnd(9)} median HTML response end ${mid(list.map((e) => e.page))} ms, first draw ${mid(list.map((e) => e.ms))} ms, slowest draw ${Math.max(...list.map((e) => e.ms))} ms, ${list.length} times`);
+  const cold = of("cold");
+  if (cold.length) say("shaders", `median cold preparation ${mid(cold.map((e) => e.ms))} ms across ${cold.length} starts`);
   for (const [where, list] of by(of("frames"), (e) => `${e.mode} ${e.room ?? e.view}, ${e.sun ? "sun" : "dark"}`).sort()) {
     const count = EDGES.map((_, i) => list.reduce((sum, e) => sum + e.count[i], 0)), n = count.reduce((a, b) => a + b), at = (q) => { let sum = 0; return EDGES[count.findIndex((c) => (sum += c) >= q * n)]; }, slow = count.slice(4).reduce((a, b) => a + b);
     say("frames", `${where.padEnd(38)}${(1000 / (list.reduce((s, e) => s + e.ms * e.n, 0) / n)).toFixed(0).padStart(4)} fps, ${((100 * slow) / n).toFixed(1).padStart(5)}% late, 95% within ${at(0.95)} ms, worst ${Math.round(Math.max(...list.map((e) => e.worst)))} ms, script ${(list.reduce((s, e) => s + e.cpu * e.n, 0) / n).toFixed(1)} ms, sharpness ${Math.min(...list.map((e) => e.ratio))}, ${Math.round(list.at(-1).triangles / 1000)}k triangles, ${n} frames`);

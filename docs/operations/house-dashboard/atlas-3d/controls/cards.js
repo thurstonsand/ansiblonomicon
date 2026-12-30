@@ -3,6 +3,7 @@ import { svg } from "../icons.js";
 import { FINGER, TAP, embers, near, passed, springs } from "../motion.js";
 import { dial } from "./dial.js";
 import { LIFT, lighting, share } from "./light.js";
+import { panel } from "./picker.js";
 
 export const name = "Cards";
 
@@ -16,19 +17,7 @@ export function gather(host, items, act) {
   return { light, update(next) { next.forEach((item, i) => parts[i].update(item)); }, tint() { for (const p of parts) p.tint(); } };
 }
 export function render(host, room, act) {
-  const parts = [...(room.scenes.length ? [scenes(room.scenes, act)] : []), ...room.items.map((item) => (item.kind === "climate" ? dial : item.dims ? card : button)(item, act))];
-
-  // switches stand two to a line; one left over takes the whole line
-  const switches = parts.filter((p) => p.el.classList.contains("switch"));
-  if (switches.length % 2) switches.at(-1).el.classList.add("alone");
-  host.append(...parts.map((p) => p.el));
-  const light = lighting(host);
-  for (const p of parts) p.wire(light);
-  return {
-    update(next) { [...(next.scenes.length ? [next.scenes] : []), ...next.items].forEach((value, i) => parts[i].update(value)); },
-    tint() { for (const p of parts) p.tint?.(); },
-    claim: light.claim,
-  };
+  return panel(host, room, act, scenes, (item) => (item.kind === "climate" ? dial : item.dims ? card : button)(item, act), lighting(host));
 }
 
 /** Eases what a lamp shows, so its light changes color as softly as the card does. */
@@ -48,12 +37,12 @@ function hues(item, changed) {
 
 /** A lamp that dims: a glass bar holding light as far as its level. Touching it anywhere brings the level there, and it follows from then on; its left end is off. A `small` one has only the bar. */
 function card(item, act, small) {
-  const { id, name, palette } = item, el = document.createElement("section");
+  const { id, name } = item, el = document.createElement("section");
   el.className = `row dims${small ? " small" : ""}`;
   el.dataset.lamp = id;
   // the words are drawn twice, light on the card and dark on the part the lamp's color has filled
   const face = `<div class="face"><b></b><span>${name}</span><div class="marks">${small ? "" : MARKS.map((m) => `<i style="left:${m}%"></i>`).join("")}</div></div>`;
-  el.innerHTML = `<div class="card">${face}<div class="fill">${face}</div><input type="range" min="0" max="255" aria-label="${name} brightness"></div>${small ? "" : `<button class="power" aria-label="${name}">${svg("power")}</button>`}${palette && item.picked ? `<div class="swatches">${palette.map((c) => `<button style="background:rgb(${c})" data-c="${c}" aria-label="Color ${c}"></button>`).join("")}</div>` : ""}`;
+  el.innerHTML = `<div class="card">${face}<div class="fill">${face}</div><input type="range" min="0" max="255" aria-label="${name} brightness"></div>${small ? "" : `<button class="power" aria-label="${name}">${svg("power")}</button>`}`;
   const bar = el.querySelector(".card"), range = el.querySelector("input"), power = el.querySelector(".power"), words = el.querySelectorAll("b"), marks = [...el.querySelectorAll(".marks")].map((m) => m.children), level = ({ on, level }) => (on ? (level / 255) * 100 : 0);
   let light, home, was = level(item), held = false, press = 0;
   let color;
@@ -68,19 +57,20 @@ function card(item, act, small) {
     was = at.level;
     catches();
     el.style.setProperty("--at", (was / 100).toFixed(4));
-    const text = was < 0.5 ? "Off" : `${Math.round(was)}`;
+    const text = item.available === false ? "Unavailable" : was < 0.5 ? "Off" : `${Math.round(was)}`;
     for (const b of words) if (b.textContent !== text) b.textContent = text;
     relight();
   });
   const hold = (on) => { held = on; surge.to(0, on ? 1 : 0); catches(); };
   const set = (value, how) => {
+    if (range.disabled) return;
     if (value) act.dim(id, value); else act.restore(id, { on: false, level: item.level });
     range.value = value; el.classList.toggle("on", value > 0); fill.to({ level: (value / 255) * 100 }, how); tint();
   };
-  const settle = (value) => (value ? act.commit(id) : act.off(id));
+  const settle = (value) => !range.disabled && (value ? act.commit(id) : act.off(id));
   if (power) power.onclick = () => act.toggle(id);
   bar.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button) return;
+    if (!e.isPrimary || e.button || range.disabled) return;
     const { left, width } = bar.getBoundingClientRect(), before = item, value = (x) => { const at = (x - left) / width; return at < 0.03 ? 0 : Math.round(Math.min(255, at * 255)); }, done = new AbortController(), on = (type, f) => bar.addEventListener(type, f, { signal: done.signal });
     bar.setPointerCapture(e.pointerId);
     let from = small && e.pointerType === "touch" ? e.clientX : undefined; // on a sheet that scrolls, a finger has to lift or move sideways before it means the bar
@@ -92,11 +82,10 @@ function card(item, act, small) {
     });
     on("pointerup", (e) => { done.abort(); if (from !== undefined) set(value(e.clientX), TAP); hold(false); settle(value(e.clientX)); });
     // the finger turned out to be scrolling the panel
-    on("pointercancel", () => { done.abort(); hold(false); if (from === undefined) act.restore(id, before); });
+    on("pointercancel", () => { done.abort(); hold(false); if (from === undefined && !range.disabled) act.restore(id, before); });
   };
   range.oninput = () => set(+range.value, TAP);
   range.onchange = () => settle(+range.value);
-  for (const b of el.querySelectorAll("[data-c]")) b.onclick = () => act.color(id, b.dataset.c.split(",").map(Number));
   function tint() {
     const colors = item.shows();
     if (!colors.length) return;
@@ -108,6 +97,10 @@ function card(item, act, small) {
     item = next;
     el.classList.toggle("on", item.on);
     power?.setAttribute("aria-pressed", item.on);
+    if (range.disabled !== (item.available === false)) {
+      range.disabled = item.available === false;
+      fill.put({ level: level(item) });
+    }
     range.value = item.on ? item.level : 0;
     fill.to({ level: level(item) });
     tint();
@@ -143,7 +136,8 @@ function button(item, act, small) {
     item = next;
     el.classList.toggle("on", item.on);
     power.setAttribute("aria-pressed", item.on);
-    word.textContent = item.on ? "On" : "Off";
+    power.disabled = item.available === false;
+    word.textContent = power.disabled ? "Unavailable" : item.on ? "On" : "Off";
     glow.to({ on: item.on ? 1 : 0 });
     tint();
   }
@@ -159,9 +153,20 @@ function button(item, act, small) {
 function scenes(list, act) {
   const el = document.createElement("div");
   el.className = "scenes";
-  el.innerHTML = list.map((s) => `<button><i style="background:${s.swatch};--tint:${s.tint}"></i>${s.name}</button>`).join("");
-  list.forEach((s, i) => (el.children[i].onclick = () => act.scene(s.key)));
-  const update = (next) => next.forEach((s, i) => el.children[i].setAttribute("aria-pressed", s.on));
+  for (const s of list) {
+    const b = document.createElement("button"), chip = document.createElement("i");
+    chip.style.background = s.swatch;
+    chip.style.setProperty("--tint", s.tint);
+    b.append(chip, document.createElement("span"));
+    b.onclick = () => act.scene(s.key);
+    el.append(b);
+  }
+  const update = (next) => next.forEach((s, i) => {
+    const b = el.children[i];
+    b.lastChild.textContent = s.name;
+    b.disabled = s.available === false;
+    b.setAttribute("aria-pressed", s.on);
+  });
   update(list);
   return { el, update, wire: (light) => { for (const b of el.children) light.glass(b); } };
 }

@@ -88,11 +88,11 @@ function tile(x, y, x2, y2, all, glass, dpr, H) {
   gl.uniform4fv(at.glow, lit.flatMap(({ s, home }) => [...s.rgb.map((v) => (v / 255) ** 2.2 * s.power), (home || ELSEWHERE) + (s.lift ?? LIFT) / 64]));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
-let current;
+let current, previous;
 const redraw = () => current?.draw();
 canvas.className = "light";
 canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
-canvas.addEventListener("webglcontextrestored", () => { prepare(); paint(redraw); });
+canvas.addEventListener("webglcontextrestored", () => { previous = undefined; prepare(); paint(redraw); });
 new MutationObserver(() => paint(redraw)).observe(document.documentElement, { attributeFilter: ["data-theme"] });
 
 /** The light inside one open panel. Glowing parts of the controls are its only sources, and every pane of glass answers them; nothing here follows a finger. */
@@ -111,6 +111,7 @@ export function lighting(host) {
   };
   const self = {
     place,
+    reset() { panes.length = sources.length = 0; boxes.clear(); self.shine(); },
     /** Adds glass: an element, or a function giving a disc's { x, y, r } as it moves. Returns the number a source inside it names as `home`. */
     glass: (it) => panes.push(it),
     /** Adds a function listing sources: `x, y` and half sizes `w, h` in panel pixels, `rgb` as shown, `power`, and `home`. */
@@ -121,18 +122,22 @@ export function lighting(host) {
       const { x, y } = place(host), w = panel.clientWidth, h = Math.max(panel.clientHeight, y + place(host).h + parseFloat(getComputedStyle(panel).paddingBottom)), dpr = Math.min(2, devicePixelRatio), W = Math.round(w * dpr), H = Math.round(h * dpr);
       if (!w || gl.isContextLost()) return;
       if (canvas.width !== W || canvas.height !== H) {
+        previous = undefined;
         Object.assign(canvas, { width: W, height: H });
         canvas.style.cssText = `left:${-x}px;top:${-y}px;width:${w}px;height:${h}px`;
       }
       const all = sources.flatMap((s) => s()).filter((s) => s.power > 0.004), glass = [{ x: 0, y: 0, w, h, r: parseFloat(getComputedStyle(panel).borderTopLeftRadius) }, ...panes.map((g) => { if (typeof g !== "function") return place(g); const { x, y, r } = g(); return { x: x - r, y: y - r, w: 2 * r, h: 2 * r, r }; })];
+      const day = document.documentElement.dataset.theme === "light", signature = JSON.stringify([day, dpr, all, glass]);
+      if (signature === previous) return;
       gl.viewport(0, 0, W, H);
       gl.uniform2f(at.size, W, H);
       gl.uniform1f(at.dpr, dpr);
-      gl.uniform1f(at.day, document.documentElement.dataset.theme === "light" ? 1 : 0);
+      gl.uniform1f(at.day, day ? 1 : 0);
       gl.disable(gl.SCISSOR_TEST);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.SCISSOR_TEST);
       for (let y = 0; y < h; y += TILE) for (let x = 0; x < w; x += TILE) tile(x, y, Math.min(w, x + TILE), Math.min(h, y + TILE), all, glass, dpr, H);
+      previous = signature;
     },
     /** Takes the light back from another panel that was open over this one. */
     claim() { current = self; canvas.width = 0; host.append(canvas); self.shine(); },

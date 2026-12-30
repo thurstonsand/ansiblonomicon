@@ -4,6 +4,7 @@
 /scan
 # built or baked
 /dist/
+/ha-stage/
 /shots/
 /node_modules/
 /.venv/

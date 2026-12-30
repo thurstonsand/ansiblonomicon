@@ -3,6 +3,18 @@ import { MeshoptDecoder } from "meshoptimizer/decoder";
 
 const READ = { place: Uint16Array, i16: Int16Array, u16: Uint16Array, f16: Float16Array, u8: Uint8Array, f32: Float32Array };
 const kinds = {
+  // How much light of each color reaches each corner of the tree. The needles let little past a hand's width.
+  tree({ positions, lights }) {
+    const near = new Float32Array(5 * (positions.length / 3));
+    for (let i = 0; i < positions.length / 3; i++) {
+      const x = positions[i * 3], y = positions[i * 3 + 1], z = positions[i * 3 + 2];
+      for (const [a, b, c, k] of lights) {
+        const far = (x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2;
+        if (far < 1) near[i * 5 + k] += Math.exp(-5 * Math.sqrt(far)) / (far + 0.006) / 180;
+      }
+    }
+    return [near, [near.buffer]];
+  },
   mesh(buffer) {
     const length = new DataView(buffer).getUint32(0, true), parts = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))), blocks = new Uint8Array(buffer, 4 + length), moved = [];
     const read = ({ from, length, count, stride, mode }) => { const out = new Uint8Array(count * stride); MeshoptDecoder.decodeGltfBuffer(out, count, stride, blocks.subarray(from, from + length), mode); return out.buffer; };
@@ -28,8 +40,8 @@ const kinds = {
     return [{ width, height, data }, [data.buffer]];
   },
 };
-onmessage = async ({ data: { id, kind, buffer } }) => {
-  try { await MeshoptDecoder.ready; const [result, moved] = await kinds[kind](buffer); postMessage({ id, result }, moved); }
+onmessage = async ({ data: { id, kind, input } }) => {
+  try { await MeshoptDecoder.ready; const [result, moved] = await kinds[kind](input); postMessage({ id, result }, moved); }
   catch (error) { postMessage({ id, error }); }
 };
 setInterval(() => {}, 100); // Safari can let a worker with nothing to do sleep through a message for a second

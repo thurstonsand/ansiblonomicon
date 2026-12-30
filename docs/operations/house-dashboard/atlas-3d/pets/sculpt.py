@@ -113,8 +113,8 @@ def head(p):
     p[..., 0] = np.abs(p[..., 0])
     skull = melt(
         0.018,
-        oval(p, (0, 0.292, 0.5815), (0.053, 0.064, 0.0345)),
-        oval(p, (0, 0.330, 0.5895), (0.041, 0.035, 0.0255)),
+        oval(p, (0, 0.292, 0.5855), (0.055, 0.064, 0.0390)),
+        oval(p, (0, 0.330, 0.5920), (0.042, 0.035, 0.0280)),
         oval(p, (0.036, 0.308, 0.562), (0.028, 0.052, 0.032)),
         oval(p, (0.032, 0.294, 0.539), (0.035, 0.050, 0.036)),
         limb(p, (0, 0.280, 0.555), NAPE - UP * NECK, 0.053, 0.076),
@@ -279,12 +279,15 @@ def dog(v, f, paws):
         s = along(p)
         old = unstretched(p)
         x, y, z = old[..., 0], old[..., 1], old[..., 2]
-        # a greyhound is narrow, tucked up behind the ribs and thin in the rump; he is none of those
+        # Keep the tuck behind his ribs. Filling it to the chest girth adds several litres.
         trunk_ = bell(z, 0.41, 0.115) * np.clip((0.24 - y) / 0.05, 0, 1)
-        wider = 1 + trunk_ * (0.20 * bell(y, 0.06, 0.13) + 0.36 * bell(y, -0.10, 0.10))
+        wider = 1 + trunk_ * (
+            0.055 * bell(y, 0.06, 0.13) + 0.075 * bell(y, -0.10, 0.10)
+        )
         slim = p / np.stack([wider, np.ones_like(x), np.ones_like(x)], -1)
         slim[..., 2] += (
-            (0.016 * bell(y, 0.06, 0.12) + 0.052 * bell(y, -0.105, 0.075))
+            0.012
+            * bell(y, -0.105, 0.075)
             * np.clip((0.43 - z) / 0.1, 0, 1)
             * np.clip((0.085 - np.abs(x)) / 0.03, 0, 1)
         )
@@ -296,9 +299,9 @@ def dog(v, f, paws):
         )
         rest = (
             trunk(slim)
-            - 0.0065 * up_leg
-            - 0.0080 * thigh
-            - 0.0100 * bell(s, -0.05, 0.05) * np.clip((z - 0.36) / 0.05, 0, 1)
+            - 0.0030 * up_leg
+            - 0.0035 * thigh
+            - 0.0060 * bell(s, -0.05, 0.05) * np.clip((z - 0.36) / 0.05, 0, 1)
             + 0.2 * np.clip(s / 0.05, 0, 1) ** 2
         )
         rest = melt(
