@@ -331,11 +331,17 @@ class Studio(BaseHTTPRequestHandler):
         if code != 200:
             super().log_request(code, size)
 
-    def send(self, data: bytes, mime: str, code: int = 200) -> None:
+    def send(
+        self,
+        data: bytes,
+        mime: str,
+        code: int = 200,
+        cache: str = "private, no-store",
+    ) -> None:
         self.send_response(code)
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("Cache-Control", cache)
         self.end_headers()
         self.wfile.write(data)
 
@@ -376,12 +382,21 @@ class Studio(BaseHTTPRequestHandler):
                     )
                 ]
             self.send(json.dumps(jobs).encode(), "application/json")
-        elif re.fullmatch(r"/[0-9]+\.png", self.path):
-            image = ROOT / "output" / self.path[1:]
-            if not image.is_file():
+        elif match := re.fullmatch(r"/([0-9]+)\.(png|jpg)", self.path):
+            path = ROOT / "output" / f"{match[1]}.png"
+            if not path.is_file():
                 self.send_error(404)
                 return
-            self.send(image.read_bytes(), "image/png")
+            # A finished image never changes, and job IDs are never reused.
+            cache = "private, max-age=31536000, immutable"
+            if match[2] == "png":
+                self.send(path.read_bytes(), "image/png", cache=cache)
+                return
+            thumbnail = BytesIO()
+            with Image.open(path) as image:
+                image.thumbnail((768, 768))
+                image.convert("RGB").save(thumbnail, format="JPEG", quality=80)
+            self.send(thumbnail.getvalue(), "image/jpeg", cache=cache)
         else:
             self.send_error(404)
 

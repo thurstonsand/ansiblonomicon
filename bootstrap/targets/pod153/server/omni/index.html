@@ -397,10 +397,6 @@
     .lineage a:first-child {
       padding-left: 0;
     }
-    article:target {
-      border-color: #dcf99c;
-      scroll-margin-top: 16px;
-    }
     #steps {
       width: min(50%, 150px);
       padding: 8px;
@@ -599,7 +595,7 @@
       margin: 6px 0;
       white-space: normal;
     }
-    #failed .excerpt {
+    :is(#failed, #past) .excerpt {
       margin: 0;
       color: #c2c6b9;
       font-size: 14px;
@@ -616,7 +612,8 @@
       border: 0;
     }
     #failed .lineage,
-    article:not(#failed *) :is(.reason, .excerpt) {
+    .reason:empty,
+    :is(#active, #missing) .excerpt {
       display: none;
     }
     #alerts {
@@ -636,7 +633,7 @@
       font-size: 14px;
       white-space: normal;
     }
-    #finished:empty::before {
+    #ideas:empty::before {
       content: "Your images will appear here.";
       color: #aaac9f;
     }
@@ -1028,6 +1025,197 @@
         }
       }
     }
+    #ideas:not([hidden]) {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
+      gap: 26px 20px;
+      margin-bottom: 32px;
+    }
+    .idea {
+      min-width: 0;
+      text-decoration: none;
+    }
+    .cover {
+      position: relative;
+      display: block;
+      margin: 8px 8px 12px;
+    }
+    .cover img {
+      position: relative;
+      aspect-ratio: 16/10;
+      object-fit: cover;
+      object-position: 50% 25%;
+      border: 1px solid #ffffff30;
+      border-radius: 11px;
+      background: #0d0e0c;
+    }
+    .many .cover::before,
+    .many .cover::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border: 1px solid #66704f;
+      border-radius: 11px;
+      background: #3b4132;
+      rotate: -2.4deg;
+    }
+    .many .cover::after {
+      z-index: -1;
+      background: #2e3228;
+      rotate: 2deg;
+    }
+    .cover {
+      isolation: isolate;
+    }
+    .many .cover::before {
+      z-index: -1;
+    }
+    .idea b {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      color: #f6f3e9;
+      font-weight: 550;
+    }
+    .back {
+      display: inline-block;
+      min-height: 44px;
+      padding: 10px 14px;
+      border: 1px solid #484c41;
+      border-radius: 10px;
+      background: #2c2e29;
+      font-size: 14px;
+      text-decoration: none;
+    }
+    #idea h3 {
+      max-height: 6em;
+      overflow: auto;
+      overscroll-behavior: contain;
+      margin: 14px 0;
+      font: 500 16px/1.45 system-ui;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+    }
+    #versions {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(200px, 46%), 1fr));
+      gap: 16px 10px;
+      margin-bottom: 24px;
+    }
+    .version {
+      min-width: 0;
+      text-decoration: none;
+    }
+    .version img {
+      aspect-ratio: 16/11;
+      object-fit: contain;
+      margin-bottom: 5px;
+      border-radius: 9px;
+      background: #0d0e0c;
+    }
+    #missing {
+      margin-bottom: 24px;
+    }
+    html:has(#viewer[open]) {
+      overflow: hidden;
+      scrollbar-gutter: stable;
+    }
+    #viewer {
+      width: 100%;
+      max-width: none;
+      height: 100dvh;
+      max-height: none;
+      padding: max(10px, env(safe-area-inset-top)) 14px
+        max(10px, env(safe-area-inset-bottom));
+      border: 0;
+      background: #0d0e0c;
+      color: inherit;
+    }
+    #viewer[open] {
+      display: flex;
+      flex-direction: column;
+    }
+    #viewer nav {
+      flex: none;
+      margin-bottom: 10px;
+    }
+    #viewer nav button {
+      font: 500 15px system-ui;
+      min-width: 56px;
+    }
+    #viewer.single nav {
+      justify-content: center;
+    }
+    #viewer.single [data-step] {
+      display: none;
+    }
+    #viewer > div {
+      flex: 1;
+      min-height: 0;
+    }
+    #viewer article {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      border: 0;
+      background: none;
+    }
+    #viewer article > a {
+      flex: 1;
+      min-height: 0;
+      background: center / contain no-repeat;
+    }
+    #viewer img {
+      height: 100%;
+      object-fit: contain;
+    }
+    #viewer article > div {
+      flex: none;
+      max-height: 48%;
+      overflow: auto;
+      overscroll-behavior: contain;
+      padding: 14px 2px 4px;
+    }
+    #viewer .excerpt {
+      max-height: 6em;
+      overflow: auto;
+      font-size: 14px;
+    }
+    #viewer footer {
+      gap: 8px;
+      justify-content: flex-start;
+    }
+    @media (min-width: 851px) {
+      #viewer article {
+        flex-direction: row;
+        gap: 24px;
+      }
+      #viewer article > div {
+        width: 340px;
+        max-height: 100%;
+      }
+      #viewer .excerpt {
+        max-height: 40dvh;
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .version img.loaded,
+      .cover img.loaded {
+        animation: develop 420ms ease-out;
+      }
+      .cover::before,
+      .cover::after {
+        transition: rotate 360ms cubic-bezier(0.22, 1.35, 0.35, 1);
+      }
+      .idea:is(:hover, :focus-visible) .cover::before {
+        rotate: -5deg;
+      }
+      .idea:is(:hover, :focus-visible) .cover::after {
+        rotate: 4.5deg;
+      }
+    }
     @keyframes sweep {
       to {
         transform: translateX(110%);
@@ -1197,12 +1385,29 @@
         <h2>Gallery</h2>
         <span id="total"></span>
       </nav>
-      <div id="finished"></div>
+      <div id="ideas"></div>
+      <div id="idea" hidden>
+        <a class="back" href="#results">← All ideas</a>
+        <h3></h3>
+        <div id="versions"></div>
+        <details id="missing">
+          <summary></summary>
+          <div class="rows"></div>
+        </details>
+      </div>
       <details id="past" hidden>
         <summary></summary>
-        <div></div>
+        <div class="rows"></div>
       </details>
     </section>
+    <dialog id="viewer" aria-label="Image">
+      <nav>
+        <button data-step="-1" aria-label="Previous image">←</button>
+        <button id="close" autofocus>Close</button>
+        <button data-step="1" aria-label="Next image">→</button>
+      </nav>
+      <div></div>
+    </dialog>
     <template id="group"
       ><section class="batch">
         <div class="batch-head">
@@ -1255,7 +1460,7 @@
     let source,
       createSet = ["omni"],
       createSeed = "",
-      parents = new Map(),
+      byId = new Map(),
       lastRatio = ratio.value;
     let venice = {};
     const sections = [...document.querySelectorAll("#sections a")];
@@ -1366,12 +1571,14 @@
     }
     function markSection() {
       const edge = $("header").getBoundingClientRect().bottom + 28;
+      const hash = /^#(idea|job)/.test(location.hash)
+        ? "#results"
+        : location.hash;
       const atEnd =
         scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
       let current =
         $("#results").getBoundingClientRect().top > edge ? "#work" : "#results";
-      if (atEnd && ["#work", "#results"].includes(location.hash))
-        current = location.hash;
+      if (atEnd && ["#work", "#results"].includes(hash)) current = hash;
       else if (stacked.matches && $("#work").getBoundingClientRect().top > edge)
         current = "#compose";
       if (!stacked.matches && form.contains(document.activeElement))
@@ -1580,6 +1787,7 @@
     }
 
     function lineage(container, id) {
+      if (container.lastChild?.hash === `#job${id}`) return;
       container.replaceChildren();
       while (id != null) {
         const link = document.createElement("a");
@@ -1587,7 +1795,7 @@
         link.textContent = "#" + id;
         if (container.firstChild) container.prepend(" → ");
         container.prepend(link);
-        id = parents.get(id);
+        id = byId.get(id)?.parent;
       }
     }
     let revising;
@@ -1808,51 +2016,76 @@
         (venice[job.model] ? " Venice may have charged you." : "")
       );
     }
-    function showGroup(jobs) {
-      const first = jobs[0];
-      const key = `batch-${first.comparison ?? first.id}`;
-      let group = document.getElementById(key);
-      if (!group) {
-        group = $("#group").content.firstElementChild.cloneNode(true);
-        group.id = key;
-        group.dataset.first = first.id;
-        group.querySelector(".brief summary").textContent = first.prompt;
-      }
-      const open = jobs.filter((j) => j.cancel);
-      const active = open.length || jobs.some((j) => j.status === "cancelling");
-      const ready = jobs.filter(hasImage).length;
-      const section = active
-        ? $("#active")
-        : ready
-          ? $("#finished")
-          : $("#past div");
-      if (group.parentElement !== section) {
-        const next = [...section.children].find((el) =>
-          active
-            ? Number(el.dataset.first) > first.id
-            : Number(el.dataset.first) < first.id,
-        );
-        section.insertBefore(group, next ?? null);
-      }
-      group.hidden = jobs.every((j) => j.dismiss);
-      const meta = jobs.find((j) => j.rewritten) ?? first;
+    const isActive = (j) => j.cancel || j.status === "cancelling";
+    const nameOf = (j) =>
+      j.model === "upload"
+        ? "Upload"
+        : (venice[j.model]?.[0] ?? local[j.model]?.[0] ?? j.model);
+    const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+    function settings(job) {
       const size =
-        meta.parent != null
+        job.parent != null
           ? "source ratio"
-          : meta.ratio === "auto" && !meta.enhance
+          : job.ratio === "auto" && !job.enhance
             ? "1:1"
-            : meta.ratio;
+            : job.ratio;
+      return job.parent != null && !job.steps && !job.enhance
+        ? size
+        : `${size} · ${job.parent != null ? "local " : ""}seed ${job.seed}`;
+    }
+    // Reuses elements between polls so open details, focus and images survive.
+    function sync(box, items, key, make, update) {
+      const keys = new Set(items.map((item) => String(key(item))));
+      const old = new Map();
+      const focused = document.activeElement;
+      for (const el of [...box.children])
+        if (keys.has(el.dataset.key)) old.set(el.dataset.key, el);
+        else el.remove();
+      items.forEach((item, i) => {
+        const el = old.get(String(key(item))) ?? make(item);
+        el.dataset.key = key(item);
+        if (box.children[i] !== el)
+          box.insertBefore(el, box.children[i] ?? null);
+        update(el, item);
+      });
+      if (box.contains(focused)) focused.focus({ preventScroll: true });
+    }
+    function picture(src, alt) {
+      const img = new Image();
+      img.alt = alt;
+      img.loading = "lazy";
+      img.onload = () => img.classList.add("loaded");
+      let retries = 0;
+      img.onerror = () => {
+        if (retries >= 3) return;
+        const delay = 500 * 2 ** retries++ + Math.random() * 500;
+        setTimeout(() => {
+          img.src = src;
+        }, delay);
+      };
+      img.src = src;
+      return img;
+    }
+    const cards = (box, jobs) => sync(box, jobs, (j) => j.id, newCard, show);
+    function showBatch(group, jobs) {
+      const first = jobs[0];
+      const ready = jobs.filter(hasImage);
       group.querySelector(".batch-head small").textContent =
-        first.model === "upload"
-          ? "Reference"
-          : `${first.comparison ? `Batch #${first.id} · ${ready}/${jobs.length} ready` : first.parent ? "Edit" : "Image"} · ${size}${first.parent && jobs.every((j) => !j.steps) && !first.enhance ? "" : ` · ${first.parent ? "local " : ""}seed ${first.seed}`}`;
+        `${first.comparison ? `Batch #${first.id} · ${ready.length}/${jobs.length} ready` : first.parent != null ? "Edit" : "Image"} · ${settings(jobs.find((j) => j.rewritten) ?? first)}`;
       cancellation(
         group.querySelector(".batch-head button"),
         group.querySelector(":scope > .cancel-error"),
         `batches/${first.comparison}`,
-        first.comparison ? open : [],
+        first.comparison ? jobs.filter((j) => j.cancel) : [],
       );
-      for (const job of jobs) show(job, group);
+      const rewritten = jobs.find((j) => j.rewritten);
+      if (rewritten && !group.querySelector(".rewrite"))
+        group.querySelector(".brief").after(rewritePanel(rewritten));
+      cards(
+        group.querySelector(".rows"),
+        jobs.filter((j) => !hasImage(j) && !j.dismiss),
+      );
+      cards(group.querySelector(".tiles"), ready);
     }
     async function trace(panel, job, running) {
       const summary = panel.querySelector("summary"),
@@ -1914,53 +2147,51 @@
         summary.textContent = "Trace unavailable · retrying";
       }
     }
-    function show(job, group) {
+    function reuse(job, text, expand) {
+      leaveViewer();
+      input.value = text;
+      selectSource(job.parent, false, job.model);
+      showModels([job.model]);
+      if (job.model === "omni") mode.value = job.steps;
+      seed.value = job.seed;
+      enhance.checked = expand;
+      if (job.parent == null) ratio.value = job.ratio;
+      updateSet();
+      saveForm();
+    }
+    function rewritePanel(job) {
+      const panel = document.createElement("details");
+      panel.className = "rewrite";
+      panel.innerHTML =
+        "<summary></summary><p></p><button>Edit rewrite</button>";
+      panel.querySelector("summary").textContent =
+        `${job.rewritten === job.prompt ? "Original prompt used" : "Qwen rewrite"} · ${[...job.rewritten].length} characters · ${job.enhance_seconds}s`;
+      panel.querySelector("p").textContent = job.rewritten;
+      panel.querySelector("button").onclick = () =>
+        reuse(job, job.rewritten, false);
+      return panel;
+    }
+    function newCard(job) {
+      const card = $("#item").content.firstElementChild.cloneNode(true);
+      lineage(card.querySelector(".lineage"), job.id);
+      card.querySelector(".reuse").hidden = job.model === "upload";
+      card.querySelector(".excerpt").textContent = job.prompt;
+      return card;
+    }
+    function show(card, job) {
       const uploaded = job.model === "upload";
-      let card = document.getElementById("job" + job.id);
-      if (!card) {
-        card = $("#item").content.firstElementChild.cloneNode(true);
-        card.id = "job" + job.id;
-        lineage(card.querySelector(".lineage"), job.id);
-        card.querySelector(".reuse").hidden = uploaded;
-      }
+      const viewing = !!card.closest("#viewer");
       card.dataset.status = job.status;
-      const container = job.dismiss
-        ? $("#failed")
-        : group.querySelector(hasImage(job) ? ".tiles" : ".rows");
-      if (card.parentElement !== container) {
-        const next = [...container.children].find((el) =>
-          job.dismiss
-            ? Number(el.id.slice(3)) < job.id
-            : Number(el.id.slice(3)) > job.id,
-        );
-        container.insertBefore(card, next ?? null);
-      }
-      function reuse(text, expand) {
-        input.value = text;
-        selectSource(job.parent, false, job.model);
-        showModels([job.model]);
-        if (job.model === "omni") mode.value = job.steps;
-        seed.value = job.seed;
-        enhance.checked = expand;
-        if (job.parent == null) ratio.value = job.ratio;
-        updateSet();
-        saveForm();
-      }
       const cloud = venice[job.model];
-      const name = uploaded
-        ? "Upload"
-        : (cloud?.[0] ?? local[job.model]?.[0] ?? job.model);
+      const name = nameOf(job);
       const why = job.dismiss ? reason(job, name) : "";
       card.querySelector(".reason").textContent = why;
-      card.querySelector(".excerpt").textContent = job.dismiss
-        ? job.prompt
-        : "";
       const again = card.querySelector(".reuse");
       again.textContent = job.dismiss
         ? "Edit prompt and resubmit"
         : "Reuse prompt";
       again.onclick = () => {
-        reuse(job.prompt, job.enhance);
+        reuse(job, job.prompt, job.enhance);
         if (!job.dismiss) return;
         revise({ id: job.id, reason: why });
         saveForm();
@@ -1994,18 +2225,10 @@
         : cloud
           ? `Venice · ~${cloud[1]}¢`
           : `${job.steps} steps`;
-      if (job.rewritten && !group.querySelector(".rewrite")) {
-        const panel = document.createElement("details");
-        panel.className = "rewrite";
-        panel.innerHTML =
-          "<summary></summary><p></p><button>Edit rewrite</button>";
-        panel.querySelector("summary").textContent =
-          `${job.rewritten === job.prompt ? "Original prompt used" : "Qwen rewrite"} · ${[...job.rewritten].length} characters · ${job.enhance_seconds}s`;
-        panel.querySelector("p").textContent = job.rewritten;
-        panel.querySelector("button").onclick = () =>
-          reuse(job.rewritten, false);
-        group.querySelector(".brief").after(panel);
-      }
+      if (viewing && !uploaded)
+        card.querySelector("span").textContent += ` · ${settings(job)}`;
+      if (viewing && job.rewritten && !card.querySelector(".rewrite"))
+        card.querySelector(".trace").before(rewritePanel(job));
       const running = job.status === "running" || job.status === "preparing";
       trace(card.querySelector(".trace"), job, running);
       if (job.load_seconds >= 1)
@@ -2025,20 +2248,10 @@
             : "");
       if (hasImage(job) && !card.querySelector("img")) {
         const link = document.createElement("a"),
-          img = new Image();
-        link.href = job.id + ".png";
-        img.alt = job.prompt;
-        img.loading = "lazy";
-        img.onload = () => img.classList.add("loaded");
-        let retries = 0;
-        img.onerror = () => {
-          if (retries >= 3) return;
-          const delay = 500 * 2 ** retries++ + Math.random() * 500;
-          setTimeout(() => {
-            img.src = link.href;
-          }, delay);
-        };
-        img.src = link.href;
+          img = picture(`${job.id}.${viewing ? "png" : "jpg"}`, job.prompt);
+        link.href = viewing ? `${job.id}.png` : `#job${job.id}`;
+        // The thumbnail is usually cached, so it shows while the PNG loads.
+        if (viewing) link.style.backgroundImage = `url(${job.id}.jpg)`;
         link.append(img);
         link.onpointermove = (event) => {
           if (!motion.matches || event.pointerType !== "mouse") return;
@@ -2057,6 +2270,7 @@
         edit.hidden = false;
         edit.onclick = () => {
           const from = edit.getBoundingClientRect();
+          leaveViewer();
           selectSource(job.id, false, job.model);
           const thumb = $("#reference img");
           const visible =
@@ -2068,7 +2282,7 @@
           fly(img.cloneNode(), from, visible ? thumb : sections[0]);
         };
         const download = document.createElement("a");
-        download.href = link.href;
+        download.href = `${job.id}.png`;
         download.download = uploaded
           ? `upload-${job.id}.png`
           : `${job.model}-${job.seed}.png`;
@@ -2076,6 +2290,196 @@
         card.querySelector("footer").append(download);
       }
     }
+    let ideas = [],
+      openIdea,
+      viewing,
+      listTop,
+      entered = false;
+    // An idea is every image from the same prompt, plus all edits of them.
+    function groupIdeas(jobs) {
+      const groups = Map.groupBy(jobs, (job) => {
+        let root = job;
+        while (root.parent != null) root = byId.get(root.parent);
+        return root.model === "upload" ? root.id : root.prompt;
+      });
+      return [...groups.values()]
+        .map((all) => {
+          const images = all.filter(hasImage).reverse();
+          return {
+            id: all[0].id,
+            prompt: all[0].prompt,
+            // The order the grid shows and the viewer steps through.
+            images: [
+              ...images.filter((j) => j.parent == null),
+              ...images.filter((j) => j.parent != null),
+            ],
+            latest: images[0],
+            missing: all.filter(
+              (j) => !hasImage(j) && !isActive(j) && !j.dismiss,
+            ),
+          };
+        })
+        .sort((a, b) => (b.latest?.id ?? b.id) - (a.latest?.id ?? a.id));
+    }
+    function thumb(link, job) {
+      if (link.dataset.shown === String(job.id)) return;
+      link.dataset.shown = job.id;
+      link.querySelector("img")?.remove();
+      link.prepend(picture(`${job.id}.jpg`, ""));
+    }
+    function showIdeas() {
+      sync(
+        $("#ideas"),
+        ideas.filter((idea) => idea.latest),
+        (idea) => idea.id,
+        () => {
+          const link = document.createElement("a");
+          link.className = "idea";
+          link.innerHTML = '<span class="cover"></span><b></b><small></small>';
+          return link;
+        },
+        (link, { id, prompt, images, latest, missing }) => {
+          const models = new Set(
+            images.filter((j) => j.model !== "upload").map((j) => j.model),
+          ).size;
+          const edits = images.filter((j) => j.parent != null).length;
+          link.href =
+            images.length + missing.length === 1
+              ? `#job${latest.id}`
+              : `#idea${id}`;
+          link.classList.toggle("many", images.length > 1);
+          thumb(link.querySelector(".cover"), latest);
+          link.querySelector("b").textContent = prompt;
+          link.querySelector("small").textContent = [
+            plural(images.length, "image"),
+            models === 1
+              ? nameOf(images.find((j) => j.model !== "upload"))
+              : models && plural(models, "model"),
+            edits && plural(edits, "edit"),
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        },
+      );
+    }
+    function showIdea(id) {
+      const idea = ideas.find((i) => i.id === id && i.latest);
+      if (idea?.id !== openIdea) {
+        const returning = !idea;
+        if (openIdea == null) listTop = byId.size ? scrollY : undefined;
+        openIdea = idea?.id;
+        $("#ideas").hidden = !returning;
+        $("#idea").hidden = returning;
+        if (idea) fillIdea(idea);
+        if (returning && listTop != null) scrollTo(0, listTop);
+        else $("#results").scrollIntoView();
+      } else if (idea) fillIdea(idea);
+    }
+    function fillIdea(idea) {
+      $("#idea h3").textContent = idea.prompt;
+      sync(
+        $("#versions"),
+        idea.images,
+        (j) => j.id,
+        (j) => {
+          const link = document.createElement("a");
+          link.className = "version";
+          link.href = `#job${j.id}`;
+          link.append(document.createElement("small"));
+          thumb(link, j);
+          return link;
+        },
+        (link, j) => {
+          link.querySelector("small").textContent =
+            nameOf(j) + (j.parent != null ? ` · edit of #${j.parent}` : "");
+          link.title = j.prompt;
+        },
+      );
+      $("#missing").hidden = !idea.missing.length;
+      $("#missing summary").textContent =
+        `${idea.missing.length} without an image`;
+      cards($("#missing .rows"), idea.missing);
+    }
+    const viewer = $("#viewer");
+    const siblings = () =>
+      ideas.find((idea) => idea.images.includes(viewing))?.images ?? [];
+    function showViewer(job) {
+      viewing = job;
+      if (!job) return viewer.close();
+      viewer.classList.toggle("single", siblings().length < 2);
+      cards(viewer.querySelector(":scope > div"), [job]);
+      if (!viewer.open) viewer.showModal();
+    }
+    const under = () => (openIdea == null ? "#results" : `#idea${openIdea}`);
+    function leaveViewer() {
+      if (!viewing) return;
+      showViewer();
+      entered = false;
+      history.replaceState(null, "", under());
+    }
+    function closeViewer() {
+      if (entered) history.back();
+      else leaveViewer();
+    }
+    function step(by) {
+      const list = siblings();
+      const next =
+        list[(list.indexOf(viewing) + by + list.length) % list.length];
+      if (next !== viewing) location.replace(`#job${next.id}`);
+    }
+    $("#close").onclick = closeViewer;
+    viewer.oncancel = (event) => {
+      event.preventDefault();
+      closeViewer();
+    };
+    viewer.onkeydown = (event) => {
+      if (event.target.closest("ol, p")) return;
+      if (event.key === "ArrowLeft") step(-1);
+      if (event.key === "ArrowRight") step(1);
+    };
+    viewer.onclick = (event) => {
+      const by = event.target.closest("[data-step]")?.dataset.step;
+      if (by) step(Number(by));
+      const link = event.target.closest('a[href^="#job"]');
+      if (!link) return;
+      event.preventDefault();
+      location.replace(link.hash);
+    };
+    let touch;
+    viewer.ontouchstart = (event) => {
+      const image = event.target.closest("article > a");
+      touch =
+        image && event.touches.length === 1 && visualViewport.scale === 1
+          ? event.touches[0]
+          : undefined;
+    };
+    viewer.ontouchend = (event) => {
+      if (!touch) return;
+      const { clientX, clientY } = event.changedTouches[0];
+      const dx = clientX - touch.clientX,
+        dy = clientY - touch.clientY;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy))
+        step(dx < 0 ? 1 : -1);
+    };
+    function route(event) {
+      const [, kind, id] = location.hash.match(/^#(idea|job)(\d+)$/) ?? [];
+      const job = kind === "job" ? byId.get(Number(id)) : undefined;
+      if (kind === "idea") showIdea(Number(id));
+      else if (location.hash === "#results") showIdea();
+      else showIdea(openIdea);
+      if (job && hasImage(job)) {
+        if (event && !viewing) entered = true;
+        showViewer(job);
+      } else if (viewing) {
+        entered = false;
+        showViewer();
+      }
+    }
+    window.addEventListener("hashchange", route);
+    // Back from an idea or image returns to the list, wherever it was opened.
+    $("#ideas").onclick = (event) => {
+      if (event.target.closest("a")) history.replaceState(null, "", "#results");
+    };
     let serial = 0;
     async function refresh() {
       const n = ++serial;
@@ -2084,24 +2488,40 @@
         if (!response.ok) throw Error();
         const jobs = await response.json();
         if (n !== serial) return;
-        parents = new Map(jobs.map((job) => [job.id, job.parent]));
+        byId = new Map(jobs.map((job) => [job.id, job]));
         if (source) lineage($("#reference .lineage"), source);
-        const groups = Map.groupBy(jobs.reverse(), (j) => j.comparison ?? j.id);
-        for (const group of groups.values()) showGroup(group);
-        const failed = $("#failed").childElementCount;
-        $("#alerts").hidden = !failed;
-        $("#alerts").textContent = failed;
-        $("#alerts").ariaLabel = `${failed} failed`;
-        const past = document.querySelectorAll(
-          "#past > div > :not([hidden])",
-        ).length;
-        $("#past").hidden = !past;
-        $("#past summary").textContent = `Cancelled or unsuccessful · ${past}`;
-        const count = document.querySelectorAll(
-          "#finished .tiles article",
-        ).length;
-        $("#total").textContent =
-          `${count} ${count === 1 ? "image" : "images"}`;
+        const failed = jobs.filter((j) => j.dismiss);
+        cards($("#failed"), failed);
+        $("#alerts").hidden = !failed.length;
+        $("#alerts").textContent = failed.length;
+        $("#alerts").ariaLabel = `${failed.length} failed`;
+        jobs.reverse();
+        sync(
+          $("#active"),
+          [...Map.groupBy(jobs, (j) => j.comparison ?? j.id).values()].filter(
+            (batch) => batch.some(isActive),
+          ),
+          (batch) => batch[0].id,
+          (batch) => {
+            const group = $("#group").content.firstElementChild.cloneNode(true);
+            group.querySelector(".brief summary").textContent = batch[0].prompt;
+            return group;
+          },
+          showBatch,
+        );
+        ideas = groupIdeas(jobs);
+        showIdeas();
+        route();
+        const past = ideas
+          .filter((idea) => !idea.latest)
+          .flatMap((idea) => idea.missing)
+          .sort((a, b) => b.id - a.id);
+        cards($("#past .rows"), past);
+        $("#past").hidden = !past.length || openIdea != null;
+        $("#past summary").textContent =
+          `Cancelled or unsuccessful · ${past.length}`;
+        const count = jobs.filter(hasImage).length;
+        $("#total").textContent = plural(count, "image");
         const queued = jobs.filter((j) => j.status === "queued").length;
         const running = jobs.filter((j) =>
           ["running", "preparing", "cancelling"].includes(j.status),
