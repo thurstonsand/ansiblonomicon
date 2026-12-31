@@ -7,6 +7,35 @@
     * {
       box-sizing: border-box;
     }
+    html {
+      --bar: 76px;
+      scroll-padding-top: calc(var(--bar) + 12px);
+    }
+    :focus-visible {
+      outline: 2px solid #dcf99c;
+      outline-offset: 2px;
+    }
+    button,
+    a,
+    select,
+    summary,
+    label {
+      touch-action: manipulation;
+    }
+    button,
+    select,
+    form label,
+    .tiles footer a,
+    summary {
+      min-height: 44px;
+      align-content: center;
+    }
+    textarea,
+    aside,
+    .rewrite p,
+    .trace ol {
+      overscroll-behavior-y: contain;
+    }
     body {
       background: #131412;
       color: #f6f3e9;
@@ -49,13 +78,37 @@
     }
     header {
       grid-column: 1/-1;
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      min-height: var(--bar);
+      background: #131412;
       border-bottom: 1px solid #393b34;
-      padding: 16px 0;
+      padding: 8px 0;
+    }
+    #sections {
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0;
+      background: #23251f;
+      border: 1px solid #393b34;
+      border-radius: 14px;
+      padding: 3px;
     }
     header a {
       text-decoration: none;
-      font: 14px system-ui;
-      padding: 10px;
+      font: 550 14px system-ui;
+      text-align: center;
+      align-content: center;
+      min-height: 44px;
+      border-radius: 10px;
+      padding: 0 18px;
+    }
+    header a[aria-current] {
+      color: #dcf99c;
+      background: #39402e;
+      box-shadow: inset 0 0 0 1px #dcf99c30;
     }
     #state {
       font:
@@ -67,9 +120,10 @@
       min-width: 0;
       align-self: start;
       position: sticky;
-      top: 16px;
-      max-height: calc(100dvh - 32px);
+      top: calc(var(--bar) + 12px);
+      max-height: calc(100dvh - var(--bar) - 32px);
       overflow: auto;
+      scroll-padding-block: 12px 86px;
     }
     form,
     article {
@@ -79,8 +133,25 @@
       overflow: hidden;
     }
     form {
+      overflow: clip;
       padding: 18px;
       background: linear-gradient(150deg, #2c3027, #20221e 38%);
+    }
+    #submit-bar {
+      position: sticky;
+      bottom: 0;
+      background: linear-gradient(transparent, #20221e 14px);
+      padding: 14px 0 max(10px, env(safe-area-inset-bottom));
+      z-index: 1;
+    }
+    #error:empty {
+      display: none;
+    }
+    #error {
+      font: 14px/1.4 system-ui;
+      max-height: 20dvh;
+      overflow: auto;
+      overscroll-behavior: contain;
     }
     form footer {
       justify-content: flex-start;
@@ -109,9 +180,26 @@
       min-height: 48px;
       margin-top: 4px;
     }
-    button:hover:not(:disabled),
-    select:hover {
-      filter: brightness(1.14);
+    @media (hover: hover) and (pointer: fine) {
+      button:hover:not(:disabled),
+      select:hover,
+      header a:hover,
+      #choices section:hover {
+        filter: brightness(1.14);
+      }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      header a,
+      #choices section,
+      button {
+        transition:
+          background-color 150ms ease-out,
+          color 150ms ease-out,
+          box-shadow 150ms ease-out;
+      }
+    }
+    button:active:not(:disabled) {
+      box-shadow: inset 0 0 0 100px #0002;
     }
     #upload,
     #clear {
@@ -126,10 +214,12 @@
       display: block;
       resize: vertical;
       width: 100%;
-      min-height: 120px;
-      padding: 0 2px;
-      background: none;
-      border: 0;
+      min-height: 136px;
+      max-height: 50dvh;
+      padding: 12px;
+      background: #171915;
+      border: 1px solid #484c41;
+      border-radius: 12px;
       font: 18px/1.5 system-ui;
     }
     textarea::placeholder {
@@ -212,10 +302,10 @@
       border-color: #dcf99c;
       scroll-margin-top: 16px;
     }
-    #steps,
-    #queue {
-      flex: 1 1 auto;
-      max-width: 100%;
+    #steps {
+      width: min(50%, 150px);
+      padding: 8px;
+      font-size: 16px;
     }
     [hidden] {
       display: none;
@@ -241,13 +331,25 @@
       display: flex;
       align-items: center;
       flex-wrap: wrap;
+      border-radius: 10px;
+      padding-left: 6px;
+      margin-block: 2px;
+    }
+    #choices section:has(input:checked) {
+      background-color: #303827;
+      box-shadow: inset 0 0 0 1px #dcf99c30;
     }
     #choices section button {
       background: none;
       border: 0;
       color: #b2b4a9;
-      padding: 9px;
+      min-width: 48px;
+      padding: 8px;
       font-size: 14px;
+    }
+    #choices section button[aria-expanded="true"] {
+      color: #dcf99c;
+      text-decoration: underline;
     }
     #choices section small {
       width: 100%;
@@ -259,6 +361,16 @@
     }
     #comparison {
       margin-bottom: 14px;
+    }
+    #comparison[open] .names,
+    #comparison:not([open]) .quantity {
+      display: none;
+    }
+    #comparison :is(label, button, summary),
+    input,
+    textarea,
+    select {
+      scroll-margin-bottom: 86px;
     }
     form > details {
       border-top: 1px solid #41443a;
@@ -467,6 +579,9 @@
       display: none;
     }
     @media (max-width: 850px) {
+      html {
+        --bar: 110px;
+      }
       main {
         display: block;
       }
@@ -479,15 +594,26 @@
       header {
         gap: 4px;
       }
-      header a {
-        padding: 8px 5px;
-      }
-      #state {
-        order: 4;
+      #sections {
         width: 100%;
       }
+      header a {
+        padding: 0 5px;
+      }
+      #state {
+        margin: 0;
+        font-size: 11px;
+      }
+      h1 {
+        font-size: 28px;
+        gap: 7px;
+      }
+      h1 svg {
+        width: 26px;
+        height: 26px;
+      }
       textarea {
-        min-height: 82px;
+        min-height: 108px;
       }
       .rows .info {
         flex-basis: 140px;
@@ -539,13 +665,14 @@
       form {
         padding: 12px;
       }
-      select,
       button {
         font-size: 15px;
         padding: 11px 9px;
       }
-      h1 {
-        font-size: 40px;
+      select,
+      input[type="number"] {
+        font-size: 16px;
+        padding-inline: 8px;
       }
     }
   </style>
@@ -579,8 +706,10 @@
         >Omni
       </h1>
       <span id="state" role="status">Connecting…</span>
-      <a href="#compose">Create</a><a href="#work">Queue</a
-      ><a href="#results">Gallery</a>
+      <nav id="sections" aria-label="Studio sections">
+        <a href="#compose">Create</a><a href="#work">Queue</a
+        ><a href="#results">Gallery</a>
+      </nav>
     </header>
     <aside id="compose">
       <form autocomplete="off" inert>
@@ -626,34 +755,35 @@
             placeholder="Random seed"
           />
         </footer>
-        <footer id="sampling">
-          <select aria-label="Omni sampling steps" id="steps">
-            <option value="8">Omni Turbo · 8 steps</option>
-            <option value="35">Omni Original · 35 steps</option>
-            <option value="4">Omni Draft · 4 steps</option>
-          </select>
-        </footer>
-        <small id="cost" aria-live="polite"></small>
-        <small id="ratio-warning" role="alert" hidden></small>
-        <button id="queue">Queue image ↗</button>
+        <select aria-label="Omni sampling steps" id="steps" hidden>
+          <option value="8">Turbo · 8</option>
+          <option value="35">Original · 35</option>
+          <option value="4">Draft · 4</option>
+        </select>
         <details id="comparison" open>
-          <summary>Models</summary>
+          <summary>
+            Models · <span class="quantity"></span><span class="names"></span>
+          </summary>
           <div id="choices"></div>
           <button type="button" id="all-local">Add all local</button>
           <button type="button" id="reset">Clear all</button>
           <small id="set-note"></small>
         </details>
+        <small id="cost" aria-live="polite"></small>
+        <small id="ratio-warning" role="alert" hidden></small>
         <small id="storage-warning" hidden
           >Browser storage unavailable. Refreshing may lose your
           settings.</small
         >
+        <div id="submit-bar">
+          <p id="error" role="alert"></p>
+          <button id="queue">Queue image ↗</button>
+        </div>
         <small
-          >Local renders run one at a time. Venice models run in parallel once
-          the prompt is ready. Turn off Enhance prompt to skip the local
-          rewrite.</small
+          >Local renders run one at a time. Venice runs in parallel after any
+          local rewrite.</small
         >
       </form>
-      <p id="error" role="alert"></p>
     </aside>
     <section id="gallery">
       <nav id="work">
@@ -723,6 +853,57 @@
       parents = new Map(),
       lastRatio = ratio.value;
     let venice = {};
+    const sections = [...document.querySelectorAll("#sections a")];
+    const stacked = matchMedia("(max-width: 850px)");
+    function markSection() {
+      const edge = $("header").getBoundingClientRect().bottom + 28;
+      const atEnd =
+        scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+      let current =
+        $("#results").getBoundingClientRect().top > edge ? "#work" : "#results";
+      if (atEnd && ["#work", "#results"].includes(location.hash))
+        current = location.hash;
+      else if (stacked.matches && $("#work").getBoundingClientRect().top > edge)
+        current = "#compose";
+      if (!stacked.matches && form.contains(document.activeElement))
+        current = "#compose";
+      for (const link of sections) {
+        if (link.hasAttribute("aria-current") === (link.hash === current))
+          continue;
+        if (link.hash === current)
+          link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
+      }
+    }
+    window.addEventListener("scroll", markSection);
+    window.addEventListener("hashchange", markSection);
+    document.addEventListener("focusin", markSection);
+    new ResizeObserver(markSection).observe($("main"));
+    sections[0].onclick = (event) => {
+      event.preventDefault();
+      focusPrompt();
+    };
+    function focusPrompt() {
+      input.focus({ preventScroll: true });
+      const composer = $("#compose");
+      composer.scrollTop = 0;
+      if (stacked.matches) {
+        history.replaceState(null, "", "#compose");
+        window.scrollTo(0, 0);
+      }
+      if (
+        input.getBoundingClientRect().bottom >
+        $("#submit-bar").getBoundingClientRect().top
+      ) {
+        if (stacked.matches) input.scrollIntoView({ block: "start" });
+        else
+          composer.scrollTop =
+            input.getBoundingClientRect().top -
+            composer.getBoundingClientRect().top -
+            8;
+      }
+      markSection();
+    }
     const local = {
       omni: [
         "Omni",
@@ -752,7 +933,9 @@
     };
     const choices = $("#choices");
     function selected() {
-      return [...choices.querySelectorAll(":checked")].map((box) => box.value);
+      return [...choices.querySelectorAll("input:checked")].map(
+        (box) => box.value,
+      );
     }
     function promptLimit(ids) {
       return Math.min(8000, ...ids.map((id) => venice[id]?.[2] ?? 8000));
@@ -789,9 +972,11 @@
       $("#set-note").textContent = source
         ? "Same reference and optional local rewrite for every editor. Venice edits do not use a seed."
         : "One seed and one optional rewrite for the whole set.";
-      $("#sampling").hidden = !ids.includes("omni");
-      $("#comparison summary").textContent =
-        `Models · ${ids.map((id) => (venice[id] ?? local[id])[0]).join(" + ") || "None selected"}`;
+      mode.hidden = !ids.includes("omni");
+      $("#comparison .quantity").textContent = `${ids.length} selected`;
+      $("#comparison .names").textContent =
+        ids.map((id) => (venice[id] ?? local[id])[0]).join(" + ") ||
+        "None selected";
       updateCount();
       let disclosure = source
         ? `Venice receives image #${source} and the edit prompt.`
@@ -872,7 +1057,9 @@
         link.target = "_blank";
         link.rel = "noreferrer";
         description.append(link);
-        row.append(label, info, description);
+        row.append(label);
+        if (id === "omni") row.append(mode);
+        row.append(info, description);
         choices.append(row);
       }
       updateSet();
@@ -926,9 +1113,7 @@
         ? "What should change? Describe what to keep, too…"
         : sceneHint;
       if (!restoring) {
-        input.focus({ preventScroll: true });
-        $("#compose").scrollTop = 0;
-        window.scrollTo(0, 0);
+        focusPrompt();
         saveForm();
       }
     }
