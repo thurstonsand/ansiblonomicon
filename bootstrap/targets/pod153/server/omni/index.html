@@ -1986,14 +1986,6 @@
         return;
       }
       const ids = selected();
-      const paid = ids.map((id) => venice[id]).filter(Boolean);
-      if (
-        paid.length &&
-        !confirm(
-          `${source ? `Upload reference #${source} and send` : "Send"} the ${enhance.checked ? "local rewrite (includes your original prompt if shortened)" : "exact prompt"} to ${$("#cost").textContent}\nQueue ${ids.length} job(s)?`,
-        )
-      )
-        return;
       queue.disabled = upload.disabled = true;
       clearTimeout(receiptTimer);
       $("#accepted").textContent = "";
