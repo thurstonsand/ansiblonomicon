@@ -199,6 +199,7 @@ export class Yard {
       t.matrix = new THREE.Matrix4().compose(new THREE.Vector3(t.x, y - 0.3, t.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.turn), new THREE.Vector3(t.h * t.wide, t.h, t.h * t.wide));
     }
     const kinds = { leaves: surface({ LEAF: 1 }), wood: surface(), tree: surface({ TREE: 1, BARK: 1 }), canopy: surface({ TREE: 1, LEAF: 1 }) };
+    this.roofMaterial = kinds.wood;
     for (const [kind, { bark, leaves }] of Object.entries(wood(month))) {
       const some = trees.filter((t) => t.kind === kind);
       for (const [geometry, drawn] of [[bark, kinds.tree], [leaves, kinds.canopy]]) if (geometry) {

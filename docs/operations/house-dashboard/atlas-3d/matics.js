@@ -21,8 +21,9 @@ export function matics({ states, config, house, anchors, send, live, refresh, ho
   const missing = document.createElement("button"), dialog = document.createElement("dialog");
   missing.className = "matic-missing";
   missing.hidden = true;
+  dialog.className = "device-detail";
   dialog.setAttribute("aria-labelledby", "matic-name");
-  dialog.innerHTML = `<header>${svg("robot")}<h2 id="matic-name"></h2><button aria-label="Close">${svg("close")}</button></header>
+  dialog.innerHTML = `<header><button aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="matic-name"></h2>${svg("robot")}</header>
     <div aria-live="polite"><b data-status></b><small></small></div>
     <button data-start>Start clean</button><button data-stop></button><button data-sink>Summon to sink</button>
     <section hidden><label><input type="checkbox"> Show fading trail</label><button data-history>Recorded runs</button><select hidden aria-label="Recorded run"></select><button hidden data-replay>Replay</button></section>
@@ -35,7 +36,7 @@ export function matics({ states, config, house, anchors, send, live, refresh, ho
   const get = (selector) => dialog.querySelector(selector);
   const start = get("[data-start]"), stop = get("[data-stop]"), sink = get("[data-sink]"), error = get("p");
   get("header button").onclick = () => dialog.close();
-  dialog.setAttribute("closedby", "any");
+  document.querySelector("#tools").addEventListener("click", () => dialog.close(), true);
   const pending = new Set();
 
   const list = get("select"), history = get("[data-history]"), replay = get("[data-replay]"), trail = get("input");
@@ -248,7 +249,7 @@ export function matics({ states, config, house, anchors, send, live, refresh, ho
     dialog.dataset.matic = id;
     get("h2").textContent = house.entities[id].name;
     error.textContent = "";
-    dialog.showModal();
+    dialog.show();
     update();
   }
 

@@ -1,15 +1,18 @@
 .matic-cleaning { outline:2px dashed var(--accent); outline-offset:3px; }
 .matic-problem::after { content:"!"; position:absolute; top:-5px; right:-5px; width:17px; border-radius:50%; line-height:17px; font-weight:700; background:var(--error); color:var(--bg); }
-.matic-missing,dialog[data-matic] { background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); color:var(--fg); }
+.matic-missing,.device-detail { background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); color:var(--fg); }
 .matic-missing { position:absolute; bottom:calc(var(--b) + 68px); left:50%; translate:-50%; min-height:44px; width:max-content; max-width:calc(100% - 2*var(--l)); padding:6px 16px; border-radius:22px; font-weight:600; }
 .focused .matic-missing,#stage:has(#sheet:not([hidden])) .matic-missing { display:none; }
-dialog[data-matic] { width:min(350px,100% - 2*var(--l)); max-height:calc(100% - var(--t) - var(--b)); padding:6px 12px 12px; border:0; border-radius:26px; }
-dialog[data-matic]::backdrop { background:rgb(12 19 24/.28); }
-dialog[data-matic] header { display:flex; align-items:center; gap:10px; padding-left:6px; }
-dialog[data-matic] h2 { flex:1; font-size:18px; font-weight:600; margin:0; }
-dialog[data-matic] header button { display:grid; place-items:center; width:44px; height:44px; }
+.device-detail { position:absolute; inset:auto 0 var(--b); margin:0 auto; z-index:4; width:min(440px,100% - var(--l) - var(--r)); max-height:min(60%,100% - var(--t) - var(--b) - 56px); overflow:auto; padding:8px 12px 12px; border:0; border-radius:26px; }
+#stage:has(.device-detail[open]) :is(#panel,#bar,#sheet,.matic-missing,.fixture,.tag.device) { visibility:hidden; transition:none; }
+.device-detail header { display:grid; grid-template-columns:46px 1fr 46px; align-items:center; justify-items:center; gap:10px; }
+.device-detail h2 { font-size:16px; font-weight:600; margin:0; }
+.device-detail header button { display:grid; place-items:center; width:46px; height:46px; background:var(--well); border-radius:50%; box-shadow:var(--rim); }
+@media(min-aspect-ratio:1/1) {
+  .device-detail { left:auto; right:var(--dock-edge,var(--r)); width:min(320px,48vw); max-height:calc(100% - var(--t) - var(--b) - 56px); }
+}
 dialog[data-matic] div { margin:4px 8px 16px; font-size:15px; }
-dialog[data-matic] small { display:block; margin-top:3px; color:var(--muted); font-variant-numeric:tabular-nums; }
+dialog[data-matic] small { display:block; margin-top:3px; opacity:.85; font-variant-numeric:tabular-nums; }
 dialog[data-matic] > button { display:block; width:100%; margin-top:8px; min-height:48px; background:var(--well); box-shadow:var(--edge); border-radius:18px; font-weight:600; }
 dialog[data-matic] > button:enabled:is(:hover,:focus-visible) { background:var(--lift); }
 dialog[data-matic] button:disabled { opacity:.48; cursor:default; }

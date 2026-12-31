@@ -132,5 +132,5 @@ export function connect(host, house, states) {
     const lights = targets(id);
     if (lights.length) return send("light", on ? "turn_off" : "turn_on", { entity_id: lights });
   }
-  return { sync, send, activate, choices, group, power, targets, available, hold: (id) => rooms.get(id)?.hold };
+  return { sync, send, activate, choices, group, power, targets, available };
 }

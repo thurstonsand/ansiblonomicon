@@ -898,7 +898,7 @@ export async function loadRoom(meta, id, room, tree) {
         });
       }
       if (id === "covered_deck") defines.WALKOUT = 1;
-      if (id === "back_yard") uniforms.cut = { value: 0 };
+      if (meta.grounds) uniforms.cut = { value: 0 };
       const mesh = new THREE.Mesh(far.surface, solid(uniforms));
       if (id === "laundry") roomProbe(this, mesh, [782, 30, 423]);
       if (meta.grounds) mesh.renderOrder = 0.5; // after what stands in front of it, which hides most of it

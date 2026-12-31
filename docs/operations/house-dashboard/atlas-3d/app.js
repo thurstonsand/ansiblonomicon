@@ -94,6 +94,7 @@ for (const id of Object.keys(states)) {
 }
 for (const id of THERMOSTATS) set(id, { state: "heat", hvac_modes: Object.keys(MODES), min_temp: 50, max_temp: 90, current_temperature: 71, humidity: 30, temperature: 71, target_temp_low: 68, target_temp_high: 75, action: "idle" });
 set(OPEN, { state: "off" });
+set(POD, { volume_level: 0.31 });
 set(TV, { state: "off" });
 set("binary_sensor.basement_door_contact", { state: "off" });
 }
@@ -135,6 +136,7 @@ const shared = {
   ...yard.cover, sides: { value: new THREE.Vector4(1, 1, 1, 1) }, // the open room's west, east, north and south walls: 1 up, 0 lowered
 };
 const floors = {}, planOf = (id) => house.floors.find((d) => d.id === id);
+planOf("second").wellsBelow = planOf("main").wells;
 function stand(id, rooms) {
   const f = (floors[id] = new Floor(planOf(id), house.rooms, lightmap, shared, buildFan, rooms));
   scene.add(f.group);
@@ -228,6 +230,9 @@ const letIn = (f) => f.pets(packed, (who, where) => params.has("pets") || wherea
 letIn(floors.main);
 Object.assign(yard.uniforms, shared);
 yard.footprint(floors.main, false);
+const roof = new THREE.Mesh(floors.main.exterior(), yard.roofMaterial);
+roof.visible = false;
+yard.group.add(roof);
 scene.add(yard.group);
 const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck" && !s.open).map((s) => s.rect.map((v) => v / 12));
 const decks = planOf("main").decks.flatMap((d) => d.parts.map((points) => points.map(([x, z]) => [x / 12, z / 12])));
@@ -361,7 +366,7 @@ function arrange(view) {
       out[id] = { x: middle.x - c.x + (wide ? at : 0), y: 0, z: middle.z - c.z + (wide ? 0 : at), opacity: 1, cut: CUT / 12, dim: 1 };
     });
     out.yard = { opacity: 0, dim: 1 };
-  } else if (view === "basement" && room === "back_yard") Object.assign(out, { main: whole("main", 1), basement: whole("basement", 1) });
+  } else if (view === "yard" || (view === "basement" && room === "back_yard")) Object.assign(out, { main: whole("main", 1), basement: whole("basement", 1) });
   else if (view === "basement" && room === "covered_deck") out.basement = whole("basement", 1);
   else if (view === "basement") Object.assign(out, { basement: { ...hidden("basement"), opacity: 1 }, yard: { opacity: 0, dim: 1 } });
   else if (view === "second") Object.assign(out, { second: { ...hidden("second"), opacity: 1 }, main: whole("main", 0.42), basement: whole("basement", 0.42), yard: { opacity: 1, dim: 0.42 } });
@@ -382,7 +387,7 @@ function groupOf(id) {
 }
 const entityIds = (id) => states[id].members || [id];
 const isOn = (id) => ha ? states[id]?.state === "on" : entityIds(id).some((m) => states[m].state === "on");
-const more = (id) => host ? host.more(id) : toast(states[id].name);
+const more = (id) => id === POD && skin ? skin.speaker() : host ? host.more(id) : toast(states[id].name);
 async function request(operation) {
   try { await operation; }
   catch (error) { ha.sync(true); refresh(); toast(error.message ?? String(error)); }
@@ -396,7 +401,14 @@ function call(service, id, data = {}) {
 const toggle = (id) => call(`${id.split(".")[0]}.turn_${isOn(id) ? "off" : "on"}`, id, { state: isOn(id) ? "off" : "on" });
 function toggleRoom(id) {
   const { lights, name } = house.rooms[id], on = lit(id), scene = !on && usual(id, moment());
-  if (ha) return request(ha.power(id, on));
+  if (ha) {
+    if (!ha.targets(id).length) return toast(`${name} · Unavailable`);
+    feedback = { id, on: !on, until: performance.now() + 3500 };
+    return request(ha.power(id, on).catch((error) => {
+      if (feedback?.id === id) feedback = null;
+      throw error;
+    }));
+  }
   if (scene) return act.scene(scene, id);
   for (const l of lights) states[l].state = on ? "off" : "on";
   toast(`Simulated ${on ? "off" : "on"} · ${name}`);
@@ -404,7 +416,7 @@ function toggleRoom(id) {
 }
 const moment = () => ({ hour: (clock() - midnight) / 3600000, tv: states[TV].state !== "off" }), playing = (id) => { const { lights } = house.rooms[id]; return lit(id) ? scenesOf(id).find(([key]) => lights.every((l) => plays(states[l], l, key)))?.[0] : undefined; };
 const lit = (id) => house.rooms[id].lights.some((l) => states[l].state === "on");
-let toastTimer;
+let toastTimer, feedback;
 function toast(text) {
   $("#toast").textContent = text;
   $("#toast").classList.add("show");
@@ -443,6 +455,10 @@ function frame(bounds, polar, azimuth) {
 const upright = () => innerHeight > innerWidth;
 /** The part of the screen that controls leave free. Offsets ignore the slide and fade the panel opens with. */
 function insets() {
+  if (skin && room) {
+    const panel = $("#panel"), side = getComputedStyle(panel).getPropertyValue("--dock").trim() === "side";
+    return { left: side ? Math.max(12, innerWidth - panel.offsetLeft - panel.offsetWidth) : 12, right: side ? innerWidth - panel.offsetLeft + 8 : 12, top: upright() ? $("#top").getBoundingClientRect().bottom + 8 : 16, bottom: side ? 12 : innerHeight - panel.offsetTop + 12 };
+  }
   if (skin && !room) {
     const { bottom } = $("#top").getBoundingClientRect(), bar = $("#bar").getBoundingClientRect();
     if (bar.height > bar.width) {
@@ -491,16 +507,17 @@ function go() {
   dirty = true;
 }
 let asked = 0;
-function setView(next, nextRoom = null) {
+function setView(next, nextRoom = null, entry) {
   const turn = ++asked, missing = next === "yard" ? [] : (next === "all" ? ORDER : [next]).filter((id) => !floors[id]);
   dress.ahead?.abort();
   dress.turn = turn;
   for (const m of modeled) if (m.room !== nextRoom && m.shown === m.far && !m.whole) m.release();
   if (missing.length) {
     toast(next === "all" ? "Loading the other floors" : `Loading the ${NAMES[next].toLowerCase()} floor`);
-    Promise.all(missing.map((id) => coming[id])).then(() => { if (turn === asked) setView(next, nextRoom); });
+    Promise.all(missing.map((id) => coming[id])).then(() => { if (turn === asked) setView(next, nextRoom, entry); });
     return;
   }
+  skin?.enter(nextRoom, entry);
   view = next;
   room = nextRoom;
   if (host && room) localStorage.setItem(`atlas:last:${host.hass.user.id}:${view}`, room);
@@ -549,7 +566,7 @@ for (const [id, r] of Object.entries(house.rooms)) {
 }
 for (const f of house.floors)
   for (const { entity, room, x, y } of f.fixtures)
-    if (!entity.startsWith("light.")) tag(entity, "device", () => ha && (entity === "lock.basement_door" || entity.startsWith("media_player.")) ? more(entity) : tapDevice(entity), { floor: f.id, room, also: entity === GARAGE ? "front_yard" : undefined, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
+    if (!entity.startsWith("light.")) tag(entity, "device", () => (skin && entity === POD) || (ha && (entity === "lock.basement_door" || entity.startsWith("media_player."))) ? more(entity) : tapDevice(entity), { floor: f.id, room, also: entity === GARAGE ? "front_yard" : undefined, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
 tag(CHARGE, "device", () => setView("main", "garage"), { floor: "main", room: "garage", device: true, x: 474, z: 566, h: 60 });
 tag(PORCH.entity, "device", () => porch.look(), { floor: "main", device: true, room: chance.room, x: PORCH.x, z: PORCH.z, h: 24 });
 for (const id of ORDER) {
@@ -603,10 +620,13 @@ function placeTags() {
   }
 }
 const spotted = new THREE.Vector3(), skin = params.has("ui") ? overlay({
-  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, relight: () => drawn?.controls?.claim?.(), offers, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"), ha, more,
+  pod: POD,
+  states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, offers, lamps: (id) => house.rooms[id].lights.map((key) => lamp(key, states[key].name)), ha, more,
+  fixtures: () => floors[view].glows.map(({ fixture }) => fixture), reframe: go,
   get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
   redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
   project(a, width, height) {
+    if (!floors[a.floor]) return null;
     const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera);
     return inDepth(p) ? [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height - (a.lift ?? 0)] : null;
   },
@@ -656,7 +676,7 @@ function offers(id) {
   const r = house.rooms[id], names = new Map(r.controls.map((c) => [c.entity, c.name])), covered = new Set(r.controls.flatMap((c) => entityIds(c.entity)));
   for (const l of r.lights) if (!covered.has(l)) names.set(l, states[l].name);
   const items = [...names].map(([entity, name]) => lamp(entity, name)), now = playing(id);
-  if (picked && !names.has(picked)) items.unshift(lamp(picked, states[picked].name));
+  if (picked && id === room && !names.has(picked)) items.unshift(lamp(picked, states[picked].name));
   return {
     items: [...THERMOSTATS.filter((t) => anchors.find((a) => a.key === t).room === id).map(climate), ...items],
     scenes: ha ? ha.choices(id) : scenesOf(id).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), tint: hue(s), on: key === now })),
@@ -710,6 +730,10 @@ function showLevel(id, brightness) {
 }
 const act = {
   toggle, more: host && more,
+  speaker(service, data = {}) {
+    if (ha) return request(ha.send("media_player", service, { entity_id: POD, ...data }));
+    call(`media_player.${service}`, POD, data);
+  },
   dim(id, brightness) {
     previewLight(id, { brightness });
     showLevel(id, brightness);
@@ -790,7 +814,7 @@ function equip(offered) {
 }
 const refresh = () => meter.timed("interface", refreshAll);
 const common = { states, config, house, anchors, send: ha?.send, targets: ha?.targets, live: !!ha, more, refresh, openRoom };
-const robots = matics({ ...common, host, setView, wake, redraw: (floor) => { if (floors[floor]?.group.visible) dirty = true; } }), desk = globals({ ...common, lights: act });
+const robots = matics({ ...common, host, setView, wake, redraw: (floor) => { if (floors[floor]?.group.visible) dirty = true; } }), desk = globals({ ...common, openRoom: skin?.visit ?? openRoom, lights: act });
 const irrigation = sprinklers({ ...common, scene, camera, renderer, yard, redraw: () => { dirty = true; } });
 function refreshAll() {
   document.body.classList.toggle("focused", !!room);
@@ -839,9 +863,17 @@ function refreshAll() {
     return b;
   }));
   for (const b of document.querySelectorAll("[data-sim]")) b.setAttribute("aria-pressed", SIMS[b.dataset.sim].on());
-  renderPanel();
-  if (room) skin?.focus($("#panel"), room);
-  skin?.refresh();
+  if (skin) skin.refresh(); else renderPanel();
+  if (feedback) {
+    const { id, on, until } = feedback;
+    if (performance.now() > until) feedback = null;
+    else if (lit(id) === on) {
+      const scene = on && ha.choices(id).find((s) => s.on);
+      if (!feedback.shown || scene) toast(`${house.rooms[id].name} · ${scene?.name ?? (on ? "On" : "Off")}`);
+      feedback.shown = true;
+      if (!on || scene) feedback = null;
+    }
+  }
   dirty = true;
 }
 
@@ -916,7 +948,7 @@ if (host) {
   setInterval(watch, 10000);
 }
 
-// ---- pointer: tap a lamp toggles its group, hold adjusts it; tap a room opens it, hold toggles it
+// ---- pointer: in Atlas a hold only inspects, even if a light is unavailable or missed.
 const ray = new THREE.Raycaster();
 let press = null;
 const HOLD = 450;
@@ -924,17 +956,16 @@ function hold() {
   const { target } = press;
   press = null;
   if (target?.light) chooseLamp(target, true);
-  else if (target?.room && ha && ORDER.includes(view)) {
-    const action = ha.hold(target.room)?.action;
-    if (action === "lock" && states[DOOR].state === "unlocked") call("lock.lock", DOOR);
-    if (action === "toggle") tapDevice(GARAGE);
-    if (action === "lights") toggleRoom(target.room);
-  }
   else if (target?.room && ORDER.includes(view) && house.rooms[target.room].lights.length) skin ? skin.lamps(target.room) : toggleRoom(target.room);
 }
 function chooseLamp({ light, nearby }, individual) {
-  const operate = (id) => individual ? openRoom(roomOf[id], id) : toggle(groupOf(id));
-  if (!nearby || (!individual && nearby.every((id) => groupOf(id) === groupOf(light)))) return operate(light);
+  if (skin && room && !individual && !skin.individual) return toggleRoom(room);
+  const operate = (id) => {
+    if (skin && individual) return skin.inspect(roomOf[id], id);
+    if (skin && room) return toggle(id);
+    return individual ? openRoom(roomOf[id], id) : toggle(groupOf(id));
+  };
+  if (!nearby || (!individual && !(skin && room) && nearby.every((id) => groupOf(id) === groupOf(light)))) return operate(light);
   const dialog = document.createElement("dialog");
   dialog.id = "fixture-choice";
   dialog.setAttribute("aria-label", "Choose a light");
@@ -953,12 +984,17 @@ function chooseLamp({ light, nearby }, individual) {
 function hit(event) {
   const r = renderer.domElement.getBoundingClientRect(), px = event.clientX - r.left, py = event.clientY - r.top;
   const shown = view === "all" ? ORDER : [view === "yard" ? "main" : view];
+  ray.setFromCamera(new THREE.Vector2((px / r.width) * 2 - 1, 1 - (py / r.height) * 2), camera);
   if (ORDER.includes(view)) {
-    let best = null;
+    let best = null, direct;
     const nearby = new Set();
-    for (const { fixture } of floors[view].glows) {
-      if (ha && !ha.available(fixture.entity)) continue;
+    for (const { fixture, mesh } of floors[view].glows) {
       if (room && fixture.room !== room) continue;
+      if (ha && (!ha.available(fixture.entity) || !house.rooms[fixture.room]?.lights.includes(fixture.entity))) continue;
+      if (skin && room && mesh.visible && mesh.geometry.attributes.position) {
+        const [hit] = ray.intersectObject(mesh, false);
+        if (hit && (!direct || hit.distance < direct.distance)) direct = { light: fixture.entity, distance: hit.distance };
+      }
       for (const h of [fixture.height, fixture.height / 2]) {
         const v = floors[view].world(fixture.x, fixture.y, h).project(camera);
         if (!inDepth(v)) continue;
@@ -968,10 +1004,10 @@ function hit(event) {
         if (!best || d < best.d) best = { d, light: fixture.entity };
       }
     }
+    if (direct) return direct;
     if (nearby.size > 1) best.nearby = [...nearby];
     if (best) return best;
   }
-  ray.setFromCamera(new THREE.Vector2((px / r.width) * 2 - 1, 1 - (py / r.height) * 2), camera);
   const targets = shown.flatMap((id) => floors[id].targets.children).filter((t) => t.userData.room !== "back_yard" || anim.yard.opacity > 0.5);
   if (["main", "yard"].includes(view) && floors.basement) targets.push(...floors.basement.targets.children.filter((t) => t.userData.room === "back_yard"));
   const [first] = ray.intersectObjects(targets);
@@ -984,7 +1020,7 @@ function cancelPress() {
 }
 addEventListener("pointerdown", cancelPress, true);
 canvas.addEventListener("pointerdown", (e) => {
-  if (!single(e) || e.button) return;
+  if (!single(e) || e.button || $(".device-detail[open]")) return;
   const target = hit(e);
   press = { id: e.pointerId, x: e.clientX, y: e.clientY, target, since: e.timeStamp, timer: setTimeout(hold, HOLD) };
 });
@@ -998,9 +1034,10 @@ canvas.addEventListener("pointerup", (e) => {
   if (e.timeStamp - press.since >= HOLD) return hold(); // a busy page can run the timer late
   const { target } = press;
   press = null;
-  if (!target) return void (room && setView(view));
-  if (target.light) chooseLamp(target, false);
-  else if (view === "yard" && target.room === "back_yard") openRoom(target.room);
+  if (!target) return void (room && (skin ? skin.back() : setView(view)));
+  if (target.light && skin && !room) openRoom(roomOf[target.light]);
+  else if (target.light) chooseLamp(target, false);
+  else if (view === "yard" && target.room.endsWith("_yard")) openRoom(target.room);
   else if (!ORDER.includes(view)) setView(house.rooms[target.room].floor);
   else if (target.room !== room) openRoom(target.room);
 });
@@ -1011,6 +1048,8 @@ canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   if (e.button !== 2 || e.pointerType === "touch" || press) return;
   const target = hit(e);
+  if (skin && room && !skin.individual) return skin.reveal(room);
+  if (skin && !room && target && ORDER.includes(view)) return skin.reveal(target.light ? roomOf[target.light] : target.room);
   if (target?.light) chooseLamp(target, true);
 });
 addEventListener("keydown", (e) => { if (e.key === "Escape") setView(room ? view : "main"); });
@@ -1165,7 +1204,9 @@ function pose(time, dt) {
     f.group.getObjectByName(m.id).visible = m.uniforms.opacity.value > 0.01;
     // The side wall starts at the walkout but its upper half belongs to the kitchen.
     if (m.id === "back_yard") m.uniforms.cut.value = (room === "kitchen" ? lerp(OUTLINE, anim.main.cut, shared.sides.value.y) : anim.main.cut * anim.main.opacity) - STOREY.basement;
+    else m.uniforms.cut.value = view === "yard" ? 21 : f.uniforms.cut.value;
   }
+  roof.visible = view === "yard";
   if (irrigation.frame(time, view, room)) live = true;
   yard.group.visible = anim.yard.opacity > 0.01;
   // The garage has no basement. Keep earth beneath it as the main floor fades away.

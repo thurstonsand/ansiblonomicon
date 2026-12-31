@@ -87,11 +87,51 @@ export default async ({ send, run, sleep, shot, logs }) => {
       assert.equal(await run(`q('#sheet').hidden && !q('.tag.held')`), true);
     }
     await click("[data-topic=devices]");
+    if (!process.env.ATLAS_STATES) {
+      const id = 'media_player.main_bedroom_homepod';
+      await run(`window.beforePod = testCard.hass; window.podState = state => {
+        testCard.hass = {...beforePod, states:{...beforePod.states, ['${id}']:{entity_id:'${id}', state, attributes:{volume_level:0.314, media_title:'Daylight', media_artist:'Aesop Rock'}}}};
+      }; podState('playing')`);
+      await run(`q('[data-open="${id}"]').focus()`);
+      await click(`[data-open="${id}"]`);
+      assert.equal(await run(`calls.some(c=>c.type==='hass-more-info' && c.entityId==='${id}')`), false);
+      assert.equal(await run(`q('#homepod[open]:not(:modal) strong').textContent`), 'Daylight');
+      assert.equal(await run(`q('#homepod output').value`), '31%');
+      await shot('ha-pod');
+      await click('#homepod [aria-label="Next track"]');
+      assert.deepEqual(await run('calls.pop()'), {domain:'media_player', service:'media_next_track', data:{entity_id:id}});
+      await click('#homepod div button:nth-child(2)');
+      assert.deepEqual(await run('calls.pop()'), {domain:'media_player', service:'media_play_pause', data:{entity_id:id}});
+      const point = await run(`(() => { const b = q('#homepod input').getBoundingClientRect(); return {x:b.x+b.width/2,y:b.y+b.height/2,id:1}; })()`);
+      await touch('touchStart', point);
+      await touch('touchEnd');
+      assert.deepEqual(await run('calls.pop()'), {domain:'media_player', service:'volume_set', data:{entity_id:id, volume_level:0.5}});
+      await touch('touchStart', {...point, x:point.x+72});
+      await touch('touchStart', {...point, x:point.x+72}, edge);
+      await touch('touchEnd');
+      assert.equal(await run(`q('#homepod output').value`), '31%');
+      await run(`podState('unavailable')`);
+      assert.equal(await run(`q('#homepod strong').textContent`), 'Unavailable');
+      assert.equal(await run(`!!q('#homepod div button:enabled, #homepod input:enabled')`), false);
+      await click('#homepod header button');
+      await sleep(150);
+      assert.equal(await run(`w.document.activeElement.dataset.open`), id);
+      await run(`testCard.hass = beforePod`);
+      assert.equal(await run(`q('#sheet').checkVisibility({visibilityProperty:true})`), true);
+    }
     await click('[data-open="vacuum.main_floor_matic"]');
-    assert.equal(await run('!!q("dialog[data-matic][open]")'), true);
+    assert.equal(await run('!!q("dialog[data-matic][open]:not(:modal)")'), true);
     assert.equal(await run("calls.filter(c=>c.domain).length"), 0);
     await sleep(350); await shot("ha-matic");
-    await run(`new Promise(done => { const d = q('dialog[open]'); d.addEventListener('close', () => done(0), { once: true }); d.close(); })`);
+    await touch('touchStart', { x: 84, y: 220, id: 1 });
+    await touch('touchMove', { x: 152, y: 240, id: 1 });
+    await touch('touchEnd');
+    assert.equal(await run('!!q("dialog[data-matic][open]")'), true);
+    await click('dialog[data-matic] [aria-label="Back"]');
+    assert.equal(await run(`(() => {
+      const row = q('[data-open="vacuum.main_floor_matic"]'), b = row.getBoundingClientRect();
+      return !q('dialog[open]') && row.contains(w.document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+    })()`), true);
     if (!process.env.ATLAS_STATES) {
       const until = async condition => {
         for (let i = 0; i < 80; i++) {
@@ -120,7 +160,6 @@ export default async ({ send, run, sleep, shot, logs }) => {
         };
         robotState('cleaning');
       } 0`);
-      await click('[data-topic=devices]');
       await click('[data-open="vacuum.main_floor_matic"]');
       await sleep(350); await shot("ha-matic-tracking");
       await click('dialog[data-matic] input[type=checkbox]');
@@ -142,7 +181,7 @@ export default async ({ send, run, sleep, shot, logs }) => {
     }
     await click("[data-topic=lights]");
     await sleep(350); await shot("ha-lights");
-    for (const [width, height] of [[466, 541], [951, 571], [669, 951], [375, 812], [412, 865]]) {
+    for (const [width, height] of [[466, 541], [951, 571], [669, 951], [385, 571], [375, 812], [412, 865]]) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
       await run("new Promise(resolve => w.requestAnimationFrame(() => w.requestAnimationFrame(() => resolve(true))))");
       assert.equal(await run(`(() => {
@@ -153,10 +192,11 @@ export default async ({ send, run, sleep, shot, logs }) => {
         });
       })()`), true, `Lights fits without scrolling at ${width}×${height}`);
     }
-    assert.equal(await run('q("[data-home=garage] span").firstChild.textContent'), "Opener light");
+    assert.equal(await run('q("[data-expand=garage] span").firstChild.textContent'), "Opener light");
     const on = await run('w.atlas.lit("garage")');
     await click('[aria-label="Opener light"].tag');
     assert.deepEqual(await run('calls.at(-1)'), { domain: "light", service: on ? "turn_off" : "turn_on", data: { entity_id: ["light.garage_opener_light"] } });
+    await click('[data-expand=living_room]');
     await click('[data-scene="script.living_room_tokyo"]');
     assert.deepEqual(await run('calls.at(-1)'), { domain: "script", service: "turn_on", data: { entity_id: "script.living_room_tokyo" } });
     await click("[data-topic=doors]");
@@ -165,8 +205,24 @@ export default async ({ send, run, sleep, shot, logs }) => {
     await click("#house-tools");
     await sleep(350); await shot("ha-house");
     await run('q("dialog[open]").close()');
+    if (!process.env.ATLAS_STATES) {
+      for (const connected of [true, false]) {
+        await run(`testCard.hass = {...testCard.hass, connected:${connected}}; w.atlas.setView('main','garage'); w.atlas.aimed().then(()=>0)`);
+        const [x, y] = await run(`w.atlas.project('light.garage_opener_light')`);
+        assert.equal(await run(`w.document.elementFromPoint(${x},${y})?.tagName`), 'CANVAS');
+        const before = await run('calls.filter(c=>c.domain).length');
+        await touch('touchStart', {x, y, id:1});
+        await sleep(650);
+        await touch('touchEnd');
+        await sleep(250);
+        assert.equal(await run('calls.filter(c=>c.domain).length'), before, 'Holding the opener light never operates the garage');
+        if (connected) assert.equal(await run('q("#panel [data-lamp]")?.dataset.lamp'), 'light.garage_opener_light');
+      }
+      await run('testCard.hass = {...testCard.hass, connected:true}');
+    }
     for (const [room, entity, service] of [["foyer", "lock.foyer_front_door", "unlock"], ["garage", "cover.garage_door", "toggle"], ["kitchen", "switch.espresso_machine_power", "toggle"]]) {
       await run(`w.atlas.setView('main', '${room}'); w.atlas.aimed().then(()=>0)`);
+      await click('#handle');
       await sleep(900);
       if (room === "foyer") assert.equal(await run('q("[data-details]").dataset.details'), "camera.front_porch");
       await shot(`ha-${room}`);
@@ -179,9 +235,9 @@ export default async ({ send, run, sleep, shot, logs }) => {
     assert.equal(await run('calls.filter(c=>c.domain).length'), 5);
     for (const topic of ["lights", "doors", "devices"]) assert.equal(await run(`q("[data-topic=${topic}] small").textContent`), "Unknown", topic);
     await click("[data-topic=lights]");
-    assert.equal(await run('q("[data-home=garage] small").textContent'), "Unavailable");
+    assert.equal(await run('q("[data-expand=garage] small").textContent'), "Unavailable");
     await run('testCard.hass = {...testCard.hass, connected:true}');
-    assert.equal(await run('q("[data-home=garage] small").textContent'), on ? "On" : "Off");
+    assert.equal(await run('q("[data-expand=garage] small").textContent'), on ? "On" : "Off");
     if (!process.env.ATLAS_STATES) {
       await run(`q('[data-home=thurston_office]').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true}))`);
       await sleep(350);
@@ -196,7 +252,8 @@ export default async ({ send, run, sleep, shot, logs }) => {
       await touch('touchMove', point(.8));
       await touch('touchEnd');
       await run('testCard.hass = fast');
-      await touch('touchStart', point(.2));
+      await touch('touchStart', point(.4));
+      await touch('touchMove', point(.2));
       await touch('touchEnd');
       await run('reply()');
       await sleep(250);

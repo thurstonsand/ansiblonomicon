@@ -368,6 +368,31 @@ export class Floor {
     const { walls, windows, slabs, furniture, fixtures, gables = [], wells = [], stops = [], passing = [], heads = {}, decks = [] } = this.data;
     const parts = [], inside = slabs.filter((s) => !s.open);
     const wallColor = 0xd9d0c0;
+    if (this.id === "second") {
+      // Close the unoccupied parts of the section, leaving the stair and the two double-height spaces open. Heights are relative to the upstairs deck.
+      const slate = 0x49484a, kitchen = this.data.wellsBelow.find((w) => w.room === "kitchen");
+      const { rect: [, start, , depth], line: [left, peak, right], glass } = kitchen;
+      const lip = [glass.from, wellAt(kitchen, glass.from, start)];
+      const lid = (points, from, to, color) => prism([...points, ...points.toReversed().map(([x, y]) => [x, y + 9])], from, to, color).translate(0, -107 * FT, 0);
+      const cuts = [start - 4, ...glass.z.flat(), start + depth + 4];
+      for (let i = 1; i < cuts.length; i++) parts.push(lid([lip, right], cuts[i - 1], cuts[i], i % 2 ? slate : 0x658398));
+      parts.push(
+        slab([350, 182, 277, 150], -8, -1, wallColor),
+        lid([[908, left[1]], left, peak, lip], cuts[0], cuts.at(-1), slate),
+        slab([908, cuts.at(-1), 67, 638 - cuts.at(-1)], -8, -1, wallColor),
+        slab([750, 636, 178, 151], -8, -1, wallColor),
+        slab([350, 332, 43, 311], -8, -1, wallColor),
+        slab([551, 641, 38, 121], -8, -1, wallColor),
+        prism([[321, -12], [391, 49], [391, -20], [321, -20]], 468, 644, slate),
+        prism([[321, -12], [410, 65], [410, 57], [321, -20]], 644, 773, slate),
+        prism([[350, -12], [410, -12], [410, 57], [350, 5]], 644, 761, 0x887e72),
+        prism([[551, 54], [629, -12], [629, -20], [551, 46]], 711, 773, slate),
+        prism([[551, -12], [608, -12], [608, -2], [551, 46]], 711, 761, 0x887e72),
+        prism([[551, 54], [588, 23], [588, -20], [551, -20]], 642, 711, slate),
+        prism([[773, 26], [835.8, 82], [943.6, -14], [943.6, -22], [835.8, 74], [773, 18]], 636.5, 801, slate),
+        prism([[728, -14], [773, 26], [773, 18], [728, -22]], 711, 801, slate),
+      );
+    }
     // remembers which wall or opening a piece belongs to, for raising it when a room opens; `reach` is how far it may stand from the room it bounds
     const bounding = (rect, reach, ...pieces) => { for (const g of pieces) g.userData = { rect, reach }; parts.push(...pieces); };
     const bends = [...this.modeled.values()].filter((m) => m.roof[2] && !m.roof[4]).map(({ roof: [top, foot, slope, start] }) => start + (top - foot) / slope);
@@ -822,12 +847,31 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     return mergeGeometries(parts);
   }
 
-  /** A screened porch's own roof, open at its skylights, and the frame that carries it. */
-  porch({ inside: [, , , back], roof: { start, foot, slope, over: [x, z, w, d], skylights }, posts, beams, rails, ends }) {
-    const under = (at) => foot + slope * (at - start), lid = (a, b, from, to) => follow(slab([a, from, b - a, to - from], 0, 1, 0), under, 8), edges = [x, ...skylights.flatMap(([a, , wide]) => [a, a + wide]), x + w];
+  /** The front ridges follow model/front_yard.py. The connecting roof is an estimate, not the interior ceilings used for sun tests. */
+  exterior() {
+    const slate = 0x49484a, gable = (left, peak, right, foot, high, from, to) => prism([[left, foot], [peak, high], [right, foot], [right, foot - 8], [peak, high - 8], [left, foot - 8]], from, to, slate);
+    const cross = (section, left, right, color) => prism(section, 0, right - left, color).rotateY(-Math.PI / 2).translate(right * FT, 0, 0);
+    return mergeGeometries([
+      cross([[180, 92], [349, 235], [472, 235], [708, 146], [708, 92]], 350, 926, 0x887e72),
+      cross([[164, 91], [349, 248], [472, 248], [697, 163], [697, 152], [472, 237], [349, 237], [164, 80]], 337, 939, slate),
+      cross([[361, 140], [654, 92], [654, 84], [361, 132]], 908, 982, slate),
+      gable(321, 473, 629, 95, 227, 468, 773),
+      gable(600, 680, 760, 154, 231, 495, 723),
+      gable(728, 835.8, 943.6, 93, 189, 536, 801),
+      ...this.data.porches.flatMap((p) => this.porchRoof(p.roof, slate)),
+    ]);
+  }
+
+  porchRoof({ start, foot, slope, over: [x, z, w, d], skylights }, color) {
+    const under = (at) => foot + slope * (at - start), lid = (a, b, from, to) => follow(slab([a, from, b - a, to - from], 0, 1, color), under, 8), edges = [x, ...skylights.flatMap(([a, , wide]) => [a, a + wide]), x + w];
+    return edges.slice(1).flatMap((to, i) => { const [, from, , deep] = skylights[(i - 1) / 2] ?? [0, z + d, 0, 0]; return [lid(edges[i], to, z, from), ...(deep ? [lid(edges[i], to, from + deep, z + d)] : [])]; });
+  }
+
+  porch({ inside: [, , , back], roof, posts, beams, rails, ends }) {
+    const { start, foot, slope, over: [x, , w] } = roof;
     return [
-      ...edges.slice(1).flatMap((to, i) => { const [, from, , deep] = skylights[(i - 1) / 2] ?? [0, z + d, 0, 0]; return [lid(edges[i], to, z, from), ...(deep ? [lid(edges[i], to, from + deep, z + d)] : [])]; }),
-      slab([x, back, w, 6], FULL, under(back) + 9, 0), // the house goes on up behind it
+      ...this.porchRoof(roof, 0),
+      slab([x, back, w, 6], FULL, foot + slope * (back - start) + 9, 0), // the house goes on up behind it
       ...[...posts, ...beams].map(([a, b, c, e, y0, y1]) => slab([a, b, c, e], y0, y1, 0)),
       ...ends.flatMap(({ x: [x0, x1], shapes }) => shapes.map((shape) => endwise(shape, x0, x1))),
       ...rails.flatMap(([x1, z1, x2, z2]) => {

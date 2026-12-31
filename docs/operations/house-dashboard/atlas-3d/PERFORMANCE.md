@@ -45,6 +45,8 @@ When cost grows, isolate the pass, transfer or allocation first. Compare the [sa
 
 Run captures one at a time from this directory with the [preview prepared](README.md#checking-it) and `PORT` set. For example, `node capture/shot.mjs shots ./detail.mjs` exercises interruptions and re-entry. Use the same revision of the assets unless the assets are the change.
 
+For room controls, run `ui.mjs` to check map and directory entry, Back, fixture gestures and cancelled touches. Build the staged card and run `ha.mjs` to check service calls and focus through device updates without operating the house.
+
 | Question                                  | Check                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Did the room or download grow?            | `budget.mjs` compares unique asset demand with actual encoded responses before and after the first draw and on entry to each room. It includes lamp requests and disables speculative room downloads. Use `measure.mjs` with `NAME`, `HOUR`, `DATE` and `LINK=home` or `LINK=away` for the same simulated route before and after. |

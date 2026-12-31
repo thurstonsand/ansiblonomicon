@@ -10,15 +10,8 @@ export const name = "Cards";
 
 const MARKS = Array.from({ length: 19 }, (_, i) => 5 * (i + 1)); // every 5%
 const glass = (c) => `rgb(${c.map((v) => Math.round(v * 0.66 + 255 * 0.34))})`;
-/** A room's lamps on a sheet, each in the small form of its control. */
-export function gather(host, items, act) {
-  const light = lighting(host), parts = items.map((item) => (item.dims ? card : button)(item, act, true));
-  host.append(...parts.map((p) => p.el));
-  if (light) for (const p of parts) p.wire(light);
-  return { light, update(next) { next.forEach((item, i) => parts[i].update(item)); }, tint() { for (const p of parts) p.tint(); } };
-}
 export function render(host, room, act) {
-  return panel(host, room, act, scenes, (item) => (item.kind === "climate" ? dial : item.dims ? card : button)(item, act), lighting(host));
+  return panel(host, room, act, scenes, (item) => item.kind === "climate" ? dial(item, act) : (item.dims ? card : button)(item, act, room.compact && !item.picked), lighting(host));
 }
 
 /** Eases what a lamp shows, so its light changes color as softly as the card does. */
@@ -36,7 +29,7 @@ function hues(item, changed) {
   };
 }
 
-/** A lamp that dims: a glass bar holding light as far as its level. Touching it anywhere brings the level there, and it follows from then on; its left end is off. A `small` one has only the bar. */
+/** Compact rows reserve a stationary press for toggle or inspection. Full-size bars set the level immediately. */
 function card(item, act, small) {
   const { id, name } = item, el = document.createElement("section");
   el.className = `row dims${small ? " small" : ""}`;
@@ -81,14 +74,21 @@ function card(item, act, small) {
       if (next.pointerId === e.pointerId) f(next);
     }, { signal: done.signal });
     bar.setPointerCapture(e.pointerId);
-    let from = small && e.pointerType === "touch" ? e.clientX : undefined; // on a sheet that scrolls, a finger has to lift or move sideways before it means the bar
+    let from = small ? e.clientX : undefined;
     if (from === undefined) { hold(true); set(value(e.clientX), TAP); }
     on("pointermove", (e) => {
       if (from !== undefined && Math.abs(e.clientX - from) < 6) return;
       if (from !== undefined) { from = undefined; hold(true); }
       set(value(e.clientX), FINGER);
     });
-    on("pointerup", (e) => { done.abort(); set(value(e.clientX), TAP); hold(false); settle(value(e.clientX)); });
+    on("pointerup", (e) => {
+      done.abort();
+      if (from !== undefined) {
+        if (single(e) && bar.isConnected) act.toggle(id);
+        return;
+      }
+      set(value(e.clientX), TAP); hold(false); settle(value(e.clientX));
+    });
     const cancel = () => {
       done.abort();
       hold(false);
@@ -100,6 +100,11 @@ function card(item, act, small) {
   };
   range.oninput = () => set(+range.value, TAP);
   range.onchange = () => settle(+range.value);
+  if (small) range.onkeydown = (e) => {
+    if (e.key !== " " && e.key !== "Enter") return;
+    e.preventDefault();
+    if (!e.repeat) act.toggle(id);
+  };
   function tint() {
     const colors = item.shows();
     if (!colors.length) return;
@@ -140,6 +145,7 @@ function card(item, act, small) {
 /** A lamp or fan that is only on or off: one button of glass with a small lamp set in it. */
 function button(item, act, small) {
   const el = document.createElement("section");
+  el.dataset.lamp = item.id;
   el.className = `row switch${small ? " small" : ""}`;
   el.innerHTML = `<button class="power"><i></i><b aria-hidden="true"></b><span>${item.name}</span></button>`;
   const power = el.firstChild, word = el.querySelector("b");

@@ -29,7 +29,7 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
   trigger.id = "house-tools";
   trigger.setAttribute("aria-label", "House controls and room list");
   trigger.setAttribute("aria-haspopup", "dialog");
-  trigger.innerHTML = `<svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10M9 14h6M9 17h6"/></svg><span hidden>Auto-lock paused</span>`;
+  trigger.innerHTML = `<svg viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg><span hidden>Auto-lock paused</span>`;
   document.querySelector("#tools").prepend(trigger);
   desk.id = "house-desk";
   desk.setAttribute("aria-label", "House controls and room list");

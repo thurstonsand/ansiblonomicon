@@ -23,14 +23,20 @@ Keep rain, snow and reflections consistent with shelter. Compare a covered surfa
 
 ## Give every action a predictable home
 
-The floor is for quick actions and exceptions. The rail or bottom bar is for finding everything by topic. The room is for fine control. Keep the Lights overview in a stable order as states change. A room tap turns it off or applies its usual scene for the current context. Respect an explicit scene choice until the user changes it or turns the room off. A room without scenes gets a switch. Keep schedules, membership and capabilities with the [dashboard configuration](../dashboard.json).
+The floor is for quick actions and exceptions. Choose a floor directly or tap the current floor for its rooms. Rooms searches across floors. Entering from a directory raises the controls. Tapping the model leaves the room in view until you tap its name or right-click in the room. Controls expand from the bottom beside the model on desktop and below it on phones. Back goes up one level: fixture to the room’s lights, lights to room, room to its floor, either garden to Yard. Skip the list for a single light. Home returns to Main.
+
+Matic and HomePod replace the current controls until you go back, leaving the map usable. Play or pause directly from the row. Tap the HomePod name for track controls and volume.
+
+Group Lights and Devices by floor. Read across the plan from the back of the house toward the street, keeping rooms in place as states change. A name reveals scenes, the count reveals all the room’s lights together, and the power ring turns the room off or applies its usual scene for the current context. Respect an explicit scene choice until the user changes it or turns the room off. Show one fixture directly. Keep schedules, membership and capabilities with the [dashboard configuration](../dashboard.json).
 
 | Gesture                                        | Result                                                                                                                                                  |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Touch a marker                                 | Show its name and useful context such as the active scene clear of the finger. A quick release acts once.                                               |
+| Tap a physical light in a room                 | Toggle room power. In individual mode only, show fixture rings and toggle just the tapped light. Hold in either mode to inspect without switching.      |
 | Hold a room’s light control                    | Open scenes and individual lamps without toggling. Offer the same detail by mouse and keyboard.                                                         |
 | Slide off a marker or hold to inspect          | Follow the finger with names. Release without acting.                                                                                                   |
-| Tap or drag a dimmer                           | Follow the finger immediately. Send the lamp intermediate levels during a horizontal drag and settle at release. Leave vertical scrolling to the sheet. |
+| Tap or drag a compact light row                | Tap to toggle. Drag horizontally to dim. Hold or right-click for full controls, including color where supported. Leave vertical scrolling to the sheet. |
+| Tap or drag a full-size dimmer                 | Set the level at the finger, send intermediate levels during a drag and settle at release.                                                              |
 | Cancel, lose the gesture or add another finger | Never transfer a press to another target. Clear feedback and discard uncommitted changes, including any linked values.                                  |
 
 Use one large button for simple power. On adjustable controls distinguish power from level, including a remembered level while off. Keep thermostat targets within the device limits and the required separation (3 °F on the Nests). Show both values when one pushes the other. Coalesce steps, respect write order and reconcile with the latest HA report on cancellation, rejection or mode change.
