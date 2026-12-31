@@ -776,54 +776,9 @@
       }
     }
     body {
-      --sky: #443789;
-      --haze: #ff8677;
-      --sun: #ffe789;
-      --ridge: #ab5287;
-      --rock: #452d63;
-      --ink: #191631;
       --flare: #ffab88;
       background:
         radial-gradient(ellipse at 25% 0, #30273d, transparent 550px), #131412;
-    }
-    body.eclipse {
-      --sky: #08184c;
-      --haze: #28cbb9;
-      --sun: #bcfbe0;
-      --ridge: #24769c;
-      --rock: #234377;
-      --ink: #101831;
-      --flare: #84f2ef;
-    }
-    #cosmos {
-      display: block;
-      position: relative;
-      width: calc(100% + 36px);
-      margin: -18px -18px 14px;
-      padding: 0;
-      border: 0;
-      border-radius: 0;
-      background: var(--sky);
-      overflow: hidden;
-    }
-    #cosmos:focus-visible {
-      outline-offset: -4px;
-    }
-    #cosmos svg {
-      display: block;
-      width: 100%;
-    }
-    #planet {
-      transform-box: fill-box;
-      transform-origin: center;
-      transform: rotate(-23deg);
-      translate: var(--drift, 0px) 0;
-    }
-    #moon {
-      transform: translate(-94px, -52px);
-    }
-    .eclipse #moon {
-      transform: translate(-7px, -4px);
     }
     #queue {
       background: linear-gradient(
@@ -976,35 +931,7 @@
       transform-origin: left;
       background: linear-gradient(90deg, transparent, currentColor);
     }
-    #cosmos.paused * {
-      animation-play-state: paused;
-    }
-    @media (max-width: 480px) {
-      #cosmos {
-        width: calc(100% + 24px);
-        margin: -12px -12px 12px;
-      }
-    }
     @media (prefers-reduced-motion: no-preference) {
-      #cosmos stop,
-      #cosmos path,
-      #cosmos circle {
-        transition:
-          fill 700ms,
-          stop-color 700ms;
-      }
-      #moon {
-        transition: transform 900ms cubic-bezier(0.55, 0, 0.22, 1);
-      }
-      #planet {
-        transition: translate 240ms ease-out;
-      }
-      #glints {
-        animation: twinkle 2.4s ease-in-out infinite alternate;
-      }
-      #comet {
-        animation: comet 6s infinite;
-      }
       #queue {
         transition:
           background-position 450ms,
@@ -1047,29 +974,6 @@
     @keyframes sweep {
       to {
         transform: translateX(110%);
-      }
-    }
-    @keyframes twinkle {
-      from {
-        opacity: 0.35;
-      }
-      to {
-        opacity: 1;
-      }
-    }
-    @keyframes comet {
-      0%,
-      70% {
-        transform: translate(-80px, -30px);
-        opacity: 0;
-      }
-      74% {
-        opacity: 1;
-      }
-      89%,
-      100% {
-        transform: translate(240px, 70px);
-        opacity: 0;
       }
     }
     @keyframes beat {
@@ -1152,90 +1056,6 @@
     </header>
     <aside id="compose">
       <form autocomplete="off" inert>
-        <button
-          id="cosmos"
-          type="button"
-          aria-label="Eclipse the sun"
-          aria-pressed="false"
-          title="Eclipse the sun"
-        >
-          <svg viewBox="0 0 360 118" aria-hidden="true">
-            <defs>
-              <linearGradient id="sky" x2="0" y2="1">
-                <stop stop-color="var(--sky)" />
-                <stop offset=".85" stop-color="var(--haze)" />
-              </linearGradient>
-              <pattern
-                id="dust"
-                width="5"
-                height="5"
-                patternUnits="userSpaceOnUse"
-              >
-                <circle r=".8" cx="2" cy="2" fill="#17152b" />
-              </pattern>
-              <path
-                id="star"
-                d="M0 -6Q0 0 5 0Q0 0 0 6Q0 0 -5 0Q0 0 0 -6"
-                fill="#fffbdc"
-              />
-              <clipPath id="disk"><circle cx="277" cy="67" r="47" /></clipPath>
-            </defs>
-            <path fill="url(#sky)" d="M0 0h360v118H0z" />
-            <path fill="url(#dust)" opacity=".3" d="M0 0h360v118H0z" />
-            <circle
-              cx="277"
-              cy="67"
-              r="55"
-              fill="none"
-              stroke="#fff6"
-              stroke-dasharray="1 3"
-            />
-            <circle cx="277" cy="67" r="47" fill="var(--sun)" />
-            <g clip-path="url(#disk)">
-              <circle id="moon" cx="277" cy="67" r="46" fill="var(--sky)" />
-            </g>
-            <path
-              stroke="var(--haze)"
-              stroke-width="2"
-              d="M230 60h94m-94 6h94m-94 7h94m-94 8h94"
-            />
-            <g id="glints">
-              <use href="#star" x="26" y="19" />
-              <use href="#star" x="95" y="56" />
-              <use href="#star" x="202" y="19" />
-              <use href="#star" x="342" y="34" />
-              <use href="#star" x="115" y="11" />
-              <use href="#star" x="220" y="48" />
-            </g>
-            <path id="comet" d="M0 0L64 22L63 25z" fill="#fff8c9" />
-            <g id="planet">
-              <circle cx="60" cy="38" r="15" fill="#ffbe9d" />
-              <path d="M45 37q17 6 30-1a15 15 0 0 1-30 1" fill="#e76984" />
-              <path
-                d="M46 34c-26 0-20 9 14 9s40-9 14-9"
-                fill="none"
-                stroke="#fff3ba"
-                stroke-width="3"
-              />
-            </g>
-            <path
-              fill="var(--ridge)"
-              d="M0 84L40 70 64 79 110 55 156 80 197 74 210 59 215 59 222 73 272 91 340 60 360 66V118H0Z"
-            />
-            <path
-              fill="var(--rock)"
-              d="M0 49l22 9 4 21 12 4 4-16 5 1 5 19 39 8 28-9 43 17 43-17 29 4 16-7 33 4 11-15 21-3 6-16 11-1 3 13 25-15v68H0Z"
-            />
-            <path
-              fill="var(--ink)"
-              d="M0 81l26 6 15 10 39 4 33 11 64-3 58-12 59-2 30-13 36-8v44H0Z"
-            />
-            <path
-              fill="var(--flare)"
-              d="M181 118q110-20 63-23l-43-3 64 2q43 3-34 24Z"
-            />
-          </svg>
-        </button>
         <div class="source">
           <div id="reference" hidden>
             <img alt="Selected reference" />
@@ -1379,17 +1199,6 @@
     const sections = [...document.querySelectorAll("#sections a")];
     const stacked = matchMedia("(max-width: 850px)");
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
-    const cosmos = $("#cosmos");
-    new IntersectionObserver(([entry]) => {
-      cosmos.classList.toggle("paused", !entry.isIntersecting);
-    }).observe(cosmos);
-    cosmos.onpointermove = (event) => {
-      if (!motion.matches) return;
-      const box = cosmos.getBoundingClientRect();
-      const x = (2 * (event.clientX - box.left)) / box.width - 1;
-      cosmos.style.setProperty("--drift", `${x * -17.2}px`);
-    };
-    cosmos.onpointerleave = () => cosmos.removeAttribute("style");
     function burst(target, count, radius) {
       if (!motion.matches) return;
       const box = target.getBoundingClientRect();
@@ -1422,11 +1231,6 @@
         ).onfinish = () => star.remove();
       }
     }
-    cosmos.onclick = (event) => {
-      cosmos.ariaPressed = String(document.body.classList.toggle("eclipse"));
-      saveForm(event);
-      burst(cosmos, 18, 105);
-    };
     function fly(element, from, to) {
       if (!motion.matches) return;
       const end = to.getBoundingClientRect();
@@ -1776,7 +1580,6 @@
         sessionStorage.setItem(
           "omni.form",
           JSON.stringify({
-            eclipse: cosmos.ariaPressed === "true",
             prompt: input.value,
             source,
             createSet,
@@ -1801,10 +1604,6 @@
         $("#storage-warning").hidden = false;
       }
       if (!saved) return showModels(["omni"]);
-      if (saved.eclipse) {
-        document.body.classList.add("eclipse");
-        cosmos.ariaPressed = "true";
-      }
       input.value = saved.prompt;
       seed.value = saved.seed;
       enhance.checked = saved.enhance;
