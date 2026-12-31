@@ -96,8 +96,14 @@
       min-width: 0;
       width: 0;
     }
-    #model {
-      width: 100%;
+    #count {
+      text-align: right;
+      margin-top: 4px;
+      white-space: pre-line;
+      font-variant-numeric: tabular-nums;
+    }
+    textarea:invalid:not(:placeholder-shown) + #count {
+      color: #ffb599;
     }
     #queue {
       min-height: 48px;
@@ -206,7 +212,6 @@
       border-color: #dcf99c;
       scroll-margin-top: 16px;
     }
-    #model,
     #steps,
     #queue {
       flex: 1 1 auto;
@@ -215,29 +220,12 @@
     [hidden] {
       display: none;
     }
-    #cloud {
-      margin-top: 14px;
-      color: #ffe1aa;
-    }
-    #local-guide,
-    #guide {
-      border-block: 1px solid #393b34;
-      margin-bottom: 14px;
-      padding-bottom: 12px;
-      color: #f6f3e9;
-      font-size: 15px;
-    }
-    #guide button {
-      font-size: 14px;
-      padding: 6px 10px;
-      margin-top: 14px;
-    }
     #choices {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
       margin: 10px 0;
     }
-    #choices small {
+    #choices > small {
       grid-column: 1 / -1;
       border-top: 1px solid #41443a;
       padding-top: 9px;
@@ -247,6 +235,24 @@
       min-height: 44px;
       cursor: pointer;
       font-size: 14px;
+      flex: 1;
+    }
+    #choices section {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #choices section button {
+      background: none;
+      border: 0;
+      color: #b2b4a9;
+      padding: 9px;
+      font-size: 14px;
+    }
+    #choices section small {
+      width: 100%;
+      margin: 0 0 10px;
+      font-family: system-ui;
     }
     #choices label:has(:checked) {
       color: #dcf99c;
@@ -269,8 +275,7 @@
     #cost {
       color: #ffe1aa;
     }
-    #ratio:disabled,
-    #steps:disabled {
+    #ratio:disabled {
       opacity: 1;
       color: #b2b4a9;
     }
@@ -593,10 +598,11 @@
         </div>
         <textarea
           aria-label="Image prompt"
+          aria-describedby="count"
           required
-          maxlength="8000"
           placeholder="Describe a scene, its light and any words you want in the image…"
         ></textarea>
+        <small id="count"></small>
         <footer>
           <label
             ><input type="checkbox" id="enhance" checked />Enhance prompt</label
@@ -620,63 +626,23 @@
             placeholder="Random seed"
           />
         </footer>
-        <footer>
-          <select aria-label="Model" id="model">
-            <optgroup label="Local · generation and edits">
-              <option value="omni">Omni</option>
-              <option value="noct">Noct Q V4</option>
-              <option value="anime">Noct Q Anime V1</option>
-            </optgroup>
-            <optgroup id="text-only" label="Local · text only">
-              <option value="klein">FLUX.2 Klein 9B</option>
-              <option value="krea">Krea 2 Turbo</option>
-            </optgroup>
-          </select>
-          <select aria-label="Sampling steps" id="steps">
-            <option value="8">Turbo · 8 steps</option>
-            <option value="35">Original · 35 steps</option>
-            <option value="4">Draft · 4 steps</option>
+        <footer id="sampling">
+          <select aria-label="Omni sampling steps" id="steps">
+            <option value="8">Omni Turbo · 8 steps</option>
+            <option value="35">Omni Original · 35 steps</option>
+            <option value="4">Omni Draft · 4 steps</option>
           </select>
         </footer>
-        <details id="model-guide">
-          <summary>About this model</summary>
-          <div id="local-guide" aria-live="polite">
-            <small
-              >On pod153 &nbsp;
-              <a target="_blank" rel="noreferrer">Model card ↗</a></small
-            >
-            <p></p>
-          </div>
-          <div id="cloud" hidden>
-            <div id="guide">
-              <small
-                ><a
-                  href="https://api.venice.ai/api/v1/models?type=image"
-                  target="_blank"
-                  rel="noreferrer"
-                  >Venice model catalog</a
-                >
-                · official descriptions</small
-              >
-              <p id="description" aria-live="polite"></p>
-              <details id="alternatives">
-                <summary>Compare the other Venice models</summary>
-                <div></div>
-              </details>
-            </div>
-            <small id="disclosure"></small>
-          </div>
-        </details>
-        <details id="comparison">
-          <summary>Compare with other models</summary>
-          <div id="choices"></div>
-          <button type="button" id="all-local">Add all local</button>
-          <button type="button" id="reset">Clear extras</button>
-          <small id="set-note"></small>
-        </details>
         <small id="cost" aria-live="polite"></small>
         <small id="ratio-warning" role="alert" hidden></small>
         <button id="queue">Queue image ↗</button>
+        <details id="comparison" open>
+          <summary>Models</summary>
+          <div id="choices"></div>
+          <button type="button" id="all-local">Add all local</button>
+          <button type="button" id="reset">Clear all</button>
+          <small id="set-note"></small>
+        </details>
         <small id="storage-warning" hidden
           >Browser storage unavailable. Refreshing may lose your
           settings.</small
@@ -740,9 +706,7 @@
     const $ = (s) => document.querySelector(s),
       form = $("form"),
       input = $("textarea"),
-      model = $("#model"),
       mode = $("#steps"),
-      omniSteps = [...mode.options],
       upload = $("#upload"),
       file = $("#file"),
       queue = $("#queue"),
@@ -757,38 +721,57 @@
       createSet = ["omni"],
       createSeed = "",
       parents = new Map(),
-      lastSteps = mode.value,
       lastRatio = ratio.value;
     let venice = {};
     const local = {
       omni: [
+        "Omni",
         "chatrlabs/Qwen-Image-2.1-Uncensored-Omni-Quantized",
         "Omni v0.2 is the generalist for new images and edits. ChatR Labs tuned it for natural anatomy and closer attention to prompt keywords. Try 8 steps first, 4 for drafts or 35 without Turbo.",
       ],
       noct: [
+        "Noct Q V4",
         "Noctaluna/Noct-Q-Uncensored-Qwen-Image-2.1",
         "Noct Q V4 focuses on adult photorealism, including daylight, flash and night scenes. Noctaluna recommends plain captions: describe the subject, action, setting and light.",
       ],
       anime: [
+        "Noct Q Anime V1",
         "Noctaluna/Noct-Q-Anime-Uncensored-Qwen-Image-2.1",
         "Noct Q Anime V1 favors soft light and clean color, from close portraits to wide background paintings. Start with “an anime illustration” to make the style explicit.",
       ],
       klein: [
+        "FLUX.2 Klein 9B",
         "black-forest-labs/FLUX.2-klein-9B",
         "FLUX.2 Klein 9B uses four steps. Try it for quick composition studies and variations. Studio runs it with SNOFS v1.4. Switching from another model loads 33.5 GiB from pod042.",
       ],
       krea: [
+        "Krea 2 Turbo",
         "krea/Krea-2-Turbo",
         "Krea 2 Turbo is tuned for visual style. Try specifying the lighting, film stock or print process. Studio runs it with SNOFS v1.6. Switching from another model loads 34.4 GiB from pod042.",
       ],
     };
     const choices = $("#choices");
     function selected() {
-      return [
-        model.value,
-        ...[...choices.querySelectorAll(":checked")].map((box) => box.value),
-      ];
+      return [...choices.querySelectorAll(":checked")].map((box) => box.value);
     }
+    function promptLimit(ids) {
+      return Math.min(8000, ...ids.map((id) => venice[id]?.[2] ?? 8000));
+    }
+    function updateCount() {
+      const ids = selected();
+      const limit = promptLimit(ids);
+      const text = input.value.trim();
+      const words = text.match(/\S+/gu)?.length ?? 0;
+      const chars = [...text].length;
+      const over = chars - limit;
+      $("#count").textContent =
+        `${words} ${words === 1 ? "word" : "words"} · ${chars.toLocaleString("en-US")} / ${limit.toLocaleString("en-US")} characters${over > 0 ? `\n${over} over the limit` : ""}`;
+      input.setCustomValidity(
+        over > 0 ? `Remove ${over} characters or change models.` : "",
+      );
+      queue.disabled = upload.disabled || !ids.length || over > 0;
+    }
+    input.oninput = updateCount;
     function updateSet() {
       const ids = selected();
       const paid = ids.map((id) => venice[id]).filter(Boolean);
@@ -806,17 +789,21 @@
       $("#set-note").textContent = source
         ? "Same reference and optional local rewrite for every editor. Venice edits do not use a seed."
         : "One seed and one optional rewrite for the whole set.";
+      $("#sampling").hidden = !ids.includes("omni");
       $("#comparison summary").textContent =
-        ids.length === 1
-          ? "Compare with other models"
-          : `Comparing ${ids.length} · ${ids.map((id) => venice[id]?.[0] ?? model.querySelector(`[value="${id}"]`).textContent).join(" + ")}`;
-      const disclosure = source
-        ? `Venice receives image #${source} and the edit prompt.${paid.some((item) => item[3] === "anonymized") ? " Anonymized editors forward both to their providers." : ""}`
+        `Models · ${ids.map((id) => (venice[id] ?? local[id])[0]).join(" + ") || "None selected"}`;
+      updateCount();
+      let disclosure = source
+        ? `Venice receives image #${source} and the edit prompt.`
         : "Only the final prompt and settings leave pod153.";
+      if (paid.some((item) => item[3] === "anonymized"))
+        disclosure += ` Venice forwards ${source ? "the image and prompt" : "the prompt"} to the providers of anonymized models.`;
       $("#cost").textContent = paid.length
         ? `Venice · ~${cents}¢ total · ${paid.map((item) => `${item[0]} (${item[3]})`).join(", ")}. ${disclosure}`
         : "";
-      queue.textContent = `Queue ${ids.length > 1 ? ids.length + " jobs" : source ? "edit" : "image"}${cents ? ` · ~${cents}¢` : ""} ↗`;
+      queue.textContent = ids.length
+        ? `Queue ${ids.length > 1 ? ids.length + " jobs" : source ? "edit" : "image"}${cents ? ` · ~${cents}¢` : ""} ↗`
+        : "Select a model";
     }
     choices.onchange = updateSet;
     ratio.onchange = updateSet;
@@ -829,78 +816,67 @@
       for (const box of choices.querySelectorAll("input")) box.checked = false;
       updateSet();
     };
-    function updateSteps(extras = selected().slice(1)) {
-      const cloud = venice[model.value];
-      $("#local-guide").hidden = !!cloud;
-      if (!cloud) {
-        const [repo, description] = local[model.value];
-        const link = $("#local-guide a");
-        link.hidden = !repo;
-        if (repo) link.href = `https://huggingface.co/${repo}`;
-        $("#local-guide p").textContent = description;
-      }
-      $("#cloud").hidden = !cloud;
-      if (cloud) {
-        $("#guide a").href =
-          `https://api.venice.ai/api/v1/models?type=${source ? "inpaint" : "image"}`;
-        $("#description").textContent = cloud[5];
-        $("#alternatives").open = false;
-        for (const entry of $("#alternatives div").children)
-          entry.hidden =
-            entry.dataset.model === model.value ||
-            (venice[entry.dataset.model][4] === "edit") !== Boolean(source);
-        const spec = source
-          ? "single image · no seed"
-          : `${cloud[4] === "pixels" ? "up to 1,280 px per side before upscaling" : cloud[4] === "ratio" ? "provider resolution" : cloud[4]} · text only`;
-        $("#disclosure").textContent =
-          `${cloud[6]} · ${spec} · ${Math.min(input.maxLength, cloud[2]).toLocaleString("en-US")} characters max. ${cloud[3] === "anonymized" ? `Venice forwards the ${source ? "image and prompt" : "prompt"} to another provider.` : "Venice labels this model private."}`;
-      }
+    function showModels(ids) {
       choices.replaceChildren();
       let group;
-      for (const option of model.options) {
+      for (const [id, [name]] of Object.entries({ ...local, ...venice })) {
+        const cloud = venice[id];
         if (
-          option.selected ||
-          option.matches(":disabled") ||
-          option.parentElement.disabled
+          cloud
+            ? (cloud[4] === "edit") !== Boolean(source)
+            : source && ["klein", "krea"].includes(id)
         )
           continue;
-        const title = venice[option.value]
-          ? option.parentElement.label
-          : "Local · pod153";
+        const title = cloud ? `Venice · ${cloud[6]}` : "Local · pod153";
         if (group !== title) {
           group = title;
           const heading = document.createElement("small");
           heading.textContent = title;
           choices.append(heading);
         }
-        const box = document.createElement("input"),
-          label = document.createElement("label");
+        const row = document.createElement("section"),
+          box = document.createElement("input"),
+          label = document.createElement("label"),
+          info = document.createElement("button"),
+          description = document.createElement("small"),
+          link = document.createElement("a");
         box.type = "checkbox";
-        box.value = option.value;
-        box.checked = extras.includes(option.value);
-        label.append(
-          box,
-          option.textContent.replace(/^Venice · /, "") +
-            (box.value === "omni" ? " · 8 steps" : ""),
-        );
-        choices.append(label);
+        box.value = id;
+        box.checked = ids.includes(id);
+        label.append(box, cloud ? `${name} · ${cloud[1]}¢` : name);
+        info.type = "button";
+        info.textContent = "Info";
+        info.setAttribute("aria-label", `About ${name}`);
+        info.setAttribute("aria-expanded", "false");
+        description.hidden = true;
+        info.onclick = () => {
+          description.hidden = !description.hidden;
+          info.setAttribute("aria-expanded", String(!description.hidden));
+        };
+        if (cloud) {
+          const spec = source
+            ? "single image · no seed"
+            : cloud[4] === "pixels"
+              ? "up to 1,280 px per side before upscaling"
+              : cloud[4] === "ratio"
+                ? "provider resolution"
+                : cloud[4];
+          description.textContent = `${cloud[5]} ${cloud[3]} · ${spec} · ${promptLimit([id]).toLocaleString("en-US")} characters max in Studio. `;
+          link.href = `https://api.venice.ai/api/v1/models?type=${source ? "inpaint" : "image"}`;
+          link.textContent = "Venice catalog ↗";
+        } else {
+          description.textContent = local[id][2] + " ";
+          link.href = `https://huggingface.co/${local[id][1]}`;
+          link.textContent = "Model card ↗";
+        }
+        link.target = "_blank";
+        link.rel = "noreferrer";
+        description.append(link);
+        row.append(label, info, description);
+        choices.append(row);
       }
       updateSet();
-      if (!mode.disabled) lastSteps = mode.value;
-      mode.disabled = model.value !== "omni";
-      mode.hidden = !!cloud;
-      if (mode.disabled) {
-        const steps = { klein: 4, krea: 8, noct: 25, anime: 25 }[model.value];
-        mode.replaceChildren(
-          ...(steps ? [new Option(`${steps} steps`, String(steps))] : []),
-        );
-      } else {
-        mode.replaceChildren(...omniSteps);
-        mode.value = lastSteps;
-      }
     }
-    model.onchange = () => updateSteps();
-    updateSteps();
 
     function lineage(container, id) {
       container.replaceChildren();
@@ -932,27 +908,20 @@
         lineage($("#reference .lineage"), id);
       }
       upload.textContent = editing ? "Replace image" : "Upload image";
-      for (const group of model.querySelectorAll("optgroup[data-venice]"))
-        group.hidden = group.disabled =
-          (group.dataset.venice === "edit") !== editing;
-      $("#text-only").hidden = $("#text-only").disabled = editing;
       if (editing && wasEditing && !origin) {
         updateSet();
       } else if (editing) {
         const paired = venice[`${origin}-edit`] ? `${origin}-edit` : origin;
-        model.value =
+        showModels([
           ["omni", "noct", "anime"].includes(paired) ||
           venice[paired]?.[4] === "edit"
             ? paired
-            : "omni";
-        updateSteps([]);
+            : "omni",
+        ]);
       } else if (wasEditing) {
         seed.value = createSeed;
-        model.value = model.querySelector(`[value="${createSet[0]}"]`)
-          ? createSet[0]
-          : "omni";
-        updateSteps(createSet.slice(1));
-      } else updateSteps();
+        showModels(createSet);
+      }
       input.placeholder = editing
         ? "What should change? Describe what to keep, too…"
         : sceneHint;
@@ -968,10 +937,7 @@
 
     let unavailableSet;
     function saveForm(event) {
-      if (
-        !event ||
-        event.target.closest("#model, #choices, #all-local, #reset")
-      )
+      if (!event || event.target.closest("#choices, #all-local, #reset"))
         unavailableSet = undefined;
       try {
         sessionStorage.setItem(
@@ -981,15 +947,12 @@
             source,
             createSet,
             createSeed,
-            model: unavailableSet?.model ?? model.value,
-            extras: unavailableSet?.extras ?? selected().slice(1),
-            steps: mode.disabled ? lastSteps : mode.value,
+            models: unavailableSet ?? selected(),
+            steps: mode.value,
             ratio: ratio.disabled ? lastRatio : ratio.value,
             seed: seed.value,
             enhance: enhance.checked,
             comparison: $("#comparison").open,
-            guide: $("#model-guide").open,
-            alternatives: $("#alternatives").open,
           }),
         );
       } catch {
@@ -1002,27 +965,20 @@
         saved = JSON.parse(sessionStorage.getItem("omni.form"));
       } catch {
         $("#storage-warning").hidden = false;
-        return;
       }
-      if (!saved) return;
+      if (!saved) return showModels(["omni"]);
       input.value = saved.prompt;
       seed.value = saved.seed;
       enhance.checked = saved.enhance;
       ratio.value = saved.ratio;
       mode.value = saved.steps;
-      const available = [...model.options].map((option) => option.value);
-      if (available.includes(saved.model)) model.value = saved.model;
-      if ([saved.model, ...saved.extras].some((id) => !available.includes(id)))
-        unavailableSet = saved;
+      const ids = saved.models ?? [saved.model, ...saved.extras];
+      if (ids.some((id) => !local[id] && !venice[id])) unavailableSet = ids;
       if (saved.createSet) createSet = saved.createSet;
       createSeed = saved.createSeed ?? "";
-      selectSource(saved.source, true, saved.model);
-      for (const box of choices.querySelectorAll("input"))
-        box.checked = saved.extras.includes(box.value);
-      updateSet();
-      $("#comparison").open = saved.comparison;
-      $("#model-guide").open = saved.guide;
-      $("#alternatives").open = saved.alternatives;
+      selectSource(saved.source, true);
+      showModels(ids);
+      $("#comparison").open = saved.models ? saved.comparison : true;
     }
 
     async function pngFromFile(image) {
@@ -1079,11 +1035,8 @@
             ? "Choose an image no wider or taller than 4:1."
             : "Could not upload this image. Try a JPEG or PNG.";
       } finally {
-        upload.disabled =
-          queue.disabled =
-          $("#clear").disabled =
-          gallery.inert =
-            false;
+        upload.disabled = $("#clear").disabled = gallery.inert = false;
+        updateCount();
       }
     };
 
@@ -1247,9 +1200,8 @@
       function reuse(text, expand) {
         input.value = text;
         selectSource(job.parent, false, job.model);
-        model.value = job.model;
-        updateSteps();
-        mode.value = job.steps;
+        showModels([job.model]);
+        if (job.model === "omni") mode.value = job.steps;
         seed.value = job.seed;
         enhance.checked = expand;
         if (job.parent == null) ratio.value = job.ratio;
@@ -1267,9 +1219,7 @@
       );
       card.querySelector("strong").textContent = uploaded
         ? "Upload"
-        : (cloud?.[0] ??
-          model.querySelector(`[value="${job.model}"]`)?.textContent ??
-          job.model);
+        : (cloud?.[0] ?? local[job.model]?.[0] ?? job.model);
       card.querySelector("span").textContent = uploaded
         ? "reference"
         : cloud
@@ -1281,7 +1231,7 @@
         panel.innerHTML =
           "<summary></summary><p></p><button>Edit rewrite</button>";
         panel.querySelector("summary").textContent =
-          `Qwen rewrite · ${job.enhance_seconds}s`;
+          `${job.rewritten === job.prompt ? "Original prompt used" : "Qwen rewrite"} · ${[...job.rewritten].length} characters · ${job.enhance_seconds}s`;
         panel.querySelector("p").textContent = job.rewritten;
         panel.querySelector("button").onclick = () =>
           reuse(job.rewritten, false);
@@ -1375,16 +1325,10 @@
       }
       const ids = selected();
       const paid = ids.map((id) => venice[id]).filter(Boolean);
-      const cloud = paid.find((item) => [...prompt].length > item[2]);
-      if (cloud) {
-        $("#error").textContent =
-          `${cloud[0]} accepts up to ${cloud[2]} characters.`;
-        return;
-      }
       if (
         paid.length &&
         !confirm(
-          `${source ? `Upload reference #${source} and send` : "Send"} the ${enhance.checked ? "locally enhanced" : "exact"} prompt to ${$("#cost").textContent}\nQueue ${ids.length} job(s)?`,
+          `${source ? `Upload reference #${source} and send` : "Send"} the ${enhance.checked ? "local rewrite (includes your original prompt if shortened)" : "exact prompt"} to ${$("#cost").textContent}\nQueue ${ids.length} job(s)?`,
         )
       )
         return;
@@ -1397,9 +1341,9 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             prompt,
-            model: model.value,
+            model: ids[0],
             parent: source,
-            steps: mode.hidden ? undefined : Number(mode.value),
+            steps: ids[0] === "omni" ? Number(mode.value) : undefined,
             compare: ids.slice(1),
             enhance: enhance.checked,
             ratio: ratio.value,
@@ -1422,7 +1366,8 @@
         $("#error").textContent =
           "Could not confirm submission. Check the queue before retrying.";
       } finally {
-        queue.disabled = upload.disabled = false;
+        upload.disabled = false;
+        updateCount();
       }
     };
     async function poll() {
@@ -1433,38 +1378,6 @@
       .then((r) => r.json())
       .then((models) => {
         venice = models;
-        for (const [
-          id,
-          [name, cents, , privacy, kind, text, category],
-        ] of Object.entries(models)) {
-          const operation = kind === "edit" ? "edit" : "generate";
-          let group = model.querySelector(
-            `optgroup[data-venice="${operation}"][label="Venice · ${category}"]`,
-          );
-          if (!group) {
-            group = document.createElement("optgroup");
-            group.dataset.venice = operation;
-            group.hidden = group.disabled = operation === "edit";
-            group.label = `Venice · ${category}`;
-            model.append(group);
-          }
-          group.append(new Option(`Venice · ${name} · ${cents}¢`, id));
-          const entry = document.createElement("section"),
-            choice = document.createElement("button"),
-            description = document.createElement("p");
-          entry.dataset.model = id;
-          choice.type = "button";
-          choice.textContent = `Use ${name} · ${cents}¢ · ${privacy}`;
-          choice.onclick = () => {
-            model.value = id;
-            updateSteps();
-            model.focus();
-          };
-          description.textContent = text;
-          entry.append(choice, description);
-          $("#alternatives div").append(entry);
-        }
-        updateSteps();
       })
       .catch(() => {
         $("#error").textContent = "Venice unavailable. Reload to retry.";
@@ -1477,7 +1390,6 @@
         form.addEventListener("toggle", saveForm, true);
         $("#all-local").addEventListener("click", saveForm);
         $("#reset").addEventListener("click", saveForm);
-        $("#alternatives").addEventListener("click", saveForm);
       });
   </script>
 </html>

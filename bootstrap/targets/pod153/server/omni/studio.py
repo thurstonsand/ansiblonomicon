@@ -163,6 +163,10 @@ EDITORS = {
 VENICE = GENERATORS | EDITORS
 
 
+def prompt_limit(models: list[str]) -> int:
+    return min([8000, *(VENICE[name][2] for name in models if name in VENICE)])
+
+
 def record(job_id: int, event: str, **metrics: object) -> None:
     with sqlite3.connect(DATABASE, autocommit=True) as db:
         db.execute(
@@ -452,7 +456,7 @@ class Studio(BaseHTTPRequestHandler):
             ratio = fields.get("ratio", "auto")
             if (
                 not isinstance(prompt, str)
-                or not 0 < len(prompt.strip()) <= 8000
+                or not 0 < len(prompt.strip()) <= prompt_limit(models)
                 or not isinstance(enhance, bool)
                 or not isinstance(ratio, str)
                 or (ratio != "auto" and ratio not in SIZES)
@@ -465,7 +469,6 @@ class Studio(BaseHTTPRequestHandler):
                         or ratio != "auto"
                     )
                 )
-                or any(len(prompt.strip()) > VENICE[name][2] for name in hosted)
                 or type(seed) is not int
                 or not 0 <= seed < limit
                 or type(steps) is not int
@@ -651,16 +654,35 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
 
         try:
             if rewriting:
+                models = [
+                    row[0]
+                    for row in db.execute(
+                        "SELECT model FROM jobs WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
+                        (job["id"], job["comparison"]),
+                    )
+                ]
+                limit = prompt_limit(models)
                 rewrite = json.loads(run("enhance.py", data=json.dumps(dict(job))))
                 prompt = rewrite["prompt"]
+                if len(prompt) > limit:
+                    original = job["prompt"]
+                    room = limit - len(original) - 1
+                    endings = re.finditer(
+                        r'[.!?][”"]?(?=\s|$)|[。\uff01\uff1f]', prompt
+                    )
+                    end = max((m.end() for m in endings if m.end() <= room), default=0)
+                    prompt = original + "\n" + prompt[:end] if end else original
+                    record(
+                        job["id"],
+                        "Fitted rewrite to prompt limit",
+                        generated_chars=len(rewrite["prompt"]),
+                        used_chars=len(prompt),
+                        limit=limit,
+                    )
                 if ratio == "auto" and job["parent"] is None:
                     ratio = rewrite["ratio"] if rewrite["ratio"] in SIZES else "1:1"
                     if ratio == "4:3" and any(
-                        row[0] in NO_FOUR_THIRDS
-                        for row in db.execute(
-                            "SELECT model FROM jobs WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
-                            (job["id"], job["comparison"]),
-                        )
+                        name in NO_FOUR_THIRDS for name in models
                     ):
                         ratio = "3:2"
                 db.execute(
