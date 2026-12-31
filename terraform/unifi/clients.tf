@@ -53,6 +53,12 @@ resource "unifi_client" "google_nest_hub" {
   allow_existing = true
 }
 
+resource "unifi_client" "thurston_office_satellite1" {
+  mac            = "7c:0c:5f:52:e7:60"
+  name           = "Satellite1 - Thurston Office"
+  allow_existing = true
+}
+
 resource "unifi_client" "nest_thermostat_main_floor" {
   mac            = "64:9d:38:86:5b:e7"
   name           = "Nest Learning Thermostat 4th Gen - Main Floor"
