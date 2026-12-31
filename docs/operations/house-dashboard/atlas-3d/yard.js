@@ -43,7 +43,7 @@ function noise() {
 }
 /** What the land is covered with at a place, in feet: leaves, bark mulch and grass where the lot is his, each drawn from what lies on it, and the painted picture everywhere else. The front yard's modeled ground uses it too. */
 export const GROUND = `
-uniform sampler2D paint, coverAll, coverNear; uniform vec4 extent, nearBox; uniform vec2 season; // season: how freshly the leaves have fallen, and how green the grass is
+uniform sampler2D paint, coverAll, coverNear; uniform vec4 extent, nearBox; uniform vec2 season; uniform float fineness; // season: how freshly the leaves have fallen, and how green the grass is; fineness: pixels drawn to each on the screen, a side
 ${NOISE}
 /** One layer of fallen oak leaves, at most one to a square of size inches: its color, and how much of it covers what is under. */
 vec4 fallen(vec2 p, float size, float share, float layer) {
@@ -55,7 +55,7 @@ vec4 fallen(vec2 p, float size, float share, float layer) {
   return vec4(c * (0.72 + 0.5 * smoothstep(-wide, wide, o.y) * step(0.3, k) + 0.25 * k), cover);
 }
 vec3 ground(vec2 p) {
-  vec2 q = p * 12.0; float s = fwidth(q.x) + fwidth(q.y), near = clamp(1.4 - 0.45 * s, 0.0, 1.0), wander = drift(p * 0.7) - 0.5;
+  vec2 q = p * 12.0; float s = fwidth(q.x) + fwidth(q.y), near = clamp(1.4 - 0.45 * s * fineness, 0.0, 1.0), wander = drift(p * 0.7) - 0.5;
   vec3 painted = pow(texture(paint, (p - extent.xy) / extent.zw).rgb, vec3(2.2)); vec2 ragged = p + 0.55 * vec2(wander, drift(p * 0.7 + 40.0) - 0.5) + 0.25 * vec2(drift(p * 3.1) - 0.5, drift(p * 3.1 + 9.0) - 0.5), at = (ragged - nearBox.xy) / nearBox.zw;
   bool near_ = all(greaterThan(at, vec2(0.0))) && all(lessThan(at, vec2(1.0))); vec3 share = near_ ? texture(coverNear, at).rgb : texture(coverAll, (ragged - extent.xy) / extent.zw).rgb;
   float all_ = min(1.0, share.r + share.g + share.b), grassy = smoothstep(0.004, 0.02, painted.g - painted.b); painted = mix(painted, vec3(0.178, 0.101, 0.059) * (0.6 + 0.9 * drift(p * 0.35)), 0.55 * season.x * grassy * smoothstep(0.25, 0.75, drift(p * 0.06) * 0.6 + drift(p * 0.21 + 8.0) * 0.4 + 0.12)); // the neighbors' land lies in leaves too, in patches
@@ -172,7 +172,7 @@ export class Yard {
     };
     /** What the front yard's own ground needs to be drawn like the rest. */
     const { near } = data, summer = [0, 0, 0.15, 0.6, 0.9, 1, 1, 1, 0.85, 0.5, 0.15, 0][month], leaves = [0.9, 0.8, 0.6, 0.3, 0.1, 0, 0, 0, 0.1, 0.55, 1, 1][month];
-    this.cover = { noise: { value: noise() }, paint: this.uniforms.paint, extent: this.uniforms.extent, coverAll: { value: null }, coverNear: { value: null }, nearBox: { value: new THREE.Vector4(near.x, near.z, near.w - 1, near.d - 1) }, season: { value: new THREE.Vector2(leaves, summer) } };
+    this.cover = { noise: { value: noise() }, paint: this.uniforms.paint, extent: this.uniforms.extent, coverAll: { value: null }, coverNear: { value: null }, nearBox: { value: new THREE.Vector4(near.x, near.z, near.w - 1, near.d - 1) }, season: { value: new THREE.Vector2(leaves, summer) }, fineness: { value: 1 } };
     Object.assign(this.uniforms, this.cover, { target: { value: new THREE.Vector3() } });
     const surface = (defines = {}) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, defines, transparent: true, premultipliedAlpha: true, side: defines.LEAF || defines.TREE ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true }), material = surface({ LAND: 1 });
     const trees = this.scatter();

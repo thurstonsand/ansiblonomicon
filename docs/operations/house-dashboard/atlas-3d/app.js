@@ -106,7 +106,11 @@ renderer.domElement.addEventListener("webglcontextlost", () => {
   porch.still();
   const again = setInterval(() => { if (document.createElement("canvas").getContext("webgl2")) { clearInterval(again); location.reload(); } }, 2000);
 }, { once: true });
-let SHARP = Math.min(devicePixelRatio, 2);
+// At one pixel to a point, twigs, leaves and rooflines crawl as the camera turns. A desktop draws finer than its screen and lets the browser shrink it, unless its frames prove too slow.
+const desktop = matchMedia("(hover: hover) and (pointer: fine)").matches;
+let strained = false;
+const finest = () => (desktop && !strained ? 2 : Math.min(devicePixelRatio, 2));
+let SHARP = finest();
 renderer.setPixelRatio(SHARP);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(24, 1, 4, 1600);
@@ -1039,7 +1043,7 @@ function soften() {
 
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
 // Budget for floor fades and flights through the front trees before the first slow frame.
-let last = performance.now(), landed = 0, painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
+let last = performance.now(), landed = 0, painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, late = 0, live = false, calm = false, posed = 0, travelling = false;
 const scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -1053,7 +1057,7 @@ function tick(t0) {
   last = t0;
   if (document.hidden) return;
   robots.frame(t0);
-  const density = Math.min(devicePixelRatio, 2);
+  const density = finest(), finer = density > devicePixelRatio;
   if (density !== SHARP) {
     moving = SHARP = density;
     dirty = true;
@@ -1094,12 +1098,16 @@ function tick(t0) {
   if (frontVisible() && reflectedSky !== now && !pointers.size) dirty = true;
   if (!dirty && !(alive && t0 - painted > (calm ? 90 : 40))) {
     if (streak && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
-    streak = 0;
+    streak = late = 0;
     return;
   }
   const mode = orbiting ? "orbit" : travelling ? "camera" : "alive";
-  if (!travelling) { ratio(SHARP); streak = 0; }
-  else if (tween?.heavy) { ratio(Math.min(0.75, SHARP)); streak = 1; }
+  if (!travelling) { ratio(SHARP); streak = late = 0; }
+  else if (finer) {
+    ratio(SHARP);
+    late = gap > 22 ? late + 1 : 0;
+    if (late > (gap > 60 ? 3 : 8)) strained = true;
+  } else if (tween?.heavy) { ratio(Math.min(0.75, SHARP)); streak = 1; }
   else if (++streak > 2) {
     slow = gap > 34 ? slow + 1 : 0;
     quick = gap < 22 ? quick + 1 : 0;
@@ -1123,6 +1131,7 @@ function face() {
 }
 /** Puts everything where and how it is at this moment. */
 function pose(time, dt) {
+  shared.fineness.value = Math.max(1, SHARP / devicePixelRatio);
   live = anim.yard.opacity > 0 && (now.rain > 0 || now.snow > 0 || now.flash > 0);
   const flash = now.flash && !STILL && Math.sin(time * 0.9) + Math.sin(time * 0.37) > 1.8 ? 0.5 * Math.abs(Math.sin(time * 23)) : 0;
   shared.skyColor.value.set(...now.ambient.map((v) => v + flash));
