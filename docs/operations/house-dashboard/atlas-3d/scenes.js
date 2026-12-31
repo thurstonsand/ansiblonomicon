@@ -22,7 +22,7 @@ export const SCENES = {
   silent: { name: "Silent night", ...EMBERS, brightness: 97, lamps: { [YELLOW]: still(EMBERS.palette[3], 97), [BLUE]: still(EMBERS.palette[2], 97) } },
   blossom: { name: "Blossom", speed: 0.627, brightness: 204, levels: WASHES, lamps: { [IRIS]: still(WHITE, 204), [FLOOR]: still(WHITE, 255) }, palette: [xy(0.3972, 0.4025), xy(0.24, 0.2761), xy(0.4419, 0.4164), xy(0.2674, 0.3018), xy(0.5119, 0.4249)] },
   neon: { name: "Tokyo", ...TOKYO, brightness: 120, lamps: { [IRIS]: null, [FLOOR]: null } },
-  misty: { name: "Misty ridge", speed: 0.627, brightness: 204, lamps: { [IRIS]: null, [FLOOR]: null }, palette: [xy(0.4125, 0.3328), xy(0.3955, 0.3272), xy(0.3793, 0.3219), xy(0.3648, 0.3209), xy(0.3441, 0.3135)] },
+  osaka: { name: "Osaka", speed: 0.69, brightness: 92, lamps: { [IRIS]: null, [FLOOR]: null }, palette: [xy(0.4519, 0.2677), xy(0.5532, 0.2547), xy(0.5935, 0.308), xy(0.6222, 0.3604), xy(0.513, 0.4237)] },
   haze: { name: "November haze", ...HAZE, brightness: 140 },
   birds: { name: "Lovebirds", speed: 0.627, brightness: 102, palette: [xy(0.5202, 0.4369), xy(0.5014, 0.4153), xy(0.5149, 0.4116), xy(0.5528, 0.3806), xy(0.5787, 0.393)] },
 };
@@ -31,7 +31,7 @@ const ROOMS = {
   living_room: { keys: ["gold", "tokyo", "late"], usual: ({ hour, tv }) => (tv || hour >= 21 || hour < 6 ? "tokyo" : "gold") },
   main_bedroom: { keys: ["pensive"], usual: () => "pensive" },
   breakfast_nook: { keys: ["evening", "christmas", "silent"], usual: () => "evening" },
-  thurston_office: { keys: ["blossom", "neon", "misty"], usual: ({ hour }) => (hour >= 6 && hour < 18 ? "blossom" : "neon") },
+  thurston_office: { keys: ["blossom", "neon", "osaka"], usual: ({ hour }) => (hour >= 6 && hour < 18 ? "blossom" : "osaka") },
   screened_porch: { keys: ["haze", "birds"], usual: () => "haze" },
 };
 export const scenesOf = (room) => (ROOMS[room]?.keys ?? []).filter((key) => SCENES[key]).map((key) => [key, SCENES[key]]);

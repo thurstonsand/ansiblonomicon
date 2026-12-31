@@ -73,7 +73,7 @@ export default async ({ open, shot, run, settle, sleep, send, expect, logs }) =>
     };
     await run(`document.querySelector('[data-in="living_room"][data-scene="late"]').click()`); await sleep(200); expect("a scene button plays it", await scene(), "Late night");
     await press("laundry"); expect("a tap turns on a room without scenes", await lit("laundry"), true); await press("laundry"); expect("and off", await lit("laundry"), false);
-    await press("thurston_office"); await press("thurston_office"); expect("the office comes on in its evening scene", await run(`atlas.states["light.thurston_office_desk_lamp_left"].scene`), "neon");
+    await press("thurston_office"); await press("thurston_office"); expect("the office comes on in its evening scene", await run(`atlas.states["light.thurston_office_desk_lamp_left"].scene`), "osaka");
     await press("thurston_office", 650); await sleep(500); expect("holding a room opens its lamps", await inside(), "Thurston Office"); await shot(`ui-within-${size}`);
     const lamp = "light.thurston_office_iris", bar = `[data-lamp="${lamp}"]`;
     await run(`document.querySelector('${bar}').scrollIntoView({block:"center"})`);
