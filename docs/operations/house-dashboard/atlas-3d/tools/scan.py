@@ -4,6 +4,7 @@ scan.py ROOM survey                      renders the scan from above, unturned t
 scan.py ROOM fit YAW X Z [Y]             saves how it lands on the plan: turned YAW degrees, then moved by X, Z, Y inches
 scan.py ROOM plan [TOP] [X0 X1 Z0 Z1]    looks down on everything under TOP inches (default 60), the plan's walls drawn over it
 scan.py ROOM ceiling [FROM]              looks up at everything above FROM inches (default 70)
+scan.py kitchen well                     compares the registered scan with the flat ceiling and the plan's WELL
 scan.py ROOM wall north|south|east|west [NEAR] [X0 X1 Z0 Z1]   looks square at a wall from inside, dropping what is more than NEAR inches in front of it (default 60)
 scan.py ROOM heights X Z [R]             lists the level surfaces within R inches of a spot (default 4), lowest first
 
@@ -220,6 +221,50 @@ box = [
     max(r[1] + r[3] for r in rects) + 15,
 ]
 numbers = [float(v) for v in REST if v.lstrip("-").replace(".", "", 1).isdigit()]
+
+if WHAT == "well":
+    (well,) = (w for w in floor["wells"] if w["room"] == ROOM)
+    x0, z0, width, depth = well["rect"]
+    run, height = np.array(well["line"]).T
+    glass = well["glass"]
+    p, n, size = triangles()
+    x, z, y = p.T
+    z = -z
+    # Downward faces above the flat ceiling, weighted by footprint so vertical
+    # reveals contribute little. Never filter returns by distance to the model.
+    inside = (
+        (x >= x0)
+        & (x <= x0 + width)
+        & (z >= z0)
+        & (z <= z0 + depth)
+        & (y >= height[0])
+        & (n[:, 2] < 0)
+    )
+    panes = glass["z"]
+    past = x >= glass["from"]
+    # Leave the mullion between the panes out of both measurements.
+    opaque = ~past | (z < panes[0][0]) | (z > panes[-1][1])
+    glazed = past & np.logical_or.reduce([(z >= a) & (z <= b) for a, b in panes])
+    print("Vertical scan minus ceiling (inches), weighted by projected triangle area")
+    for label, region in (("opaque slope", opaque), ("glass opening", glazed)):
+        take = inside & region
+        area = -n[take, 2] * size[take]
+        print(f"{label}: {len(area)} triangles, {area.sum():.1f} in² projected")
+        if not len(area):
+            print("  no scan returns")
+            continue
+        for name, level in (
+            ("flat", height[0]),
+            ("WELL", np.interp(x[take], run, height)),
+        ):
+            error = y[take] - level
+            median, p95 = np.percentile(
+                abs(error), [50, 95], weights=area, method="inverted_cdf"
+            )
+            print(
+                f"  {name}: bias {np.average(error, weights=area):+.2f}, absolute p50 {median:.2f}, p95 {p95:.2f}"
+            )
+    sys.exit()
 
 if WHAT == "heights":
     x, z, r = [*numbers, 4][:3]

@@ -21,6 +21,11 @@ export default async ({ open, tap, run, settle, sleep, expect }) => {
   expect("the Beetle stays", await there("beetle"), true); await sim("Beetle away"); expect("until it leaves", await there("beetle"), false);
   for (const v of ["all", "second", "basement", "yard"]) { await run(`document.querySelector("[data-view=${v}]").click()`); await settle(); expect(`view ${v}`, await run("atlas.view"), v); }
   await open("still=1&view=main&room=living_room&hour=19", 402, 874, true); expect("phone opens room", await run("atlas.room"), "living_room");
+  const { x, height, y } = await J(`atlas.floors.main.glows.find(g => g.fixture.entity === "${L}").fixture`);
+  for (const [distance, visible] of [[55, true], [1, false], [-20, false], [20000, false]]) {
+    await run(`atlas.stand([${x},${height},${y + distance}], [${x},${height},${y + distance - 50}], 50); atlas.pose(0)`);
+    expect(`center tap targets the lamp ${distance} inches ahead only inside the camera range`, await run(`atlas.hit(201,437)?.light === "${L}"`), visible);
+  }
   // the garage door takes 13 seconds up and 14.3 down, though Home Assistant may report no position on the way
   await open("view=main&room=garage&hour=13", 1280, 800); const moving = async (state, seconds, from) => { await run(`Object.assign(atlas.states["cover.garage_door"], { state: "${state}", current_position: ${from} }); atlas.refresh()`); await sleep(seconds * 1000); return run("atlas.floors.main.ajar()"); };
   const half = await moving("opening", 6.5, 0); expect(`halfway up after 6.5 seconds, got ${half}`, Math.abs(half - 50) < 10, true); await sleep(8000); expect("and all the way after 13", await run("atlas.floors.main.ajar()"), 100);

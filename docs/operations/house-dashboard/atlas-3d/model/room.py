@@ -662,7 +662,19 @@ gap, far_from = tree.query(far_apart[far_covered], k=48, workers=8)
 facing = np.clip(
     (normal[seen][far_from] * (far_normal[far_covered] * 2 - 1)[:, None]).sum(-1), 0, 1
 )
-far_weights = np.exp(-((gap / (1.5 * IN)) ** 2)) * facing**6 + 1e-6 / (gap + 1e-3)
+# Check the same neighbourhood and facing as the full map's smoothing. Buried
+# surfaces can legitimately lack a match, so report them but keep the fallback.
+unsupported = ~((gap <= 3 * IN) & (facing >= 0.5)).any(1)
+distant = (gap[:, 0] > 3 * IN).sum()
+far_weights = np.exp(-((gap / (1.5 * IN)) ** 2)) * facing**6
+fallback = 1e-6 / (gap + 1e-3)
+print(
+    f"far light transfer {NAME}: {unsupported.sum()}/{len(gap)} texels unsupported",
+    f"({distant} beyond 3 inches, {unsupported.sum() - distant} without an aligned neighbour);",
+    f"{(fallback.sum(1) > far_weights.sum(1)).sum()} rely mostly on distance overall",
+)
+far_weights += fallback
+del fallback
 far_weights /= far_weights.sum(1, keepdims=True)
 
 

@@ -66,13 +66,13 @@ function leaf(long) {
 /** Grow all the limbs into one mesh instead of making a geometry for every twig. */
 function branches() {
   const position = [], normal = [], index = [], colors = [];
-  function add(points, r0, r1, sides, color) {
+  function add(points, sides, color, r0, r1) {
     const n = points.length, way = v3(), u = v3(), w = v3(), d = v3();
     points.forEach((p, i) => {
       way.subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
       u.copy(Math.abs(way.y) > 0.9 ? v3(1, 0, 0) : UP).cross(way).normalize();
       w.crossVectors(way, u);
-      const r = r0 + ((r1 - r0) * i) / (n - 1), previous = position.length / 3 - sides;
+      const r = Array.isArray(r0) ? r0[i] : r0 + ((r1 - r0) * i) / (n - 1), previous = position.length / 3 - sides;
       for (let k = 0; k < sides; k++) {
         const angle = (k / sides) * 6.283;
         d.copy(u).multiplyScalar(Math.cos(angle)).addScaledVector(w, Math.sin(angle));
@@ -98,18 +98,19 @@ function branches() {
 }
 function stick(points, r0, r1, sides, color) {
   const branch = branches();
-  branch.add(points, r0, r1, sides, color);
+  branch.add(points, sides, color, r0, r1);
   return branch.mesh();
 }
 /** An oak without its leaves, a foot tall for each foot of `high`, and where twigs end. */
-function oak(high, r, seed, kids = [11, 6, 4, 4], bends = 4) {
+function oak(high, r, seed) {
+  const kids = [11, 6, 4, 4], bends = 4;
   const random = seeded(seed), parts = branches(), tips = [], bark = linear(0x584b3f), pale = linear(0x75695e);
   const limb = (from, way, long, thick, depth) => {
     const points = [from], steps = depth ? bends : 9, at = from.clone(), dir = way.clone();
     for (let i = 0; i < steps; i++) { dir.add(v3(random() - 0.5, (random() - 0.35) * 0.6, random() - 0.5).multiplyScalar(depth ? 0.42 : 0.045)).normalize(); at.addScaledVector(dir, long / steps); points.push(at.clone()); }
     if (!depth) points.unshift(from.clone().add(v3(0, -1, 0)));
     const end = depth ? 0.38 : 0.34;
-    parts.add(points, thick, thick * end, depth === 0 ? 3 * bends + 2 : depth === 1 ? bends + 3 : depth === 2 ? bends + 1 : 3, depth > 1 ? pale : bark);
+    parts.add(points, depth === 0 ? 3 * bends + 2 : depth === 1 ? bends + 3 : depth === 2 ? bends + 1 : 3, depth > 1 ? pale : bark, thick, thick * end);
     if (depth === kids.length) { tips.push(...points.slice(bends / 2)); return; }
     const some = kids[depth];
     for (let k = 0; k < some; k++) {
@@ -120,14 +121,47 @@ function oak(high, r, seed, kids = [11, 6, 4, 4], bends = 4) {
   };
   limb(v3(0, 0, 0), v3(0.02, 1, 0.01).normalize(), high * 0.92, r, 0);
   // roots spread at its foot
-  parts.add([v3(0, -1, 0), v3(0, 0, 0), v3(0, 0.7, 0), v3(0, 2.2, 0)], r * 1.75, r * 0.98, 14, bark);
+  parts.add([v3(0, -1, 0), v3(0, 0, 0), v3(0, 0.7, 0), v3(0, 2.2, 0)], 14, bark, r * 1.75, r * 0.98);
+  return { wood: parts.mesh(), tips };
+}
+
+/** One asymmetric crown, turned and stretched differently by each instance in the wood. */
+function woodlandOak() {
+  const random = seeded(9), parts = branches(), tips = [], bark = linear(0x584b3f), pale = linear(0x75695e);
+  function grow(start, way, length, level) {
+    const points = [start], steps = [12, 5, 3, 2][level], phase = random() * 6.28;
+    for (let i = 1; i <= steps; i++) {
+      const bend = level ? 0.56 : i < 5 ? 0.06 : 0.29;
+      way.addScaledVector(v3(random() - 0.5, 0.18, random() - 0.5), bend).normalize();
+      points.push(points.at(-1).clone().addScaledVector(way, length / steps));
+    }
+    if (level === 3) tips.push(points[1], points[2]);
+    // Work back from the tips, keeping the longest path through each fork.
+    const radii = [];
+    let reach = 0;
+    for (let i = steps; i >= 0; i--) {
+      if (i < steps) reach += length / steps;
+      if (level < 3 && i >= (level ? 1 : 4)) {
+        const turn = phase + i * 2.4 + random() * 0.7, side = v3(Math.cos(turn), 0, Math.sin(turn));
+        const dir = points[i].clone().sub(points[i - 1]).normalize();
+        const spread = level ? 0.55 + random() : 2.5 - 2.1 * i / steps;
+        const span = level ? length * 0.59 : 14 - 6 * i / steps;
+        reach = Math.max(reach, grow(points[i], dir.addScaledVector(side, spread).normalize(), span * (0.74 + random() * 0.52), level + 1));
+      }
+      radii[i] = 0.017 + 0.61 * (reach / 45) ** 1.17;
+    }
+    if (level === 3 && length < 3.6) { points.splice(1, 1); radii.splice(1, 1); }
+    parts.add(points, [8, 4, 3, 3][level], level > 1 ? pale : bark, radii);
+    return reach;
+  }
+  grow(v3(0, -1, 0), UP.clone(), 33, 0);
   return { wood: parts.mesh(), tips };
 }
 
 /** The trees of the wood beyond, a foot tall and light enough to stand by the hundred: their bark, and their leaves in the months they have any. */
 export function wood(month) {
   const random = seeded(23), winter = month < 2 || month > 10, turning = month === 9 || month === 10, tree = (put) => { const leaves = []; put((at, way, size, kind, tones, light) => { const g = sprig({ ...LEAVES[kind], count: 4, flat: true }, 3 + leaves.length % 7), c = linear(tones[Math.floor(random() * tones.length)]).multiplyScalar(light), k = g.attributes.color; g.applyMatrix4(new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromUnitVectors(UP, way), v3(size, size, size))); for (let i = 0; i < k.count; i++) k.setXYZ(i, k.getX(i) * c.r, k.getY(i) * c.g, k.getZ(i) * c.b); leaves.push(g); }); return leaves.length ? mergeGeometries(leaves) : undefined; };
-  const small = (g) => g?.scale(1 / 40, 1 / 40, 1 / 40), { wood: bark, tips } = oak(40, 0.62, 9, [9, 5, 3], 2);
+  const small = (g) => g?.scale(1 / 40, 1 / 40, 1 / 40), { wood: bark, tips } = woodlandOak();
   const pine = stick([v3(0, -1, 0), v3(0.1, 14, 0), v3(-0.1, 27, 0.1), v3(0, 38, 0)], 0.62, 0.08, 7, linear(0x5d4a3c));
   return {
     hardwood: { bark: small(bark), leaves: small(tree((put) => { if (!winter) for (const tip of tips) for (let i = 0; i < 3; i++) if (month !== 10 || random() < 0.4) put(tip.clone().add(v3(random() - 0.5, random() - 0.5, random() - 0.5).multiplyScalar(4)), v3(random() - 0.5, 0.9, random() - 0.5).normalize(), 1.5 + 0.8 * random(), "oak", turning ? LEAVES.oak.fall : LEAVES.oak.tones, 0.7 + 0.4 * random()); })) },

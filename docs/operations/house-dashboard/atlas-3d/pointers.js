@@ -2,11 +2,12 @@
 // both fingers, but neither gets to operate a device, even via a native click.
 export const pointers = new Set();
 const interrupted = new Map();
+export const consume = (id) => interrupted.set(id, null);
 addEventListener("pointerdown", (e) => {
   pointers.add(e.pointerId);
   clearTimeout(interrupted.get(e.pointerId));
   interrupted.delete(e.pointerId);
-  if (pointers.size > 1 || !e.isPrimary) for (const id of pointers) interrupted.set(id, null);
+  if (pointers.size > 1 || !e.isPrimary) pointers.forEach(consume);
 }, true);
 for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
   addEventListener(type, ({ pointerId }) => {

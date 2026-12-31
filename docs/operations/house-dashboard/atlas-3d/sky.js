@@ -27,6 +27,17 @@ export const CONDITIONS = {
   snowy: { snow: 1 }, "snowy-rainy": { snow: 0.5, rain: 0.35 }, fog: { fog: 1 },
 };
 
+// Clear sky at 52°, 9° and 3° above the horizon. Single scattering sampled
+// offline with Three Geospatial's Earth parameters, 37° off the solar bearing.
+const CLEAR = [
+  [0, [68, 63, 72], [142, 121, 101], [179, 132, 63]],
+  [3, [85, 93, 107], [171, 170, 153], [209, 189, 122]],
+  [8, [96, 117, 142], [186, 201, 201], [222, 222, 193]],
+  [16, [105, 134, 168], [192, 215, 225], [226, 234, 225]],
+  [32, [118, 151, 189], [191, 219, 234], [224, 236, 236]],
+  [62, [134, 165, 203], [176, 210, 229], [210, 228, 232]],
+];
+
 /** Everything the scene needs to know about the sky, from where the sun is and what the weather reports. */
 export function sky(ms, { lat, lon }, { condition, cloud, temperature, dewPoint, humidity }, lastRain) {
   const { elevation, azimuth, declination, hour } = sunAt(ms, lat, lon), { rain = 0, snow = 0, fog = 0, flash = 0 } = CONDITIONS[condition] || {};
@@ -40,6 +51,16 @@ export function sky(ms, { lat, lon }, { condition, cloud, temperature, dewPoint,
   let high = mix([10, 14, 22], mix([176, 205, 226], [186, 194, 200], c), day), low = mix([17, 22, 32], mix([226, 236, 241], [212, 217, 220], c), day);
   high = mix(high, [92, 84, 122], dusk * 0.6);
   low = mix(low, [214, 142, 112], dusk * 0.6);
+  const clear = step(-5, 1, elevation) * (1 - c);
+  let middle = mix(high, low, 0.32);
+  if (clear > 0) {
+    const angle = Math.min(62, Math.max(0, elevation));
+    const i = CLEAR.findIndex(([e], j) => j > 0 && e >= angle), a = CLEAR[i - 1], b = CLEAR[i];
+    const t = (angle - a[0]) / (b[0] - a[0]);
+    high = mix(high, mix(a[1], b[1], t), clear);
+    middle = mix(middle, mix(a[2], b[2], t), clear);
+    low = mix(low, mix(a[3], b[3], t), clear);
+  }
   const [x, z] = bearing(azimuth), h = Math.cos(elevation * RAD);
   const light = rain || snow || fog || flash ? 0 : step(0, 12, elevation);
   const minutes = lastRain == null ? Infinity : (ms - lastRain) / 60000;
@@ -49,7 +70,7 @@ export function sky(ms, { lat, lon }, { condition, cloud, temperature, dewPoint,
   // A seasonal cue, not a pollen count. Spring rain washes it off the paving.
   const month = new Date(ms).getMonth();
   const pollen = (month === 2 || month === 3) && minutes >= 360 && humidity != null && humidity < 60 && temperature > 65 ? light * step(65, 75, temperature) : 0;
-  return { elevation, azimuth, declination, hour, day, dusk, cloud: c, rain, snow, fog, flash, backlight, cloudBreaks, drying, pollen, ambient, sun: warm.map((v) => v * direct), direction: new THREE.Vector3(x * h, Math.sin(elevation * RAD), z * h), high, low };
+  return { elevation, azimuth, declination, hour, day, dusk, cloud: c, rain, snow, fog, flash, backlight, cloudBreaks, drying, pollen, ambient, sun: warm.map((v) => v * direct), direction: new THREE.Vector3(x * h, Math.sin(elevation * RAD), z * h), high, middle, low, clear };
 }
 
 /** Rain and snow over the yard. Drops that would land on the house are never made, so cut-open rooms stay dry. */

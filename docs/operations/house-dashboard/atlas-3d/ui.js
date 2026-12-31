@@ -2,7 +2,7 @@
 import { gather } from "./controls/cards.js";
 import { indicator, lighting } from "./controls/light.js";
 import { svg } from "./icons.js";
-import { single } from "./pointers.js";
+import { consume, single } from "./pointers.js";
 import "./ui.css";
 
 const HOLD = 450;
@@ -161,7 +161,13 @@ export function overlay(app) {
   }
   sheet.addEventListener("pointerdown", (e) => {
     const el = e.target.closest("[data-home]");
-    if (el && single(e) && !e.button) wait = { id: e.pointerId, x: e.clientX, y: e.clientY, timer: setTimeout(() => lamps(el), HOLD) };
+    if (!el || !single(e) || e.button) return;
+    const timer = setTimeout(() => {
+      // Replacing the sheet can put another button under the releasing finger.
+      consume(e.pointerId);
+      lamps(el);
+    }, HOLD);
+    wait = { id: e.pointerId, x: e.clientX, y: e.clientY, timer };
   });
   sheet.addEventListener("pointermove", (e) => { if (wait?.id === e.pointerId && Math.hypot(e.clientX - wait.x, e.clientY - wait.y) > 8) cancelHold(); });
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) addEventListener(type, (e) => { if (wait?.id === e.pointerId) cancelHold(); });
@@ -264,7 +270,9 @@ export function overlay(app) {
     const taken = [...stage.querySelectorAll("#top, #bar, #tools, #sheet:not([hidden]), #porch:not([hidden])")].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]), kept = new Set(shown.map((s) => s.a)), score = (a) => (loud(a) ? 1e6 : 0) + (kept.has(a) ? 1e3 : 0) + (a.device ? 100 : 0) + (a.area ?? 0) / 1e4;
     shown = [];
     for (const a of anchors.filter((a) => (a.storey ? app.view === "all" : app.room ? a.also === app.room || (loud(a) && a.room === app.room) : here(a) || (app.view === "all" && loud(a))) && (a.storey || loud(a) || a.also === app.room || (!app.room && app.view !== "all" && pins(a)))).sort((m, n) => score(n) - score(m))) {
-      const [x, y] = app.project(a, width, height), w = a.el.offsetWidth / 2, h = a.el.offsetHeight / 2;
+      const point = app.project(a, width, height);
+      if (!point) continue;
+      const [x, y] = point, w = a.el.offsetWidth / 2, h = a.el.offsetHeight / 2;
       if (!(x > w + 4 && x < width - w - 4 && y > h + 4 && y < height - h - 4) || taken.some((t) => x - w < t[2] && x + w > t[0] && y - h < t[3] && y + h > t[1])) continue;
       taken.push([x - w - 4, y - h - 4, x + w + 4, y + h + 4]);
       shown.push({ a, w, h });
@@ -282,7 +290,11 @@ export function overlay(app) {
     if (!rests) timer = setTimeout(app.redraw, 150);
     tags.classList.toggle("moving", !rests);
     if (rests && (stale || moved || tags.dataset.at !== at)) { choose(width, height); tags.dataset.at = at; }
-    for (const { a, w, h } of shown) { const [x, y] = app.project(a, width, height); a.el.style.transform = `translate(${(x - w).toFixed(1)}px,${(y - h).toFixed(1)}px)`; }
+    for (const { a, w, h } of shown) {
+      const point = app.project(a, width, height);
+      a.el.classList.toggle("show", !!point);
+      if (point) a.el.style.transform = `translate(${(point[0] - w).toFixed(1)}px,${(point[1] - h).toFixed(1)}px)`;
+    }
     document.body.classList.toggle("strayed", app.strayed());
   }
   let ringed = 0;

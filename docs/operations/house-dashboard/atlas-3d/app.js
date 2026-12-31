@@ -254,6 +254,7 @@ function applySky() {
   const root = document.documentElement;
   root.style.setProperty("--sky-high", `rgb(${now.high.map(Math.round)})`);
   root.style.setProperty("--sky-low", `rgb(${now.low.map(Math.round)})`);
+  root.style.setProperty("--sky-stops", now.clear ? `rgb(${now.middle.map(Math.round)}) 32%, var(--sky-low) ${100 - 42 * now.clear}%` : "var(--sky-low)");
   root.dataset.theme = now.day > 0.42 ? "light" : "dark";
   unlit.setRGB(...[0.12, 0.13, 0.14].map((v) => v + 0.45 * now.day));
   const d = new Date(ms);
@@ -566,6 +567,8 @@ function operate(id) {
   arriving = setTimeout(() => { set(id, { state: opens ? "open" : "closed", current_position: opens ? 100 : 0 }); refresh(); }, STILL || reduced.matches ? 0 : opens ? 130 * (100 - floors.main.ajar()) : 143 * floors.main.ajar());
 }
 const rank = (a) => (active.has(a.key) ? 1e10 + active.get(a.key).rank : a.device ? 1e8 : (a.area || 0) + (a.room && lit(a.room) ? 1e9 : a.room && house.rooms[a.room].lights.length ? 5e8 : 0));
+// WebGL clips outside this depth range even when the projection lands in the middle of the screen.
+const inDepth = (p) => p.z >= -1 && p.z <= 1;
 function placeTags() {
   const { width, height } = renderer.domElement.getBoundingClientRect(), taken = [], p = new THREE.Vector3(), open = performance.now() < awake;
   const blocks = [...document.querySelectorAll("#top, #nav, #tools")].filter((e) => getComputedStyle(e).visibility !== "hidden").map((e) => e.getBoundingClientRect());
@@ -579,7 +582,7 @@ function placeTags() {
       p.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera);
       const x = ((p.x + 1) / 2) * width, y = ((1 - p.y) / 2) * height, w = a.el.offsetWidth / 2, h = a.el.offsetHeight / 2;
       const shift = (a.storey ? [0] : [0, 28, -28, 46, -46]).find((s) => !taken.some((t) => x - w < t[2] && x + w > t[0] && y + s - h < t[3] && y + s + h > t[1])) ?? (a.storey || (loud && !a.key.startsWith("climate.")) ? 0 : undefined);
-      if (shift === undefined || x < w || y < 0 || x > width - w || y > height) show = false;
+      if (!inDepth(p) || shift === undefined || x < w || y < 0 || x > width - w || y > height) show = false;
       else {
         taken.push([x - w, y + shift - h, x + w, y + shift + h]);
         a.el.style.transform = `translate(${Math.round(x - w)}px, ${Math.round(y + shift - h)}px)`;
@@ -592,7 +595,10 @@ const spotted = new THREE.Vector3(), skin = params.has("ui") ? overlay({
   states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, relight: () => drawn?.controls?.claim?.(), offers, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"), ha, more,
   get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
   redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
-  project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height - (a.lift ?? 0)]; },
+  project(a, width, height) {
+    const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera);
+    return inDepth(p) ? [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height - (a.lift ?? 0)] : null;
+  },
   strayed: () => !tween && !!go.rest && (camera.position.distanceTo(go.rest.position) > 0.06 * go.rest.position.distanceTo(go.rest.target) || controls.target.distanceTo(go.rest.target) > 1),
 }) : undefined;
 /** Touching the map names everything for a few seconds; a minute of nothing returns it to the main floor. */
@@ -943,7 +949,9 @@ function hit(event) {
       if (ha && !ha.available(fixture.entity)) continue;
       if (room && fixture.room !== room) continue;
       for (const h of [fixture.height, fixture.height / 2]) {
-        const v = floors[view].world(fixture.x, fixture.y, h).project(camera), d = Math.hypot(((v.x + 1) / 2) * r.width - px, ((1 - v.y) / 2) * r.height - py);
+        const v = floors[view].world(fixture.x, fixture.y, h).project(camera);
+        if (!inDepth(v)) continue;
+        const d = Math.hypot(((v.x + 1) / 2) * r.width - px, ((1 - v.y) / 2) * r.height - py);
         if (d >= (room ? 30 : 20)) continue;
         if (ha) nearby.add(fixture.entity);
         if (!best || d < best.d) best = { d, light: fixture.entity };

@@ -31,6 +31,14 @@ Products Thurston has identified:
 
 Serve your checkout with `amp orb service start atlas-ROOM --command './serve.sh' --portal` from the app folder. Never run two captures from one checkout at once, or a capture beside the bake that is replacing its files.
 
+## Check geometry before changing a bake
+
+`sh py.sh tools/scan.py kitchen well` compares the registered kitchen scan against the flat ceiling and the modeled skylight slope. Read the opaque and glass results separately. Returns through glass can land beyond the pane. The flat ceiling is a reference plane, not an earlier version of the room.
+
+`sh py.sh tools/export.py` exports and reimports the kitchen ceiling and window. It compares evaluated triangles in world space, allowing UV seams and vertex reordering. It doesn't check materials or light output.
+
+The bake reports how many pixels in the simplified light map lack a similarly facing surface within three inches in the full model. Check visible surfaces under a single lamp before changing the mesh. Hidden faces can legitimately depend on the distance fallback.
+
 ## Lights
 
 Most lights in the house are not connected yet. Model their fixtures as they look unlit, and give them no light of their own: no entity, no bake layer. Lights Home Assistant already has are in the plan's fixtures; those get real lamps through `lights.py` and are matched to night photos in a second pass. Fans are modeled and listed in `rooms/ROOM.mjs`; their lights stay off too.
