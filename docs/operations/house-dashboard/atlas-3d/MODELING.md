@@ -135,7 +135,7 @@ What light can be baked on is a place like the rooms: `rooms/front_yard.mjs` and
 
 - The middle of a shared wall is the border. Each room models its own side: wall face, baseboard, casing, and its half of the opening's jambs and floor. The living room and main bedroom already cover the full depth of their openings, so stop at the wall face there until the coordinating thread joins them.
 - Where two rooms are open to each other with no wall, the border is the line between their slabs in `dist/house.json`.
-- Floor boards are drawn from house coordinates, so the same `floor` material runs on through every room without a seam.
+- Floor boards are drawn from house coordinates, so the same `floor` material runs on through every room without a seam. `room.js` lays the grain along each board. `white-oak.webp` is a 256 × 256 grayscale crop-free resize of [Jenelle van Heerden’s White Oak Veneer](https://polyhaven.com/a/white_oak_veneer) (CC0). The shader subtracts the image’s mean of 0.474 so the grain doesn’t darken the floor.
 - A door between two rooms belongs to the room it swings into.
 - An opening may lie within reach of a room whose own wall there does not rise. `floor.heads[[x, z]] = "ROOM"`, with the door's first two numbers, lets only that room raise what is over it.
 

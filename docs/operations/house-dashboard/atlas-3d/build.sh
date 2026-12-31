@@ -7,7 +7,7 @@ T=$(mktemp -d)
 b unpack.js --outfile="$T/unpack.js"
 find dist -maxdepth 1 -regextype posix-extended -regex 'dist/[0-9a-f]{12}\.(js\.br|woff2)' -delete
 UNPACK=$(name "$T/unpack.js" js)
-b app.js --outfile="$T/app.js" --define:UNPACK="\"$UNPACK\""
+b app.js --loader:.webp=dataurl --outfile="$T/app.js" --define:UNPACK="\"$UNPACK\""
 cp node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2 "$T/font"
 FONT=$(name "$T/font" woff2) APP=$(name "$T/app.js" js) CSS="$T/app.css" UNPACK="$UNPACK" node -e '
 const fs = require("fs"), zlib = require("zlib"), { FONT, APP, CSS, UNPACK } = process.env;

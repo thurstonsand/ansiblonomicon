@@ -131,8 +131,19 @@ const PROBE = {
 ${TRACED}
 void main() { vec2 at = spots[int(gl_FragCoord.x)]; vec3 sum = daylight(at); for (int i = 0; i < ${MAX}; i++) { if (i >= lamps) break; sum += lamplight(at, on[i]); } gl_FragColor = vec4(sum, 1.0); }`,
 };
+const HIGHLIGHTS = `
+#include <tonemapping_pars_fragment>
+float peak(vec3 c) { return max(c.r, max(c.g, c.b)); }
+vec3 expose(vec3 light) {
+  vec3 c = 1.0 - exp(-light * 1.35);
+  // Follow the AgX shoulder without bleaching the amber out of a pool of lamplight.
+  vec3 film = AgXToneMapping(light * 1.008), scaled = c * peak(film) / max(0.0001, peak(c));
+  return mix(c, mix(scaled, film, 0.32), smoothstep(0.42, 2.0, peak(light)));
+}`;
 const fragmentShader = `
 precision highp float; precision highp sampler2DArray; precision highp sampler2DShadow;
+${HIGHLIGHTS}
+uniform sampler2D oakGrain;
 ${SUNLIGHT}
 uniform sampler2DShadow roomShadow; uniform mat4 roomShadowMatrix;
 uniform vec2 shadowEase; uniform float opacity, dim;
@@ -512,7 +523,15 @@ void main() {
     shine = base * base * behind(q) * 9.0;
   } else if (finish.x > 2.5) base = n.y > 0.7 ? slab(albedo, at.xz) : albedo;
   else if (finish.x > 1.5) base = rug(at.xz);
-  else if (finish.x > 0.5) base = planks(albedo, laid(vPos.xz));
+  else if (finish.x > 0.5) {
+    vec2 board = laid(vPos.xz), uv = board.yx / 1.64042;
+    base = planks(albedo, board);
+    if (n.y > 0.9) {
+      float row = floor(board.y / 0.27);
+      vec2 start = vec2(hash(vec2(row, 1.0)), hash(vec2(row, 2.0)));
+      base *= 1.0 + 4.8 * (textureGrad(oakGrain, uv + start, dFdx(uv), dFdy(uv)).r - 0.474);
+    }
+  }
 #endif
   vec3 sheen = vec3(0.0);
   float sun = dot(n, sunDir) <= 0.0 || sunColor.r < 0.002 ? 0.0 : dot(n, sunDir) * softly(roomShadow, (roomShadowMatrix * vec4(vWorld + n * shadowEase.x, 1.0)).xyz - vec3(0.0, 0.0, shadowEase.y));
@@ -580,7 +599,7 @@ void main() {
 #ifdef GROUNDS
   k = dim;
 #endif
-  vec3 c = 1.0 - exp(-(base * lit + sheen + shine) * k * 1.35);
+  vec3 c = expose((base * lit + sheen + shine) * k);
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), opacity);
 #ifdef GROUNDS
   gl_FragColor.rgb = throughAir(gl_FragColor.rgb, vEye);
@@ -590,6 +609,10 @@ void main() {
 /** Glass is left out of the light map and drawn over the room: clear panes and globes that show mostly at their rims, and stained glass lit by the sky behind it. */
 const glassFragment = `
 precision highp float;
+${HIGHLIGHTS}
+#ifdef GROUNDS
+uniform samplerCube yardMap; uniform bool reflectFront; uniform vec3 yardSky[3];
+#endif
 uniform float fill, indoors, opacity, dim; uniform vec3 skyColor, sunColor, sunDir; uniform sampler2D stain; uniform vec4 stainBox; uniform vec2 stainPlane;
 uniform int lamps, on[${MAX}], baked[${MAX}], zoned[${MAX}]; uniform vec3 lightPos[${MAX}], lightColor[${MAX}], zoneColor[${ZONED * 5}]; uniform int scatter[8];
 varying vec3 vPos, vNormal, vEye, albedo; flat varying vec3 finish;
@@ -665,9 +688,17 @@ void main() {
 #endif
 #ifdef GROUNDS
   } else if (finish.z > 3.5) { // a window seen from the yard: shutters behind it for 4, the dark of the room for 5 and leaded panes for 6. It mirrors the sky over a ragged line of trees, and shows the glow of whatever burns behind it
-    vec3 way = reflect(-eye, n), out_ = normalize(vNormal), glow = vec3(0.0); float turn = atan(way.z, way.x), wood = 0.6 * ripple(vec2(turn * 14.0, 1.0)) + 0.4 * ripple(vec2(turn * 47.0, way.y * 9.0)), square = 0.10 + 0.9 * rim;
-    vec2 up2 = vec2(turn * 34.0, way.y * 15.0) + 1.6 * vec2(ripple(vec2(turn * 15.0, way.y * 12.0)), ripple(vec2(turn * 17.0 + 9.0, way.y * 11.0))); float limbs = max(smoothstep(0.07, 0.0, abs(ripple(up2) - 0.5)), 0.7 * smoothstep(0.12, 0.02, abs(ripple(up2 * 2.3 + 5.0) - 0.5))) * smoothstep(0.95, 0.45, way.y); // bare limbs over the tree line
-    vec3 seen = skyColor * mix(vec3(0.26, 0.21, 0.15), vec3(1.0, 1.2, 1.45) * (1.0 - 0.38 * limbs), smoothstep(-0.05, 0.10, way.y - 0.34 * wood * wood)) + sunColor * 0.05;
+    vec3 way = reflect(-eye, n), out_ = normalize(vNormal), glow = vec3(0.0), seen;
+    if (reflectFront) {
+      vec4 trees = textureLod(yardMap, way, 0.25);
+      vec3 horizon = mix(mix(yardSky[0], yardSky[1], smoothstep(0.0, 0.4, way.y)), yardSky[2], smoothstep(0.4, 1.0, way.y));
+      vec3 captured = pow(trees.rgb + (1.0 - trees.a) * horizon, vec3(2.2));
+      seen = -log(max(vec3(0.02), 1.0 - captured)) / 1.35;
+    } else {
+      float turn = atan(way.z, way.x), wood = 0.6 * ripple(vec2(turn * 14.0, 1.0)) + 0.4 * ripple(vec2(turn * 47.0, way.y * 9.0));
+      vec2 up2 = vec2(turn * 34.0, way.y * 15.0) + 1.6 * vec2(ripple(vec2(turn * 15.0, way.y * 12.0)), ripple(vec2(turn * 17.0 + 9.0, way.y * 11.0))); float limbs = max(smoothstep(0.07, 0.0, abs(ripple(up2) - 0.5)), 0.7 * smoothstep(0.12, 0.02, abs(ripple(up2 * 2.3 + 5.0) - 0.5))) * smoothstep(0.95, 0.45, way.y); // bare limbs over the tree line
+      seen = skyColor * mix(vec3(0.26, 0.21, 0.15), vec3(1.0, 1.2, 1.45) * (1.0 - 0.38 * limbs), smoothstep(-0.05, 0.10, way.y - 0.34 * wood * wood)) + sunColor * 0.05;
+    }
     for (int one = 0; one < ${MAX}; one++) { if (one >= lamps) break; vec3 d = lightPos[on[one]] - vPos; glow += lightColor[on[one]] * smoothstep(0.2, -0.4, dot(d, out_)) * 7.0 / (dot(d, d) + 9.0); }
     float up = at.y / 2.1, soft = clamp(fwidth(up) * 1.5, 0.0, 1.0), slat = mix(0.62 + 0.38 * smoothstep(0.0, 0.75, fract(up)) - 0.45 * smoothstep(0.80, 0.94, fract(up)), 0.72, soft);
     if (finish.z < 4.5) c = vec3(0.80, 0.78, 0.72) * slat * (skyColor * 0.42 + glow * vec3(1.0, 0.86, 0.66) * 1.3) + seen * (0.12 + 0.2 * rim);
@@ -687,9 +718,9 @@ void main() {
     if (finish.z > 0.5) { float core = pow(dot(n, eye), 7.0); c += within * mix(albedo * vec3(1.7, 1.2, 0.95), vec3(1.5), core); a = max(a, min(1.0, within.r) * mix(0.55, 0.05, core)); a = min(0.95, a * feather); c *= feather; } // a globe glows with the bulb inside it, in its own color toward the rim
   }
 #ifdef GROUNDS
-  c = 1.0 - exp(-c * dim * 1.35);
+  c = expose(c * dim);
 #else
-  c = 1.0 - exp(-c * mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y) * 1.35);
+  c = expose(c * mix(mix(1.0, mix(0.3, 1.0, inFocus), focus) * dim, well.w, well.y));
 #endif
   gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), a * opacity);
 }`;
@@ -710,7 +741,7 @@ const reflectedVertex = vertexShader.replace("void main() {", "uniform vec4 mirr
   vSeen = q; vEye = cameraPosition - place - q; vEye -= 2.0 * dot(mirror.xyz, vEye) * mirror.xyz;
   gl_Position = projectionMatrix * viewMatrix * vec4(q + place, 1.0);`);
 const REFLECTED = {
-  solid: { ...SOLID, vertexShader: reflectedVertex, fragmentShader: throughMirror(fragmentShader).replace(/vec3 c = 1\.0 - exp\(-\(base/, "vec3 c = 1.0 - exp(-0.88 * (base") },
+  solid: { ...SOLID, vertexShader: reflectedVertex, fragmentShader: throughMirror(fragmentShader).replace("expose((base", "expose(0.88 * (base") },
   clear: { ...CLEAR, vertexShader: reflectedVertex, fragmentShader: throughMirror(glassFragment) },
 };
 
@@ -843,7 +874,7 @@ export async function loadRoom(meta, id, room, tree) {
         stain: { value: stain ?? null }, stainBox: { value: new THREE.Vector4(...(meta.stain?.box ?? [0, 0, 0, 0])) }, stainPlane: { value: new THREE.Vector2(...(meta.stain?.plane ?? [0, 0])) },
         aoScale: { value: layers.get("ao").scale }, skyScale: { value: layers.get("sky").scale }, outside: { value: +!!meta.outdoors },
         ...(meta.outdoors && { indoors: { value: 1 } }), // seen by the same eye as the yard round it, not one used to a room
-        ...(meta.grounds && { opacity: { value: 1 } }), // it comes and goes with the yard
+        ...(meta.grounds && { opacity: { value: 1 }, yardMap: { value: null }, reflectFront: { value: false }, yardSky: { value: Array.from({ length: 3 }, () => new THREE.Vector3()) } }),
       };
       const defines = { ...(meta.motion && { MOVES: 1 }), ...(meta.motion?.box && { CARS: 1 }), ...(meta.grounds && { GROUNDS: 1 }), ...(meta.satin && { SATIN: 1 }) }, solid = (uniforms) => new THREE.ShaderMaterial({ ...SOLID, defines, uniforms }), clear = (uniforms) => new THREE.ShaderMaterial({ ...CLEAR, defines, uniforms });
       const index = (id) => layers.get(id)?.index ?? -1;

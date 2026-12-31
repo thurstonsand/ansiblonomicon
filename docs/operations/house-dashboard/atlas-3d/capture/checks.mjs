@@ -20,6 +20,13 @@ export default async ({ open, tap, run, settle, sleep, expect }) => {
   await sim("Tesla away"); expect("with the Tesla away, plugged in elsewhere, the cable hangs up", `${await there("tesla")} ${await there("cable_across")} ${await there("cable_away")}`, "false false true");
   expect("the Beetle stays", await there("beetle"), true); await sim("Beetle away"); expect("until it leaves", await there("beetle"), false);
   for (const v of ["all", "second", "basement", "yard"]) { await run(`document.querySelector("[data-view=${v}]").click()`); await settle(); expect(`view ${v}`, await run("atlas.view"), v); }
+  await open("still=1&view=basement&room=covered_deck&hour=14.5", 951, 661);
+  expect("no sky through the ground behind the covered deck", await run(`(() => {
+    const { renderer, draw } = atlas.lab, gl = renderer.getContext(), pixels = new Uint8Array(951 * 661 * 4);
+    draw(4.2, 0);
+    gl.readPixels(0, 0, 951, 661, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return pixels.some((value, i) => i % 4 === 3 && value === 0);
+  })()`), false);
   await open("still=1&view=main&room=living_room&hour=19", 402, 874, true); expect("phone opens room", await run("atlas.room"), "living_room");
   const { x, height, y } = await J(`atlas.floors.main.glows.find(g => g.fixture.entity === "${L}").fixture`);
   for (const [distance, visible] of [[55, true], [1, false], [-20, false], [20000, false]]) {

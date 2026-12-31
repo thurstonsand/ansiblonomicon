@@ -166,7 +166,7 @@ export class Yard {
   /** `front` is what rooms/front_yard.mjs says stands in front of the house. */
   constructor(data, month, front) {
     Object.assign(this, { data, front });
-    this.group = new THREE.Group();
+    this.group = new THREE.Scene();
     this.uniforms = {
       paint: { value: null }, opacity: { value: 1 }, dim: { value: 1 }, reach: { value: REACH }, center: { value: CENTER }, extent: { value: new THREE.Vector4(data.x, data.z, data.size, data.size) },
     };
@@ -189,7 +189,8 @@ export class Yard {
     land.setIndex(Array.from({ length: corners.length / 3 }, (_, i) => [...corners.slice(i * 3, i * 3 + 3)]).filter((t) => t.some(seen)).flat());
     const parts = [tint(land, null)];
     for (const b of data.buildings) parts.push(...this.neighbor(b));
-    this.group.add(Object.assign(new THREE.Mesh(mergeGeometries(parts), material), { renderOrder: 0.6 })); // last, so what stands on it has already hidden most of it
+    const ground = this.ground = new THREE.Mesh(mergeGeometries(parts), material);
+    this.group.add(ground);
 
     this.stands = [];
     for (const t of trees) {
@@ -239,6 +240,19 @@ export class Yard {
       }
     }
     this.group.add(this.planting.group);
+    // Only a direct render of this scene runs the callback. Each cube face needs its own trees.
+    const cube = () => new THREE.WebGLCubeRenderTarget(128, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    const target = cube();
+    this.reflection = cube();
+    this.eye = new THREE.CubeCamera(0.1, 600, target);
+    this.eye.position.set(680 / 12, 7, 796 / 12);
+    this.eye.coordinateSystem = THREE.WebGLCoordinateSystem;
+    this.eye.updateCoordinateSystem();
+    this.eye.updateMatrixWorld();
+    const outside = this.eye.position.clone();
+    outside.z += 1;
+    this.group.onBeforeRender = (_, scene, face) => this.look(face, outside);
+    this.probePass = { o: this.group, target, face: this.eye.children[0] };
   }
 
   /** The height of the ground a leaf can come to rest on, or nothing where the house or the porch stands. */
@@ -264,8 +278,25 @@ export class Yard {
     }
   }
 
-  /** Gives it the sky and the main floor, whose map says where the house stands. */
-  join({ uniforms: { maps, grid, dayLayer } }, shared) { Object.assign(this.uniforms, shared, { maps, grid, dayLayer }); }
+  footprint({ uniforms: { maps, grid, dayLayer } }, fading) {
+    Object.assign(this.uniforms, { maps, grid, dayLayer });
+    // Fading surfaces still write depth. Give them solid ground to blend over.
+    this.ground.renderOrder = fading ? -1 : 0.6;
+  }
+
+  /** Spread the six tree views across draws. Only publish a complete sky, with its mipmaps. */
+  reflect(renderer, sky) {
+    if (this.sky !== sky) { this.sky = sky; this.face = 0; }
+    const { renderTarget, children } = this.eye;
+    renderTarget.texture.mipmapsAutoUpdate = this.face === 5;
+    renderer.setRenderTarget(renderTarget, this.face);
+    renderer.render(this.group, children[this.face]);
+    renderer.setRenderTarget(null);
+    if (++this.face !== 6) return false;
+    this.eye.renderTarget = this.reflection;
+    this.reflection = renderTarget;
+    return true;
+  }
 
   heightAt(x, z) {
     const { data: d } = this, { near } = d;

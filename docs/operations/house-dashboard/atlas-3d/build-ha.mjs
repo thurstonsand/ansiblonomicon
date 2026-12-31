@@ -14,6 +14,7 @@ const bundle = async (entry, options = {}) => (await build({
 })).outputFiles;
 const [worker] = await bundle("unpack.js");
 const [app, css] = await bundle("app.js", {
+  loader: { ".webp": "dataurl" },
   banner: { js: `const UNPACK = new URL("/local/atlas/${basename(worker.path)}", document.baseURI);` },
   plugins: [{ name: "ha", setup(b) {
     b.onResolve({ filter: /\.json$/ }, ({ path }) => {

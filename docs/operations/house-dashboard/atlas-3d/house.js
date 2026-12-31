@@ -378,7 +378,8 @@ export class Floor {
     for (const { room, rect: [x, z, w, d] } of inside) {
       if (decks.some((deck) => deck.room === room)) continue;
       const [kind, color] = SURFACE[room] || WOOD;
-      const grow = rooms[room].outdoor ? 0 : 3.5;
+      // Basement slabs meet across an 8½-inch gap under the partition.
+      const grow = rooms[room].outdoor ? 0 : this.id === "basement" ? 4.5 : 3.5;
       const low = rooms[room].sunk ?? 0, r = [x - grow, z - grow, w + grow * 2, d + grow * 2];
       parts.push(slab(r, -6 - low, -low, color, kind));
       if (low) for (const side of [[r[0], r[1], 3, r[3]], [r[0] + r[2] - 3, r[1], 3, r[3]], [r[0], r[1], r[2], 3], [r[0], r[1] + r[3] - 3, r[2], 3]]) {

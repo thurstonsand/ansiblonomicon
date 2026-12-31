@@ -3,6 +3,7 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Floor, CUT, FULL, OUTLINE, PORCH } from "./house.js";
 import { loadFans, loadRoom } from "./room.js";
+import oak from "./white-oak.webp";
 import { MODES, aim, respond, targets, commitClimate } from "./climate.js";
 import { connect, weather as homeWeather } from "./live.js";
 import { globals } from "./global.js";
@@ -55,11 +56,12 @@ for (const { slabs } of house.floors) for (const s of slabs) s.room = home(s.roo
 for (const id of Object.keys(within)) delete house.rooms[id];
 const roomsOn = (floor) => Promise.all(Object.keys(house.modeled).filter((id) => house.rooms[home(id)].floor === floor).map((id) => loadRoom(packed.rooms[id], id, home(id), festive && id === "breakfast_nook" ? (version, options) => loadTree(house, packed.plain.tree[version], options) : undefined)));
 // the page opens on the main floor; `finish` adds each other floor once its rooms arrive
-const plain = fetched(packed.plain.light, "arrayBuffer"), wanted = Promise.all([loadFans(packed.plain.fan), roomsOn("main"), remembered ?? forecast()]);
+const plain = fetched(packed.plain.light, "arrayBuffer"), wanted = Promise.all([loadFans(packed.plain.fan), roomsOn("main"), remembered ?? forecast(), new THREE.TextureLoader().loadAsync(oak)]);
 await plain;
 const { front } = house.floors.find((d) => d.id === "main"), { back } = house.floors.find((d) => d.id === "basement");
 const yard = new Yard(yardData, month - 1, { ...front, ...Object.fromEntries(["plants", "trees", "lawn", "mulch"].map((k) => [k, [...front[k], ...back[k]]])) });
-const [buildFan, modeled, report] = await wanted, lightmap = new Uint8Array(await plain);
+const [buildFan, modeled, report, grain] = await wanted, lightmap = new Uint8Array(await plain);
+grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const STILL = params.has("still");
 
@@ -121,6 +123,7 @@ const depthMap = (size) => {
 // one map covers the lot; a second frames just the open room, fine enough for chair legs and window bars
 const shadow = depthMap(1), roomShadow = depthMap(3072);
 const shared = {
+  oakGrain: { value: grain },
   shadowMap: { value: shadow.depthTexture }, shadowMatrix: { value: new THREE.Matrix4() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
   sunColor: { value: new THREE.Vector3() }, skyColor: { value: new THREE.Vector3() }, snow: { value: 0 }, wet: { value: 0 }, indoors: { value: 1 },
   net: { value: new THREE.Vector4() }, mesh: { value: new THREE.Vector2(0, 1) }, // the screened porch's
@@ -219,13 +222,15 @@ function answer() {
 }
 const letIn = (f) => f.pets(packed, (who, where) => params.has("pets") || whereabouts(who, spots(who), clock(), caller()) === where, () => (dirty = true));
 letIn(floors.main);
-yard.join(floors.main, shared);
+Object.assign(yard.uniforms, shared);
+yard.footprint(floors.main, false);
 scene.add(yard.group);
 const sheltered = planOf("main").slabs.filter((s) => s.room !== "wood_deck" && !s.open).map((s) => s.rect.map((v) => v / 12));
 const decks = planOf("main").decks.flatMap((d) => d.parts.map((points) => points.map(([x, z]) => [x / 12, z / 12])));
 const weather = new Weather((x, z) => (decks.some((d) => contains(d, x, z)) ? 0 : yard.heightAt(x, z)), (x, z) => sheltered.some(([a, b, w, d]) => x > a - 1.2 && z > b - 1.2 && x < a + w + 1.2 && z < b + d + 1.2));
 scene.add(weather.group);
-let now = null, aiming, dressing;
+const windows = floors.main.modeled.get("front_yard").uniforms;
+let now = null, aiming, dressing, reflectedSky;
 /** Everything here can fade, but what stands whole is drawn without blending, nearest first, so the graphics card works out only the surface in front. It more than halves the time a picture takes. `sheer` marks what is see-through even then. */
 const whole = (m) => m.blending === THREE.NoBlending;
 renderer.setTransparentSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || whole(b.material) - whole(a.material) || (whole(a.material) ? a.z - b.z : b.z - a.z) || a.id - b.id);
@@ -235,6 +240,7 @@ const unlit = new THREE.Color();
 function applySky() {
   const w = preview.live ? real : preview, ms = clock();
   now = sky(ms, report, w, preview.live ? lastRain : undefined);
+  [now.low, now.middle, now.high].forEach((band, i) => windows.yardSky.value[i].fromArray(band).divideScalar(255));
   shared.cloudCover.value = now.cloud;
   shared.skyColor.value.set(...now.ambient);
   shared.sunColor.value.set(...now.sun);
@@ -467,11 +473,12 @@ function go() {
   // walking on to the next room keeps the way the viewer faces, until they leave or recenter
   if (room !== go.room || view !== go.view) go.facing = room && go.room && go.view === view ? seen.theta : undefined;
   azimuth = go.facing ?? azimuth;
+  const throughTrees = frontVisible() || go.room === "front_yard" || go.view === "yard";
   go.room = room; go.view = view;
   const to = frame(b, polar, azimuth), end = new THREE.Spherical().setFromVector3(to.position.clone().sub(to.target)), walk = to.target.distanceTo(controls.target);
   const path = { a: seen, b: end, turn: Math.atan2(Math.sin(end.theta - seen.theta), Math.cos(end.theta - seen.theta)), lift: Math.max(0, walk * 1.2 - Math.abs(end.radius - seen.radius)) };
   tween = {
-    fades: ORDER.some((id) => anim[id].opacity !== layout[id].opacity),
+    heavy: throughTrees || ORDER.some((id) => anim[id].opacity !== layout[id].opacity),
     start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : Math.min(1500, 700 + 14 * walk + 180 * Math.abs(path.turn)), to, path, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
     from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id]?.uniforms.focus.value ?? 0) },
   };
@@ -1031,13 +1038,14 @@ function soften() {
 }
 
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
-// Floor fades cost several times a normal draw. Budget for them before the first slow frame; other moves adapt as they go.
+// Budget for floor fades and flights through the front trees before the first slow frame.
 let last = performance.now(), landed = 0, painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
 const scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
 const drew = {};
 let orbiting = false;
+const frontVisible = () => room === "front_yard" || view === "yard";
 meter.describe(() => ({ view, room, sun: now.sun[0] > 0.002, lamps: Object.keys(roomOf).filter((l) => states[l].state === "on").length }));
 function tick(t0) {
   requestAnimationFrame(tick);
@@ -1083,6 +1091,7 @@ function tick(t0) {
     if (!softness) miniature.remove();
   }
   const alive = live && !STILL && !reduced.matches;
+  if (frontVisible() && reflectedSky !== now && !pointers.size) dirty = true;
   if (!dirty && !(alive && t0 - painted > (calm ? 90 : 40))) {
     if (streak && renderer.getPixelRatio() !== SHARP) { ratio(SHARP); draw(time, 0); }
     streak = 0;
@@ -1090,7 +1099,7 @@ function tick(t0) {
   }
   const mode = orbiting ? "orbit" : travelling ? "camera" : "alive";
   if (!travelling) { ratio(SHARP); streak = 0; }
-  else if (tween?.fades) { ratio(Math.min(0.75, SHARP)); streak = 1; }
+  else if (tween?.heavy) { ratio(Math.min(0.75, SHARP)); streak = 1; }
   else if (++streak > 2) {
     slow = gap > 34 ? slow + 1 : 0;
     quick = gap < 22 ? quick + 1 : 0;
@@ -1148,9 +1157,10 @@ function pose(time, dt) {
     // The side wall starts at the walkout but its upper half belongs to the kitchen.
     if (m.id === "back_yard") m.uniforms.cut.value = (room === "kitchen" ? lerp(OUTLINE, anim.main.cut, shared.sides.value.y) : anim.main.cut * anim.main.opacity) - STOREY.basement;
   }
-  yard.look(camera, controls.target);
   if (irrigation.frame(time, view, room)) live = true;
   yard.group.visible = anim.yard.opacity > 0.01;
+  // The garage has no basement. Keep earth beneath it as the main floor fades away.
+  yard.footprint(anim.main.opacity < 1 && floors.basement ? floors.basement : floors.main, anim.main.opacity > 0 && anim.main.opacity < 1);
   yard.uniforms.opacity.value = anim.yard.opacity;
   yard.uniforms.dim.value = anim.yard.dim;
   const outside = view === "yard" || room === "front_yard" || room === "back_yard";
@@ -1159,6 +1169,16 @@ function pose(time, dt) {
   shared.cloudBreaks.value = outside ? now.cloudBreaks : 0;
   shared.drying.value = outside ? now.drying : 0;
   shared.pollen.value = outside ? now.pollen : 0;
+  if (frontVisible() && reflectedSky !== now && anim.main.opacity === 1 && anim.yard.opacity === 1 && anim.yard.dim === 1 && !pointers.size && !flash) {
+    shared.focusDistance.value = 0;
+    yard.group.traverse(settle);
+    if (yard.reflect(renderer, now)) {
+      windows.yardMap.value = yard.reflection.texture;
+      reflectedSky = now;
+    }
+  }
+  windows.reflectFront.value = frontVisible() && !!reflectedSky;
+  yard.look(camera, controls.target);
   shared.focusDistance.value = controls.getDistance();
   weather.group.visible = yard.group.visible && now.rain + now.snow > 0;
   weather.rain.visible = weather.splash.visible = now.rain > 0;
@@ -1338,7 +1358,13 @@ function kinds(all) {
   scene[all ? "traverse" : "traverseVisible"]((o) => { if (!o.material) return; const m = o.material, { type, vertexShader, fragmentShader, defines, side } = m; for (const blending of all && m.transparent && m.depthWrite && !m.userData.sheer ? [THREE.NoBlending, THREE.NormalBlending] : [m.blending]) { const key = JSON.stringify([type, o.isInstancedMesh, vertexShader, fragmentShader, defines, side, blending]); if (!primed.has(key)) found.set(key, { key, o, blending }); } });
   return [...found.values()];
 }
-function prime({ key, o, blending = o.material.blending, target }) {
+function prime({ key, o, blending = o.material?.blending, target, face }) {
+  if (face) {
+    renderer.setRenderTarget(target);
+    renderer.render(o, face);
+    renderer.setRenderTarget(null);
+    return;
+  }
   const one = Object.assign(o.clone(false), { visible: true, frustumCulled: false }), was = o.material.blending;
   one.layers.enableAll();
   o.material.blending = blending;
@@ -1350,11 +1376,11 @@ function prime({ key, o, blending = o.material.blending, target }) {
 }
 /** Does so a few at a time while nothing moves, so that opening a room does not wait for them. */
 async function warm() {
-  const probes = modeled.flatMap((m) => m.probePasses ?? []);
+  const probes = [...modeled.flatMap((m) => m.probePasses ?? []), yard.probePass];
   await Promise.all([build(scene), ...probes.map(({ o }) => build(o))]);
   for (const kind of [...kinds(true), ...probes]) {
     do await new Promise((done) => setTimeout(done, 50)); while (tween || pointers.size);
-    if (kind.room?.probe) continue; // Don't overwrite a face of a live reflection.
+    if (kind.room?.probe || (kind === yard.probePass && yard.sky)) continue; // Don't overwrite a face of a live reflection.
     meter.timed("warm up", () => { prime(kind); draw(performance.now() / 1000, 0); }); // the browser shows only the last of these
   }
 }
