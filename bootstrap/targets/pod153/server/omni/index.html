@@ -248,9 +248,6 @@
       #choices input:checked {
         animation: pop 340ms ease-out;
       }
-      .tiles img.loaded {
-        animation: develop 420ms ease-out;
-      }
       [aria-current] .bars path {
         animation: draw 400ms ease-out backwards;
       }
@@ -515,40 +512,79 @@
       color: #b2b4a9;
     }
     .batch {
-      padding: 18px 0 24px;
-      border-top: 1px solid #393b34;
+      padding: 10px 0;
+      border-bottom: 2px solid;
+      border-image: linear-gradient(
+          90deg,
+          #dcf99c calc(var(--progress, 0) * 100%),
+          #393b34 0
+        )
+        1;
     }
     .batch-head {
       display: flex;
       align-items: center;
-      gap: 10px;
-      justify-content: space-between;
+      gap: 6px 12px;
       flex-wrap: wrap;
     }
-    .batch-head small {
-      color: #c2c6b9;
-      font-size: 12px;
-    }
-    .batch-head button {
+    .batch-head > button {
       padding: 8px 11px;
       color: #ffb599;
       font-size: 14px;
     }
-    .brief summary {
-      font: 500 16px/1.45 system-ui;
-      color: #f6f3e9;
-      overflow-wrap: anywhere;
-      white-space: pre-wrap;
-      margin: 8px 0 12px;
+    .brief {
+      flex: 1 1 200px;
+      min-width: 0;
     }
-    .brief:not([open]) summary {
+    .brief summary {
+      display: block;
+      position: relative;
+      padding: 4px 0 4px 18px;
+    }
+    .brief summary::before {
+      content: "›";
+      position: absolute;
+      left: 2px;
+      color: #b2b4a9;
+    }
+    .brief[open] summary::before {
+      rotate: 90deg;
+    }
+    .brief p {
+      margin: 0;
+      font: 500 15px/1.4 system-ui;
+      color: #f6f3e9;
+    }
+    .brief:not([open]) p {
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .brief summary::marker {
-      color: #85897e;
+    .brief[open] p {
+      max-height: 10em;
+      overflow: auto;
+    }
+    .brief small {
+      color: #c2c6b9;
       font-size: 12px;
+    }
+    .done {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .done img {
+      width: 44px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 7px;
+    }
+    .batch:not(:has(.brief[open])) .more,
+    .single .rows .cancel {
+      display: none;
+    }
+    .more {
+      padding: 8px 0 0 18px;
     }
     .rewrite {
       margin: 0 0 12px;
@@ -559,21 +595,13 @@
     }
     .tiles {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+      gap: 20px 16px;
+      margin-bottom: 24px;
       align-items: start;
     }
     #active:not(:empty) {
-      margin-bottom: 32px;
-      border-left: 3px solid #dcf99c;
-      padding-left: 16px;
-    }
-    #active:empty::before {
-      content: "No jobs in progress";
-      display: block;
-      color: #aaac9f;
-      font-size: 14px;
-      margin-bottom: 26px;
+      margin-bottom: 28px;
     }
     #failed:empty {
       display: none;
@@ -595,7 +623,7 @@
       margin: 6px 0;
       white-space: normal;
     }
-    :is(#failed, #past) .excerpt {
+    :is(#failed, #past, .tiles) .excerpt {
       margin: 0;
       color: #c2c6b9;
       font-size: 14px;
@@ -613,6 +641,7 @@
     }
     #failed .lineage,
     .reason:empty,
+    #versions article:not(.edited) .excerpt,
     :is(#active, #missing) .excerpt {
       display: none;
     }
@@ -683,7 +712,8 @@
       font-size: 12px;
     }
     .tiles img {
-      max-height: 55vh;
+      aspect-ratio: auto 1;
+      max-height: 75vh;
       object-fit: contain;
       background: #0d0e0c;
     }
@@ -771,9 +801,6 @@
       }
       .rows .info {
         flex-basis: 140px;
-      }
-      #active:not(:empty) {
-        padding-left: 10px;
       }
     }
     article {
@@ -885,7 +912,13 @@
         41% 27%
       );
     }
+    #work h2 {
+      gap: 8px;
+      font-size: 20px;
+    }
     #work h2::before {
+      width: 18px;
+      height: 18px;
       background: repeating-linear-gradient(
         90deg,
         #dcf99c 0 4px,
@@ -1098,23 +1131,6 @@
       overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
-    #versions {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(200px, 46%), 1fr));
-      gap: 16px 10px;
-      margin-bottom: 24px;
-    }
-    .version {
-      min-width: 0;
-      text-decoration: none;
-    }
-    .version img {
-      aspect-ratio: 16/11;
-      object-fit: contain;
-      margin-bottom: 5px;
-      border-radius: 9px;
-      background: #0d0e0c;
-    }
     #missing {
       margin-bottom: 24px;
     }
@@ -1201,7 +1217,7 @@
       }
     }
     @media (prefers-reduced-motion: no-preference) {
-      .version img.loaded,
+      .tiles img.loaded,
       .cover img.loaded {
         animation: develop 420ms ease-out;
       }
@@ -1389,7 +1405,7 @@
       <div id="idea" hidden>
         <a class="back" href="#results">← All ideas</a>
         <h3></h3>
-        <div id="versions"></div>
+        <div id="versions" class="tiles"></div>
         <details id="missing">
           <summary></summary>
           <div class="rows"></div>
@@ -1411,12 +1427,17 @@
     <template id="group"
       ><section class="batch">
         <div class="batch-head">
-          <small></small><button hidden>Cancel batch</button>
+          <details class="brief">
+            <summary>
+              <p></p>
+              <small></small>
+            </summary>
+          </details>
+          <div class="done"></div>
+          <button hidden></button>
         </div>
         <small class="cancel-error" role="alert" hidden></small>
-        <details class="brief"><summary></summary></details>
-        <div class="rows"></div>
-        <div class="tiles"></div></section
+        <div class="more"><div class="rows"></div></div></section
     ></template>
     <template id="item"
       ><article>
@@ -1792,6 +1813,7 @@
       while (id != null) {
         const link = document.createElement("a");
         link.href = "#job" + id;
+        link.target = "_blank";
         link.textContent = "#" + id;
         if (container.firstChild) container.prepend(" → ");
         container.prepend(link);
@@ -2107,25 +2129,63 @@
       return img;
     }
     const cards = (box, jobs) => sync(box, jobs, (j) => j.id, newCard, show);
+    function progress(job) {
+      const running = job.status === "running" || job.status === "preparing";
+      const label =
+        running && job.enhance && !job.rewritten
+          ? "enhancing"
+          : running && !venice[job.model] && job.load_seconds === null
+            ? "loading weights"
+            : job.status;
+      return running
+        ? `${label} ${duration(Math.max(0, Date.now() / 1000 - job.started))}`
+        : label;
+    }
     function showBatch(group, jobs) {
       const first = jobs[0];
       const ready = jobs.filter(hasImage);
-      group.querySelector(".batch-head small").textContent =
-        `${first.comparison ? `Batch #${first.id} · ${ready.length}/${jobs.length} ready` : first.parent != null ? "Edit" : "Image"} · ${settings(jobs.find((j) => j.rewritten) ?? first)}`;
+      const queued = jobs.filter((j) => j.status === "queued").length;
+      const working = jobs.filter((j) => isActive(j) && j.status !== "queued");
+      group.classList.toggle("single", !first.comparison);
+      if (!working.some((j) => j.steps && j.cancel))
+        group.style.removeProperty("--progress");
+      group.querySelector(".brief small").textContent = [
+        ...working.map((j) => `${nameOf(j)} ${progress(j)}`),
+        queued &&
+          (first.comparison ? `${queued} queued` : `${nameOf(first)} queued`),
+        first.comparison && `${ready.length}/${jobs.length} ready`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const cancel = group.querySelector(".batch-head > button");
+      cancel.textContent = first.comparison ? "Cancel batch" : "Cancel";
       cancellation(
-        group.querySelector(".batch-head button"),
+        cancel,
         group.querySelector(":scope > .cancel-error"),
-        `batches/${first.comparison}`,
-        first.comparison ? jobs.filter((j) => j.cancel) : [],
+        first.comparison ? `batches/${first.comparison}` : first.cancel,
+        jobs.filter((j) => j.cancel),
       );
       const rewritten = jobs.find((j) => j.rewritten);
       if (rewritten && !group.querySelector(".rewrite"))
-        group.querySelector(".brief").after(rewritePanel(rewritten));
+        group.querySelector(".more").prepend(rewritePanel(rewritten));
       cards(
         group.querySelector(".rows"),
         jobs.filter((j) => !hasImage(j) && !j.dismiss),
       );
-      cards(group.querySelector(".tiles"), ready);
+      sync(
+        group.querySelector(".done"),
+        ready,
+        (j) => j.id,
+        (j) => {
+          const link = document.createElement("a");
+          link.href = `#job${j.id}`;
+          link.target = "_blank";
+          link.title = link.ariaLabel = nameOf(j);
+          thumb(link, j);
+          return link;
+        },
+        () => {},
+      );
     }
     async function trace(panel, job, running) {
       const summary = panel.querySelector("summary"),
@@ -2153,6 +2213,15 @@
         const events = await res.json();
         if (panel.dataset.revision !== revision) return;
         const { event, metrics: m } = events.at(-1);
+        if (running && job.steps)
+          panel
+            .closest(".batch")
+            ?.style.setProperty(
+              "--progress",
+              event === "Sampling"
+                ? m.step / m.steps
+                : Number(["Decoding", "Image saved"].includes(event)),
+            );
         if (running)
           summary.textContent =
             event === "Sampling"
@@ -2216,6 +2285,7 @@
       lineage(card.querySelector(".lineage"), job.id);
       card.querySelector(".reuse").hidden = job.model === "upload";
       card.querySelector(".excerpt").textContent = job.prompt;
+      card.classList.toggle("edited", job.parent != null);
       return card;
     }
     function show(card, job) {
@@ -2274,22 +2344,16 @@
       if (job.load_seconds >= 1)
         card.querySelector("span").textContent +=
           ` · ${duration(job.load_seconds)} loading weights`;
-      const loading = running && !cloud && job.load_seconds === null;
       card.querySelector("b").textContent =
-        (running && job.enhance && !job.rewritten
-          ? "enhancing"
-          : loading
-            ? "loading weights"
-            : job.status) +
-        (running
-          ? " " + duration(Math.max(0, Date.now() / 1000 - job.started))
-          : job.seconds != null
-            ? ` · ${duration(job.seconds)} ${hasImage(job) ? "render" : "run"}${job.enhance_seconds ? ` + ${duration(job.enhance_seconds)} rewrite` : ""}`
-            : "");
+        progress(job) +
+        (!running && job.seconds != null
+          ? ` · ${duration(job.seconds)} ${hasImage(job) ? "render" : "run"}${job.enhance_seconds ? ` + ${duration(job.enhance_seconds)} rewrite` : ""}`
+          : "");
       if (hasImage(job) && !card.querySelector("img")) {
         const link = document.createElement("a"),
           img = picture(`${job.id}.${viewing ? "png" : "jpg"}`, job.prompt);
         link.href = viewing ? `${job.id}.png` : `#job${job.id}`;
+        link.target = "_blank";
         // The thumbnail is usually cached, so it shows while the PNG loads.
         if (viewing) link.style.backgroundImage = `url(${job.id}.jpg)`;
         link.append(img);
@@ -2333,8 +2397,7 @@
     let ideas = [],
       openIdea,
       viewing,
-      listTop,
-      entered = false;
+      listTop;
     // An idea is every image from the same prompt, plus all edits of them.
     function groupIdeas(jobs) {
       const groups = Map.groupBy(jobs, (job) => {
@@ -2378,15 +2441,12 @@
           link.innerHTML = '<span class="cover"></span><b></b><small></small>';
           return link;
         },
-        (link, { id, prompt, images, latest, missing }) => {
+        (link, { id, prompt, images, latest }) => {
           const models = new Set(
             images.filter((j) => j.model !== "upload").map((j) => j.model),
           ).size;
           const edits = images.filter((j) => j.parent != null).length;
-          link.href =
-            images.length + missing.length === 1
-              ? `#job${latest.id}`
-              : `#idea${id}`;
+          link.href = `#idea${id}`;
           link.classList.toggle("many", images.length > 1);
           thumb(link.querySelector(".cover"), latest);
           link.querySelector("b").textContent = prompt;
@@ -2417,24 +2477,7 @@
     }
     function fillIdea(idea) {
       $("#idea h3").textContent = idea.prompt;
-      sync(
-        $("#versions"),
-        idea.images,
-        (j) => j.id,
-        (j) => {
-          const link = document.createElement("a");
-          link.className = "version";
-          link.href = `#job${j.id}`;
-          link.append(document.createElement("small"));
-          thumb(link, j);
-          return link;
-        },
-        (link, j) => {
-          link.querySelector("small").textContent =
-            nameOf(j) + (j.parent != null ? ` · edit of #${j.parent}` : "");
-          link.title = j.prompt;
-        },
-      );
+      cards($("#versions"), idea.images);
       $("#missing").hidden = !idea.missing.length;
       $("#missing summary").textContent =
         `${idea.missing.length} without an image`;
@@ -2454,12 +2497,13 @@
     function leaveViewer() {
       if (!viewing) return;
       showViewer();
-      entered = false;
       history.replaceState(null, "", under());
     }
     function closeViewer() {
-      if (entered) history.back();
-      else leaveViewer();
+      // Browsers refuse this unless the tab was opened for the image.
+      window.close();
+      leaveViewer();
+      $("#results").scrollIntoView();
     }
     function step(by) {
       const list = siblings();
@@ -2501,17 +2545,15 @@
       if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy))
         step(dx < 0 ? 1 : -1);
     };
-    function route(event) {
+    function route() {
       const [, kind, id] = location.hash.match(/^#(idea|job)(\d+)$/) ?? [];
       const job = kind === "job" ? byId.get(Number(id)) : undefined;
       if (kind === "idea") showIdea(Number(id));
       else if (location.hash === "#results") showIdea();
       else showIdea(openIdea);
       if (job && hasImage(job)) {
-        if (event && !viewing) entered = true;
         showViewer(job);
       } else if (viewing) {
-        entered = false;
         showViewer();
       }
     }
@@ -2548,7 +2590,7 @@
           (batch) => batch[0].id,
           (batch) => {
             const group = $("#group").content.firstElementChild.cloneNode(true);
-            group.querySelector(".brief summary").textContent = batch[0].prompt;
+            group.querySelector(".brief p").textContent = batch[0].prompt;
             return group;
           },
           showBatch,
@@ -2572,7 +2614,7 @@
         $("#state").textContent =
           `${running ? `${running} running` : "Idle"} · ${queued} queued`;
         $("#pending").textContent =
-          running + queued ? $("#state").textContent : "";
+          running + queued ? $("#state").textContent : "Nothing running";
       } catch {
         if (n === serial) $("#state").textContent = "Offline · retrying";
       }
