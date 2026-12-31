@@ -161,10 +161,27 @@ EDITORS = {
     ),
 }
 VENICE = GENERATORS | EDITORS
+# Any other status is a failure, which stays in the queue until dismissed.
+SETTLED = (
+    "queued",
+    "preparing",
+    "running",
+    "cancelling",
+    "cancelled",
+    "ready",
+    "blurred by Venice",
+)
 
 
 def prompt_limit(models: list[str]) -> int:
     return min([8000, *(VENICE[name][2] for name in models if name in VENICE)])
+
+
+def dismiss(db: sqlite3.Connection, job_id: int) -> int:
+    return db.execute(
+        f"UPDATE jobs SET dismissed=1 WHERE id=? AND status NOT IN ({','.join('?' * len(SETTLED))})",
+        (job_id, *SETTLED),
+    ).rowcount
 
 
 def record(job_id: int, event: str, **metrics: object) -> None:
@@ -274,8 +291,8 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
                     return "blocked · charged"
                 case _:
                     return "blocked · check billing"
-        if violation and violation.lower() == "true":
-            return "blocked · check billing"
+        if response.status == 200 and violation and violation.lower() == "true":
+            return "blocked · no charge"
         if response.status != 200:
             return f"Venice HTTP {response.status}"
         with Image.open(
@@ -350,6 +367,9 @@ class Studio(BaseHTTPRequestHandler):
                         cancel=f"jobs/{row['id']}"
                         if row["status"] in ("queued", "running", "preparing")
                         else None,
+                        dismiss=f"jobs/{row['id']}/dismiss"
+                        if not row["dismissed"] and row["status"] not in SETTLED
+                        else None,
                     )
                     for row in db.execute(
                         """SELECT jobs.*, (SELECT max(rowid) FROM events WHERE job=jobs.id) AS revision FROM jobs ORDER BY id DESC"""
@@ -406,6 +426,11 @@ class Studio(BaseHTTPRequestHandler):
         if self.path == "/uploads":
             self.upload()
             return
+        if match := re.fullmatch(r"/jobs/([0-9]+)/dismiss", self.path):
+            with sqlite3.connect(DATABASE) as db:
+                changed = dismiss(db, int(match[1]))
+            self.send(b"", "text/plain", 200 if changed else 409)
+            return
         if self.path != "/jobs":
             self.send_error(404)
             return
@@ -422,6 +447,7 @@ class Studio(BaseHTTPRequestHandler):
             fields = cast(dict[str, object], data)
             prompt = fields.get("prompt")
             parent = fields.get("parent")
+            replaces = fields.get("replaces")
             model = fields.get("model", "omni")
             if not isinstance(model, str):
                 raise ValueError
@@ -469,6 +495,7 @@ class Studio(BaseHTTPRequestHandler):
                         or ratio != "auto"
                     )
                 )
+                or not (replaces is None or type(replaces) is int)
                 or type(seed) is not int
                 or not 0 <= seed < limit
                 or type(steps) is not int
@@ -500,6 +527,8 @@ class Studio(BaseHTTPRequestHandler):
                     ):
                         self.send_error(413, "Reference outside Venice limits")
                         return
+            if replaces is not None:
+                dismiss(db, replaces)
             comparison = secrets.token_hex(12) if len(models) > 1 else None
             ids = [
                 db.execute(
@@ -557,6 +586,10 @@ def serve() -> None:
         "SELECT 1 FROM pragma_table_info('jobs') WHERE name='load_seconds'"
     ).fetchone():
         db.execute("ALTER TABLE jobs ADD COLUMN load_seconds REAL")
+    if not db.execute(
+        "SELECT 1 FROM pragma_table_info('jobs') WHERE name='dismissed'"
+    ).fetchone():
+        db.execute("ALTER TABLE jobs ADD COLUMN dismissed INTEGER DEFAULT 0")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS events (
             job INTEGER NOT NULL REFERENCES jobs(id), at REAL DEFAULT (unixepoch('subsec')),

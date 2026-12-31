@@ -579,6 +579,63 @@
       font-size: 14px;
       margin-bottom: 26px;
     }
+    #failed:empty {
+      display: none;
+    }
+    #failed {
+      margin-bottom: 20px;
+    }
+    #failed article {
+      border-color: #ffb59966;
+      background: #2b2320;
+    }
+    #failed .info {
+      flex-basis: 100%;
+    }
+    #failed b {
+      color: #ffb599;
+    }
+    #failed .reason {
+      margin: 6px 0;
+      white-space: normal;
+    }
+    #failed .excerpt {
+      margin: 0;
+      color: #c2c6b9;
+      font-size: 14px;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      white-space: normal;
+    }
+    #failed .reuse {
+      font-weight: 600;
+      background: #dcf99c;
+      color: #172206;
+      border: 0;
+    }
+    #failed .lineage,
+    article:not(#failed *) :is(.reason, .excerpt) {
+      display: none;
+    }
+    #alerts {
+      min-width: 20px;
+      padding: 0 5px;
+      border-radius: 10px;
+      background: #ffb599;
+      color: #331208;
+      font: 700 12px/20px system-ui;
+    }
+    #revising {
+      margin: 0 0 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #3a2a24;
+      color: #ffd2c1;
+      font-size: 14px;
+      white-space: normal;
+    }
     #finished:empty::before {
       content: "Your images will appear here.";
       color: #aaac9f;
@@ -1041,8 +1098,8 @@
             <path d="M3 6h.2M9 6h12" />
             <path d="M3 12h.2M9 12h9" />
             <path d="M3 18h.2M9 18h6" /></svg
-          >Queue</a
-        >
+          >Queue <span id="alerts" hidden></span
+        ></a>
         <a href="#results"
           ><svg class="prints" viewBox="0 0 24 24" aria-hidden="true">
             <rect x="4" y="4" width="15" height="17" rx="3" />
@@ -1068,9 +1125,10 @@
           <button type="button" id="upload">Upload image</button>
           <button type="button" id="clear" hidden>New image</button>
         </div>
+        <p id="revising" hidden></p>
         <textarea
           aria-label="Image prompt"
-          aria-describedby="count"
+          aria-describedby="revising count"
           required
           placeholder="Describe a scene, its light and any words you want in the image…"
         ></textarea>
@@ -1133,6 +1191,7 @@
         <h2>Queue</h2>
         <span id="pending"></span>
       </nav>
+      <div id="failed" class="rows"></div>
       <div id="active"></div>
       <nav id="results">
         <h2>Gallery</h2>
@@ -1160,11 +1219,14 @@
           <div class="info">
             <strong></strong>
             <small><b></b> · <span></span></small>
+            <p class="reason"></p>
+            <p class="excerpt"></p>
             <div class="lineage"></div>
           </div>
           <footer>
             <button class="edit" hidden>Edit image</button
             ><button class="reuse">Reuse prompt</button>
+            <button class="dismiss" hidden>Dismiss</button>
             <button class="cancel" hidden>Cancel</button>
           </footer>
           <small class="cancel-error" role="alert" hidden></small>
@@ -1528,7 +1590,16 @@
         id = parents.get(id);
       }
     }
+    let revising;
+    function revise(failure) {
+      revising = failure;
+      $("#revising").hidden = !failure;
+      $("#revising").textContent = failure
+        ? `${failure.reason} Change the prompt, then queue it again.`
+        : "";
+    }
     function selectSource(id, restoring = false, origin) {
+      revise();
       const wasEditing = source != null;
       if (!wasEditing && id != null && !restoring) {
         createSet = selected();
@@ -1582,6 +1653,7 @@
           JSON.stringify({
             prompt: input.value,
             source,
+            revising,
             createSet,
             createSeed,
             models: unavailableSet ?? selected(),
@@ -1614,6 +1686,7 @@
       if (saved.createSet) createSet = saved.createSet;
       createSeed = saved.createSeed ?? "";
       selectSource(saved.source, true);
+      revise(saved.revising);
       showModels(ids);
       $("#comparison").open = saved.models ? saved.comparison : true;
     }
@@ -1712,6 +1785,29 @@
     }
     const hasImage = (j) =>
       j.status === "ready" || j.status === "blurred by Venice";
+    function reason(job, name) {
+      const code = Number(job.status.match(/^Venice HTTP (\d+)/)?.[1]);
+      if (job.status.startsWith("blocked"))
+        return (
+          `${name} refused this ${job.parent != null ? "edit" : "prompt"} under its content rules. ` +
+          (job.status.endsWith("no charge")
+            ? "You weren’t charged."
+            : job.status.endsWith("check billing")
+              ? "Venice didn’t say whether it charged you."
+              : "Venice charged you.")
+        );
+      if (job.status === "prompt too long")
+        return `The prompt is over ${name}’s ${venice[job.model]?.[2].toLocaleString("en-US")}-character limit.`;
+      if (job.status === "interrupted")
+        return "The connection to Venice dropped before an image came back. Venice may have charged you.";
+      if (code === 402) return "Your Venice balance is too low for this image.";
+      if (code === 429) return `${name} is overloaded or rate limited.`;
+      if (code) return `Venice returned an error (HTTP ${code}).`;
+      return (
+        "The run crashed before it made an image. Run details has the error." +
+        (venice[job.model] ? " Venice may have charged you." : "")
+      );
+    }
     function showGroup(jobs) {
       const first = jobs[0];
       const key = `batch-${first.comparison ?? first.id}`;
@@ -1738,6 +1834,7 @@
         );
         section.insertBefore(group, next ?? null);
       }
+      group.hidden = jobs.every((j) => j.dismiss);
       const meta = jobs.find((j) => j.rewritten) ?? first;
       const size =
         meta.parent != null
@@ -1827,10 +1924,14 @@
         card.querySelector(".reuse").hidden = uploaded;
       }
       card.dataset.status = job.status;
-      const container = group.querySelector(hasImage(job) ? ".tiles" : ".rows");
+      const container = job.dismiss
+        ? $("#failed")
+        : group.querySelector(hasImage(job) ? ".tiles" : ".rows");
       if (card.parentElement !== container) {
-        const next = [...container.children].find(
-          (el) => Number(el.id.slice(3)) > job.id,
+        const next = [...container.children].find((el) =>
+          job.dismiss
+            ? Number(el.id.slice(3)) < job.id
+            : Number(el.id.slice(3)) > job.id,
         );
         container.insertBefore(card, next ?? null);
       }
@@ -1845,22 +1946,53 @@
         updateSet();
         saveForm();
       }
-      card.querySelector(".reuse").onclick = () =>
-        reuse(job.prompt, job.enhance);
       const cloud = venice[job.model];
+      const name = uploaded
+        ? "Upload"
+        : (cloud?.[0] ?? local[job.model]?.[0] ?? job.model);
+      const why = job.dismiss ? reason(job, name) : "";
+      card.querySelector(".reason").textContent = why;
+      card.querySelector(".excerpt").textContent = job.dismiss
+        ? job.prompt
+        : "";
+      const again = card.querySelector(".reuse");
+      again.textContent = job.dismiss
+        ? "Edit prompt and resubmit"
+        : "Reuse prompt";
+      again.onclick = () => {
+        reuse(job.prompt, job.enhance);
+        if (!job.dismiss) return;
+        revise({ id: job.id, reason: why });
+        saveForm();
+        focusPrompt();
+      };
+      const dismiss = card.querySelector(".dismiss");
+      dismiss.hidden = !job.dismiss;
+      dismiss.onclick = async () => {
+        const warning = card.querySelector(".cancel-error");
+        dismiss.disabled = true;
+        try {
+          const response = await fetch(job.dismiss, { method: "POST" });
+          if (!response.ok) throw Error();
+          await refresh();
+        } catch {
+          warning.textContent = "Could not dismiss this. Try again.";
+          warning.hidden = false;
+        } finally {
+          dismiss.disabled = false;
+        }
+      };
       cancellation(
         card.querySelector(".cancel"),
         card.querySelector(".cancel-error"),
         job.cancel,
         job.cancel ? [job] : [],
       );
-      card.querySelector("strong").textContent = uploaded
-        ? "Upload"
-        : (cloud?.[0] ?? local[job.model]?.[0] ?? job.model);
+      card.querySelector("strong").textContent = name;
       card.querySelector("span").textContent = uploaded
         ? "reference"
         : cloud
-          ? `Venice · ~${cloud[1]}¢${["failed", "interrupted"].includes(job.status) ? " · Check billing before retrying" : ""}`
+          ? `Venice · ~${cloud[1]}¢`
           : `${job.steps} steps`;
       if (job.rewritten && !group.querySelector(".rewrite")) {
         const panel = document.createElement("details");
@@ -1956,7 +2088,13 @@
         if (source) lineage($("#reference .lineage"), source);
         const groups = Map.groupBy(jobs.reverse(), (j) => j.comparison ?? j.id);
         for (const group of groups.values()) showGroup(group);
-        const past = $("#past div").childElementCount;
+        const failed = $("#failed").childElementCount;
+        $("#alerts").hidden = !failed;
+        $("#alerts").textContent = failed;
+        $("#alerts").ariaLabel = `${failed} failed`;
+        const past = document.querySelectorAll(
+          "#past > div > :not([hidden])",
+        ).length;
         $("#past").hidden = !past;
         $("#past summary").textContent = `Cancelled or unsuccessful · ${past}`;
         const count = document.querySelectorAll(
@@ -1990,6 +2128,7 @@
       clearTimeout(receiptTimer);
       $("#accepted").textContent = "";
       const submittedSource = source;
+      const submittedRevision = revising;
       $("#error").textContent = "";
       try {
         const res = await fetch("jobs", {
@@ -1999,6 +2138,7 @@
             prompt,
             model: ids[0],
             parent: source,
+            replaces: revising?.id,
             steps: ids[0] === "omni" ? Number(mode.value) : undefined,
             compare: ids.slice(1),
             enhance: enhance.checked,
@@ -2019,6 +2159,7 @@
           () => ($("#accepted").textContent = ""),
           2200,
         );
+        if (revising === submittedRevision) revise();
         if (input.value.trim() === prompt && source === submittedSource) {
           input.value = "";
           if (source != null) selectSource(null, true);
