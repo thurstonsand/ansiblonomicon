@@ -1,4 +1,32 @@
 script:
+  living_room_evening_lights:
+    alias: Evening Lights
+    icon: mdi:weather-sunset
+    mode: restart
+    sequence:
+      - parallel:
+          - action: hue.activate_scene
+            target:
+              entity_id: scene.living_room_autumn_gold
+            data: "{{ {'dynamic': true, 'transition': transition} if transition is defined else {'dynamic': true} }}"
+          - action: light.turn_on
+            target:
+              entity_id: light.living_room_floor_lamps
+
+  living_room_late_night:
+    alias: Late Night
+    icon: mdi:weather-night
+    mode: restart
+    sequence:
+      - parallel:
+          - action: hue.activate_scene
+            target:
+              entity_id: scene.living_room_november_haze
+            data: "{{ {'dynamic': true, 'transition': transition} if transition is defined else {'dynamic': true} }}"
+          - action: light.turn_off
+            target:
+              entity_id: light.living_room_floor_lamps
+
   living_room_lighting:
     alias: Living Room — Automatic lighting
     description: >-
@@ -73,3 +101,62 @@ automation:
             state: "on"
     actions:
       - action: script.living_room_lighting
+
+  - id: "1798691676578"
+    alias: Living Room TV wake lamps
+    description: >-
+      Turn off the two non-Hue lamps when Apple TV wakes. Leave Hue lighting to the Sync Box and allow subsequent manual scene changes.
+    mode: single
+    triggers:
+      - trigger: media_player.turned_on
+        target:
+          entity_id: media_player.living_room_living_room
+    actions:
+      - action: light.turn_off
+        target:
+          entity_id: light.living_room_floor_lamps
+
+  - id: "1798694579400"
+    alias: Living Room TV off lighting
+    description: When Apple TV sleeps, wait for Hue sync to release the lights, then fade to the daylight or night setting over ten seconds.
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: media_player.living_room_living_room
+        from: ["on", idle, playing, paused, buffering]
+        to: "off"
+    actions:
+      - wait_template: "{{ is_state('binary_sensor.basement_hue_bridge_entertainment_area_tv_area', 'off') }}"
+        timeout: "00:00:10"
+        continue_on_timeout: false
+      - condition: state
+        entity_id: media_player.living_room_living_room
+        state: "off"
+      - choose:
+          - conditions:
+              - condition: template
+                value_template: |-
+                  {% if has_value('sensor.outdoor_solar_irradiance') %}
+                    {{ states('sensor.outdoor_solar_irradiance') | float >= 39 }}
+                  {% else %}
+                    {{ state_attr('sun.sun', 'elevation') | float >= 10 }}
+                  {% endif %}
+            sequence:
+              - action: light.turn_off
+                data:
+                  transition: 10
+                target:
+                  entity_id:
+                    - light.living_room_ambient_light
+                    - light.living_room_floor_lamps
+          - conditions:
+              - condition: template
+                value_template: "{{ now().hour >= 22 or (now().hour < 12 and is_state('sun.sun', 'below_horizon')) }}"
+            sequence:
+              - action: script.living_room_late_night
+                data:
+                  transition: 10
+        default:
+          - action: script.living_room_evening_lights
+            data:
+              transition: 10

@@ -10,7 +10,7 @@ Versioned source for Loch Highland's live Home Assistant dashboard. Manage the l
 | `house-atlas.js`               | `www/house-atlas.js`, module resource `b917dcc7055c41c2bbe8167df0727d30` at `/local/house-atlas.js?v=<sha256 prefix>`; registers `custom:house-atlas-card`                                                        |
 | `house-atlas-theme.yaml`       | `themes/house_atlas.yaml`, theme **House Atlas**                                                                                                                                                                  |
 | `trash-pickup-template.yaml`   | Value of `template:` in `configuration.yaml`; creates `sensor.trash_pickup_reminder`                                                                                                                              |
-| `living-room-lighting.yaml`    | UI-managed `script.living_room_lighting` and `automation.living_room_automatic_lighting`; apply through HA's script/automation config APIs, not an include                                                        |
+| `living-room-lighting.yaml`    | UI-managed lighting script, TV wake and sleep automations and disabled automatic lighting automation; apply through HA's config APIs, not an include                                                              |
 | `breakfast-nook-lighting.yaml` | UI-managed helper, automation and script for the Christmas tree and Evening lights; apply through HA's config APIs, not an include                                                                                |
 | `suspend-auto-lock.yaml`       | UI-managed `automation.doors_suspend_auto_lock_on_triple_unlock`; apply through HA's automation config API, not an include                                                                                        |
 | `auto-lock-suspended.mp3`      | `/media/announcements/auto-lock-suspended.mp3`, played by that automation. ElevenLabs voice **2B (Eng)**, model `eleven_v4`, text `[warm, gentle] Auto-lock suspended.`, raised to −13.5 LUFS with a peak limiter |
@@ -87,11 +87,31 @@ The Living Room scene scripts are also prerequisites. Each runs `hue.activate_sc
 
 `automation.living_room_hue_companion_lamps` also follows the Hue scene selector and native `light.living_room_ambient_light` group's power state, so Hue-app changes still control the companion lamps without recalling a scene.
 
-Living Room's automatic lighting uses one HA script for both the Apple TV automation and the dashboard's usual-scene action. Daylight selects off for both light groups. After sunset, an awake Apple TV selects Tokyo and a sleeping TV selects Evening Lights; unknown/unavailable TV state leaves evening lighting unchanged. The manual Late night button still selects November haze.
+Keep `automation.living_room_tv_wake_lamps` and `automation.living_room_tv_off_evening_lights` enabled and `automation.living_room_automatic_lighting` off when using the Hue Play HDMI Sync Box. Apple TV wake turns off only the two non-Hue lamps. On shutdown, Home Assistant checks daylight as soon as the Bridge reports the TV entertainment area inactive. It skips the change if the Bridge hasn't confirmed release within ten seconds or Apple TV is back on. Only TV shutdown requests a ten-second Hue transition. The two switch-controlled lamps change immediately.
+
+At 39 W/m² or more on `sensor.outdoor_solar_irradiance`, both light groups turn off. This is the rounded midpoint of the Main Bath and Closet switches' logarithmic 5–300 W/m² daylight curve. If the sensor is unavailable, use 10° of sun elevation instead. In dim light, recall Late Night from 10 p.m. until sunrise and Evening Lights otherwise. Crossing 10 p.m. alone never changes the room.
+
+The disabled automatic lighting automation shares a script with the dashboard's usual-scene action. Daylight selects off for both light groups. After sunset, an awake Apple TV selects Tokyo and a sleeping TV selects Evening Lights; unknown/unavailable TV state leaves evening lighting unchanged. The manual Late night button still selects November haze.
 
 The automation runs on genuine TV power transitions, sunrise, and sunset (currently turned off while the Hue Play HDMI Sync Box drives TV lighting). Sunset only changes an already-lit room; sunrise turns both groups off. Playback, manual brightness/color changes, and integration recovery do not trigger a reset. Manual choices therefore last until the next TV power or scheduled transition. This is event-driven policy, not continuous enforcement: explicit manual scene buttons remain usable during daylight. `media_player.living_room_living_room` supplies TV power; its separate remote entity does not reliably follow sleep.
 
 The individual entity IDs are in the corresponding room's `lights` array. Retain ordinary HA backups for integrations, helper state and area assignments. The Hue bridge owns the scenes.
+
+### Hue Bridge and Living Room Sync Box
+
+The receiver feeds the TV and HDMI 4 on the Sync Box separately. Leave the box's HDMI output empty and set `behavior.soloMode` to `1`. Keep `behavior.input4.linkAutoSync` at `1` to start video sync when the input links. Check the video resolution, too: the Bridge can report an active stream even when the box sees no picture.
+
+Set `behavior.inactivePowersave` to `0`. Apple TV wake starts sync from `passthrough` but leaves the box asleep in `powersave`. With the idle timer disabled, the box stays awake between sessions and stops syncing when the receiver stops sending video. Video uses brightness `50` and high intensity.
+
+The **Philips Hue** item in 1Password's `agent` vault holds both credentials. `fnox.pod042.toml` maps `bridge application key` to `HUE_BRIDGE_APP_KEY` for the Hue Bridge Pro (`hue-application-key` header) and `sync box access token` to `HUE_SYNC_BOX_TOKEN` for the Hue Play HDMI Sync Box 8K (Bearer token). The box already knows `Ansiblonomicon` / `pod042`. Reuse that registration without pressing the button.
+
+Run this on pod042 to check HDMI 4 (Receiver), video detection and the Bridge connection. The Scanners address is DHCP. If it changes, find `c4:29:96:e5:5f:40` with `mise run network:survey -- clients` and update the address below. The public key pin checks the box before curl sends the token.
+
+```sh
+scripts/fnox-host get HUE_SYNC_BOX_TOKEN | sed 's/^/Authorization: Bearer /' |
+  sudo -n net-probe curl -kfSs -m 8 -H @- --pinnedpubkey 'sha256//1tOK5t+rEESdBVxBUYJs2IUWaganx6wlDPW0N9+LFWU=' https://10.10.40.109/api/v1 |
+  jq '{mode: .execution.mode, sync: .execution.syncActive, brightness: .execution.brightness, receiver: .hdmi.input4.status, video: .hdmi.contentSpecs, solo: .behavior.soloMode, autoSync: .behavior.input4.linkAutoSync, idleMinutes: .behavior.inactivePowersave, bridge: .hue.connectionState}'
+```
 
 ## Press and hold
 
