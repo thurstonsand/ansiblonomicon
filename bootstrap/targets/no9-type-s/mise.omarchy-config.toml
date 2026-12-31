@@ -466,6 +466,7 @@ unit = "claude-auth-refresh"
 "~/.config/systemd/user/app-localsend_app@autostart.service.d/wait-online.conf" = { content = "[Service]\nExecStartPre=/usr/bin/nm-online -q -t 2073600\nTimeoutStartSec=infinity\n" }
 "~/.config/wireplumber/wireplumber.conf.d/mic-no-suspend.conf" = { source = "omarchy/wireplumber/mic-no-suspend.conf", mode = "symlink" }
 "~/.config/wireplumber/wireplumber.conf.d/mic-priority.conf" = { source = "omarchy/wireplumber/mic-priority.conf", mode = "symlink" }
+"~/.config/wireplumber/wireplumber.conf.d/no-stream-pinning.conf" = { source = "omarchy/wireplumber/no-stream-pinning.conf", mode = "symlink" }
 "~/.local/share/wireplumber/scripts/rank-sources-by-priority.lua" = { source = "omarchy/wireplumber/rank-sources-by-priority.lua", mode = "symlink" }
 "~/.config/wireplumber/wireplumber.conf.d/framework-speakers.conf" = { source = "omarchy/wireplumber/framework-speakers.conf", mode = "symlink" }
 "~/.local/share/wireplumber/scripts/framework-speakers.lua" = { source = "omarchy/wireplumber/framework-speakers.lua", mode = "symlink" }
@@ -475,6 +476,9 @@ unit = "claude-auth-refresh"
 # Directories, because ASM saves a file by renaming a temp file over it, which would replace a file symlink.
 "~/.config/arctis_manager/settings" = { source = "omarchy/arctis_manager/settings", mode = "symlink" }
 "~/.config/arctis_manager/profiles" = { source = "omarchy/arctis_manager/profiles", mode = "symlink" }
+# Masks ASM's router, which saves any stream move, even one a program made, as a permanent per-app output. ASM has no setting
+# for that, and its GUI restarts a unit that is only disabled.
+"~/.config/systemd/user/arctis-video-router.service" = { source = "/dev/null", mode = "symlink" }
 "~/.local/share/applications/Amp.desktop" = { source = "omarchy/applications/Amp.desktop", mode = "symlink" }
 "~/.local/share/icons/hicolor/256x256/apps/amp.png" = { source = "omarchy/icons/amp.png", mode = "symlink" }
 "~/.local/share/applications/bazecor.desktop" = { source = "omarchy/applications/bazecor.desktop", mode = "symlink" }
