@@ -14,8 +14,8 @@ export const OUTLINE = 0.15;
 const SILL = 30;
 const HEAD = 84;
 const LOW = 73; // a wall lower than this carries nothing over its openings; the lowest head is the arched window in the office
-/** Main floor: 34 fixtures, two passing lights, four media lights and both pickup reminders. */
-export const MAX_LIGHTS = 42;
+/** Main floor: 35 fixtures plus the raised strip, two passing lights, four media lights and both pickup reminders. */
+export const MAX_LIGHTS = 44;
 const BRIGHTNESS = 2.1;
 /** The share of its full light a lamp gives at a brightness of 0 to 255. Its measured `curve`, where it has one, pairs settings with the watts drawn there. */
 const output = (curve, level) => {
@@ -64,7 +64,7 @@ void main() { q = position.xy; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.
 void main() { float d = length(q); gl_FragColor = vec4(pow(glow, vec3(0.6)) * 0.3 * opacity * pow(max(0.0, 1.0 - d), 2.2), 0.0); // only adds light: any alpha here would black out the page's sky behind the canvas
 }`,
 };
-const TV = "media_player.living_room_living_room";
+const TV = "media_player.living_room_living_room", TV_STRIP = "light.living_room_tv";
 export const tvOn = (states) => !["off", "standby", "unavailable", "unknown"].includes(states[TV].state);
 // Thurston's timings and tape measure: seconds out from the wall, seconds down, and the wall itself in plan inches.
 const MOUNT = { out: 5, down: 15, wall: 631.4 };
@@ -580,6 +580,17 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
 
   /** The TV hangs above the mantel until it is on; then its mount brings it out from the wall and down to seat height. */
   television(tv) {
+    const strip = this.glows.find((g) => g.fixture.entity === TV_STRIP);
+    // The diffuser is packed in its lowered pose. Measure color along the U
+    // from the viewer's left (+z), not by height as on a vertical tube.
+    const { min, max } = strip.mesh.geometry.boundingBox;
+    strip.mesh.material.uniforms.run = { value: new THREE.Vector2((max.z + min.z) / 2, max.z - min.z + 2 * (max.y - min.y)) };
+    strip.mesh.material.vertexShader = `uniform vec2 span, run; varying float along;
+      void main() {
+        float across = run.x - position.z;
+        along = clamp(0.5 + (across + sign(across) * (span.y - position.y)) / run.y, 0.0, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`;
     const body = this.mesh(mergeGeometries([box(0, tv.y, 2, 66, -19, 19, 0x111315), box(-1.6, tv.y, 1.6, 26, -9, 9, 0x24282b)])), screen = this.emissive(box(1.05, tv.y, 0.2, 64.6, -18.3, 18.3, 0xffffff), 0x0c0e10);
     let trip = {};
     const arms = [-9, 9].map((dz) => { const arm = this.mesh(box(6, tv.y + dz, 12, 1.6, -1, 1, 0x2b2f32)); return arm; });
@@ -592,6 +603,10 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       const x = MOUNT.wall + 10 + 10 * out, y = 88 - 26 * down, open = this.uniforms.focus.value * this.modeled.get(tv.room).uniforms.inFocus.value > 0.6;
       this.lowered = (out + 3 * down) / 4;
       for (const m of [body, screen]) { m.position.set(x * FT, y * FT, 0); m.visible = open; }
+      strip.mesh.position.set((x - MOUNT.wall - 20) * FT, (y - 62) * FT, 0);
+      strip.mesh.visible = open;
+      strip.fixture.x = x - 1;
+      strip.fixture.height = y;
       const from = [MOUNT.wall + 1, 74], dx = x - 2 - from[0], dy = y - from[1];
       for (const arm of arms) { arm.position.set(from[0] * FT, from[1] * FT, 0); arm.rotation.z = Math.atan2(dy, dx); arm.scale.x = Math.hypot(dx, dy) / 12; arm.visible = open; }
       screen.material.color.copy(this.glow(TV, states, 0x0c0e10));
@@ -969,6 +984,17 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     }
   }
 
+  /** Split the screen or its independent backlight across the two traces of the mount. */
+  mounted(slot, entity, used, bands, power = 1) {
+    const u = this.uniforms, low = this.lowered;
+    for (const v of [u.lightPos, u.lightColor, u.beam]) v.value[slot + 1].copy(v.value[slot]);
+    u.layer.value[slot + 1] = u.layer.value[slot];
+    this.pour(slot, entity, used, bands, power * low);
+    this.pour(slot + 1, `${entity}:up`, used, bands, power * (1 - low));
+    u.lightColor.value[slot].multiplyScalar(low);
+    u.lightColor.value[slot + 1].multiplyScalar(1 - low);
+  }
+
   /** Eases every lamp toward its reported state; returns whether anything is still moving. */
   step(states, dt, unlit, time) {
     let moving = false, live = false, recast = false, count = 0;
@@ -1034,12 +1060,15 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       const b = g.fixture.beam, a = b ? (b.angle * Math.PI) / 180 : 0;
       u.beam.value[count].set(Math.cos(a), Math.sin(a), b ? Math.max(0.02, Math.cos((b.spread * Math.PI) / 360)) : 0, 0);
       u.layer.value[count] = g.fixture.layer;
-      this.pour(count, g.fixture.entity, used, g.bands, power, g.fixture.zones);
       if (g.bands) {
         const mean = u.lightColor.value[count].set(0, 0, 0);
         for (const c of g.bands) mean.addScaledVector(new THREE.Vector3(c.r, c.g, c.b), g.strung ? (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) ** -4 : power / g.bands.length);
         if (g.strung) mean.multiplyScalar(power / Math.max(...mean.toArray())); // a blue bulb as bright to the eye as a yellow one gives off far more light, so in the photo the room is blue
       }
+      if (g.fixture.entity === TV_STRIP) {
+        this.mounted(count, TV_STRIP, used, g.bands, power);
+        homes[count++] = g.fixture.room;
+      } else this.pour(count, g.fixture.entity, used, g.bands, power, g.fixture.zones);
       homes[count++] = g.fixture.room;
     }
     for (const f of this.data.fixtures) {
@@ -1051,14 +1080,9 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
       u.layer.value[count] = f.layer;
       homes[count] = homes[count + 1] = f.room;
       if (f.entity === TV) {
-        const slot = count++, low = this.lowered;
-        u.lightPos.value[slot].set((MOUNT.wall + 11 + 10 * low) * FT, (88 - 26 * low) * FT, f.y * FT);
-        for (const v of [u.lightPos, u.lightColor, u.beam]) v.value[count].copy(v.value[slot]);
-        u.layer.value[count] = f.layer;
-        this.pour(slot, TV, used);
-        this.pour(count, `${TV}:up`, used);
-        u.lightColor.value[slot].multiplyScalar(low);
-        u.lightColor.value[count++].multiplyScalar(1 - low);
+        u.lightPos.value[count].set((MOUNT.wall + 11 + 10 * this.lowered) * FT, (88 - 26 * this.lowered) * FT, f.y * FT);
+        this.mounted(count, TV, used);
+        count += 2;
       } else this.pour(count++, f.entity, used);
       live ||= tv;
     }

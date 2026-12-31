@@ -111,6 +111,25 @@
   "light.living_room_floor_light_right_segment_5": [
     "xy"
   ],
+  "light.living_room_tv": [
+    "color_temp",
+    "xy"
+  ],
+  "light.living_room_tv_segment_1": [
+    "xy"
+  ],
+  "light.living_room_tv_segment_2": [
+    "xy"
+  ],
+  "light.living_room_tv_segment_3": [
+    "xy"
+  ],
+  "light.living_room_tv_segment_4": [
+    "xy"
+  ],
+  "light.living_room_tv_segment_5": [
+    "xy"
+  ],
   "light.screened_porch_string_lights": [
     "color_temp",
     "xy"

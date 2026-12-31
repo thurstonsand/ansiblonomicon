@@ -133,9 +133,13 @@ A finger gets a button's name the moment it lands, plus the active scene if ther
 
 The lights sheet lists every room that has lights, always in the same place. A tap turns a room on in its usual scene for the hour, or off; a room with several scenes shows them beside it; holding one opens its scenes and lamps. Picking a scene lasts until the room is turned off. `controls/light.js` lights the sheet as it does a room's panel, in tiles that each count only the sources and panes near them, so a sheet can hold any number.
 
+Dragging a brightness bar, color wheel or white temperature slider sends the lamp the latest setting while you hold it. Atlas waits at least 125 ms between previews and lets the previous request finish first. Lifting sends the final value. Cancelling after a preview asks each lamp to return to its starting setting.
+
 ## Lights that show several colors
 
-The two floor lights, the wall washer, the strip behind the cloud painting and the porch's string of bulbs are baked one zone at a time. The bake keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities, with the first at the foot of the light, or at the low-x end of the string.
+The two floor lights, the wall washer, the TV strip, the strip behind the cloud painting and the porch's string of bulbs are baked one zone at a time. The bake keeps each zone's share of the light on every surface, so the page can color the zones separately without another trace. A state's `segments` lists five colors, matching Home Assistant's `_segment_1` to `_segment_5` entities.
+
+The living room's Ambient light group includes `light.living_room_tv`. Hold the TV strip to adjust it separately. The [Hue Play gradient strip light Pro](https://www.philips-hue.com/en-us/p/lightstrips-philips-hue-play-gradient-strip-light-pro-100/046677611880) comes as a 4 m strip. The bridge reports 1,300 lumens and 28 pixels. The model assumes 3.5 m after cutting, starting at the lower left as you face the screen, crossing the top and ending at the lower right. The wall wash blends between two bakes as the mount moves. The strip can stay on with the screen off.
 
 ## Dynamic Hue scenes
 

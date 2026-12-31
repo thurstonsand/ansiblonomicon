@@ -645,22 +645,70 @@ function offers(id) {
     scenes: ha ? ha.choices(id) : scenesOf(id).map(([key, s]) => ({ key, name: s.name, swatch: swatch(s), tint: hue(s), on: key === now })),
   };
 }
-/** Everything a control can do. `dim` and `aim` follow a finger; `commit` sends what they settled on. */
+// Keep one request in flight per lamp. Only the latest finger position matters when the bridge catches up.
+const drags = new Map(), writes = new Map();
+function writeLight(id, levels) {
+  const send = () => Promise.all(levels.map((data) => request(data.brightness === 0
+    ? ha.send("light", "turn_off", { entity_id: data.entity_id })
+    : ha.send("light", "turn_on", data))));
+  const next = writes.has(id) ? writes.get(id).then(send) : send();
+  writes.set(id, next);
+  return next.finally(() => { if (writes.get(id) === next) writes.delete(id); });
+}
+function previewLight(id, data) {
+  if (!ha) return;
+  let drag = drags.get(id);
+  if (!drag) {
+    const before = entityIds(id).filter(ha.available).map((entity_id) => {
+      const { state, attributes: attrs } = host.hass.states[entity_id];
+      if (state === "off") return { entity_id, brightness: 0 };
+      const color = "brightness" in data ? {} : attrs.color_mode === "color_temp" ? { color_temp_kelvin: attrs.color_temp_kelvin } : { rgb_color: attrs.rgb_color };
+      return { entity_id, brightness: attrs.brightness, ...color };
+    });
+    drag = { before };
+    drags.set(id, drag);
+  }
+  drag.latest = data;
+  if (!drag.timer && !drag.busy) drag.timer = setTimeout(async () => {
+    drag.timer = undefined;
+    drag.busy = true;
+    await writes.get(id);
+    if (drags.get(id) !== drag) return;
+    drag.sent = drag.latest;
+    await writeLight(id, [{ entity_id: id, ...drag.sent }]);
+    drag.busy = false;
+    if (drags.get(id) === drag && drag.latest !== drag.sent) previewLight(id, drag.latest);
+  }, 125);
+}
+function finishLight(id, data) {
+  const drag = drags.get(id);
+  drags.delete(id);
+  clearTimeout(drag?.timer);
+  if (data) return writeLight(id, [{ entity_id: id, ...data }]);
+  if (drag?.sent) return writeLight(id, drag.before);
+}
+function showLevel(id, brightness) {
+  for (const m of entityIds(id)) if (!ha || ha.available(m)) set(m, brightness ? { state: "on", brightness } : { state: "off" });
+  dirty = true;
+}
 const act = {
   toggle, more: host && more,
   dim(id, brightness) {
-    if (ha) edits.set(id, { brightness });
-    for (const m of entityIds(id)) set(m, { state: "on", brightness });
-    dirty = true;
+    previewLight(id, { brightness });
+    showLevel(id, brightness);
   },
-  off(id) { edits.delete(id); return call("light.turn_off", id, { state: "off" }); },
+  settle(id, brightness) {
+    if (ha) return finishLight(id, { brightness });
+    return call(brightness ? "light.turn_on" : "light.turn_off", id, brightness ? { state: "on", brightness } : { state: "off" });
+  },
   restore(id, { on, level }) {
-    if (ha) { edits.delete(id); ha.sync(true); }
+    if (ha) { finishLight(id); ha.sync(true); }
     else for (const m of entityIds(id)) set(m, { state: on ? "on" : "off", brightness: level });
     refresh();
   },
-  color: (id, rgb) => ha ? request(ha.send("light", "turn_on", { entity_id: id, rgb_color: rgb })) : call("light.turn_on", id, { state: "on", rgb, segments: undefined, scene: undefined }),
-  kelvin: (id, color_temp_kelvin) => request(ha.send("light", "turn_on", { entity_id: id, color_temp_kelvin })),
+  previewLight, cancelLight: (id) => finishLight(id),
+  color: (id, rgb) => ha ? finishLight(id, { rgb_color: rgb }) : call("light.turn_on", id, { state: "on", rgb, segments: undefined, scene: undefined }),
+  kelvin: (id, color_temp_kelvin) => finishLight(id, { color_temp_kelvin }),
   aim(id, key, value) {
     if (ha && (!edits.has(id) || pending.has(id))) {
       const start = edits.get(id) ?? states[id];
@@ -678,21 +726,16 @@ const act = {
     states[id].state = mode; respond(states[id]); call("climate.set_hvac_mode", id);
   },
   commit(id) {
-    const thermostat = id.startsWith("climate.");
-    if (!ha) return call(thermostat ? "climate.set_temperature" : "light.turn_on", id);
+    if (!ha) return call("climate.set_temperature", id);
     const edited = edits.get(id);
     if (!edited || pending.has(id)) return;
-    if (thermostat) {
-      const current = () => edits.get(id) === edited && states[id].state === edited.state;
-      const send = (...args) => current() && ha.send(...args);
-      pending.set(id, { timer: setTimeout(() => { clearTarget(id); refresh(); }, 30000) });
-      return request(commitClimate(send, id, states[id], edited).catch((error) => {
-        if (current()) clearTarget(id);
-        throw error;
-      }));
-    }
-    edits.delete(id);
-    return request(ha.send("light", "turn_on", { entity_id: id, brightness: edited.brightness }));
+    const current = () => edits.get(id) === edited && states[id].state === edited.state;
+    const send = (...args) => current() && ha.send(...args);
+    pending.set(id, { timer: setTimeout(() => { clearTarget(id); refresh(); }, 30000) });
+    return request(commitClimate(send, id, states[id], edited).catch((error) => {
+      if (current()) clearTarget(id);
+      throw error;
+    }));
   },
   scene(key, id = room) {
     if (ha) return request(ha.activate(key));
@@ -730,7 +773,7 @@ function equip(offered) {
 }
 const refresh = () => meter.timed("interface", refreshAll);
 const common = { states, config, house, anchors, send: ha?.send, targets: ha?.targets, live: !!ha, more, refresh, openRoom };
-const robots = matics({ ...common, host, setView, wake, redraw: (floor) => { if (floors[floor]?.group.visible) dirty = true; } }), desk = globals(common);
+const robots = matics({ ...common, host, setView, wake, redraw: (floor) => { if (floors[floor]?.group.visible) dirty = true; } }), desk = globals({ ...common, lights: act });
 const irrigation = sprinklers({ ...common, scene, camera, renderer, yard, redraw: () => { dirty = true; } });
 function refreshAll() {
   document.body.classList.toggle("focused", !!room);
@@ -833,6 +876,12 @@ if (host) {
     const next = host.hass.states["weather.forecast_home"];
     if (weather !== next) { weather = next; lookOut(); }
     if (ha.sync()) {
+      for (const [id, drag] of drags) {
+        if (!ha.available(id)) {
+          clearTimeout(drag.timer);
+          drags.delete(id);
+        } else if (drag.latest.brightness !== undefined) showLevel(id, drag.latest.brightness);
+      }
       for (const id of THERMOSTATS) {
         const edit = edits.get(id);
         if (edit && (edit.state !== states[id].state || (pending.has(id) && targets(edit).every(({ key, value }) => states[id][key] === value)))) clearTarget(id);

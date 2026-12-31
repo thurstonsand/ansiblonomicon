@@ -1,4 +1,24 @@
 import "./picker.css";
+import { single } from "../pointers.js";
+
+export function lightRange(range, preview, settle, cancel) {
+  let interrupted = false;
+  const stop = () => {
+    removeEventListener("pointerdown", stop, true);
+    interrupted = true;
+    cancel();
+  };
+  range.onpointerdown = (e) => {
+    interrupted = !single(e);
+    if (interrupted) e.preventDefault();
+    else addEventListener("pointerdown", stop, true);
+  };
+  range.onpointerup = range.onlostpointercapture = () => removeEventListener("pointerdown", stop, true);
+  range.onpointercancel = stop;
+  range.onkeydown = () => { interrupted = false; };
+  range.oninput = () => { if (!interrupted) preview(+range.value); };
+  range.onchange = () => { if (!interrupted) settle(+range.value); };
+}
 
 /** Both styles keep the controls in place until a device or its capabilities change. */
 export function panel(host, room, act, scenes, make, light) {
@@ -57,7 +77,7 @@ function picker(el, item, act) {
     for (const b of box.querySelectorAll("button")) b.onclick = () => act.color(id, b.dataset.c.split(",").map(Number));
     const color = box.querySelector("input");
     color.onchange = () => act.color(id, color.value.slice(1).match(/../g).map((v) => parseInt(v, 16)));
-    showColor = wheel(box.querySelector(".wheel"), color, (rgb) => act.color(id, rgb));
+    showColor = wheel(box.querySelector(".wheel"), color, act, id);
   }
   if (act.kelvin && minKelvin > 0 && maxKelvin > minKelvin) {
     const label = document.createElement("label");
@@ -65,9 +85,10 @@ function picker(el, item, act) {
     label.innerHTML = `Warm <input type="range" aria-label="White temperature" min="${minKelvin}" max="${maxKelvin}"> Cool`;
     box.append(label);
     white = label.querySelector("input");
-    white.oninput = () => { editing = true; };
-    white.onpointercancel = () => { editing = false; };
-    white.onchange = () => { editing = false; act.kelvin(id, +white.value); };
+    lightRange(white,
+      (color_temp_kelvin) => { editing = true; act.previewLight(id, { color_temp_kelvin }); },
+      (value) => { editing = false; act.kelvin(id, value); },
+      () => { editing = false; act.cancelLight(id); });
   }
   function show(next) {
     showColor?.(next.shows()[0]);
@@ -77,7 +98,7 @@ function picker(el, item, act) {
   return show;
 }
 
-function wheel(disc, color, commit) {
+function wheel(disc, color, act, id) {
   let pointer, last;
   const mark = (angle, radius, rgb) => {
     disc.firstChild.style.cssText = `left:${50 + 50 * radius * Math.sin(angle)}%;top:${50 - 50 * radius * Math.cos(angle)}%;background:rgb(${rgb})`;
@@ -100,17 +121,26 @@ function wheel(disc, color, commit) {
     mark(angle, radius, rgb);
     return rgb;
   };
+  const cancel = () => {
+    removeEventListener("pointerdown", cancel, true);
+    pointer = null;
+    act.cancelLight(id);
+    show(last);
+  };
   disc.onpointerdown = (e) => {
-    if (!e.isPrimary || e.button) return;
+    if (!single(e) || e.button) return;
     pointer = e.pointerId;
+    addEventListener("pointerdown", cancel, true);
     disc.setPointerCapture(pointer);
     preview(e);
   };
-  disc.onpointermove = (e) => { if (pointer === e.pointerId) preview(e); };
-  disc.onpointerup = disc.onpointercancel = (e) => {
+  disc.onpointermove = (e) => { if (pointer === e.pointerId) act.previewLight(id, { rgb_color: preview(e) }); };
+  disc.onpointerup = disc.onpointercancel = disc.onlostpointercapture = (e) => {
     if (pointer !== e.pointerId) return;
+    if (e.type !== "pointerup") return cancel();
+    removeEventListener("pointerdown", cancel, true);
     pointer = null;
-    if (e.type === "pointercancel") show(last); else commit(preview(e));
+    act.color(id, preview(e));
   };
   return show;
 }

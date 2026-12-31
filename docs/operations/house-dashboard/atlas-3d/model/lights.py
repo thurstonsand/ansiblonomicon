@@ -313,7 +313,8 @@ def elsewhere(main):
     built = set(lamps)
     for f in main["fixtures"] + main.get("passing", []):
         e, icon = f["entity"], f.get("icon", "")
-        if e in built or not e.startswith("light."):
+        # The moving backlight faces the fireplace. A fixed point source would leak into adjacent rooms.
+        if e in built or not e.startswith("light.") or e == "light.living_room_tv":
             continue
         if "bulbs" in f:
             lamps[e] = strung(f)

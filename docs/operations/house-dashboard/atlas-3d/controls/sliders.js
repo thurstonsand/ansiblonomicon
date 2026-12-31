@@ -1,7 +1,7 @@
 import "./sliders.css";
 import { MODES, cancelClimate, limits } from "../climate.js";
 import { FINGER, springs } from "../motion.js";
-import { panel } from "./picker.js";
+import { lightRange, panel } from "./picker.js";
 
 export const name = "Sliders";
 
@@ -24,15 +24,13 @@ function lamp(item, act) {
   });
   power.onclick = () => act.toggle(id);
   if (dims) {
-    range.oninput = () => {
+    lightRange(range, (v) => {
       held = true;
-      const v = +range.value;
-      if (v) act.dim(id, v); else act.restore(id, { on: false, level: item.level });
+      act.dim(id, v);
       el.classList.toggle("on", !!v);
       hand.to({ thumb: v, shown: v }, FINGER);
       tint();
-    };
-    range.onchange = () => { held = false; if (+range.value) act.commit(id); else act.off(id); };
+    }, (v) => { held = false; act.settle(id, v); }, () => { held = false; act.restore(id, item); });
   }
   function tint() { const [c] = item.shows(); if (c) el.style.setProperty("--glow", `rgb(${c.map(Math.round)})`); }
   function update(next) {

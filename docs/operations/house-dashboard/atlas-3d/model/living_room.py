@@ -19,6 +19,77 @@ FACE, HEARTH, SCREEN = 631.4, 279, 281
 TV = "media_player.living_room_living_room"
 
 
+def play_strip(f, x, y, pose):
+    """Hue Play Pro 929004448102. From the viewer's lower left (+z), across the top and down the right. Assume 28 pixels of 125 mm after cutting to the 66 by 38 inch TV."""
+    key = f["entity"] + pose
+    pixels = 28
+    width, depth, length = 17 / 25.4, 8.5 / 25.4, pixels * 125 / 25.4
+    inset = (66 + 2 * 38 - length) / 6
+    half, rise = 33 - inset, 19 - inset
+    # The silicone lies against the back, with the light directed outward at 45 degrees.
+    back = x - 1 - depth
+    strip = []
+    if not pose:  # the page moves this single diffuser with the mount
+        glow = "glow:" + f["entity"]
+        strip = [
+            box(
+                glow,
+                back + depth / 2,
+                SCREEN + side * half,
+                depth,
+                width,
+                y - rise,
+                y + rise - width / 2,
+                "shade",
+            )
+            for side in (1, -1)
+        ]
+        strip.append(
+            box(
+                glow,
+                back + depth / 2,
+                SCREEN,
+                depth,
+                2 * half + width,
+                y + rise - width / 2,
+                y + rise + width / 2,
+                "shade",
+            )
+        )
+    zones = L.zones[key] = [[] for _ in range(5)]
+    # Split pixels that turn a corner, then share each pixel's flux between
+    # adjacent gradient points. White across all five gives 1300 lm in total.
+    start = 0
+    for run, z, h, dz, dy, angle, up in (
+        (2 * rise, SCREEN + half, y - rise, 0, 1, 135, 0),
+        (2 * half, SCREEN + half, y + rise, -1, 0, 180, 45),
+        (2 * rise, SCREEN - half, y + rise, 0, -1, -135, 0),
+    ):
+        for pixel in range(pixels):
+            a = max(start, pixel * length / pixels)
+            b = min(start + run, (pixel + 1) * length / pixels)
+            if b <= a:
+                continue
+            mid = (a + b) / 2 - start
+            for i, zone in enumerate(zones):
+                weight = 1 - abs(i - 4 * pixel / (pixels - 1))
+                if weight <= 0:
+                    continue
+                lamp = L.emitter(
+                    "AREA",
+                    {**f, "x": back, "y": z + dz * mid},
+                    h + dy * mid,
+                    shape="RECTANGLE",
+                    size=(b - a if dz else width) * IN,
+                    size_y=(b - a if dy else width) * IN,
+                    energy=1300 / 683 * weight * (b - a) / length,
+                )
+                zone.append(L.aim(lamp, angle, up, width / 2))
+        start += run
+    L.lamps[key] = [lamp for zone in zones for lamp in zone]
+    return strip
+
+
 def furnish(main):
     """Returns the pieces to bake, the lamps the page lights itself, the robot that moves about, and what stands in the room only while one light is traced."""
     light = lambda name: next(
@@ -113,12 +184,19 @@ def furnish(main):
         glows += lit
     # the mount carries the screen from above the mantel to seat height, so its light is traced at both ends
     tv = next(f for f in main["fixtures"] if f["entity"] == TV)
-    for key, out, y in ((TV, 21.4, 62), (TV + ":up", 11.4, 88)):
-        L.lamps[key] = [
+    strip = light("tv")
+    only = {}
+    for pose, out, y in (("", 20, 62), (":up", 10, 88)):
+        x = FACE + out
+        glows += play_strip(strip, x, y, pose)
+        only[strip["entity"] + pose] = box(
+            "tv", x, SCREEN, 2, 66, y - 19, y + 19, "dark"
+        )
+        L.lamps[TV + pose] = [
             L.aim(
                 L.emitter(
                     "AREA",
-                    {**tv, "x": FACE + out, "y": SCREEN},
+                    {**tv, "x": x + 1.4, "y": SCREEN},
                     y,
                     shape="RECTANGLE",
                     size=64 * IN,
@@ -127,9 +205,5 @@ def furnish(main):
                 0,
             )
         ]
-    return (
-        keep,
-        glows,
-        [robot],
-        {TV: box("tv", FACE + 20, SCREEN, 2, 66, 43, 81, "dark")},
-    )
+    only[TV] = box("tv", FACE + 20, SCREEN, 2, 66, 43, 81, "dark")
+    return keep, glows, [robot], only

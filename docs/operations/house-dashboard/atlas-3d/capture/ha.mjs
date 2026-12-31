@@ -182,6 +182,33 @@ export default async ({ send, run, sleep, shot, logs }) => {
     assert.equal(await run('q("[data-home=garage] small").textContent'), "Unavailable");
     await run('testCard.hass = {...testCard.hass, connected:true}');
     assert.equal(await run('q("[data-home=garage] small").textContent'), on ? "On" : "Off");
+    if (!process.env.ATLAS_STATES) {
+      await run(`q('[data-home=thurston_office]').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true}))`);
+      await sleep(350);
+      const lamp = 'light.thurston_office_iris';
+      const [left, width, y] = await run(`(() => { const b = q('#sheet [data-lamp="${lamp}"] .card').getBoundingClientRect(); return [b.left,b.width,b.top+b.height/2]; })()`);
+      const point = fraction => ({x:left + width * fraction, y, id:3});
+      await run(`window.fast = testCard.hass; testCard.hass = {...fast,callService(...args) { fast.callService(...args); return new Promise(done => {window.reply = done}); }}`);
+      await touch('touchStart', point(.1));
+      await touch('touchMove', point(.4));
+      await sleep(300);
+      assert.deepEqual(await run('calls.at(-1).data'), {entity_id:lamp, brightness:102});
+      await touch('touchMove', point(.8));
+      await touch('touchEnd');
+      await run('testCard.hass = fast');
+      await touch('touchStart', point(.2));
+      await touch('touchEnd');
+      await run('reply()');
+      await sleep(250);
+      assert.deepEqual(await run(`calls.filter(c=>c.data?.entity_id==='${lamp}').map(c=>c.data.brightness)`), [102,204,51]);
+      await run(`{ const s = fast.states['${lamp}']; testCard.hass = {...fast, states:{...fast.states,'${lamp}':{...s,state:'on',attributes:{...s.attributes,brightness:51}}}}; }`);
+      await touch('touchStart', point(.2));
+      await touch('touchMove', point(.6));
+      await sleep(300);
+      assert.deepEqual(await run('calls.at(-1).data'), {entity_id:lamp, brightness:153});
+      await touch('touchCancel');
+      assert.deepEqual(await run('calls.at(-1)'), {domain:'light',service:'turn_on',data:{entity_id:lamp,brightness:51}});
+    }
     console.log("Authenticated asset requests:", await run("requests.length"), logs);
     await run(`window.first = testCard.firstFrame; testCard.setConfig(testCard.config)`);
     for (let i = 0; i < 120 && !await run(`!!testCard.firstFrame && testCard.firstFrame !== first`); i++) await sleep(100);

@@ -69,10 +69,10 @@ function card(item, act, small) {
   }
   const set = (value, how) => {
     if (range.disabled) return;
-    if (value) act.dim(id, value); else act.restore(id, { on: false, level: item.level });
+    act.dim(id, value);
     brightness(value); el.classList.toggle("on", value > 0); fill.to({ level: (value / 255) * 100 }, how); tint();
   };
-  const settle = (value) => !range.disabled && (value ? act.commit(id) : act.off(id));
+  const settle = (value) => !range.disabled && act.settle(id, value);
   if (power) power.onclick = () => act.toggle(id);
   bar.onpointerdown = (e) => {
     if (!single(e) || e.button || range.disabled) return;
@@ -88,7 +88,7 @@ function card(item, act, small) {
       if (from !== undefined) { from = undefined; hold(true); }
       set(value(e.clientX), FINGER);
     });
-    on("pointerup", (e) => { done.abort(); if (from !== undefined) set(value(e.clientX), TAP); hold(false); settle(value(e.clientX)); });
+    on("pointerup", (e) => { done.abort(); set(value(e.clientX), TAP); hold(false); settle(value(e.clientX)); });
     const cancel = () => {
       done.abort();
       hold(false);
@@ -109,6 +109,7 @@ function card(item, act, small) {
   }
   function update(next) {
     item = next;
+    if (held && item.available !== false) return;
     el.classList.toggle("on", item.on);
     power?.setAttribute("aria-pressed", item.on);
     if (range.disabled !== (item.available === false)) {

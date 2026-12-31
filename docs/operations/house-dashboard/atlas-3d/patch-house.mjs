@@ -51,9 +51,10 @@ for (const { id, room } of rooms) {
     for (const f of floor.fixtures) if (f.entity === entity) Object.assign(f, look);
   }
   // lights added to Home Assistant after the plan was measured; -1 because light.bin has no map of where they shine
-  for (const { entity, name, icon, x, y, rgb, bulb, through } of room.lights ?? []) {
+  for (const { entity, name, icon, x, y, rgb, bulb, through, group } of room.lights ?? []) {
     const f = { entity, room: id, icon, x, y, extra: false, layer: -1, ...bulb }, far = through && house.floors.find((o) => o.id === house.rooms[through].floor);
     floor.fixtures.push(f);
+    if (group && !house.entities[group].members.includes(entity)) house.entities[group].members.push(entity);
     // a light that also shines on the other storey, through a stairwell: the room there that it lights, and its height from that floor
     if (far) (far.passing ??= []).push({ ...f, room: through, high: +(f.high + STOREY[floor.id] - STOREY[far.id]).toFixed(1) });
     house.entities[entity] = { name, state: "off", ...(rgb && { rgb }) };

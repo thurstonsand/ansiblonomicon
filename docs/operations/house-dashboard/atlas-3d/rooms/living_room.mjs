@@ -2,6 +2,7 @@ export default {
   floor: "main",
   angle: [0.8, 0.44],
   after: "main_bedroom",
+  lights: [{ entity: "light.living_room_tv", name: "TV strip", icon: "mdi:led-strip-variant", x: 645.6, y: 281, group: "light.living_room_ambient_light" }],
   /** Its scan and the porch's both put the door and window on their shared wall nearer the bedroom than the plan does. */
   plan({ walls, windows, doors }) {
     windows([[[756.8, 182.4], [752.5, 182.4, 848, 182.4, 9]]]);

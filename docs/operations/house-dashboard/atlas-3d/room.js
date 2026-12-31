@@ -8,7 +8,7 @@ import { AIR, GROUND } from "./yard.js";
 import { COATING } from "./finishes.js";
 import { REFLECTION, roomProbe } from "./room-probe.js";
 
-const MAX = MAX_LIGHTS, ZONED = 4, MIRRORS = 4;
+const MAX = MAX_LIGHTS, ZONED = 5, MIRRORS = 4; // two Signes, a washer and both positions of the TV strip
 // Packed rooms have boxes measured before position quantization. Allow a little slack
 // and use the current detail and transform, including for a moving door or car.
 const bounds = new THREE.Box3();
@@ -802,7 +802,9 @@ export async function loadRoom(meta, id, room, tree) {
     /** Files needed to open the room in the current light, or to light the lamps not already here. */
     ahead(lamps) {
       const { mesh, layers, zones } = meta.full, files = new Set(lamps ? [] : [mesh]);
-      for (const { i, zones: z } of far.asked(lamps ?? this.lit, this.open)) {
+      // A lamp mounted on the TV has a second trace above the mantel.
+      const ids = lamps?.flatMap((id) => [id, `${id}:up`]) ?? this.lit;
+      for (const { i, zones: z } of far.asked(ids, this.open)) {
         if (!this.whole?.light.layers[i].coming) files.add(layers[i]);
         if (z && !this.whole?.shares.layers[z.layer].coming) files.add(zones[z.layer]);
       }

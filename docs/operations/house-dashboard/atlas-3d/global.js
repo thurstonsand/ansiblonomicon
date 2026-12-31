@@ -1,4 +1,5 @@
 import { svg } from "./icons.js";
+import { lightRange } from "./controls/picker.js";
 import "./global.css";
 
 function homeScenes(hass, area) {
@@ -11,7 +12,7 @@ function homeScenes(hass, area) {
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function globals({ states, config, house, openRoom, send, targets, live, more, refresh }) {
+export function globals({ states, config, house, openRoom, send, targets, live, more, refresh, lights: controls }) {
   const { override, lamps = [] } = config, rooms = config.floors.flatMap((f) => f.rooms);
   const lights = () => [...new Set([...Object.values(house.rooms).flatMap((r) => r.lights), ...lamps.map((l) => l.entity)])];
   const on = (id) => states[id]?.state === "on";
@@ -96,13 +97,14 @@ export function globals({ states, config, house, openRoom, send, targets, live, 
     slider.setAttribute("aria-label", `${name} brightness`);
     const percent = () => `${Math.round(slider.valueAsNumber / 255 * 100)}%`;
     let editing = false, previous;
-    slider.oninput = () => { editing = true; slider.ariaValueText = output.value = percent(); };
-    slider.onpointercancel = () => { editing = false; update(); };
-    slider.onchange = () => {
+    lightRange(slider, (brightness) => {
+      editing = true;
+      slider.ariaValueText = output.value = percent();
+      controls.previewLight(entity, { brightness });
+    }, (brightness) => {
       editing = false;
-      const brightness = slider.valueAsNumber;
-      act(() => send("light", "turn_on", { entity_id: entity, brightness }), () => Object.assign(states[entity], { state: "on", brightness }));
-    };
+      controls.settle(entity, brightness);
+    }, () => { editing = false; controls.cancelLight(entity); update(); });
     return () => {
       power.setAttribute("aria-pressed", on(entity));
       power.disabled = slider.disabled = !ready(entity);

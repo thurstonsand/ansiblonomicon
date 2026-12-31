@@ -25,13 +25,13 @@ Keep rain, snow and reflections consistent with shelter. Compare a covered surfa
 
 The floor is for quick actions and exceptions. The rail or bottom bar is for finding everything by topic. The room is for fine control. Keep the Lights overview in a stable order as states change. A room tap turns it off or applies its usual scene for the current context. Respect an explicit scene choice until the user changes it or turns the room off. A room without scenes gets a switch. Keep schedules, membership and capabilities with the [dashboard configuration](../dashboard.json).
 
-| Gesture                                        | Result                                                                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Touch a marker                                 | Show its name and useful context such as the active scene clear of the finger. A quick release acts once.                                        |
-| Hold a room’s light control                    | Open scenes and individual lamps without toggling. Offer the same detail by mouse and keyboard.                                                  |
-| Slide off a marker or hold to inspect          | Follow the finger with names. Release without acting.                                                                                            |
-| Tap or drag a dimmer                           | Preview the value immediately. A horizontal drag follows the finger. Let vertical scrolling take over on a sheet. Commit the settled value once. |
-| Cancel, lose the gesture or add another finger | Never transfer a press to another target. Clear feedback and discard uncommitted changes, including any linked values.                           |
+| Gesture                                        | Result                                                                                                                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Touch a marker                                 | Show its name and useful context such as the active scene clear of the finger. A quick release acts once.                                               |
+| Hold a room’s light control                    | Open scenes and individual lamps without toggling. Offer the same detail by mouse and keyboard.                                                         |
+| Slide off a marker or hold to inspect          | Follow the finger with names. Release without acting.                                                                                                   |
+| Tap or drag a dimmer                           | Follow the finger immediately. Send the lamp intermediate levels during a horizontal drag and settle at release. Leave vertical scrolling to the sheet. |
+| Cancel, lose the gesture or add another finger | Never transfer a press to another target. Clear feedback and discard uncommitted changes, including any linked values.                                  |
 
 Use one large button for simple power. On adjustable controls distinguish power from level, including a remembered level while off. Keep thermostat targets within the device limits and the required separation (3 °F on the Nests). Show both values when one pushes the other. Coalesce steps, respect write order and reconcile with the latest HA report on cancellation, rejection or mode change.
 
