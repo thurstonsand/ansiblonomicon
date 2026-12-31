@@ -8,19 +8,16 @@
       state: >-
         {% set dates = [states('sensor.trash_pickup_current_pickup'),
                         states('sensor.trash_pickup_next_pickup')] %}
-        {% if now().date().isoformat() in dates %}
-          today
-        {% elif (now().date() + timedelta(days=1)).isoformat() in dates %}
-          tomorrow
+        {% set pickup = now() + timedelta(hours=12) %}
+        {% if pickup.date().isoformat() in dates %}
+          {{ 'today' if pickup.date() == now().date() else 'tomorrow' }}
         {% else %}
           hidden
         {% endif %}
       attributes: >-
-        {% set dates = [now().date().isoformat(),
-                        (now().date() + timedelta(days=1)).isoformat()] %}
-        {% set pickups = expand('sensor.trash_pickup_current_pickup',
-                                'sensor.trash_pickup_next_pickup')
-                         | selectattr('state', 'in', dates)
-                         | sort(attribute='state') | list %}
-        {{ {'pickup_date': pickups[0].state if pickups else none,
-            'pickup_types': pickups[0].attributes.pickup_types if pickups else []} }}
+        {% set date = (now() + timedelta(hours=12)).date().isoformat() %}
+        {% set pickup = expand('sensor.trash_pickup_current_pickup',
+                               'sensor.trash_pickup_next_pickup')
+                        | selectattr('state', 'eq', date) | first | default(none) %}
+        {{ {'pickup_date': date if pickup else none,
+            'pickup_types': pickup.attributes.pickup_types if pickup else []} }}

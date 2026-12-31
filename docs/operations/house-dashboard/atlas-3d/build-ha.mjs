@@ -18,6 +18,7 @@ const [app, css] = await bundle("app.js", {
   plugins: [{ name: "ha", setup(b) {
     b.onResolve({ filter: /\.json$/ }, ({ path }) => {
       if (path === "../dashboard.json") return { path, namespace: "dashboard" };
+      if (path === "./pets/poses/chance-door.json") return;
       if (!/^\.\/dist\/(house|yard|packed\/rooms)\.json$/.test(path)) throw new Error(`Unexpected JSON: ${path}`);
       return { path: basename(path), namespace: "media" };
     });

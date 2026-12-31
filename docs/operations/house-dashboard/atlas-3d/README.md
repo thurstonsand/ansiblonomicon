@@ -4,7 +4,7 @@ Before changing House, pick the behavior to preserve from [Design](DESIGN.md) an
 
 Home Assistant opens `custom:house-atlas-3d` at `/house-atlas/home`. Its controls operate real devices through the signed-in user's session. Append `?classic` to use the flat map. The standalone preview simulates commands but can show live weather and doorbell events. Use `?caller` or `?test` there to simulate events.
 
-Rooms with a file in `rooms/` are modeled and lit in full; other rooms use the floor plan. When the doorbell sees someone, Chance sits by the door for ten minutes. For a package he stays until the door opens or two hours pass. `porch.js` shows live video for a visitor and a photo with a video button for a package.
+Rooms with a file in `rooms/` are modeled and lit in full; other rooms use the floor plan. When the doorbell sees someone, Chance sits by the door for ten minutes. For a package he stays until the door opens or two hours pass. Tap the parcel outside the front door or Chance’s “Package” bubble in the foyer to open the camera. Standalone benchmarks ignore doorbell events.
 
 ## Home Assistant release
 
@@ -220,7 +220,7 @@ Hue scatters a scene's five colors over the string at random, so each bulb in `m
 
 `garage.js` moves what moves there. The overhead door follows `cover.garage_door` at its real pace, 13 seconds up and 14.3 down, and stops wherever `current_position` says. Its button shows in the front yard as well as in the garage. Each car shows while its parking sensor is on. The charger's cable runs to the Tesla only while the car is both parked and plugged in, because the cable sensor belongs to the car and also reports other chargers.
 
-On trash day, and more dimly the evening before, the cart that goes out glows where it stands: the green lid for recycling, the tan one for garbage. A strip of light under its lid does it, and the light that strip throws on the room is baked like a lamp's.
+The pickup reminder lights the cart dimly from noon the day before collection, then at full brightness from midnight until noon on pickup day. Recycling has a green lid and garbage a tan one. A strip under the lid casts baked light on the room.
 
 ## Credits
 

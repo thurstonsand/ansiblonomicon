@@ -159,7 +159,7 @@ class History {
 }
 
 /**
- * A card with what the doorbell sees. A visitor brings it up with live video, a package with its photo, and it leaves when they do.
+ * A visitor brings up the doorbell camera. A package waits for a tap on the map.
  * Closed by hand, it stays away until something new happens; `look` opens it on the live video at any time.
  * With `stills` a visitor brings up a photo too, for a device whose 3D view did not survive the video.
  */
@@ -193,7 +193,7 @@ export class Porch {
   still() { this.stills = true; this.asked = false; this.draw(); }
   draw() {
     const { el, kind, at, history } = this, latest = history?.latest;
-    const open = this.asked || (history ? !!latest && !history.closed : !!kind && this.closed !== this.event);
+    const open = this.asked || (history ? !!latest && !history.closed : kind === "person" && this.closed !== this.event);
     const automatic = kind === "person" && !this.stills && (!history || (latest?.at === at && this.failed !== at));
     const live = open && !document.hidden && (this.asked || automatic);
     if (open && el.hidden) { el.hidden = false; appear(el, { opacity: 0, translate: "0 18px" }, { duration: 420 }); }

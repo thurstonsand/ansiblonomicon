@@ -88,8 +88,13 @@ export class Weather {
       transparent: true, depthWrite: false, uniforms: this.uniforms,
       vertexShader: `uniform float time, amount, scale; attribute vec2 seed; varying float a;
         void main() { float n = fract(seed.x * 57.31); float t = fract(time * 0.95 + seed.x) * 5.0; a = n < amount && t < 1.0 ? 1.0 - t : 0.0;
-          vec4 v = viewMatrix * vec4(position, 1.0); gl_Position = a > 0.0 ? projectionMatrix * v : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = max(2.0, (0.4 + t * 1.5) * scale / -v.z); }`,
-      fragmentShader: `uniform vec3 light; varying float a; void main() { ${round} gl_FragColor = vec4(light, a * 0.55 * smoothstep(0.35, 0.85, r)); }`,
+          vec4 v = viewMatrix * vec4(position, 1.0); gl_Position = a > 0.0 ? projectionMatrix * v : vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = max(2.0, (0.16 + t * 0.6) * scale / -v.z); }`,
+      fragmentShader: `uniform vec3 light; varying float a; void main() {
+        vec2 q = gl_PointCoord - 0.5;
+        q.y /= max(0.22, abs(viewMatrix[1].z));
+        float r = length(q) * 2.0;
+        if (r > 1.0) discard;
+        gl_FragColor = vec4(light, a * 0.55 * smoothstep(0.35, 0.85, r)); }`,
     }));
     this.flakes = { ...this.uniforms, amount: { value: 0 } };
     this.snow = new THREE.Points(points, new THREE.ShaderMaterial({

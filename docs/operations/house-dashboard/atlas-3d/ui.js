@@ -257,7 +257,8 @@ export function overlay(app) {
   tags.addEventListener("pointerout", (e) => { if (e.pointerType === "mouse") hush(); });
   let shown = [], was = "", movedAt = 0, stale = true, timer;
   const rethink = () => { stale = true; app.redraw(); }, here = (a) => app.view === a.floor || (app.view === "yard" && a.floor === "main");
-  const loud = (a) => app.active.get(a.key)?.alert;
+  new ResizeObserver(rethink).observe(stage.querySelector("#porch"));
+  const loud = (a) => app.active.get(a.key)?.alert || states[a.key]?.parcel;
   /** Picks what shows, most important first, leaving out whatever would cover something already there. What shows now is favored, so a small turn changes little. */
   function choose(width, height) {
     const taken = [...stage.querySelectorAll("#top, #bar, #tools, #sheet:not([hidden]), #porch:not([hidden])")].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]), kept = new Set(shown.map((s) => s.a)), score = (a) => (loud(a) ? 1e6 : 0) + (kept.has(a) ? 1e3 : 0) + (a.device ? 100 : 0) + (a.area ?? 0) / 1e4;
@@ -293,7 +294,7 @@ export function overlay(app) {
   return {
     place,
     focus(panel, room) {
-      const rows = [...rowsOf("doors"), ...rowsOf("devices")].filter((r) => r.room === room || (room === "foyer" && kind(r.id) === "camera"));
+      const rows = [...rowsOf("doors"), ...rowsOf("devices")].filter((r) => r.room === room);
       if (!rows.length) { panel.querySelector(".room-devices")?.remove(); return; }
       panel.querySelector(".empty")?.remove();
       const box = panel.querySelector(".room-devices") ?? document.createElement("div");

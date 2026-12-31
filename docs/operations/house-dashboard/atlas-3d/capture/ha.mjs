@@ -43,6 +43,24 @@ export default async ({ send, run, sleep, shot, logs }) => {
       await click('#all-off');
       assert.deepEqual(await run('calls.pop()'), {domain:'light', service:'turn_off', data:{entity_id:['light.garage_opener_light']}});
       await run(`q('dialog[open]').close(); testCard.hass = {...normal, states:{...normal.states, [openerLight.entity_id]:openerLight}}`);
+      await run(`window.clearDoor = testCard.hass; testCard.hass = {...clearDoor, states:{...clearDoor.states,
+        'event.front_door_doorbell_motion': {state:new Date().toISOString(), attributes:{event_type:'camera_person'}},
+        'binary_sensor.front_door_contact': {state:'off', last_changed:new Date(Date.now()-60000).toISOString()},
+        'input_button.front_door_package': {state:new Date().toISOString()}}}`);
+      for (const room of [null, 'foyer']) {
+        if (room) await run(`w.atlas.setView('main','foyer')`);
+        const selector = room ? '.speech.show[aria-label=Package]' : '.tag.show:not(.speech)[aria-label=Package]';
+        for (let i = 0; i < 80 && !await run(`!!q('${selector}')`); i++) await sleep(100);
+        assert.ok(await run(`!!q('${selector}') && q('#porch').hidden`), selector);
+      }
+      await click('.speech.show');
+      assert.equal(await run(`q('#porch').hidden`), false);
+      await click('#porch header button');
+      await run(`testCard.hass = {...clearDoor, states:{...testCard.hass.states, 'binary_sensor.front_door_contact':{state:'on',last_changed:new Date().toISOString()}}}`);
+      assert.equal(await run(`!!q('.speech')`), false);
+      await run(`testCard.hass = clearDoor; w.atlas.setView('main')`);
+      for (let i = 0; i < 80 && await run('w.atlas.busy'); i++) await sleep(100);
+      await sleep(350);
     }
     await shot("ha-main");
     const marker = await run(`(() => {

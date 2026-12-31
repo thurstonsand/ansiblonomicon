@@ -11,6 +11,7 @@ import { sprinklers } from "./sprinklers.js";
 import dashboard from "../dashboard.json";
 import { SETS } from "./controls/index.js";
 import { whereabouts } from "./pets.js";
+import chance from "./pets/poses/chance-door.json";
 import { Porch } from "./porch.js";
 import house from "./dist/house.json";
 import packed from "./dist/packed/rooms.json";
@@ -515,7 +516,7 @@ function news() {
     }
   }
   const p = states[PORCH.entity];
-  if (p.state !== "clear") say(PORCH.entity, 85, p.state === "person" ? "person" : "parcel", p.state === "person" ? "At the door" : "Package");
+  if (p.state !== "clear") say(PORCH.entity, 85, p.parcel ? "parcel" : "person", p.parcel ? "Package" : "At the door");
   if (states[CHARGE].state === "charging") say(CHARGE, 55, "charge", `Nausea ${Math.round(states["sensor.nausea_battery_level"].state)}%`);
   return list.sort((a, b) => b.rank - a.rank);
 }
@@ -538,7 +539,7 @@ for (const f of house.floors)
   for (const { entity, room, x, y } of f.fixtures)
     if (!entity.startsWith("light.")) tag(entity, "device", () => ha && (entity === "lock.basement_door" || entity.startsWith("media_player.")) ? more(entity) : tapDevice(entity), { floor: f.id, room, also: entity === GARAGE ? "front_yard" : undefined, device: true, x, z: y, h: entity.startsWith("cover.") ? 40 : entity.startsWith("vacuum.") ? 18 : 52 });
 tag(CHARGE, "device", () => setView("main", "garage"), { floor: "main", room: "garage", device: true, x: 474, z: 566, h: 60 });
-tag(PORCH.entity, "device", () => porch.look(), { floor: "main", device: true, x: PORCH.x, z: PORCH.z, h: 24 });
+tag(PORCH.entity, "device", () => porch.look(), { floor: "main", device: true, room: chance.room, x: PORCH.x, z: PORCH.z, h: 24 });
 for (const id of ORDER) {
   const b = floorBounds(id, 0);
   tag(`floor-${id}`, "storey", () => setView(id), { floor: id, storey: true, x: b.getCenter(new THREE.Vector3()).x * 12, z: b.max.z * 12 + 40, h: 0 });
@@ -591,7 +592,7 @@ const spotted = new THREE.Vector3(), skin = params.has("ui") ? overlay({
   states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, relight: () => drawn?.controls?.claim?.(), offers, lamps: (id) => offers(id).items.filter((o) => o.kind === "light"), ha, more,
   get active() { return active; }, get view() { return view; }, get room() { return room; }, get flying() { return !!tween; },
   redraw: () => (dirty = true), size: () => renderer.domElement.getBoundingClientRect(), eye: () => camera.matrixWorld.elements.map((v) => v.toFixed(3)).join() + `${view} ${room}`,
-  project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height]; },
+  project(a, width, height) { const g = floors[a.floor].group.position, p = spotted.set(a.x / 12 + g.x, a.h / 12 + g.y, a.z / 12 + g.z).project(camera); return [((p.x + 1) / 2) * width, ((1 - p.y) / 2) * height - (a.lift ?? 0)]; },
   strayed: () => !tween && !!go.rest && (camera.position.distanceTo(go.rest.position) > 0.06 * go.rest.position.distanceTo(go.rest.target) || controls.target.distanceTo(go.rest.target) > 1),
 }) : undefined;
 /** Touching the map names everything for a few seconds; a minute of nothing returns it to the main floor. */
@@ -752,6 +753,12 @@ function refreshAll() {
   }
   for (const a of anchors.filter((a) => a.device)) {
     const s = states[a.key], n = active.get(a.key), domain = a.key.split(".")[0];
+    if (a.key === PORCH.entity) {
+      const speaking = s.parcel && room === chance.room;
+      const { x, z } = speaking ? chance.place : PORCH;
+      Object.assign(a, { x, z, h: speaking ? 32 : 24, lift: speaking ? 24 : 0 });
+      a.el.classList.toggle("speech", speaking);
+    }
     const icon = { lock: "locked", cover: "cover", switch: "switch", media_player: a.key === TV ? "tv" : "media", vacuum: "robot", sensor: "charge", camera: "camera" }[domain];
     a.el.innerHTML = n ? `${svg(n.icon)}<span>${n.text}</span>` : icon ? svg(icon) : `${s.current_temperature}°`;
     a.el.setAttribute("aria-label", n?.text ?? `${s.name}: ${s.state}`);
@@ -837,7 +844,7 @@ if (host) {
   };
   host.update();
   setInterval(answer, 10000);
-} else {
+} else if (!params.has("bench")) {
   const watch = async () => { door = await json("door.json"); answer(); };
   watch();
   setInterval(watch, 10000);

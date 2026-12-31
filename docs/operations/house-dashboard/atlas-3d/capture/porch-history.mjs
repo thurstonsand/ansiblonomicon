@@ -76,8 +76,11 @@ async function exercise() {
   const preview = document.createElement("aside");
   let path;
   window.fetch = async (url) => { path = url; return new Response("preview"); };
-  new Glass.Porch(preview, true).update("package", 123);
-  check(path === "porch/photo.jpg?kind=package&at=123" && preview.querySelector("h2").textContent === "Package outside", "standalone preview");
+  const card = new Glass.Porch(preview, true);
+  card.update("package", 123);
+  check(preview.hidden && !path, "a package must wait for a tap");
+  card.update("person", 456);
+  check(!preview.hidden && path === "porch/photo.jpg?kind=person&at=456" && preview.querySelector("h2").textContent === "At the door", "standalone visitor preview");
 }
 
 const { outputFiles } = await build({ entryPoints: ["porch.js"], bundle: true, globalName: "Glass", outfile: "porch.js", write: false });

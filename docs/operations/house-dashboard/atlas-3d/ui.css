@@ -23,7 +23,10 @@
 [data-ui] .tag.room { width:34px; height:34px; min-height:0; padding:0; } [data-ui] .tag.room span { display:none !important; } [data-ui] .tag.room i { width:34px; height:34px; } [data-ui] .tag.room i::before { content:""; position:absolute; inset:-6px; }
 [data-ui] .tag.room { transition:opacity .16s,visibility .16s,box-shadow .35s; } [data-ui] .tag.room.on { box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--light) 80%,transparent),inset 0 0 9px color-mix(in srgb,var(--light) 45%,transparent),0 0 14px color-mix(in srgb,var(--light) 38%,transparent); } [data-ui] .tag.room.on i { color:color-mix(in srgb,var(--light) 80%,#fff); } [data-ui] .tag.room:not(.on) { opacity:0; } [data-ui] .tag.room.show:not(.on) { opacity:.82; }
 [data-ui] .tag.held { box-shadow:inset 0 0 0 1.5px var(--shine),0 0 18px var(--shine); opacity:1 !important; transition-duration:.08s; }
-[data-ui] .device:not(.alert,[aria-label*="°"]) span { display:none; } [data-ui] .device.loud:not(.alert) { padding:0 8px; color:var(--light); }
+[data-ui] .device:not(.alert,.speech,[aria-label*="°"]) span { display:none; } [data-ui] .device.loud:not(.alert) { padding:0 8px; color:var(--light); }
+[data-ui] .tag.device.speech:not(.alert) { background:var(--bg); color:var(--fg); padding:0 13px; font-weight:600; }
+.speech svg { color:var(--light); }
+.speech::after { content:""; position:absolute; top:calc(100% - 1px); left:calc(50% - 7px); border:7px solid transparent; border-top:10px solid var(--bg); }
 #peek { position:absolute; left:0; top:0; z-index:4; padding:7px 14px; border-radius:18px; background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); font-size:15px; font-weight:600; white-space:nowrap; opacity:0; transition:opacity .14s; pointer-events:none; } #peek.show { opacity:1; }
 #bar { position:absolute; left:50%; bottom:var(--b); translate:-50%; display:flex; align-items:stretch; gap:8px; max-width:calc(100% - 2*var(--l)); z-index:2; transition:opacity .2s,visibility .2s; }
 #bar > .floor,#bar .body,#bar .floors,#sheet { background:var(--wash); backdrop-filter:var(--lens); box-shadow:var(--rim); }

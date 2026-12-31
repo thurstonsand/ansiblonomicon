@@ -870,7 +870,9 @@ export async function loadRoom(meta, id, room, tree) {
       if (id === "laundry") roomProbe(this, mesh, [782, 30, 423]);
       if (meta.grounds) mesh.renderOrder = 0.5; // after what stands in front of it, which hides most of it
       this.panes = new THREE.Mesh(far.panes, clear(uniforms));
-      mesh.intersectsFrustum = this.panes.intersectsFrustum = inView;
+      // Let the floor shell start fading in before WebKit has to shade every room behind it.
+      mesh.intersectsFrustum = (view) => uniforms.opacity.value >= 0.08 && inView.call(mesh, view);
+      this.panes.intersectsFrustum = inView;
       this.panes.renderOrder = 4;
       mesh.add(this.panes);
       // each moving thing is lit from the same map, and may fade by itself
