@@ -364,6 +364,13 @@ class Studio(BaseHTTPRequestHandler):
                     )
                 ]
             self.send(json.dumps(events).encode(), "application/json")
+        elif self.path == "/draft":
+            with sqlite3.connect(DATABASE) as db:
+                version, form = db.execute("SELECT version,form FROM draft").fetchone()
+            self.send(
+                json.dumps({"version": version, "form": json.loads(form)}).encode(),
+                "application/json",
+            )
         elif self.path == "/jobs":
             with sqlite3.connect(DATABASE) as db:
                 db.row_factory = sqlite3.Row
@@ -374,11 +381,11 @@ class Studio(BaseHTTPRequestHandler):
                         if row["status"] in ("queued", "running", "preparing")
                         else None,
                         dismiss=f"jobs/{row['id']}/dismiss"
-                        if not row["dismissed"] and row["status"] not in SETTLED
+                        if row["status"] not in SETTLED
                         else None,
                     )
                     for row in db.execute(
-                        """SELECT jobs.*, (SELECT max(rowid) FROM events WHERE job=jobs.id) AS revision FROM jobs ORDER BY id DESC"""
+                        """SELECT jobs.*, (SELECT max(rowid) FROM events WHERE job=jobs.id) AS revision FROM jobs WHERE NOT dismissed ORDER BY id DESC"""
                     )
                 ]
             self.send(json.dumps(jobs).encode(), "application/json")
@@ -423,6 +430,30 @@ class Studio(BaseHTTPRequestHandler):
             ).lastrowid
             image.save(ROOT / "output" / f"{job_id}.png")
         self.send(json.dumps({"id": job_id}).encode(), "application/json", 201)
+
+    def do_PUT(self) -> None:
+        if self.path != "/draft":
+            self.send_error(404)
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(415)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 65536:
+                raise ValueError
+            form = json.loads(self.rfile.read(length))
+            if not isinstance(form, dict):
+                raise ValueError
+        except ValueError:
+            self.send_error(400, "Invalid draft")
+            return
+        with sqlite3.connect(DATABASE) as db:
+            version = db.execute(
+                "UPDATE draft SET form=?, version=version+1 RETURNING version",
+                (json.dumps(form),),
+            ).fetchone()[0]
+        self.send(json.dumps({"version": version}).encode(), "application/json")
 
     def do_DELETE(self) -> None:
         match = re.fullmatch(r"/(?:jobs/([0-9]+)|batches/([a-f0-9]{24}))", self.path)
@@ -606,6 +637,9 @@ def serve() -> None:
     ).fetchone():
         db.execute("ALTER TABLE jobs ADD COLUMN dismissed INTEGER DEFAULT 0")
     db.executescript("""
+        CREATE TABLE IF NOT EXISTS draft (
+            id INTEGER PRIMARY KEY CHECK (id=1), version INTEGER NOT NULL, form TEXT NOT NULL);
+        INSERT OR IGNORE INTO draft VALUES (1,0,'null');
         CREATE TABLE IF NOT EXISTS events (
             job INTEGER NOT NULL REFERENCES jobs(id), at REAL DEFAULT (unixepoch('subsec')),
             event TEXT NOT NULL, metrics TEXT NOT NULL DEFAULT '{}');

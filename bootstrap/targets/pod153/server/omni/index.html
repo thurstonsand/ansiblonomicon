@@ -1360,9 +1360,9 @@
         </details>
         <small id="cost" aria-live="polite"></small>
         <small id="ratio-warning" role="alert" hidden></small>
-        <small id="storage-warning" hidden
-          >Browser storage unavailable. Refreshing may lose your
-          settings.</small
+        <small id="draft-warning" hidden
+          >Draft not saved. Studio will keep trying while this page is
+          open.</small
         >
         <div id="submit-bar">
           <p id="error" role="alert"></p>
@@ -1852,51 +1852,91 @@
     $("#clear").onclick = () => selectSource(null);
 
     let unavailableSet;
+    let savedDraft;
+    let draftVersion = -1;
+    let draftTimer;
+    let saving = false;
+    const snapshot = () =>
+      JSON.stringify({
+        prompt: input.value,
+        source,
+        revising,
+        createSet,
+        createSeed,
+        models: unavailableSet ?? selected(),
+        steps: mode.value,
+        ratio: ratio.disabled ? lastRatio : ratio.value,
+        seed: seed.value,
+        enhance: enhance.checked,
+        comparison: $("#comparison").open,
+      });
     function saveForm(event) {
       if (!event || event.target.closest("#choices, #all-local, #reset"))
         unavailableSet = undefined;
+      clearTimeout(draftTimer);
+      draftTimer = setTimeout(saveDraft, 400);
+    }
+    async function saveDraft(leaving) {
+      const draft = snapshot();
+      // One save at a time keeps them in order. A closing page cannot wait.
+      if (draft === savedDraft || (saving && !leaving)) return;
+      saving = true;
       try {
-        sessionStorage.setItem(
-          "omni.form",
-          JSON.stringify({
-            prompt: input.value,
-            source,
-            revising,
-            createSet,
-            createSeed,
-            models: unavailableSet ?? selected(),
-            steps: mode.value,
-            ratio: ratio.disabled ? lastRatio : ratio.value,
-            seed: seed.value,
-            enhance: enhance.checked,
-            comparison: $("#comparison").open,
-          }),
-        );
+        const response = await fetch("draft", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: draft,
+          keepalive: true,
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw Error();
+        draftVersion = (await response.json()).version;
+        savedDraft = draft;
+        $("#draft-warning").hidden = true;
       } catch {
-        $("#storage-warning").hidden = false;
+        $("#draft-warning").hidden = false;
+      } finally {
+        saving = false;
+      }
+      if (savedDraft === draft && snapshot() !== draft) saveDraft();
+    }
+    // Picks up a draft another device saved, unless this one has newer edits.
+    async function loadDraft() {
+      const before = snapshot();
+      if (saving || upload.disabled || before !== savedDraft) return;
+      const response = await fetch("draft", {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!response.ok) throw Error();
+      const { version, form: stored } = await response.json();
+      if (version <= draftVersion || upload.disabled || snapshot() !== before)
+        return;
+      draftVersion = version;
+      // Drafts used to live in the tab.
+      const draft = stored ?? JSON.parse(sessionStorage.getItem("omni.form"));
+      if (draft) restoreForm(draft);
+      savedDraft = snapshot();
+      if (draft && !stored) {
+        savedDraft = undefined;
+        saveDraft();
       }
     }
-    function restoreForm() {
-      let saved;
-      try {
-        saved = JSON.parse(sessionStorage.getItem("omni.form"));
-      } catch {
-        $("#storage-warning").hidden = false;
-      }
-      if (!saved) return showModels(["omni"]);
-      input.value = saved.prompt;
+    function restoreForm(saved) {
+      if (source != null) selectSource(null, true);
+      if (input.value !== saved.prompt) input.value = saved.prompt;
       seed.value = saved.seed;
       enhance.checked = saved.enhance;
       ratio.value = saved.ratio;
       mode.value = saved.steps;
-      const ids = saved.models ?? [saved.model, ...saved.extras];
-      if (ids.some((id) => !local[id] && !venice[id])) unavailableSet = ids;
-      if (saved.createSet) createSet = saved.createSet;
-      createSeed = saved.createSeed ?? "";
+      unavailableSet = saved.models.some((id) => !local[id] && !venice[id])
+        ? saved.models
+        : undefined;
+      createSet = saved.createSet;
+      createSeed = saved.createSeed;
       selectSource(saved.source, true);
       revise(saved.revising);
-      showModels(ids);
-      $("#comparison").open = saved.models ? saved.comparison : true;
+      showModels(saved.models);
+      $("#comparison").open = saved.comparison;
     }
 
     async function pngFromFile(image) {
@@ -2490,6 +2530,10 @@
         if (n !== serial) return;
         byId = new Map(jobs.map((job) => [job.id, job]));
         if (source) lineage($("#reference .lineage"), source);
+        if (revising && !byId.has(revising.id)) {
+          revise();
+          saveForm();
+        }
         const failed = jobs.filter((j) => j.dismiss);
         cards($("#failed"), failed);
         $("#alerts").hidden = !failed.length;
@@ -2518,8 +2562,7 @@
           .sort((a, b) => b.id - a.id);
         cards($("#past .rows"), past);
         $("#past").hidden = !past.length || openIdea != null;
-        $("#past summary").textContent =
-          `Cancelled or unsuccessful · ${past.length}`;
+        $("#past summary").textContent = `Cancelled · ${past.length}`;
         const count = jobs.filter(hasImage).length;
         $("#total").textContent = plural(count, "image");
         const queued = jobs.filter((j) => j.status === "queued").length;
@@ -2583,8 +2626,9 @@
         if (input.value.trim() === prompt && source === submittedSource) {
           input.value = "";
           if (source != null) selectSource(null, true);
-          saveForm();
         }
+        saveForm();
+        saveDraft();
         await refresh();
       } catch {
         $("#error").textContent =
@@ -2596,6 +2640,7 @@
     };
     async function poll() {
       await refresh();
+      if (!$("#draft-warning").hidden) saveDraft();
       setTimeout(poll, 4000);
     }
     fetch("venice")
@@ -2606,14 +2651,27 @@
       .catch(() => {
         $("#error").textContent = "Venice unavailable. Reload to retry.";
       })
-      .finally(() => {
-        form.inert = false;
+      .finally(async () => {
         poll();
-        restoreForm();
+        showModels(["omni"]);
+        savedDraft = snapshot();
+        try {
+          await loadDraft();
+        } catch {
+          $("#error").textContent =
+            "Could not load your saved draft. Reload to retry.";
+        }
+        form.inert = false;
         form.oninput = form.onchange = saveForm;
         form.addEventListener("toggle", saveForm, true);
         $("#all-local").addEventListener("click", saveForm);
         $("#reset").addEventListener("click", saveForm);
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) saveDraft(true);
+          else loadDraft().catch(() => {});
+        });
+        window.addEventListener("pagehide", () => saveDraft(true));
+        window.addEventListener("focus", () => loadDraft().catch(() => {}));
       });
   </script>
 </html>
