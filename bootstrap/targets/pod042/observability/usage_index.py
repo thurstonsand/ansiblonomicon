@@ -943,7 +943,7 @@ class Views:
         for entry in raw_snapshots:
             snap = object_value(entry)
             provider = text_value(snap.get("provider"))
-            if provider not in ("claude", "codex"):
+            if provider not in ("claude", "codex", "antigravity"):
                 raise ValueError(f"unknown quota provider {provider!r}")
             ts = snap.get("t")
             if isinstance(ts, bool) or not isinstance(ts, int | float) or ts <= 0:

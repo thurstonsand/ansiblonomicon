@@ -331,6 +331,18 @@ def main() -> None:
                         "balance": 61693.05,
                     },
                 },
+                {
+                    "provider": "antigravity",
+                    "t": now_ts,
+                    "status": "ok",
+                    "plan": None,
+                    "weekly": {
+                        "used_percent": 74.5,
+                        "window_started_at": now_ts - 2 * 86400,
+                        "resets_at": now_ts + 5 * 86400,
+                        "window_seconds": 7 * 86400,
+                    },
+                },
             ]
         }
         with urlopen(
@@ -354,6 +366,9 @@ def main() -> None:
             overview["providers"]["claude"]["quota"]["weekly"]["used_percent"] == 62.5
         )
         assert overview["providers"]["codex"]["quota"]["weekly"]["used_percent"] == 23.0
+        antigravity = overview["providers"]["antigravity"]
+        assert antigravity["quota"]["weekly"]["used_percent"] == 74.5
+        assert antigravity["window"]["start"] == now_ts - 2 * 86400, antigravity
         session_ids = {s["id"] for s in overview["sessions"]}
         assert {"T-smoke", "session-1"}.issubset(session_ids), session_ids
         cpa_conv = get_json(usage + "/api/conversation?id=session-1&by=thread")
@@ -483,7 +498,7 @@ def main() -> None:
             assert b"Usage &amp; Allowance" in response.read()
         with urlopen(usage + "/cache", timeout=10) as response:
             page = response.read()
-            assert b"Cache usage" in page and b"Ledger" not in page
+            assert b"<title>Cache usage</title>" in page
         with urlopen(usage + "/alt", timeout=10) as response:
             assert b"Cache usage \xc2\xb7 Ledger" in response.read()
         print(

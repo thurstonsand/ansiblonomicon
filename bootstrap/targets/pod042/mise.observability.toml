@@ -205,6 +205,21 @@ description = "Refresh upstream Claude and Codex allowances for the usage index"
 unit = "dev.mise.usage-quotas.service"
 on_calendar = "*:0/5"
 
+# Kept slow on purpose: this runs around the clock, and users report unexplained Antigravity suspensions.
+[bootstrap.linux.systemd.units.usage-quota-antigravity]
+description = "Poll the Antigravity allowance through the agy CLI for the usage index"
+exec_start = "%h/code/ansiblonomicon/bootstrap/targets/pod042/observability/quota_poll.py --antigravity"
+working_directory = "~"
+environment = { PATH = "/home/thurstonsand/.local/bin:/home/thurstonsand/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin" }
+type = "oneshot"
+start = false
+wanted_by = []
+
+[bootstrap.linux.systemd.units.usage-quota-antigravity-refresh]
+description = "Refresh the Antigravity allowance for the usage index"
+unit = "dev.mise.usage-quota-antigravity.service"
+on_calendar = "*:12/30"
+
 [tasks."observability:smoke"]
 description = "Exercise an isolated Loki/Alloy/Grafana stack with synthetic usage"
 run = "python3 observability/smoke.py"

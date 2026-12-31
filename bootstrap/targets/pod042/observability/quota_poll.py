@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Poll upstream Claude and Codex weekly allowances and post snapshots to usage-index."""
+"""Poll Claude, Codex and Antigravity allowances and post snapshots to usage-index."""
 
 import argparse
 from datetime import datetime
@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import time
 from typing import Any, cast
 from urllib.error import HTTPError, URLError
@@ -387,6 +388,84 @@ def poll_codex(cpa_base_url: str, fnox_host: Path) -> dict[str, Any]:
     }
 
 
+def poll_antigravity() -> dict[str, Any]:
+    """Ask the official CLI for its quota.
+
+    Google suspends accounts whose Antigravity credentials are used outside its own runtime, so
+    never read the token or call the quota endpoint from here.
+    """
+    checked_at = time.time()
+
+    def failed(status: str, error: str) -> dict[str, Any]:
+        return {
+            "provider": "antigravity",
+            "t": checked_at,
+            "status": status,
+            "error": error,
+        }
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="agy-usage-") as directory:
+            result = subprocess.run(
+                ["agy", "--log-file", f"{directory}/usage.log", "usage", "--json"],
+                cwd=directory,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        if result.returncode != 0:
+            if "please sign in" in result.stderr.lower():
+                return failed("auth_expired", "agy is signed out")
+            return failed("error", f"agy exited {result.returncode}")
+        output = json.loads(result.stdout)
+        if output["status"] != "SUCCESS":
+            return failed("error", f"agy reported {output['status']}")
+        buckets = {
+            bucket["id"]: bucket
+            for group in output["command"]["data"]["groups"]
+            for bucket in group.get("buckets", [])
+        }
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        subprocess.TimeoutExpired,
+    ) as error:
+        return failed("error", f"agy usage: {type(error).__name__}")
+
+    def window(bucket_id: str, seconds: int) -> dict[str, Any] | None:
+        bucket = buckets.get(bucket_id, {})
+        remaining = _float_or_none(bucket.get("remaining_fraction"))
+        if remaining is None:
+            return None
+        resets_at = _parse_iso(bucket.get("reset_time"))
+        return {
+            "used_percent": (1 - remaining) * 100,
+            "resets_at": resets_at,
+            "window_started_at": resets_at - seconds if resets_at else None,
+            "window_seconds": seconds,
+        }
+
+    weekly = window("gemini-weekly", 7 * 86400)
+    if weekly is None:
+        return failed("error", "agy reported no Gemini weekly quota")
+    partner = {
+        "Claude and GPT": window("3p-weekly", 7 * 86400),
+        "Claude and GPT 5h session": window("3p-5h", 5 * 3600),
+    }
+    return {
+        "provider": "antigravity",
+        "t": checked_at,
+        "status": "ok",
+        "plan": None,
+        "weekly": weekly,
+        "session": window("gemini-5h", 5 * 3600),
+        "scoped": [{"name": name, **win} for name, win in partner.items() if win],
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -409,13 +488,22 @@ def main() -> int:
         type=Path,
         default=Path(__file__).resolve().parents[4] / "scripts/fnox-host",
     )
+    parser.add_argument(
+        "--antigravity",
+        action="store_true",
+        help="poll only Antigravity, which has its own slower timer",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    snapshots = [
-        poll_claude(args.claude_credentials),
-        poll_codex(args.cpa_url, args.fnox_host),
-    ]
+    snapshots = (
+        [poll_antigravity()]
+        if args.antigravity
+        else [
+            poll_claude(args.claude_credentials),
+            poll_codex(args.cpa_url, args.fnox_host),
+        ]
+    )
     if args.dry_run:
         print(json.dumps({"snapshots": snapshots}, indent=2))
         return 0
