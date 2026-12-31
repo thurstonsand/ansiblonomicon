@@ -142,9 +142,68 @@ owner = "root"
 group = "root"
 mode = "0644"
 
+[bootstrap.files."/usr/local/lib/sonnet-gen4/rebuild"]
+source = "omarchy/sonnet/rebuild"
+owner = "root"
+group = "root"
+mode = "0755"
+
+[bootstrap.files."/usr/local/lib/sonnet-gen4/sonnet_gen4.c"]
+source = "omarchy/sonnet/sonnet_gen4.c"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/usr/local/lib/sonnet-gen4/compress.c"]
+source = "omarchy/sonnet/compress.c"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/systemd/system/sonnet-gen4.path"]
+content = """
+[Unit]
+Description=Watch Omarchy's published boot entries for a new kernel or initramfs
+
+[Path]
+PathChanged=/var/lib/omarchy/boot/entries
+
+[Install]
+WantedBy=multi-user.target
+"""
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/systemd/system/sonnet-gen4.service"]
+content = """
+[Unit]
+Description=Build the signed Sonnet Gen4 companion to the current Omarchy image
+RequiresMountsFor=/boot /var/lib/omarchy/boot
+After=systemd-bless-boot.service
+ConditionKernelCommandLine=rootflags=subvol=@
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/sonnet-gen4/rebuild
+
+[Install]
+WantedBy=multi-user.target
+"""
+owner = "root"
+group = "root"
+mode = "0644"
+
 # Even with the RTX enabled, loading NVIDIA before Thunderbolt settles can drop the enclosure off the bus.
 [bootstrap.files."/etc/mkinitcpio.conf.d/nvidia.conf"]
 state = "absent"
+
+# Without early NVIDIA loading, Omarchy leaves kms in place and a docked rebuild bundles 107 MiB of unused nouveau firmware.
+[bootstrap.files."/etc/mkinitcpio.conf.d/sonnet.conf"]
+content = "HOOKS=(\"${HOOKS[@]/#kms/omarchy-kms}\")\n"
+owner = "root"
+group = "root"
+mode = "0644"
 
 # The unlock screen, login screen, and startup cover all load this file, and the boot image copies it. NoExtract in
 # custom-repos.conf stops omarchy-settings upgrades from putting the stock wordmark back.
@@ -311,6 +370,7 @@ changed=$(sudo -n find /etc/mkinitcpio.conf.d /etc/modprobe.d /etc/cmdline.d /et
 if [ -n "$changed" ]; then
   sudo -n omarchy-boot-rebuild || exit
 fi
+sudo -n systemctl enable --now sonnet-gen4.path sonnet-gen4.service
 '''
 
 # The bar's Agents panel reads Claude's limits from ~/.claude/.credentials.json but never refreshes its 8-hour access token, and

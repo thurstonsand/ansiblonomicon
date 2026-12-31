@@ -1,5 +1,13 @@
 # Hyprland renders on the first GPU in AQ_DRM_DEVICES and copies every frame across to a monitor on any other, so render on
 # the eGPU whenever it is attached at login. Card numbers can change between boots, so resolve them each session.
+# Autologin can start the session before the enclosure's card registers, so give it up to ten seconds.
+if grep -qsx 'Breakaway Box 850T5' /sys/bus/thunderbolt/devices/*/device_name; then
+  waited=0
+  until grep -qsx 'DRIVER=nvidia' /sys/class/drm/card*/device/uevent || [ "$waited" -ge 100 ]; do
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+fi
 for card in /sys/class/drm/card*; do
   [ -e "$card/device/driver" ] || continue
   case "$(basename "$(readlink -f "$card/device/driver")")" in
@@ -8,4 +16,4 @@ for card in /sys/class/drm/card*; do
   esac
 done
 [ -z "${egpu:-}" ] || export AQ_DRM_DEVICES="$egpu:$igpu"
-unset card egpu igpu
+unset card egpu igpu waited

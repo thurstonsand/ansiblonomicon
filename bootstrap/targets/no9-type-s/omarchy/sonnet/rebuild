@@ -1,0 +1,136 @@
+#!/usr/bin/bash
+set -euo pipefail
+export PATH=/usr/bin
+umask 077
+src=/usr/local/lib/sonnet-gen4
+store=/var/lib/omarchy/boot
+esp=/boot/EFI/Linux
+loader=/boot/loader/loader.conf
+db=/var/lib/sbctl/keys/db
+stub=/usr/lib/systemd/boot/efi/linuxx64.efi.stub
+exec 9>/run/omarchy-boot.lock
+flock -w 300 9
+mountpoint -q /boot
+
+stamp=$store/sonnet-gen4.key
+retire() {
+  rm -f -- "$esp/sonnet-gen4.efi" "$esp"/sonnet-gen4+*.efi "$stamp"
+  sync "$esp"
+}
+
+# The restored root may predate this service. Retire the UKI while we still own it.
+if [[ -f $store/restore/journal ]] && grep -Eq '^STATE=(pending|swapping|swapped)$' "$store/restore/journal"; then
+  retire
+  exit 0
+fi
+if ! grep -qx 'secure_boot=enabled' "$store/state" || [[ $(omarchy-boot-sync preferred) != linux-omarchy ]]; then
+  retire
+  exit 0
+fi
+
+# Omarchy atomically replaces its index even when only a snapshot changed.
+image=$store/current/linux-omarchy
+if ! key=$(sha256sum "$src"/{rebuild,sonnet_gen4.c,compress.c} "$image/manifest" "$stub" "$db/db.pem" | sha256sum); then
+  retire
+  exit 1
+fi
+
+# Unlike default, preferred skips an exhausted entry. Repairing loader.conf must not reset its counter.
+if ! grep -Fxq 'preferred sonnet-gen4.efi' "$loader"; then
+  ! grep -q '^preferred ' "$loader" || exit 1
+  { cat "$loader"; echo 'preferred sonnet-gen4.efi'; } > "$loader.sonnet"
+  sync "$loader.sonnet"
+  mv "$loader.sonnet" "$loader"
+  sync /boot/loader
+fi
+if [[ -s $stamp && $(<"$stamp") == "$key" ]]; then
+  for entry in "$esp/sonnet-gen4.efi" "$esp"/sonnet-gen4+*.efi; do
+    if [[ -s $entry ]]; then exit 0; fi
+  done
+fi
+
+# A failed rebuild must leave the new stock entry, never an old kernel with missing modules.
+retire
+omarchy-boot-sync verify
+version=$(sed -n 's/^KVER=//p' "$image/manifest")
+build=/usr/lib/modules/$version/build
+[[ $(<"$build/include/config/kernel.release") == "$version" ]]
+options=$(sed -n 's/^CMDLINE=//p' "$image/manifest")
+options+=' lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1'
+stock=$(awk '$1=="omarchy" {print $2}' "$store/entries")
+grep -Fxq "options $options" "/boot/loader/entries/$stock"
+
+work=$(mktemp -d /run/sonnet-gen4.XXXXXXXX)
+trap 'rm -rf -- "$work"; rm -f "$esp/sonnet-gen4.new" "$loader.sonnet"' EXIT
+cd "$work"
+cp "$src/sonnet_gen4.c" .
+echo 'obj-m := sonnet_gen4.o' > Makefile
+make -C "$build" M="$work" W=1 modules
+strip --strip-debug sonnet_gen4.ko
+openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes -sha384 \
+  -keyout module.key -outform DER -out module.der -days 3650 -subj '/CN=Sonnet Gen4/' \
+  -addext keyUsage=critical,digitalSignature -addext extendedKeyUsage=codeSigning -addext basicConstraints=critical,CA:FALSE
+"$build/scripts/sign-file" sha384 module.key module.der sonnet_gen4.ko
+rm module.key
+
+# The kernel trusts its built-in certificates for modules, not the firmware db.
+# Match the packaged ELF byte for byte and preserve the relocations after it.
+cp "$image/vmlinuz" kernel
+sbverify --cert /usr/share/omarchy/default/boot/omarchy-secure-boot-ca.pem kernel
+sbattach --remove kernel
+setup=$(od -An -tu1 -j497 -N1 kernel)
+read -r offset length < <(od -An -tu4 -j584 -N8 kernel)
+start=$(((setup + 1) * 512 + offset))
+capacity=$((length - 4))
+dd if=kernel bs=1M iflag=skip_bytes,count_bytes skip="$start" count="$capacity" status=none | zstd -dq > stock.bin
+objcopy -R .comment -S "$build/vmlinux" reference
+size=$(stat -c %s reference)
+cmp -n "$size" reference stock.bin
+cp "$build/vmlinux" vmlinux
+"$build/scripts/insert-sys-cert" -b vmlinux -c module.der
+objcopy -R .comment -S vmlinux payload
+[[ $(stat -c %s payload) == "$size" ]]
+tail -c +"$((size + 1))" stock.bin >> payload
+gcc -Wall -Wextra "$src/compress.c" -lzstd -o compress
+./compress < payload > payload.zst
+zstd -dq < payload.zst | cmp - payload
+if (( $(stat -c %s payload.zst) > capacity )); then
+  echo 'Sonnet Gen4: signed payload does not fit the kernel; keeping stock Omarchy' >&2
+  exit 1
+fi
+truncate -s "$capacity" payload.zst
+dd if=payload.zst of=kernel bs=1M oflag=seek_bytes seek="$start" conv=notrunc status=none
+
+mkdir initrd hooks
+(cd initrd && lsinitcpio --cpio -x "$image/initramfs.img")
+grep -qx 'EARLYHOOKS="udev"' initrd/config
+sed 's/^EARLYHOOKS="udev"$/EARLYHOOKS="sonnet udev"/' initrd/config > config
+cat > hooks/sonnet <<'EOF'
+#!/usr/bin/ash
+run_earlyhook() {
+  if ! insmod /sonnet_gen4.ko; then
+    echo 'Sonnet Gen4 failed. Power on again and select Omarchy with Space.' >/dev/console
+    sleep 5
+    poweroff -f
+    exit 1
+  fi
+  echo '<6>sonnet_gen4: registered before udev and Thunderbolt' >/dev/kmsg
+}
+EOF
+chmod 755 hooks/sonnet
+cp "$image/initramfs.img" initramfs
+truncate -s %4 initramfs
+printf '%s\n' config hooks/sonnet sonnet_gen4.ko | cpio -o -H newc --reproducible >> initramfs
+
+echo "$options nvidia.NVreg_RegistryDwords=RMPcieLinkSpeed=0x0" > cmdline
+sed 's/^PRETTY_NAME=.*/PRETTY_NAME="Omarchy (Sonnet Gen4)"/' /etc/os-release > os-release
+sbsign --key "$db/db.key" --cert "$db/db.pem" --output vmlinuz kernel
+sbverify --cert "$db/db.pem" vmlinuz
+python -I /usr/bin/ukify build --config=/dev/null --stub="$stub" --no-sign-kernel --linux=vmlinuz --initrd=initramfs \
+  --cmdline=@cmdline --uname="$version" --os-release=@os-release --output=unsigned.efi
+sbsign --key "$db/db.key" --cert "$db/db.pem" --output "$esp/sonnet-gen4.new" unsigned.efi
+sbverify --cert "$db/db.pem" "$esp/sonnet-gen4.new"
+sync "$esp/sonnet-gen4.new"
+mv "$esp/sonnet-gen4.new" "$esp/sonnet-gen4+1.efi"
+sync "$esp"
+echo "$key" > "$stamp"

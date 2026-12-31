@@ -56,6 +56,15 @@ libva-nvidia-driver = "present"
 linux-omarchy-nvidia-open = "present"
 nvidia-utils = "present"
 
+# Build and sign the Sonnet Gen4 companion image under Secure Boot.
+base-devel = "present"
+cpio = "present"
+linux-omarchy-headers = "present"
+sbctl = "present"
+sbsigntools = "present"
+systemd-ukify = "present"
+zstd = "present"
+
 # Arctis Sound Manager, from its own repository in mise.omarchy-loadout.toml, and its ClearCast mic noise suppression.
 arctis-sound-manager = "present"
 # Optional to pacman, required by Arctis clip capture's Opus encoder.
