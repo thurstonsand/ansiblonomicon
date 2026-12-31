@@ -18,8 +18,16 @@ if (test === "bench") {
   assert.equal(reports.length, +batches, `Missing telemetry for ${session} build ${build}`);
   const log = reports.flatMap((r) => r.log), of = (kind) => log.filter((e) => e.kind === kind);
   assert(!of("error").length && !of("lost").length, "WebKit reported an error or context loss");
-  assert(of("start").length && of("frames").some((e) => e.mode === "camera"), "Missing walkthrough");
+  assert(of("start").length, "Missing startup");
+  for (const mode of ["camera", "orbit"]) assert(of("frames").some((e) => e.mode === mode), `Missing ${mode} timings`);
   assert.deepEqual(of("open").map((e) => e.room).sort(), Array(4).fill(ids).flat().sort(), "Incomplete room opens");
+  for (const pass of [1, 2]) {
+    const visits = of("visit").filter((e) => e.pass === pass);
+    assert.deepEqual(visits.map((e) => `${e.room} ${e.hour}`).sort(), expected.filter((s) => !s.startsWith("floor ")).sort(), "Incomplete room cache measurements");
+    assert(visits.every((e) => [e.hits, e.misses].every((n) => Number.isInteger(n) && n >= 0)), "Invalid room cache counts");
+    assert(visits.some((e) => e.hits + e.misses > 0), "No room file requests measured");
+    console.log(`Pass ${pass}: ${visits.filter((e) => e.misses === 0).length}/${visits.length} opens without cache misses`);
+  }
   assert.deepEqual(of("cost").filter((e) => e.ms > 0).map((e) => `${e.view} ${e.hour}`).sort(), expected.sort(), "Incomplete frame timings");
   console.log(`WebKit ${session}: ${count} timings, ${of("open").length} opens`);
   execFileSync(process.execPath, ["tools/perf.mjs", "2", build], { stdio: "inherit", env: { ...process.env, ATLAS_SESSION: session } });

@@ -315,11 +315,12 @@ async function dress(id) {
 async function finish(id) {
   const started = performance.now(), rooms = await roomsOn(id);
   for (let aimed; aimed !== now;) { aimed = now; await Promise.all(rooms.map((m) => { m.sun = aimed; return m.far.bounce.aim(aimed); })); }
-  await ready; // or its shaders would be built before the first picture's
   const f = stand(id, rooms);
   modeled.push(...rooms);
   shade(f);
   letIn(f);
+  // The main view includes the walkout. Link its programs alongside the main floor's if it arrives during startup.
+  if (id === "basement" && !draws && cold) await build(f.group);
   meter.note("floor", { floor: id, ms: Math.round(performance.now() - started) });
   castShadow(now.direction);
   dirty = true;
@@ -336,7 +337,6 @@ function drawDay(hour, ms) {
 const ORDER = ["second", "main", "basement"];
 const NAMES = { second: "Second", main: "Main", basement: "Basement" };
 let view = "main", room = null, tween = null;
-const starting = Promise.withResolvers(), ready = starting.promise;
 pace.flying = () => !!tween && draws > 0;
 /** Where each floor sits and how much of it shows. Below the floor in view, storeys close up into a solid house. */
 function arrange(view) {
@@ -469,6 +469,7 @@ function go() {
   const to = frame(b, polar, azimuth), end = new THREE.Spherical().setFromVector3(to.position.clone().sub(to.target)), walk = to.target.distanceTo(controls.target);
   const path = { a: seen, b: end, turn: Math.atan2(Math.sin(end.theta - seen.theta), Math.cos(end.theta - seen.theta)), lift: Math.max(0, walk * 1.2 - Math.abs(end.radius - seen.radius)) };
   tween = {
+    fades: ORDER.some((id) => anim[id].opacity !== layout[id].opacity),
     start: performance.now(), duration: reduced.matches || STILL || !go.ran ? 1 : Math.min(1500, 700 + 14 * walk + 180 * Math.abs(path.turn)), to, path, layout, focus: ORDER.map((id) => (room && id === view ? 1 : 0)),
     from: { position: camera.position.clone(), target: controls.target.clone(), layout: structuredClone(anim), focus: ORDER.map((id) => floors[id]?.uniforms.focus.value ?? 0) },
   };
@@ -966,12 +967,13 @@ function soften() {
 }
 
 // ---- loop: draws on change, and at up to 24 fps while something in the scene is alive.
-// A slow GPU gets fewer pixels while the view moves, never fewer than the page's own, and earns them back once it keeps up.
+// Floor fades cost several times a normal draw. Budget for them before the first slow frame; other moves adapt as they go.
 let last = performance.now(), landed = 0, painted = 0, draws = 0, moving = SHARP, streak = 0, slow = 0, quick = 0, live = false, calm = false, posed = 0, travelling = false;
 const scened = Object.keys(roomOf).filter((l) => house.entities[l].colors);
 const ratio = (value) => { if (renderer.getPixelRatio() !== value) renderer.setPixelRatio(value); };
 const lerp = (a, b, k) => a + (b - a) * k;
 const drew = {};
+let orbiting = false;
 meter.describe(() => ({ view, room, sun: now.sun[0] > 0.002, lamps: Object.keys(roomOf).filter((l) => states[l].state === "on").length }));
 function tick(t0) {
   requestAnimationFrame(tick);
@@ -993,7 +995,13 @@ function tick(t0) {
     const { a, b, turn, lift } = tween.path; // round the point looked at, so the house turns under the viewer instead of rushing past
     camera.position.setFromSphericalCoords(Math.exp(lerp(Math.log(a.radius), Math.log(b.radius), k)) + lift * Math.sin(Math.PI * k) ** 2, lerp(a.phi, b.phi, k), a.theta + turn * k).add(controls.target);
     camera.lookAt(controls.target);
-    for (const [key, to] of Object.entries(tween.layout)) for (const p of Object.keys(to)) anim[key][p] = lerp(tween.from.layout[key][p], to[p], k);
+    // Blend storeys only as we leave or approach them. Even a nearly invisible floor shades every overlapping surface.
+    for (const [key, to] of Object.entries(tween.layout)) {
+      const start = tween.from.layout[key].opacity;
+      const begin = start > 0 && start < 1 ? 0 : to.opacity ? 0.55 : 0.2;
+      const fade = THREE.MathUtils.smoothstep(t, begin, begin + 0.25);
+      for (const p of Object.keys(to)) anim[key][p] = lerp(tween.from.layout[key][p], to[p], p === "opacity" ? fade : k);
+    }
     ORDER.forEach((id, i) => { if (floors[id]) floors[id].uniforms.focus.value = lerp(tween.from.focus[i], tween.focus[i], k); });
     dirty = travelling = true;
     if (t >= 1) { tween = null; landed = t0; go.ran = controls.enabled = true; if (!modeled.some((m) => m.id === room)) dressing = dress(null); }
@@ -1016,8 +1024,9 @@ function tick(t0) {
     streak = 0;
     return;
   }
-  const mode = travelling ? "camera" : "alive";
+  const mode = orbiting ? "orbit" : travelling ? "camera" : "alive";
   if (!travelling) { ratio(SHARP); streak = 0; }
+  else if (tween?.fades) { ratio(Math.min(0.75, SHARP)); streak = 1; }
   else if (++streak > 2) {
     slow = gap > 34 ? slow + 1 : 0;
     quick = gap < 22 ? quick + 1 : 0;
@@ -1182,6 +1191,7 @@ if (skin) new ResizeObserver(() => {
 for (const n of params.getAll("sim")) SIMS[n].go();
 showPreview();
 refresh();
+const cold = !STILL && localStorage.getItem("shaders") !== meter.send.build;
 const coming = Object.fromEntries(ORDER.filter((id) => id !== "main").map((id) => [id, finish(id)])), finished = Promise.all(Object.values(coming));
 if (params.has("view")) setView(params.get("view"), params.get("room"));
 if (params.has("awake")) awake = Infinity;
@@ -1191,35 +1201,69 @@ async function bench(awake) {
   const shine = (hour) => { Object.assign(preview, { live: false, hour, condition: "sunny", cloud: 0 }); applySky(); for (const id of Object.keys(roomOf)) states[id].state = hour > 18 ? "on" : "off"; refresh(); return aiming; };
   const original = [null, "living_room", "kitchen", "garage", "main_bedroom", "screened_porch"];
   const rest = Object.keys(house.modeled).filter((id) => home(id) === id && !original.includes(id)).sort((a, b) => house.rooms[a].floor.localeCompare(house.rooms[b].floor) || a.localeCompare(b));
-  const stops = [original, rest].flatMap((ids) => [14.5, 21].flatMap((hour) => ids.map((id) => ({ hour, id }))));
+  const flights = params.get("bench") === "flights";
+  const routes = flights ? [["back_yard", "covered_deck", "breakfast_nook"]] : [original, rest];
+  const stops = routes.flatMap((ids) => [14.5, 21].flatMap((hour) => ids.map((id) => ({ hour, id }))));
   if (params.get("bench") === "reverse") stops.reverse();
-  const visit = async (index, part) => {
+  const cache = window.roomCache, warmOpens = [0, 0];
+  const visit = async (index, pass) => {
     const { hour, id } = stops[index], target = house.rooms[id];
-    progress.textContent = `${part} · ${index + 1} of ${stops.length}\n${target?.name ?? "Main floor"} · ${hour > 18 ? "Night" : "Day"}`;
-    await shine(hour); setView(target?.floor ?? "main", id); await pause(400); await dressing; while (tween || streaming()) await frame(); await pause(500);
+    progress.textContent = `${pass ? "2/2 Repeat & frame timing" : "1/2 Walkthrough"} · ${index + 1} of ${stops.length}\n${target?.name ?? "Main floor"} · ${hour > 18 ? "Night" : "Day"}`;
+    if (!index || stops[index - 1].hour !== hour) await shine(hour);
+    const before = { ...cache };
+    setView(target?.floor ?? "main", id);
+    await dressing;
+    while (tween || streaming()) await frame();
+    if (id) {
+      const hits = cache && cache.hits - before.hits, misses = cache && cache.misses - before.misses;
+      if (misses === 0) warmOpens[pass]++;
+      meter.note("visit", { room: id, hour, pass: pass + 1, hits, misses });
+    }
+    if (pass) await pause(500); // allow the in-focus view to sharpen before timing it
   };
-  const progress = document.createTextNode("Preparing the tour · About 6 minutes");
+  const progress = document.createTextNode(flights ? "Preparing the flights · About 30 seconds" : "Preparing the tour · About 3 minutes");
   box.id = "bench"; box.append(progress, awake); document.body.append(box);
   await warmed;
   for (const index of stops.keys()) {
-    await visit(index, "1/2 Walkthrough");
+    await visit(index, 0);
     const theta = controls.getAzimuthalAngle();
-    for (const start = performance.now(); performance.now() - start < 2500; ) { const swing = theta + 0.5 * Math.sin((performance.now() - start) / 400), o = camera.position.clone().sub(controls.target), s = new THREE.Spherical().setFromVector3(o); s.theta = swing; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); dirty = travelling = true; await frame(); }
+    const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+    orbiting = true;
+    for (const start = performance.now(); ;) {
+      const t = Math.min(1, (performance.now() - start) / 800);
+      s.theta = theta + 0.32 * Math.sin(Math.PI * t);
+      camera.position.setFromSpherical(s).add(controls.target);
+      camera.lookAt(controls.target);
+      dirty = travelling = true;
+      await frame();
+      if (t === 1) break;
+    }
+    orbiting = false;
+    await frame();
   }
   meter.send();
   for (const [index, stop] of stops.entries()) {
-    await visit(index, "2/2 Frame timing");
+    await visit(index, 1);
     const { id, hour } = stop, times = [];
     meter.rest(true);
     ratio(SHARP);
-    for (let i = 0; i < 5; i++) { const once = () => { draw(performance.now() / 1000, 0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); }; once(); once(); const start = performance.now(); for (let k = 0; k < 10; k++) once(); times.push((performance.now() - start) / 10); await frame(); } // ten at a time, since Safari's clock has steps of a millisecond
+    const once = () => { draw(performance.now() / 1000, 0.016); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel); };
+    once(); once();
+    for (let i = 0; i < 3; i++) {
+      const start = performance.now();
+      for (let k = 0; k < 10; k++) once(); // Safari's clock has steps of a millisecond
+      times.push((performance.now() - start) / 10);
+      await frame();
+    }
     meter.rest(false);
     times.sort((a, b) => a - b);
-    const { render } = renderer.info, one = { view: id ?? "floor", hour, order: params.get("bench") || "forward", ms: +times[2].toFixed(1), triangles: render.triangles, calls: render.calls };
+    const { render } = renderer.info, one = { view: id ?? "floor", hour, order: params.get("bench") || "forward", ms: +times[1].toFixed(1), triangles: render.triangles, calls: render.calls };
     meter.note("cost", one); found.push(one);
   }
   const slowest = found.sort((a, b) => b.ms - a.ms)[0];
   box.textContent = `Done · ${found.length} views timed\nSlowest: ${house.rooms[slowest.view]?.name ?? "Main floor"} (${slowest.hour > 18 ? "night" : "day"}), ${slowest.ms} ms/frame`;
+  const opens = stops.filter(({ id }) => id).length;
+  box.append(cache ? `\nRoom opens without cache misses\nFirst: ${warmOpens[0]}/${opens} · Repeat: ${warmOpens[1]}/${opens}` : "\nRoom cache unavailable");
   meter.send();
 }
 // ---- shaders. Safari takes up to a second over each, twice: once to build it, and again when something is first drawn with it. It keeps them, but a new version of the page brings new ones.
@@ -1251,26 +1295,30 @@ async function warm() {
   }
 }
 /** The first visit to a new version: gets the main floor's ready behind a bar that fills, where the page would otherwise stand still on an empty sky. */
-if (localStorage.getItem("shaders") !== meter.send.build && !STILL) {
+if (cold) {
   const began = performance.now(), gl = renderer.getContext(), bar = $("#wait i");
-  resize(); anim = arrange(view); pose(began / 1000, 1);
-  const list = kinds();
+  resize(); anim = arrange(view);
+  camera.position.copy(go.rest.position); camera.lookAt(go.rest.target);
+  pose(began / 1000, 1);
   bar.style.scale = "0.2 1";
-  await build(new THREE.Scene().add(...list.map(({ o }) => o.clone(false))));
+  await Promise.all([build(scene), ...modeled.flatMap((m) => m.probePasses ?? []).filter(({ room }) => room?.probe).map(({ o }) => build(o))]);
   const built = performance.now();
   bar.style.scale = "0.7 1";
   await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+  if (floors.basement) await coming.basement;
+  pose(performance.now() / 1000, 0);
+  const visible = kinds();
   // Keep the real framebuffer and blending modes, but only shade one CSS pixel and wait for the batch once.
   renderer.setScissorTest(true);
   renderer.setScissor(0, 0, 1, 1);
-  for (const kind of list) prime(kind);
+  for (const m of modeled) if (m.probe && floors[house.rooms[m.room].floor].group.visible) m.probe(renderer, now.ambient);
+  for (const kind of visible) prime(kind);
   renderer.setScissorTest(false);
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   localStorage.setItem("shaders", meter.send.build);
   bar.style.scale = "1 1";
-  meter.note("cold", { ms: Math.round(performance.now() - began), built: Math.round(built - began), kinds: list.length });
+  meter.note("cold", { ms: Math.round(performance.now() - began), built: Math.round(built - began), kinds: visible.length });
 }
-starting.resolve();
 requestAnimationFrame(tick);
 const warmed = finished.then(warm);
 /** In a room, predict its unlit lamps. On a floor, favor the last room and the one with the most light-map work to fit into a flight. */
@@ -1283,6 +1331,11 @@ warmed.then(() => {
     const floor = view === "yard" ? "main" : view, rooms = modeled.filter((m) => house.rooms[m.room].floor === floor);
     if (room) {
       for (const m of rooms) if (m.room === room && m.whole) for (const file of m.ahead(house.rooms[room].lights)) files.add(file);
+      // Ambient and sky layers are needed in every scene, even if the lights change before the next tap.
+      const center = (id) => floors[floor].roomBox(id, true).getCenter(new THREE.Vector3()), here = center(room);
+      const neighbors = rooms.filter((m) => m.id === m.room && m.room !== room && !m.whole);
+      neighbors.sort((a, b) => center(a.room).distanceToSquared(here) - center(b.room).distanceToSquared(here));
+      for (const m of neighbors.slice(0, 2)) for (const file of m.ahead(["ao", "sky"])) files.add(file);
     } else {
       const last = host && localStorage.getItem(`atlas:last:${host.hass.user.id}:${floor}`);
       const cost = (m) => m.far.asked(m.lit, m.open).length * packed.rooms[m.id].full.size ** 2;

@@ -17,7 +17,7 @@ export const rest = (on) => { if (on) close(); resting = on; skip = true; };
 /** Marks a tap; the next frame drawn says how long the answer took. */
 export const tap = (event, what) => { tapped ??= { at: event.timeStamp, what }; };
 
-/** Counts every frame the screen could have shown. `mode` is "camera" while the view moves, "alive" while only the scene does, and nothing at rest. */
+/** Counts frames during camera motion, benchmark orbits and scene animation ("alive"). Nothing at rest. */
 export function frame(t, mode, { cpu = 0, ratio, triangles, calls } = {}) {
   const gap = t - last; last = t;
   if (skip || resting) { skip = resting; work = []; return; } // the page was hidden or is just starting

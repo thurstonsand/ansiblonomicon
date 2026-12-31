@@ -30,6 +30,8 @@ self.onactivate = (e) => e.waitUntil(clients.claim());
 self.onfetch = (e) => {
   const { request } = e, { pathname, origin } = new URL(request.url);
   if (request.method !== "GET" || origin !== location.origin) return;
+  // The page already checked these and streams its own copy to storage. Don't block delivery on a second write.
+  if (!request.destination && pathname.startsWith("/packed/")) return;
   if (NAMED.test(pathname)) return e.respondWith(named(request));
   if (request.mode !== "navigate" || !["/", "/index.html"].includes(pathname)) return;
   e.respondWith((async () => {

@@ -113,7 +113,24 @@ body:has(#wait) :is(#scene,#nav,#tools,#bar,#chooser,#top) { visibility:hidden; 
 </div>
 <script>
 // the page looks through what sw.js keeps by itself: a worker that has gone to sleep takes a second to answer, and on the first visit it is not there yet
-if (self.caches) { const get = fetch, files = caches.open("files"); self.fetch = async (what, how) => { const { href } = new URL(what, location); if (!/\/[0-9a-f]{12}\.\w+$/.test(href)) return get(what, how); const kept = await (await files).match(href); if (kept) return kept; const answer = await get(what, how); if (answer.ok) { const copy = answer.clone(); files.then((f) => f.put(href, copy)).catch(() => {}); } return answer; }; }
+if (self.caches) {
+  const get = fetch, files = caches.open("files");
+  if (new URLSearchParams(location.search).has("bench")) self.roomCache = { hits: 0, misses: 0 };
+  self.fetch = async (what, how) => {
+    const { href } = new URL(what instanceof Request ? what.url : what, location);
+    if (!/\/[0-9a-f]{12}\.\w+$/.test(href)) return get(what, how);
+    const kept = await (await files).match(href);
+    how?.signal?.throwIfAborted();
+    if (self.roomCache && how?.priority !== "low") self.roomCache[kept ? "hits" : "misses"]++;
+    if (kept) return how?.priority === "low" ? new Response() : kept;
+    const answer = await get(what, how);
+    if (answer.ok) {
+      const copy = answer.clone();
+      files.then((f) => f.put(href, copy)).catch(() => {});
+    }
+    return answer;
+  };
+}
 </script>
 <script>
 // a start that fails or stalls says so, here and to the server

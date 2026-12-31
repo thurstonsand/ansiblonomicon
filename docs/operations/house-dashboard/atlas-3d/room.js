@@ -856,6 +856,7 @@ export async function loadRoom(meta, id, room, tree) {
         const { box: [low, high] } = meta.motion;
         const target = new THREE.WebGLRenderTarget(6, 1, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), sides = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...PROBE, defines, uniforms, depthTest: false, depthWrite: false })), eye = new THREE.Camera();
         sides.frustumCulled = false;
+        this.probePasses = [{ o: sides, room: this }];
         this.probe = (renderer) => { renderer.setRenderTarget(target); renderer.render(sides, eye); renderer.setRenderTarget(null); };
         Object.assign(uniforms, {
           sides: { value: new THREE.Vector4(1, 1, 1, 1) }, indoors: { value: 1 }, // its own, since the front yard shows it from outside

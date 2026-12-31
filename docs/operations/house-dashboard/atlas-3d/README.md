@@ -111,7 +111,7 @@ Judge speed in WebKit, not Chromium. Safari compiles a shader when something is 
 
 Everything that can fade is a see-through material, but `settle` in `app.js` draws what stands whole without blending, nearest first, so the graphics card works out only the surface in front. That is the largest single saving in a frame. A material that is see-through even at full opacity needs `userData.sheer`.
 
-When idle on a floor, Atlas fetches detail for the room with the most light-map work, the last room that HA user opened there, and the breakfast nook when the Christmas tree is up. Inside a room it fetches the remaining lamp layers one file at a time. A new room selection or a hidden page cancels that work. Data Saver skips it entirely.
+When idle on a floor, Atlas fetches detail for the room with the most light-map work, the last room that HA user opened there, and the breakfast nook when the Christmas tree is up. Inside a room it fetches the remaining lamp layers, then the ambient and sky layers for the two nearest rooms without loaded detail. A new room selection or a hidden page cancels that work. Data Saver skips it entirely.
 
 Opening a room takes its graphics memory at the tap, before the camera moves, because growing or blanking it in flight drops frames. Meshes and light then go over in slices, and pets' pictures wait until the camera lands. Only the open room's shadow map is redrawn, and none at night.
 
@@ -119,7 +119,11 @@ Opening a room takes its graphics memory at the tap, before the camera moves, be
 
 `meter.js` counts every frame the screen could have shown, by view, room and time of day, and notes hitches with what the page was doing, taps and how long the answer took, rooms that popped in after the camera stopped, late light, retries, new shaders, errors and lost 3D views. It sends them to the server every 20 seconds and when the page is left; `server.mjs` keeps a file a day in `metrics/` for a month. `node tools/perf.mjs [DAYS] [BUILD …]` sums them up by build and device.
 
-`?bench` is the one link that runs the whole set on the device that opens it, and says when its results have been sent. Part one walks through the rooms as a person would, by day and night. Part two draws each view as often as it can to time it, so it stutters by design and does not count as dropped frames. `PORT=… sh capture/webkit.sh` runs it in WebKit on pod153. `open`, `hop` and `ablate` in its place time each room's opening, count labels that jump while the view turns, and time a frame with one part taken away at a time.
+`?bench` walks every room by day and night, then repeats the route and times each view at full sharpness. The second pass takes the median of three ten-frame batches. It waits for the GPU after every draw, so the timing bursts stutter by design and do not count as dropped frames. `PORT=… sh capture/webkit.sh` runs it in WebKit on pod153. `open`, `hop` and `ablate` in its place time each room's opening, count labels that jump while the view turns, and time a frame with one part taken away at a time.
+
+`?bench=flights` runs just the backyard, covered deck and breakfast nook by day and night. Check the `camera` frame gaps for the two storey fades separately from `orbit` and the settled frame cost. The 3D view renders at up to 0.75 pixels per CSS pixel during flights that change storey visibility, then returns to full sharpness at rest.
+
+The first pass uses whatever the browser already has. A warm opening needs no foreground file outside the preview cache between selecting the room and settling. Each `visit` records hits and misses, excluding speculative requests. Zero hits and zero misses means the data was already in memory. A miss may still hit the browser's HTTP cache. Check the counts on both passes before comparing timings. They say nothing about shader compilation or the separate HA cache.
 
 ## The interface over the house
 
