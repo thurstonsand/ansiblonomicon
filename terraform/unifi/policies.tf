@@ -230,6 +230,51 @@ resource "unifi_firewall_policy" "pod042_to_no9_type_s" {
   }
 }
 
+# The voice bridge on pod042 connects to the speaker, which fetches the spoken reply from it.
+resource "unifi_firewall_policy" "pod042_to_satellite1" {
+  name                 = "pod042 to Satellite1"
+  action               = "ALLOW"
+  protocol             = "tcp"
+  ip_version           = "IPV4"
+  create_allow_respond = true
+
+  source = {
+    zone_id         = unifi_firewall_zone.bunker.id
+    matching_target = "IP"
+    ips             = [unifi_client.pod042.fixed_ip]
+  }
+
+  destination = {
+    zone_id            = unifi_firewall_zone.scanners.id
+    matching_target    = "IP"
+    ips                = [unifi_client.thurston_office_satellite1.fixed_ip]
+    port               = "6053"
+    port_matching_type = "SPECIFIC"
+  }
+}
+
+resource "unifi_firewall_policy" "satellite1_to_voice_bridge" {
+  name                 = "Satellite1 to voice bridge"
+  action               = "ALLOW"
+  protocol             = "tcp"
+  ip_version           = "IPV4"
+  create_allow_respond = true
+
+  source = {
+    zone_id         = unifi_firewall_zone.scanners.id
+    matching_target = "IP"
+    ips             = [unifi_client.thurston_office_satellite1.fixed_ip]
+  }
+
+  destination = {
+    zone_id            = unifi_firewall_zone.bunker.id
+    matching_target    = "IP"
+    ips                = [unifi_client.pod042.fixed_ip]
+    port               = "8765"
+    port_matching_type = "SPECIFIC"
+  }
+}
+
 resource "unifi_firewall_policy" "home_assistant_to_matic" {
   name                 = "Home Assistant to Matic"
   action               = "ALLOW"

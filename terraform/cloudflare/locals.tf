@@ -45,6 +45,9 @@ locals {
     # under a secret path, so the hostname alone exposes nothing.
     { host = "layout", service = "http://10.10.10.42:8772" },
     { host = "pinefall", service = "http://10.10.10.42:39714" },
+    # One listener serves the Web UI and the mobile and desktop apps, which cannot pass an Access
+    # login page. Hermes signs people in through the Access OIDC application in hermes.tf instead.
+    { host = "hermes", service = "http://hermes:9120" },
   ]
 
   internal_tunnel_apps = [
@@ -85,5 +88,6 @@ locals {
     "nurb.${local.zone_name}",
     "evidence.${local.zone_name}",
     "usage.${local.zone_name}",
+    "hermes.${local.zone_name}",
   ]
 }

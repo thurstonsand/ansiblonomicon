@@ -1,0 +1,38 @@
+model:
+  provider: claude-subscription-directsdk-experimental
+  default: claude-opus-5-6
+providers:
+  cerebras:
+    name: Cerebras
+    api: https://api.cerebras.ai/v1
+    key_env: CEREBRAS_API_KEY
+    transport: chat_completions
+auxiliary:
+  voice_chat:
+    provider: claude-subscription-directsdk-experimental
+    model: claude-sonnet-5-5
+    reasoning_effort: low
+stt:
+  provider: elevenlabs
+gateway:
+  multiplex_profiles: true
+webapp:
+  enabled: true
+  host: 0.0.0.0
+  port: 9120
+  public_url: https://hermes.thurstons.house
+dashboard:
+  trusted_proxies: [10.42.251.2]
+  oauth:
+    provider: self-hosted
+    self_hosted:
+      # The application in terraform/cloudflare/hermes.tf.
+      issuer: https://thurstonshouse.cloudflareaccess.com/cdn-cgi/access/sso/oidc/c1b0e7912ec650ffc7188798b0f8c258249af1139ce279a7f014cf87ce11eca7
+      client_id: c1b0e7912ec650ffc7188798b0f8c258249af1139ce279a7f014cf87ce11eca7
+mcp_servers:
+  home_assistant:
+    url: https://ha.thurstons.house/api/mcp/assist
+    headers:
+      Authorization: Bearer ${HA_ASSIST_TOKEN}
+    tools:
+      exclude: [script__ask_heavy_agent]
