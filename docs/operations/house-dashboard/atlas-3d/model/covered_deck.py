@@ -151,11 +151,13 @@ def boards():
 def wall(floor):
     face = Wall("z", 179, -1, "east")
     holes, o = [], []
-    for a, z, b, _ in floor["windows"]:
+    for a, z, b, _, low, high in floor["windows"]:
         if z != 182.4:
             continue
-        holes.append([(a, 28), (b, 28), (b, 81), (a, 81)])
-        o += face.window(a, b, 28, 81, [54], [482] if b - a > 40 else [], glass="pane")
+        holes.append([(a, low), (b, low), (b, high), (a, high)])
+        o += face.window(
+            a, b, low, high, [54], [482] if b - a > 40 else [], glass="pane"
+        )
     a, _, b, _ = floor["doors"][0]
     o.append(
         face.skin(

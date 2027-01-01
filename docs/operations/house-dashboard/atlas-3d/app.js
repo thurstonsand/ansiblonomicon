@@ -152,6 +152,13 @@ const strays = [];
 function shade(f) {
   const add = (to, geometry) => { const mesh = new THREE.Mesh(geometry, caster); mesh.position.y = STOREY[f.id]; to.add(mesh); }, walls = f.casters();
   for (const to of [casting, roomCasting]) add(to, walls);
+  for (const leaf of f.walkout ?? []) for (const to of [casting, roomCasting]) {
+    const own = new THREE.Mesh(leaf.geometry, caster);
+    own.position.copy(leaf.position);
+    own.position.y += STOREY[f.id];
+    to.add(own);
+    strays.push(() => { own.rotation.y = leaf.rotation.y; });
+  }
   for (const m of f.modeled.values()) {
     for (const g of [m.far.surface, m.far.loose.tree]) if (g) add(casting, g);
     // what comes and goes casts from wherever it is now; seen from close by, its shadow needs the shape that is drawn
@@ -368,7 +375,7 @@ function arrange(view) {
     out.yard = { opacity: 0, dim: 1 };
   } else if (view === "yard" || (view === "basement" && room === "back_yard")) Object.assign(out, { main: whole("main", 1), basement: whole("basement", 1) });
   else if (view === "basement" && room === "covered_deck") out.basement = whole("basement", 1);
-  else if (view === "basement") Object.assign(out, { basement: { ...hidden("basement"), opacity: 1 }, yard: { opacity: 0, dim: 1 } });
+  else if (view === "basement") Object.assign(out, { basement: { ...hidden("basement"), opacity: 1 }, yard: { opacity: room === "basement" ? 1 : 0, dim: 1 } });
   else if (view === "second") Object.assign(out, { second: { ...hidden("second"), opacity: 1 }, main: whole("main", 0.42), basement: whole("basement", 0.42), yard: { opacity: 1, dim: 0.42 } });
   else Object.assign(out, { main: { ...hidden("main"), opacity: 1 }, basement: whole("basement", 1) });
   return out;

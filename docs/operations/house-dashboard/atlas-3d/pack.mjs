@@ -159,7 +159,7 @@ async function pieces(id, version, meta) {
       const n = geometry.attributes.position.count, { r, g, b } = o.material.color, [like, wall] = mover ? [o.material.name.split(", ")[0]] : o.material.name.split(", "), glass = GLASS[like]; // what moves leaves the wall it stood in
       const name = wall ? o.material.name : like;
       const [surface] = like.split(":"); // e.g. ceramic:rose and bedding:rose share a bake color, not a finish
-      const material = coatings[id]?.[name] ?? coatings[id]?.[surface] ?? finishes[surface];
+      const material = version === "far" && surface === "batts" ? undefined : coatings[id]?.[name] ?? coatings[id]?.[surface] ?? finishes[surface];
       const coating = !glass && material && (!wall ? material : material[0] >= 31 ? [material[0] + 0.1 * (HUNG.indexOf(wall) + 1), material[1], material[2]] : undefined);
       if (coating || (id === "breakfast_nook" && like === "chrome")) meta.satin = true;
       const gloss = glass ? [glass, wall ? -1 - HUNG.indexOf(wall) : +(like === "crystal"), CAR.includes(like) ? -1 : LOOK[like] ?? +(like === "lantern")] : coating ?? finishOf(name);

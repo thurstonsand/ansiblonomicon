@@ -61,7 +61,9 @@ To check a fit independently, run `node tools/matic-clearance.mjs main <trail fi
 
 `bake.mjs` also reads the measured sheets in `/mnt/black-box/docker/layout-studio`. Room bakes run on pod153's GPU in `~/scratch/atlas-bakes`, one folder per checkout. Full bakes take turns; drafts do not wait. Run `bake-yard.mjs` again after changing a height or outline in `rooms/front_yard.mjs` or `rooms/back_yard.mjs`. Both yards use the same grid, measured from the main floor. In plan coordinates one unit is an inch, `x` runs toward north and `z` toward east.
 
-The basement loads the back yard and covered deck. Tap the back yard from the main floor to see both flights and the side path up past the condensers. Open the covered deck from the basement to lift off the porch and see the boards below. The covered deck owns the joists and columns under both upstairs decks.
+The basement takes a whole floor in one light map. Use `sh bake-remote.sh basement 4096 1024` for the final bake. The basement, covered deck and back yard share the window openings in `rooms/basement.mjs`. Bake all three if the windows move.
+
+Tap the basement floor to open the room, or the lower deck boards to lift off the porch. The covered deck owns the joists and columns under both upstairs decks. Tap the back yard from the main floor to see both flights and the side path up past the condensers.
 
 When pod153 already has a queue, `bake-colab.sh` bakes a room on a Google Colab GPU with the same arguments. Colab time is limited, so pod153 comes first.
 

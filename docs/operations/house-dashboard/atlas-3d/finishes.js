@@ -4,6 +4,7 @@ const ceramic = [48, 0.24, 0], chrome = [37, 0.24, 2], hardwood = [1, 0.48, 0];
 export const finishes = { porcelain: ceramic, ceramic, steel, brass, quartz, cotton: [39, 0.79, 2], felt: [39, 0.92, 3], terry: [39, 0.91, 3], plush: [39, 0.9, 3], decking: [27, 1, 0], railing: [28, 1, 0] };
 const rock = [45, 0.84, 1], stones = { stone: rock, stone2: rock, stone3: rock, stone4: rock };
 export const coatings = {
+  basement: { batts: [39, 0.94, 7] },
   foyer: { tread: oak, cap: [31, 0.43, 1] },
   breakfast_nook: { blond: [31, 0.39, 2] },
   thurston_office: { desktop: [31, 0.4, 3] },
@@ -124,7 +125,17 @@ export const COATING = `
       vec2 weave = face * vec2(1.6, 3.6);
       float over = sin(3.14159 * (weave.x + floor(weave.y)));
       float cord = sin(3.14159 * fract(weave.y + 0.07 * over));
-      if (finish.z == 6.0) {
+      if (finish.z == 7.0) {
+        vec2 uv = hungOn == 1 ? at.zy : at.xy;
+        float mass = (cloudy(uv * vec2(0.21, 0.16)) - 0.5) * (1.0 - smoothstep(1.0, 2.8, footprint));
+        vec2 flow = uv + vec2(1.8, 2.6) * mass;
+        float wisps = (cloudy(flow * vec2(0.64, 1.26)) - 0.5) * (1.0 - smoothstep(0.3, 0.8, footprint));
+        float grain = (smoothNoise(flow * vec2(1.7, 4.3)) - 0.5) * (1.0 - smoothstep(0.08, 0.24, footprint));
+        float fuzz = (smoothNoise(flow * vec2(4.0, 9.0)) - 0.5) * (1.0 - smoothstep(0.04, 0.12, footprint));
+        base *= 1.0 + 0.57 * mass + 0.49 * wisps + 0.33 * grain + 0.36 * fuzz;
+        base += vec3(0.14, 0.114, 0.103) * pow(1.0 - nv, 2.2);
+        surface = normalize(n + vec3(wisps, mass, wisps) * 0.43);
+      } else if (finish.z == 6.0) {
         vec2 grid = (abs(n.y) > 0.7 ? at.xz : face) * vec2(5.0, 3.0);
         vec2 thread = cos(6.2831853 * grid) * (1.0 - smoothstep(vec2(0.22), vec2(0.55), fwidth(grid)));
         base *= 0.91 + dot(thread, vec2(0.27, 0.22));

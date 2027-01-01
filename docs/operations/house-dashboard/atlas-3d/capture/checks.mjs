@@ -20,6 +20,11 @@ export default async ({ open, tap, run, settle, sleep, expect }) => {
   await sim("Tesla away"); expect("with the Tesla away, plugged in elsewhere, the cable hangs up", `${await there("tesla")} ${await there("cable_across")} ${await there("cable_away")}`, "false false true");
   expect("the Beetle stays", await there("beetle"), true); await sim("Beetle away"); expect("until it leaves", await there("beetle"), false);
   for (const v of ["all", "second", "basement", "yard"]) { await run(`document.querySelector("[data-view=${v}]").click()`); await settle(); expect(`view ${v}`, await run("atlas.view"), v); }
+  await open("still=1&view=basement&hour=14.5", 951, 661);
+  await tap(await at("atlas.spot(490, 338)"));
+  expect("tap the slab to enter the basement", await run("atlas.room"), "basement");
+  await tap(await at("atlas.spot(548, 104)"));
+  expect("tap the lower boards from the basement", await run("atlas.room"), "covered_deck");
   await open("still=1&view=basement&room=covered_deck&hour=14.5", 951, 661);
   expect("no sky through the ground behind the covered deck", await run(`(() => {
     const { renderer, draw } = atlas.lab, gl = renderer.getContext(), pixels = new Uint8Array(951 * 661 * 4);

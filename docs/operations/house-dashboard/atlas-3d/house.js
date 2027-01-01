@@ -310,7 +310,7 @@ export const PORCH = { entity: "camera.front_porch", x: 668, z: 738, floor: -3.6
 const shadow = (w, d, opacity) => new THREE.Mesh(new THREE.PlaneGeometry(w * FT, d * FT).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { opacity }, vertexShader: "varying vec2 q; void main() { q = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "varying vec2 q; uniform float opacity; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 0.5 * opacity * smoothstep(1.0, 0.45, length(q))); }" }));
 
 /** One leaf of a modeled front door, which stands to its full height in the open room and is cut with the walls otherwise. */
-export const hinged = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n).fill(94 / 12), 1)).setAttribute("walls", new THREE.BufferAttribute(Uint8Array.from({ length: n * 4 }, (_, i) => +(i % 4 === 3)), 4)); };
+export const hinged = (g, side = 3) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n).fill(94 / 12), 1)).setAttribute("walls", new THREE.BufferAttribute(Uint8Array.from({ length: n * 4 }, (_, i) => +(i % 4 === side)), 4)); };
 /** Walls of the open room rise to its ceiling; until then every wall stops at the floor's cut. */
 const raisable = (g) => { const n = g.attributes.position.count; return g.setAttribute("roof", new THREE.BufferAttribute(new Float32Array(n), 1)).setAttribute("walls", new THREE.BufferAttribute(new Uint8Array(n * 4), 4)); };
 
@@ -545,17 +545,26 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
   /** Two leaves; the one that opens hangs from the +x jamb. `inward` is the side it swings to: 1 for +z, -1 for -z. */
   doubleDoor(lock, contact, leaf, inward, color) {
     const { x, y: z } = this.data.fixtures.find((f) => f.entity === lock);
-    const panels = (cx) => [box(cx, 0, leaf - 0.4, 1.8, 0.5, 80, color, "wall"), box(cx, 0, leaf - 8, 2.3, 10, 75, 0x495048, "wall"), ...[-1, 1].map((s) => box(cx + s * (leaf / 2 - 3.8), 0, 0.8, 2.6, 9, 76, color, "wall"))];
-    this.mesh(mergeGeometries([...panels(-leaf / 2), box(0, -1, 1, 0.45, 0.5, 80, color, "wall")])).position.set(x * FT, 0, z * FT);
+    const panels = (cx) => [box(cx, 0, leaf - 0.4, 1.8, 0.5, 10, color, "wall"), box(cx, 0, leaf - 0.4, 1.8, 75, 82, color, "wall"), ...[-1, 1].map((s) => box(cx + s * (leaf / 2 - 2.2), 0, 4, 1.8, 10, 75, color, "wall"))];
+    const deck = this.modeled.get("covered_deck"), sides = { value: new THREE.Vector4(1, 1, 1, 1) };
+    const material = new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, sides }, vertexShader, fragmentShader, transparent: true });
+    const hang = (...parts) => new THREE.Mesh(hinged(mergeGeometries([...panels(-leaf / 2), ...parts]), 2), material);
+    const fixed = hang(box(0, -1, 1, 0.45, 0.5, 80, color, "wall"));
+    fixed.position.set(x * FT, 0, z * FT);
     const handle = -leaf + 2.5;
-    const swing = this.mesh(mergeGeometries([...panels(-leaf / 2), box(handle, 0, 3.4, 3.5, 39, 44, 0x46423e, "wall"), box(handle, 0, 2.7, 4, 33, 36, 0x46423e, "wall"), box(handle, -2.5, 2.2, 2.8, 33.4, 35.6, 0x615a50, "wall")]));
+    const swing = hang(box(handle, 0, 3.4, 3.5, 39, 44, 0x46423e, "wall"), box(handle, 0, 2.7, 4, 33, 36, 0x46423e, "wall"), box(handle, -2.5, 2.2, 2.8, 33.4, 35.6, 0x615a50, "wall"));
     swing.position.set((x + leaf) * FT, 0, z * FT);
+    this.walkout = [fixed, swing];
+    this.group.add(fixed, swing);
     const bolt = this.emissive(paint(new THREE.SphereGeometry(0.42 * FT, 12, 10), 0xffffff), 0xffffff);
     bolt.position.set(handle * FT, 42 * FT, -1.76 * FT);
     swing.add(bolt);
     this.updates.push((states) => {
+      sides.value.z = deck.uniforms.inFocus.value ? this.uniforms.sides.value.w : this.uniforms.sides.value.z;
+      bolt.visible = sides.value.z > 0.5 || this.uniforms.focus.value < 0.5;
       bolt.material.color.set(states[lock].state === "locked" ? 0x5abb88 : 0xff5a36);
-      return { on: swing.rotation, key: "y", to: states[contact].state === "on" ? 1.3 * inward : 0 };
+      const to = states[contact].state === "on" ? 1.3 * inward : 0;
+      return { on: swing.rotation, key: "y", to, recast: swing.rotation.y !== to };
     });
   }
 
@@ -828,7 +837,7 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     }
     for (const [x1, z1, x2, z2, high] of doors) {
       if (x1 === x2 && x1 < 360 && z1 > 500 && this.id === "main") { parts.push(box(x1, (z1 + z2) / 2, 5, z2 - z1, HEAD, FULL + 9, 0)); continue; } // the overhead door casts its own shadow, wherever it is
-      const solid = this.id === "basement" || z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
+      const solid = z1 > 700 || (x1 === x2 && x1 < 360); // the way out, not between rooms
       parts.push(box((x1 + x2) / 2, (z1 + z2) / 2, wide(x1, x2, 5), wide(z1, z2, 5), high ?? (solid ? 0 : HEAD), FULL + 9, 0));
       // its leaves shade what their glass does not light
       if (high) for (const [name, x] of [["leaf", x2 - 1.7], ["leaf_fixed", x1 + 1.7]]) { const leaf = paint(this.modeled.get("foyer").far.loose[name].clone(), 0).translate(x * FT, 0, z1 * FT); for (const extra of ["roof", "walls"]) leaf.deleteAttribute(extra); parts.push(leaf); }

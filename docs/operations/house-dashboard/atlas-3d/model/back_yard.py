@@ -251,7 +251,7 @@ def side(floor):
         for u, a, _, b, *limits in windows:
             if u < 900 or not start < a < b < end:
                 continue
-            low, high = limits or (DOWN + 28, DOWN + 81)
+            low, high = (DOWN + h for h in limits) if head < 0 else limits
             if high > head:
                 # The kitchen owns this glass right up the slope of its well.
                 outline.extend([(b, head), (b, low), (a, low), (a, head)])

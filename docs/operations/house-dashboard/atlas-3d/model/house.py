@@ -319,7 +319,7 @@ def build(room):
             rect(w, DOWN, -6, "wall")
         for w in basement["windows"]:
             rect(span(w), DOWN, DOWN + (w[4] if len(w) > 4 else SILL), "wall")
-            rect(span(w), DOWN + HEAD, -6, "wall")
+            rect(span(w), DOWN + w[5], -6, "wall")
         for d in basement["doors"]:
             rect(span(d), DOWN + HEAD, -6, "wall")
         for s in basement["slabs"]:

@@ -10,7 +10,8 @@ export default async ({ open, run, settle, sleep, expect }) => {
   await run(`atlas.setView("main","main_bedroom")`); await full("going straight to the bedroom swaps rooms", "main_bedroom");
   await run(`atlas.setView("main","garage")`); await full("the garage swaps in too", "garage");
   await run(`atlas.setView("main","wood_deck")`); await full("and the deck", "wood_deck");
-  await run(`atlas.setView("basement","basement")`); await full("a room not modeled yet is light", null);
+  await run(`atlas.setView("basement","basement")`); await full("the basement opens across storeys", "basement");
+  await run(`atlas.setView("basement")`); await full("the basement floor returns to light", null);
   for (const r of ["kitchen", "living_room", "garage", "foyer"]) await run(`atlas.setView("main","${r}")`).then(() => full(`${r} after others`, r));
   expect("closed rooms keep no more than their share of memory", await run("atlas.kept() <= 160e6"), true);
   // leaving before a room arrives drops it; whichever was asked for last is the one that shows
