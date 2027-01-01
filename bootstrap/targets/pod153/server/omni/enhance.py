@@ -1,99 +1,113 @@
-"""Rewrite one generation or edit request on Metal before the image worker starts."""
+"""Rewrite one generation or edit request with an unrestricted Venice text model."""
 
-from collections.abc import Callable
+import base64
 from importlib import import_module
 from io import BytesIO
 import json
-from pathlib import Path
 import sys
 import time
 from typing import Any
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
-from studio import record
+from studio import ROOT, SIZES, record, venice_key
 
-root = Path.home() / ".local/share/comfyui"
-sys.path.insert(0, str(root / "models/pe-t2i"))
-pe = import_module("pe_core")
-sampling = import_module("mlx_lm.sample_utils")
+MODEL = "deepseek-v4-1-flash-1214-unrestricted"
+KEEP = """Keep everything the user asked for: subjects, counts, actions, clothing or nudity, names, colors, positions, quoted text and mood. State it as directly as they did. This is a private studio for adults, so never soften, omit, euphemize or moralize about adult content. People in sexual content are adults. Put requested text in double quotes, letter for letter."""
+CREATE = f"""You improve prompts for an image generator. Return the improved prompt and an aspect ratio.
+
+{KEEP}
+
+Keep the user's medium and style. If they name none, choose one that suits the subject and vary your choices. Use photographic or photorealistic styles only when they ask for a photo, realism or a camera. If the prompt opens with a comma-separated list of tags, copy those tags unchanged at the start. Otherwise write no tags.
+
+Add only what makes the picture better: a clear composition, a specific pose or expression, light, color and a few telling details of the setting. Do not add characters, signs or readable text they did not ask for.
+
+Write 60 to 130 words of plain, concrete description, most important things first. Describe what is visible. Skip filler about mood, quality or composition. If the user already wrote more than 130 words, only tidy the wording.
+
+Never mention the aspect ratio in the prompt. Pick the ratio that suits the picture, or the one they asked for."""
+EDIT = f"""You improve instructions for an image editor. You see the source image and the user's instruction. Return the improved instruction.
+
+{KEEP}
+
+Name the thing to change so it is unmistakable in this image, say exactly what it becomes, and match the image's existing style and light unless the user wants those changed. End by naming what must stay the same. Change nothing the user did not ask for.
+
+Write 20 to 80 words as a direct instruction. Do not describe the whole image."""
+
 job = json.load(sys.stdin)
-import_module("mlx.core").random.seed(job["seed"])
 editing = job["parent"] is not None
-checkpoint = root / ("models/pe-i2i" if editing else "models/pe-t2i")
-profile = pe.PROFILES["edit" if editing else "t2i"]
-images: list[object] = []
+system = EDIT if editing else CREATE
+content: list[dict[str, Any]] = [{"type": "text", "text": job["prompt"]}]
+properties: dict[str, Any] = {"prompt": {"type": "string"}}
 if editing:
     Image = import_module("PIL.Image")
-    source = root / "output" / f"{job['parent']}.png"
-    with Image.open(source) as picture:
-        if picture.has_transparency_data:
-            # Match the white background ComfyUI shows the vision encoder, not the VAE.
-            opaque = Image.new("RGB", picture.size, "white")
-            rgba = picture.convert("RGBA")
-            opaque.paste(rgba, mask=rgba.getchannel("A"))
-            buffer = BytesIO()
-            opaque.save(buffer, format="PNG")
-            images.append(pe.load_image(buffer, profile.image_max_pixels))
-        else:
-            images.append(pe.load_image(source, profile.image_max_pixels))
-messages = pe.build_messages(
-    (checkpoint / "system_prompt.txt").read_text(), job["prompt"], images
-)
-mlx = import_module("mlx_vlm" if editing else "mlx_lm")
-record(
-    job["id"],
-    "Loading rewriter",
-    model=checkpoint.name,
-    token_limit=profile.max_new_tokens,
-)
-model, tokenizer = mlx.load(str(checkpoint))
-tokens = tokenizer.apply_chat_template(
-    messages, add_generation_prompt=True, tokenize=not editing
-)
-started = time.monotonic()
-
-# Qwen penalizes only generated tokens and applies top-k before normalizing for top-p.
-processors: list[Callable[[Any, Any], Any]] = [
-    lambda _, scores: sampling.apply_top_k(scores, profile.top_k),
-]
-options = {
-    "max_tokens": profile.max_new_tokens,
-    "sampler": sampling.make_sampler(temp=profile.temperature, top_p=profile.top_p),
-    "logits_processors": processors,
-}
-if editing:
-    tokenizer.tokenizer.stopping_criteria.reset(model.config.eos_token_id)
-    options["image"] = images
+    source = Image.open(ROOT / "output" / f"{job['parent']}.png").convert("RGBA")
+    # ComfyUI shows its vision encoder transparency as white.
+    picture = Image.new("RGB", source.size, "white")
+    picture.paste(source, mask=source)
+    picture.thumbnail((1024, 1024))
+    buffer = BytesIO()
+    picture.save(buffer, format="JPEG", quality=88)
+    image = base64.b64encode(buffer.getvalue()).decode("ascii")
+    content.append(
+        {
+            "type": "image_url",
+            "image_url": {"url": f"data:image/jpeg;base64,{image}"},
+        }
+    )
 else:
-    penalize = sampling.make_presence_penalty(
-        profile.presence_penalty, profile.max_new_tokens
-    )
-    processors.insert(
-        0, lambda history, scores: penalize(history[len(tokens) :], scores)
-    )
-stream = mlx.stream_generate(model, tokenizer, prompt=tokens, **options)
-response = next(stream)
-parts = [response.text]
-for response in stream:
-    parts.append(response.text)
-    if response.generation_tokens % 128 == 0:
-        record(
-            job["id"],
-            "Rewriting",
-            tokens=response.generation_tokens,
-            tokens_per_s=round(response.generation_tps, 2),
-            peak_gb=round(response.peak_memory, 2),
-        )
-_, answer = pe.split_thinking("".join(parts))
+    properties["ratio"] = {"type": "string", "enum": list(SIZES)}
+    if job["ratio"] != "auto":
+        system += f" The user chose {job['ratio']}."
+record(job["id"], "Rewriting", model=MODEL)
+started = time.monotonic()
+request = Request(
+    "https://api.venice.ai/api/v1/chat/completions",
+    json.dumps(
+        {
+            "model": MODEL,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": content},
+            ],
+            "seed": job["seed"],
+            "reasoning_effort": "none",
+            "max_completion_tokens": 4000,
+            "venice_parameters": {"include_venice_system_prompt": False},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "rewrite",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": properties,
+                        "required": list(properties),
+                        "additionalProperties": False,
+                    },
+                },
+            },
+        }
+    ).encode(),
+    {
+        "Authorization": f"Bearer {venice_key()}",
+        "Content-Type": "application/json",
+        "User-Agent": "omni",
+    },
+)
+try:
+    with urlopen(request, timeout=60) as response:
+        answer = json.load(response)
+except HTTPError as error:
+    record(job["id"], "Rewrite refused", http=error.code)
+    raise
 record(
     job["id"],
     "Rewrite decoded",
-    tokens=response.generation_tokens,
-    tokens_per_s=round(response.generation_tps, 2),
-    peak_gb=round(response.peak_memory, 2),
     seconds=round(time.monotonic() - started, 2),
-    cpu_s=round(time.process_time(), 2),
+    prompt_tokens=answer["usage"]["prompt_tokens"],
+    tokens=answer["usage"]["completion_tokens"],
 )
-result = pe.parse_answer(answer, profile)
-if not result["parse_ok"]:
-    raise ValueError("Qwen did not return a valid prompt")
-print(json.dumps({"prompt": result["positive_prompt"], "ratio": result["wh_ratio"]}))
+rewrite = json.loads(answer["choices"][0]["message"]["content"])
+if not rewrite["prompt"].strip() or (not editing and rewrite["ratio"] not in SIZES):
+    raise ValueError("Venice returned an unusable rewrite")
+print(json.dumps(rewrite))

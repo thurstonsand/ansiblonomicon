@@ -1384,10 +1384,7 @@
           <p id="error" role="alert"></p>
           <button id="queue">Queue image ↗</button>
         </div>
-        <small
-          >Local renders run one at a time. Venice runs in parallel after any
-          local rewrite.</small
-        >
+        <small>Local renders run one at a time. Venice runs in parallel.</small>
       </form>
     </aside>
     <section id="gallery">
@@ -1661,17 +1658,17 @@
       "anima-turbo": [
         "Anima Turbo v1.2",
         "circlestone-labs/Anima",
-        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text. Turn off Enhance prompt when you use tags or a safety word (safe, sensitive, nsfw or explicit), because the rewrite can drop them.",
+        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text. Open with safe, sensitive, nsfw or explicit to steer the content.",
       ],
       "anima-aesthetic": [
         "Anima Aesthetic v1.1",
         "circlestone-labs/Anima",
-        "Anima Aesthetic is tuned for a more consistent, polished default style and takes about 3½ minutes. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Its model card advises against score tags such as score_7. Turn off Enhance prompt when you use tags or a safety word (safe, sensitive, nsfw or explicit), because the rewrite can drop them.",
+        "Anima Aesthetic is tuned for a more consistent, polished default style and takes about 3½ minutes. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Its model card advises against score tags such as score_7. Open with safe, sensitive, nsfw or explicit to steer the content.",
       ],
       "anima-base": [
         "Anima Base v1.0",
         "circlestone-labs/Anima",
-        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Turn off Enhance prompt when you use tags or a safety word (safe, sensitive, nsfw or explicit), because the rewrite can drop them.",
+        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Open with safe, sensitive, nsfw or explicit to steer the content.",
       ],
       klein: [
         "FLUX.2 Klein 9B",
@@ -1724,7 +1721,7 @@
       ratio.setCustomValidity(warning.textContent);
       seed.max = paid.length && !source ? 999999999 : 4294967295;
       $("#set-note").textContent = source
-        ? "Same reference and optional local rewrite for every editor. Venice edits do not use a seed."
+        ? "Same reference and optional rewrite for every editor. Venice edits do not use a seed."
         : "One seed and one optional rewrite for the whole set.";
       mode.hidden = !ids.includes("omni");
       $("#comparison .quantity").textContent = `${ids.length} selected`;
@@ -1734,12 +1731,17 @@
       updateCount();
       let disclosure = source
         ? `Venice receives image #${source} and the edit prompt.`
-        : "Only the final prompt and settings leave pod153.";
+        : "Only the prompt and settings leave pod153.";
       if (paid.some((item) => item[3] === "anonymized"))
         disclosure += ` Venice forwards ${source ? "the image and prompt" : "the prompt"} to the providers of anonymized models.`;
-      $("#cost").textContent = paid.length
-        ? `Venice · ~${cents}¢ total · ${paid.map((item) => `${item[0]} (${item[3]})`).join(", ")}. ${disclosure}`
-        : "";
+      $("#cost").textContent = [
+        paid.length &&
+          `Venice · ~${cents}¢ total · ${paid.map((item) => `${item[0]} (${item[3]})`).join(", ")}. ${disclosure}`,
+        enhance.checked &&
+          `Enhance prompt sends ${source ? `image #${source} and the edit prompt` : "your prompt"} to Venice, even for local models.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
       queue.textContent = ids.length
         ? `Queue ${ids.length > 1 ? ids.length + " jobs" : source ? "edit" : "image"}${cents ? ` · ~${cents}¢` : ""} ↗`
         : "Select a model";
@@ -1748,7 +1750,7 @@
       updateSet();
       if (event.target.checked) burst(event.target, 7, 46);
     };
-    ratio.onchange = updateSet;
+    ratio.onchange = enhance.onchange = updateSet;
     $("#all-local").onclick = () => {
       for (const box of choices.querySelectorAll("input"))
         if (!venice[box.value]) box.checked = true;
@@ -2085,6 +2087,12 @@
         return `The prompt is over ${name}’s ${venice[job.model]?.[2].toLocaleString("en-US")}-character limit.`;
       if (job.status === "interrupted")
         return "The connection to Venice dropped before an image came back. Venice may have charged you.";
+      if (job.status.startsWith("rewrite failed"))
+        return `${
+          job.status.endsWith("402")
+            ? "Your Venice balance is too low to enhance this prompt"
+            : `Venice couldn’t enhance this prompt${job.status.slice(14)}`
+        }, so nothing was rendered. Turn off Enhance prompt to run it as written.`;
       if (code === 402) return "Your Venice balance is too low for this image.";
       if (code === 429) return `${name} is overloaded or rate limited.`;
       if (code) return `Venice returned an error (HTTP ${code}).`;
@@ -2241,9 +2249,7 @@
           summary.textContent =
             event === "Sampling"
               ? `Step ${m.step}/${m.steps} · ${m.seconds}s · ${m.metal_gb} GB Metal`
-              : event === "Rewriting"
-                ? `${m.tokens} tokens · ${m.tokens_per_s} tok/s`
-                : `Run details · ${event}`;
+              : `Run details · ${event}`;
         list.replaceChildren(
           ...events.toReversed().map(({ at, event, metrics }) => {
             const li = document.createElement("li"),
@@ -2289,7 +2295,7 @@
       panel.innerHTML =
         "<summary></summary><p></p><button>Edit rewrite</button>";
       panel.querySelector("summary").textContent =
-        `${job.rewritten === job.prompt ? "Original prompt used" : "Qwen rewrite"} · ${[...job.rewritten].length} characters · ${job.enhance_seconds}s`;
+        `${job.rewritten === job.prompt ? "Original prompt used" : "Rewrite"} · ${[...job.rewritten].length} characters · ${job.enhance_seconds}s`;
       panel.querySelector("p").textContent = job.rewritten;
       panel.querySelector("button").onclick = () =>
         reuse(job, job.rewritten, false);

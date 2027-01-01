@@ -192,6 +192,20 @@ def record(job_id: int, event: str, **metrics: object) -> None:
         )
 
 
+def venice_key() -> str:
+    repo = HERE.parents[4]
+    return subprocess.check_output(
+        [sys.executable, repo / "scripts/fnox-host", "get", "VENICE_API_KEY"],
+        cwd=repo,
+        env={
+            "HOME": str(Path.home()),
+            "PATH": f"{Path.home()}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        },
+        text=True,
+        timeout=60,
+    ).strip()
+
+
 def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
     model = job["model"]
     editing = job["parent"] is not None
@@ -235,17 +249,7 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
             payload.update(aspect_ratio=ratio)
             if VENICE[model][4] != "ratio":
                 payload.update(resolution=VENICE[model][4])
-    repo = HERE.parents[4]
-    key = subprocess.check_output(
-        [sys.executable, repo / "scripts/fnox-host", "get", "VENICE_API_KEY"],
-        cwd=repo,
-        env={
-            "HOME": str(Path.home()),
-            "PATH": f"{Path.home()}/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-        },
-        text=True,
-        timeout=60,
-    ).strip()
+    key = venice_key()
     conn = HTTPSConnection("api.venice.ai", timeout=300)
     try:
         conn.connect()
@@ -260,7 +264,10 @@ def venice(job: sqlite3.Row, prompt: str, ratio: str) -> str:
             "POST",
             endpoint,
             json.dumps(payload),
-            {"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            {
+                "Authorization": f"Bearer {key}",
+                "Content-Type": "application/json",
+            },
         )
         response = conn.getresponse()
         blurred = response.getheader("x-venice-is-blurred")
@@ -770,7 +777,7 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                         limit=limit,
                     )
                 if ratio == "auto" and job["parent"] is None:
-                    ratio = rewrite["ratio"] if rewrite["ratio"] in SIZES else "1:1"
+                    ratio = rewrite["ratio"]
                     if ratio == "4:3" and any(
                         name in NO_FOUR_THIRDS for name in models
                     ):
@@ -841,9 +848,15 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 return
             traceback.print_exception(error)
             status = "failed"
+            if rewriting:
+                refused = db.execute(
+                    "SELECT json_extract(metrics,'$.http') FROM events WHERE job=? AND event='Rewrite refused' ORDER BY rowid DESC LIMIT 1",
+                    (job["id"],),
+                ).fetchone()
+                status = "rewrite failed" + (f" · HTTP {refused[0]}" if refused else "")
             db.execute(
-                "UPDATE jobs SET status='failed' WHERE comparison=? AND rewritten IS NULL AND enhance=1 AND status='queued'",
-                (job["comparison"],),
+                "UPDATE jobs SET status=? WHERE comparison=? AND rewritten IS NULL AND enhance=1 AND status='queued'",
+                (status, job["comparison"]),
             )
         db.execute(
             "UPDATE jobs SET status=?, seconds=? WHERE id=? AND status IN ('running','preparing')",
@@ -887,6 +900,7 @@ def work() -> None:
             )
 
         active: dict[int, tuple[Future[None], bool]] = {}
+        rewrites: dict[int, str] = {}
         slots_limit = max(len(GENERATORS), len(EDITORS))
         with ThreadPoolExecutor(max_workers=1 + slots_limit) as pool:
             while True:
@@ -894,19 +908,23 @@ def work() -> None:
                     if future.done():
                         future.result()
                         del active[job_id]
+                        rewrites.pop(job_id, None)
                 for row in db.execute(
                     "SELECT id FROM jobs WHERE status='cancelling'"
                 ).fetchall():
                     if row[0] not in active:
                         finish_cancel(db, row[0])
-                jobs = db.execute("""SELECT * FROM jobs WHERE status='queued'
-                    ORDER BY (steps=0 AND enhance=1 AND rewritten IS NULL) DESC, id""").fetchall()
+                jobs = db.execute(
+                    "SELECT * FROM jobs WHERE status='queued' ORDER BY id"
+                ).fetchall()
                 if not jobs and not active:
                     return
                 for job in jobs:
-                    local = bool(
-                        job["steps"] or (job["enhance"] and not job["rewritten"])
-                    )
+                    rewriting = job["enhance"] and not job["rewritten"]
+                    # One rewrite serves the whole comparison.
+                    if rewriting and job["comparison"] in rewrites.values():
+                        continue
+                    local = bool(job["steps"] and not rewriting)
                     slots = [slot for _, slot in active.values()]
                     if job["id"] in active or (local and any(slots)):
                         continue
@@ -914,8 +932,14 @@ def work() -> None:
                         continue
                     if db.execute(
                         "UPDATE jobs SET status=?, started=?, load_seconds=NULL WHERE id=? AND status='queued'",
-                        ("running" if local else "preparing", time.time(), job["id"]),
+                        (
+                            "running" if local or rewriting else "preparing",
+                            time.time(),
+                            job["id"],
+                        ),
                     ).rowcount:
+                        if rewriting and job["comparison"]:
+                            rewrites[job["id"]] = job["comparison"]
                         active[job["id"]] = (
                             pool.submit(run_job, job, lock.fileno()),
                             local,
