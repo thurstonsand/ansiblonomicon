@@ -7,6 +7,7 @@ import {
   defineFacet,
   idOf,
   type PiRoamPrincipal,
+  PluginError,
   reportError,
   sleep,
   ThingsList,
@@ -16,7 +17,7 @@ import {
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { builtInKindOf, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, thingAs, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { SshHost } from "@earendil-works/pi-roam/v1/ssh";
@@ -24,6 +25,21 @@ import { bunker } from "./plugin.ts";
 
 const SSH_MACHINES = ["pod153"];
 const DAY = 24 * 60 * 60 * 1000;
+const OpenAI = builtInKindOf("openai")!;
+
+/** The context window Codex gives each model on the ChatGPT plan, from the list it last fetched. */
+function codexWindows(): Map<string, number> {
+  const { models } = JSON.parse(readFileSync(join(homedir(), ".codex/models_cache.json"), "utf8")) as {
+    models: { slug: string; context_window: number }[];
+  };
+  return new Map(
+    models.map(({ slug, context_window }) => {
+      if (!Number.isInteger(context_window) || context_window <= 0)
+        throw new Error(`Codex's model list gives ${slug} the context window ${context_window}`);
+      return [slug, context_window];
+    }),
+  );
+}
 
 function pinnedKeys(machine: string): string[] {
   const keys = readFileSync(join(homedir(), ".ssh", `${machine}.known_hosts`), "utf8")
@@ -96,9 +112,42 @@ export default defineFacet((host) => {
             if (provider.info.value.method === "oauth") await provider.authorize!({}, ctx);
           } catch (error) {
             ctx.abortSignal?.throwIfAborted();
+            // Roam renews a provider with model overrides, as `codex-windows` gives ChatGPT, only for a model request.
+            if (error instanceof PluginError && error.code === "pi.providers.needs-model") continue;
             reportError(`bunker: ${provider.info.value.providerName}'s sign-in was not renewed`, error, ctx);
           } finally {
             provider.release();
+          }
+        }
+        await sleep(DAY, ctx);
+      }
+    });
+  });
+
+  // Roam's catalog gives some ChatGPT models a smaller window than Codex does, and compaction follows the window.
+  contribute(host, bunker.id("codex-windows"), (self) => {
+    self.onLive(async (ctx) => {
+      const things = await ctx.get(Things, {});
+      const workspace = await things.pi({}, ctx);
+      const listed = await ctx.get(ThingsList, { workspace, kind: OpenAI.name, from: "" });
+      for (;;) {
+        const windows = codexWindows();
+        const { rows } = await until(listed.list, () => true, ctx);
+        for (const row of rows) {
+          const thing = idOf(OpenAI, row)!;
+          const ref = await ctx.get(OpenAI.contract, { workspace, thing });
+          try {
+            const provider = withTicks(ref, "configure");
+            if (provider === undefined) throw new Error(`no Configure on ${row.name}`);
+            if (provider.info.value.method !== "oauth") continue;
+            const models = await until(provider.models, () => true, ctx);
+            for (const { model, contextWindow } of models.rows) {
+              const window = windows.get(model);
+              if (window === undefined || window === contextWindow) continue;
+              await provider.setOverride({ model, patch: { contextWindow: window } }, ctx);
+            }
+          } finally {
+            ref.release();
           }
         }
         await sleep(DAY, ctx);

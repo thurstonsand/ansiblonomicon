@@ -11,12 +11,10 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import platform
 import re
 import subprocess
 import sys
 import time
-import tomllib
 from typing import Any
 
 import install
@@ -64,18 +62,16 @@ def unit(prop: str) -> str:
     ).strip()
 
 
-def pi_json(astra: dict[str, Any]) -> dict[str, Any]:
-    target = CAPABILITY.parents[1] / "targets" / platform.node() / "mise.toml"
-    provider = tomllib.loads(target.read_text())["vars"]["roam_chatgpt_provider"]
+def pi_json(opus: dict[str, Any]) -> dict[str, Any]:
     return {
         "plugins": {"sources": [str(source) for source in SOURCES]},
         "kinds": {
             "pi.sessions.defaults": {
                 "value": {
                     "model": {
-                        "provider": provider,
-                        "model": astra["version"],
-                        "thinking": astra["agent_harness"]["effort"],
+                        "provider": {"thing": "thurstonsand.doppelclaude.models"},
+                        "model": str(opus["version"]).removesuffix("[1m]"),
+                        "thinking": opus["agent_harness"]["effort"],
                     },
                     "location": {
                         "kind": "folder",
@@ -117,9 +113,9 @@ def doppelclaude_json() -> dict[str, Any]:
 
 
 def render(check: bool) -> None:
-    astra = yaml.safe_load(MODELS.read_text())["models"]["openai"]["gpt_astra"]
+    opus = yaml.safe_load(MODELS.read_text())["models"]["anthropic"]["opus"]
     for name, document in (
-        ("pi.json", pi_json(astra)),
+        ("pi.json", pi_json(opus)),
         ("models.json", models_json()),
         ("thurstonsand.doppelclaude.json", doppelclaude_json()),
     ):

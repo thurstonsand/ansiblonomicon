@@ -12,13 +12,15 @@ With no browser signed in to Roam, the server's `radius-login` command starts th
 
 ## Models
 
-New sessions start on [`models.yml`](../agent-harness/models.yml)'s GPT-6.3 Astra through the ChatGPT sign-in, in `~/code/ansiblonomicon`. Bunker keeps each top-level project's default model in sync with the global one and leaves its folder alone.
+New sessions start on [`models.yml`](../agent-harness/models.yml)'s Opus, in `~/code/ansiblonomicon`. Bunker keeps each top-level project's default model in sync with the global one and leaves its folder alone.
+
+Sessions compact where the model's own harness does: Claude at about 367K tokens, as Claude Code does on its 400K `auto` window, and ChatGPT models at 90% of the window Codex gives them, so 244,800 for a 272K model and 450,000 for a 500K one. [Bunker](plugin/README.md) sets both.
 
 The Doppelclaude plugin runs pod042's own `~/.local/bin/claude`. Claude Code runs on pod042 even when the session's tools run on another machine.
 
 Claude Code uses the long-lived `CLAUDE_CODE_OAUTH_TOKEN`, as Pi does in the terminal, and not the login in `~/.claude/.credentials.json` that lapses after about 28 days. `thurstonsand.doppelclaude.json` names the `fnox-host` command that reads it. The server reads the token once, so restart it after replacing the token.
 
-OpenCode Zen comes from `models.json`, which reads its key from Pi's `~/.pi/agent/auth.json` at each request. Nothing else in that file reaches Roam: sign in to ChatGPT once under **Models → Add provider**. Roam assigns that provider an ID when you add it. If you delete and recreate it, update `roam_chatgpt_provider` in [pod042's target](../../targets/pod042/mise.toml) with the new ID.
+OpenCode Zen comes from `models.json`, which reads its key from Pi's `~/.pi/agent/auth.json` at each request. Nothing else in that file reaches Roam: sign in to ChatGPT once under **Models → Add provider**.
 
 ## MCP servers
 
@@ -30,12 +32,12 @@ Cloudflare runs through the project's Executor connection. Link the Cloudflare a
 
 ## Plugins
 
-| Plugin                                               | Source                                                                                                            |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | the latest npm release of each, installed in `~/.cache/ansiblonomicon/roam`                                       |
-| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs                           |
-| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                                          |
-| Bunker                                               | [`plugin/`](plugin/): the SSH machines `pi.json` can't declare, the global model in projects, and sign-in renewal |
+| Plugin                                               | Source                                                                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | the latest npm release of each, installed in `~/.cache/ansiblonomicon/roam`                                                   |
+| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs                                       |
+| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                                                      |
+| Bunker                                               | [`plugin/`](plugin/): the SSH machines `pi.json` can't declare, the global model in projects, compaction, and sign-in renewal |
 
 To add one, extend `PACKAGES` in `roam.py` if it is on npm, or else `SOURCES`. Each reconcile installs the packages' latest releases, so a plugin change reaches Roam once it is released. npm installs them because installed Roam builds bundle none: `pi-roam plugin install npm:…` fails there with "npm isn't available to this Pi".
 
