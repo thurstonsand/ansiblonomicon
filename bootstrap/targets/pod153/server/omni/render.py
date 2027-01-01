@@ -18,6 +18,7 @@ width, height = job["size"]
 variant = job["model"]
 files = job["files"]
 anima = variant.startswith("anima-")
+editing = job["parent"] is not None
 encoder = (
     "stable_diffusion"
     if anima
@@ -34,7 +35,7 @@ avoid = {
     "anima-aesthetic": "worst quality, low quality, artist name, censored, mosaic censoring, blurry, jpeg artifacts, chromatic aberration",
 }
 strength = 1.0
-if anima:
+if anima and not editing:
     # Anima looks plain without quality tags. Aesthetic's card advises against scores.
     score = "" if variant == "anima-aesthetic" else "score_7, "
     lead = f"masterpiece, best quality, {score}"
@@ -96,6 +97,22 @@ with torch.inference_mode():
     record(job["id"], "Encoding", encoder=encoder)
     start = time.monotonic()
     (clip,) = nodes.CLIPLoader().load_clip(files["text_encoders"], encoder)
+    image: Any = None
+    if editing:
+        source = import_module("PIL.Image").open(
+            root / "output" / f"{job['parent']}.png"
+        )
+        pixels = import_module("numpy").array(source.convert("RGBA"))
+        image = torch.from_numpy(pixels).float().unsqueeze(0) / 255
+    if anima and editing:
+        image = image[..., :3] * image[..., 3:] + 1 - image[..., 3:]
+        height, width = image.shape[1:3]
+        scale = (1024 * 1024 / (width * height)) ** 0.5
+        width, height = (round(side * scale / 16) * 16 for side in (width, height))
+        # SnapRef never enlarges, and a reference smaller than the output reframes it.
+        (image,) = nodes.ImageScale().upscale(
+            image, "lanczos", width, height, "disabled"
+        )
     if encoder != "qwen_image":
         (positive,) = nodes.CLIPTextEncode().encode(clip, job["prompt"])
         negative = positive
@@ -106,22 +123,13 @@ with torch.inference_mode():
             (latent,) = flux2.EmptyFlux2LatentImage.execute(width, height).result
         else:
             (latent,) = nodes.EmptyLatentImage().generate(width, height)
-    elif job["parent"] is not None:
-        source = (
-            import_module("PIL.Image")
-            .open(root / "output" / f"{job['parent']}.png")
-            .convert("RGBA")
-        )
-        image = (
-            torch.from_numpy(import_module("numpy").array(source)).float().unsqueeze(0)
-            / 255
-        )
+    elif editing:
         (vae,) = nodes.VAELoader().load_vae(files["vae"])
         positive, negative, latent = qwen.TextEncodeQwenImage21.execute(
             clip, job["prompt"], avoid[variant], vae=vae, images={"image_1": image}
         ).result
         height, width = (n * 16 for n in latent["samples"].shape[-2:])
-        del source, image, vae
+        del vae
     else:
         positive, negative, latent = qwen.TextEncodeQwenImage21.execute(
             clip, job["prompt"], avoid[variant]
@@ -141,7 +149,17 @@ with torch.inference_mode():
     )
     print(f"Encoded in {encoded - start:.2f}s", flush=True)
     (model,) = nodes.UNETLoader().load_unet(files["diffusion_models"], "default")
-    if "loras" in files:
+    if anima and editing:
+        sys.path.insert(0, str(root / "snapref/comfyui_nodes"))
+        (vae,) = nodes.VAELoader().load_vae(files["vae"])
+        (clip,) = nodes.CLIPLoader().load_clip(files["text_encoders"], encoder)
+        (model,) = (
+            import_module("snapref")
+            .SnapRef()
+            .apply(model, clip, vae, image, files["loras"], "cs", False, 1.1)
+        )
+        del clip, vae
+    elif "loras" in files:
         loader = import_module(
             "comfy_extras.nodes_lora_debug"
         ).LoraLoaderBypassModelOnly()

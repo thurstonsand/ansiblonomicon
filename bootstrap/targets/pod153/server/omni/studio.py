@@ -603,6 +603,7 @@ class Studio(BaseHTTPRequestHandler):
                 "omni": (8, 4, 35),
                 "noct": (25,),
                 "anime": (25,),
+                "anima-turbo": (10,),
                 **dict.fromkeys(EDITORS if parent is not None else GENERATORS, (0,)),
             }
             if parent is None:
@@ -610,7 +611,6 @@ class Studio(BaseHTTPRequestHandler):
                     {
                         "klein": (4,),
                         "krea": (8,),
-                        "anima-turbo": (10,),
                         "anima-aesthetic": (30,),
                         "anima-base": (30,),
                     }
@@ -701,7 +701,7 @@ class Studio(BaseHTTPRequestHandler):
                         comparison,
                         *(
                             (rating, style)
-                            if variant.startswith("anima-")
+                            if variant.startswith("anima-") and parent is None
                             else (None,) * 2
                         ),
                     ),
@@ -930,15 +930,7 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 status = run("studio.py", "venice", str(job["id"])).strip()
             else:
                 loading = time.monotonic()
-                files = json.loads(
-                    run(
-                        "weights.py",
-                        job["model"],
-                        str(job["steps"]),
-                        str(job["id"]),
-                        job["style"] or "",
-                    )
-                )
+                files = json.loads(run("weights.py", data=json.dumps(dict(job))))
                 db.execute(
                     "UPDATE jobs SET load_seconds=? WHERE id=?",
                     (round(time.monotonic() - loading, 1), job["id"]),

@@ -20,6 +20,17 @@ elif [[ $(git -C "$root/app" describe --tags --always) != "$version" ]]; then
     git -C "$root/app" switch --detach "$version"
   fi
 fi
+# render.py edits with Anima through this node. Upgrade with a sample edit.
+snapref=f8274d11fd58036bc8b0f8e0ae25724e48fd6879
+if [[ $(git -C "$root/snapref" rev-parse HEAD 2>/dev/null) != "$snapref" ]]; then
+  if [[ ${1:-} == --check ]]; then
+    echo "Would install SnapRef $snapref"
+  else
+    git init --quiet "$root/snapref"
+    git -C "$root/snapref" fetch --depth 1 https://github.com/ArcAnima/SnapRef.git "$snapref"
+    git -C "$root/snapref" checkout --quiet --detach FETCH_HEAD
+  fi
+fi
 check=${1:-}
 if [[ $check != --check ]]; then
   mkdir -p "$root/output"

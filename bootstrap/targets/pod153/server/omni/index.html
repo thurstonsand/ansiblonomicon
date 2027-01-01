@@ -1735,7 +1735,7 @@
       "anima-turbo": [
         "Anima Turbo v1.2",
         "circlestone-labs/Anima",
-        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text.",
+        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text. Edits run through AnimaEdit in under a minute and redraw the picture in Anima’s style.",
       ],
       "anima-aesthetic": [
         "Anima Aesthetic v1.1",
@@ -1758,7 +1758,7 @@
         "Krea 2 Turbo is tuned for visual style. Try specifying the lighting, film stock or print process. Studio runs it with SNOFS v1.6. Switching from another model loads 34.4 GiB from pod042.",
       ],
     };
-    const localEditors = ["omni", "noct", "anime"];
+    const localEditors = ["omni", "noct", "anime", "anima-turbo"];
     const choices = $("#choices");
     const boxes = () => [...choices.querySelectorAll("[type=checkbox]")];
     // Kept when the style list failed to load, so saving the draft keeps it too.
@@ -1829,13 +1829,14 @@
         ? "Same reference and optional rewrite for every editor. Venice edits do not use a seed."
         : "One seed for the whole set. Enhance prompt writes a version to suit each kind of model.";
       mode.hidden = !ids.includes("omni");
-      anima.hidden = !ids.some((id) => id.startsWith("anima-"));
-      $("#rating-note").textContent = rating.value
+      anima.hidden =
+        source != null || !ids.some((id) => id.startsWith("anima-"));
+      anima.querySelector("#rating-note").textContent = rating.value
         ? `Studio adds “${rating.value}” to the prompt. It steers the picture and blocks nothing.`
         : enhance.checked
           ? "Enhance prompt picks the word that fits your prompt."
           : "No word is added, so Anima may drift.";
-      $("#style-note").textContent =
+      anima.querySelector("#style-note").textContent =
         styles[style()]?.[1] ??
         "No style added. Anima decides from your prompt.";
       $("#comparison .quantity").textContent = `${ids.length} selected`;
@@ -1983,7 +1984,11 @@
       if (editing && wasEditing && !origin) {
         updateSet();
       } else if (editing) {
-        const paired = venice[`${origin}-edit`] ? `${origin}-edit` : origin;
+        const paired = venice[`${origin}-edit`]
+          ? `${origin}-edit`
+          : origin?.startsWith("anima-")
+            ? "anima-turbo"
+            : origin;
         showModels([
           localEditors.includes(paired) || venice[paired]?.[4] === "edit"
             ? paired
@@ -2409,7 +2414,7 @@
       selectSource(job.parent, false, job.model);
       showModels([job.model]);
       if (job.model === "omni") mode.value = job.steps;
-      if (job.model.startsWith("anima-")) setAnima(job);
+      if (job.parent == null && job.model.startsWith("anima-")) setAnima(job);
       seed.value = job.seed;
       enhance.checked = expand;
       if (job.parent == null) ratio.value = job.ratio;

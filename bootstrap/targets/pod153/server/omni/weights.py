@@ -7,6 +7,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import time
+from typing import Any
 
 from studio import record
 
@@ -108,6 +109,11 @@ FILES = {
         1562410216,
         "fb6448cadf5293b33b02d650974f6d94280f48315b237198876f0b6a75674f08",
     ),
+    "anima-edit": (
+        "loras/AnimaEdit_v4_pre2.safetensors",
+        631405232,
+        "b67a7d994c2bfdff3cbc0abc31cca08beb3af950f9754557b1b977a5c49ffc3d",
+    ),
     "style-game": (
         "loras/anima-style-game.safetensors",
         183762672,
@@ -161,17 +167,20 @@ FILES = {
 }
 
 
-def stage(model: str, steps: int, job_id: int, style: str) -> dict[str, str]:
+def stage(job: dict[str, Any]) -> dict[str, str]:
+    model, job_id = job["model"], job["id"]
     if model.startswith("anima-"):
         needed = [model, "anima-text", "krea-vae"]
-        if f"style-{style}" in FILES:
-            needed.append(f"style-{style}")
+        if job["parent"] is not None:
+            needed.append("anima-edit")
+        elif f"style-{job['style']}" in FILES:
+            needed.append(f"style-{job['style']}")
     elif model in ("klein", "krea"):
         needed = [model, f"{model}-text", f"{model}-vae", f"{model}-snofs"]
     else:
         needed = [model, "qwen-text", "qwen-vae"]
-    if model == "omni" and steps in (4, 8):
-        needed.append(f"turbo-{steps}")
+    if model == "omni" and job["steps"] in (4, 8):
+        needed.append(f"turbo-{job['steps']}")
     names: dict[str, str] = {}
     with TemporaryDirectory(dir=ROOT) as staging:
         transfers: dict[Path, Path] = {}
@@ -221,6 +230,4 @@ def stage(model: str, steps: int, job_id: int, style: str) -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    print(
-        json.dumps(stage(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]))
-    )
+    print(json.dumps(stage(json.load(sys.stdin))))
