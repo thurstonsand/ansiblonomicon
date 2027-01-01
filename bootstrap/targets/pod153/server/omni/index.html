@@ -451,6 +451,60 @@
     #choices label:has(:checked) {
       color: #dcf99c;
     }
+    #anima {
+      grid-column: 1 / -1;
+      padding: 12px;
+      margin: 2px 0 8px;
+      border: 1px solid #55604a;
+      border-radius: 12px;
+    }
+    #anima > small {
+      display: block;
+    }
+    #anima .field {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 6px 0;
+    }
+    #anima select {
+      min-width: 0;
+    }
+    #styles {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin: 12px 0 8px;
+    }
+    #styles label {
+      position: relative;
+      display: block;
+      padding: 0 0 4px;
+      font: 12px/1.3 system-ui;
+      text-align: center;
+      cursor: pointer;
+    }
+    #styles input {
+      position: absolute;
+      opacity: 0;
+    }
+    #styles img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 3/4;
+      object-fit: cover;
+      object-position: top;
+      border-radius: 9px;
+      margin-bottom: 5px;
+    }
+    #styles :checked + img {
+      outline: 3px solid #dcf99c;
+      outline-offset: -1px;
+    }
+    #styles :focus-visible + img {
+      outline: 3px solid #f6f3e9;
+    }
     #comparison {
       margin-bottom: 14px;
     }
@@ -1369,7 +1423,24 @@
           <summary>
             Models · <span class="quantity"></span><span class="names"></span>
           </summary>
-          <div id="choices"></div>
+          <div id="choices">
+            <div id="anima" role="group" aria-label="Anima settings">
+              <small>Anima settings</small>
+              <div class="field">
+                <span id="rating-label">Safety word</span>
+                <select id="rating" aria-labelledby="rating-label">
+                  <option value="">Auto</option>
+                  <option value="safe">safe · tame</option>
+                  <option value="sensitive">sensitive · mild</option>
+                  <option value="nsfw">nsfw · suggestive</option>
+                  <option value="explicit">explicit · sexual</option>
+                </select>
+              </div>
+              <small id="rating-note"></small>
+              <div id="styles" role="radiogroup" aria-label="Style"></div>
+              <small id="style-note"></small>
+            </div>
+          </div>
           <button type="button" id="all-local">Add all local</button>
           <button type="button" id="reset">Clear all</button>
           <small id="set-note"></small>
@@ -1434,7 +1505,10 @@
           <button hidden></button>
         </div>
         <small class="cancel-error" role="alert" hidden></small>
-        <div class="more"><div class="rows"></div></div></section
+        <div class="more">
+          <div class="rewrites"></div>
+          <div class="rows"></div>
+        </div></section
     ></template>
     <template id="item"
       ><article>
@@ -1465,6 +1539,8 @@
       form = $("form"),
       input = $("textarea"),
       mode = $("#steps"),
+      anima = $("#anima"),
+      rating = $("#rating"),
       upload = $("#upload"),
       file = $("#file"),
       queue = $("#queue"),
@@ -1480,7 +1556,8 @@
       createSeed = "",
       byId = new Map(),
       lastRatio = ratio.value;
-    let venice = {};
+    let venice = {},
+      styles = {};
     const sections = [...document.querySelectorAll("#sections a")];
     const stacked = matchMedia("(max-width: 850px)");
     const motion = matchMedia("(prefers-reduced-motion: no-preference)");
@@ -1658,17 +1735,17 @@
       "anima-turbo": [
         "Anima Turbo v1.2",
         "circlestone-labs/Anima",
-        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text. Open with safe, sensitive, nsfw or explicit to steer the content.",
+        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text.",
       ],
       "anima-aesthetic": [
         "Anima Aesthetic v1.1",
         "circlestone-labs/Anima",
-        "Anima Aesthetic is tuned for a more consistent, polished default style and takes about 3½ minutes. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Its model card advises against score tags such as score_7. Open with safe, sensitive, nsfw or explicit to steer the content.",
+        "Anima Aesthetic is tuned for a more consistent, polished default style and takes about 3½ minutes. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Its model card advises against score tags such as score_7.",
       ],
       "anima-base": [
         "Anima Base v1.0",
         "circlestone-labs/Anima",
-        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Open with safe, sensitive, nsfw or explicit to steer the content.",
+        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags.",
       ],
       klein: [
         "FLUX.2 Klein 9B",
@@ -1683,10 +1760,38 @@
     };
     const localEditors = ["omni", "noct", "anime"];
     const choices = $("#choices");
+    const boxes = () => [...choices.querySelectorAll("[type=checkbox]")];
+    // Kept when the style list failed to load, so saving the draft keeps it too.
+    let savedStyle = "";
+    const style = () =>
+      anima.querySelector("[name=style]:checked")?.value ?? savedStyle;
+    function setAnima(job) {
+      savedStyle = job.style ?? "";
+      rating.value = job.rating ?? "";
+      for (const radio of anima.querySelectorAll("[name=style]"))
+        radio.checked = radio.value === savedStyle;
+    }
+    function showStyles() {
+      const none = [
+        "Anima’s own",
+        "No style added. Anima decides from your prompt.",
+      ];
+      for (const [id, [name]] of Object.entries({ "": none, ...styles })) {
+        const label = document.createElement("label"),
+          radio = document.createElement("input"),
+          sample = picture(`styles/${id || "none"}.jpg`, "");
+        radio.type = "radio";
+        radio.name = "style";
+        radio.value = id;
+        radio.checked = !id;
+        label.append(radio, sample, name);
+        $("#styles").append(label);
+      }
+    }
     function selected() {
-      return [...choices.querySelectorAll("input:checked")].map(
-        (box) => box.value,
-      );
+      return boxes()
+        .filter((box) => box.checked)
+        .map((box) => box.value);
     }
     function promptLimit(ids) {
       return Math.min(8000, ...ids.map((id) => venice[id]?.[2] ?? 8000));
@@ -1722,8 +1827,17 @@
       seed.max = paid.length && !source ? 999999999 : 4294967295;
       $("#set-note").textContent = source
         ? "Same reference and optional rewrite for every editor. Venice edits do not use a seed."
-        : "One seed and one optional rewrite for the whole set.";
+        : "One seed for the whole set. Enhance prompt writes a version to suit each kind of model.";
       mode.hidden = !ids.includes("omni");
+      anima.hidden = !ids.some((id) => id.startsWith("anima-"));
+      $("#rating-note").textContent = rating.value
+        ? `Studio adds “${rating.value}” to the prompt. It steers the picture and blocks nothing.`
+        : enhance.checked
+          ? "Enhance prompt picks the word that fits your prompt."
+          : "No word is added, so Anima may drift.";
+      $("#style-note").textContent =
+        styles[style()]?.[1] ??
+        "No style added. Anima decides from your prompt.";
       $("#comparison .quantity").textContent = `${ids.length} selected`;
       $("#comparison .names").textContent =
         ids.map((id) => (venice[id] ?? local[id])[0]).join(" + ") ||
@@ -1752,13 +1866,12 @@
     };
     ratio.onchange = enhance.onchange = updateSet;
     $("#all-local").onclick = () => {
-      for (const box of choices.querySelectorAll("input"))
-        if (!venice[box.value]) box.checked = true;
+      for (const box of boxes()) if (!venice[box.value]) box.checked = true;
       updateSet();
       burst($("#all-local"), 12, 74);
     };
     $("#reset").onclick = () => {
-      for (const box of choices.querySelectorAll("input")) box.checked = false;
+      for (const box of boxes()) box.checked = false;
       updateSet();
     };
     function showModels(ids) {
@@ -1821,6 +1934,7 @@
         if (id === "omni") row.append(mode);
         row.append(info, description);
         choices.append(row);
+        if (id === "anima-base") choices.append(anima);
       }
       updateSet();
     }
@@ -1907,6 +2021,8 @@
         ratio: ratio.disabled ? lastRatio : ratio.value,
         seed: seed.value,
         enhance: enhance.checked,
+        rating: rating.value,
+        style: style(),
         comparison: $("#comparison").open,
       });
     function saveForm(event) {
@@ -1967,6 +2083,7 @@
       enhance.checked = saved.enhance;
       ratio.value = saved.ratio;
       mode.value = saved.steps;
+      setAnima(saved);
       unavailableSet = saved.models.some((id) => !local[id] && !venice[id])
         ? saved.models
         : undefined;
@@ -2188,9 +2305,18 @@
         first.comparison ? `batches/${first.comparison}` : first.cancel,
         jobs.filter((j) => j.cancel),
       );
-      const rewritten = jobs.find((j) => j.rewritten);
-      if (rewritten && !group.querySelector(".rewrite"))
-        group.querySelector(".more").prepend(rewritePanel(rewritten));
+      sync(
+        group.querySelector(".rewrites"),
+        [
+          ...Map.groupBy(
+            jobs.filter((j) => j.rewritten),
+            (j) => j.rewritten,
+          ).values(),
+        ],
+        (same) => same[0].id,
+        (same) => rewritePanel(same[0], same),
+        () => {},
+      );
       cards(
         group.querySelector(".rows"),
         jobs.filter((j) => !hasImage(j) && !j.dismiss),
@@ -2283,19 +2409,20 @@
       selectSource(job.parent, false, job.model);
       showModels([job.model]);
       if (job.model === "omni") mode.value = job.steps;
+      if (job.model.startsWith("anima-")) setAnima(job);
       seed.value = job.seed;
       enhance.checked = expand;
       if (job.parent == null) ratio.value = job.ratio;
       updateSet();
       saveForm();
     }
-    function rewritePanel(job) {
+    function rewritePanel(job, same = []) {
       const panel = document.createElement("details");
       panel.className = "rewrite";
       panel.innerHTML =
         "<summary></summary><p></p><button>Edit rewrite</button>";
       panel.querySelector("summary").textContent =
-        `${job.rewritten === job.prompt ? "Original prompt used" : "Rewrite"} · ${[...job.rewritten].length} characters · ${job.enhance_seconds}s`;
+        `${job.rewritten === job.prompt ? "Original prompt used" : "Rewrite"}${same.length && job.comparison ? ` for ${same.map(nameOf).join(", ")}` : ""} · ${[...job.rewritten].length} characters · ${job.enhance_seconds}s`;
       panel.querySelector("p").textContent = job.rewritten;
       panel.querySelector("button").onclick = () =>
         reuse(job, job.rewritten, false);
@@ -2357,7 +2484,14 @@
           ? `Venice · ~${cloud[1]}¢`
           : `${job.steps} steps`;
       if (viewing && !uploaded)
-        card.querySelector("span").textContent += ` · ${settings(job)}`;
+        card.querySelector("span").textContent += [
+          "",
+          job.rating,
+          styles[job.style]?.[0],
+          settings(job),
+        ]
+          .filter((part) => part != null)
+          .join(" · ");
       if (viewing && job.rewritten && !card.querySelector(".rewrite"))
         card.querySelector(".trace").before(rewritePanel(job));
       const running = job.status === "running" || job.status === "preparing";
@@ -2668,6 +2802,8 @@
             steps: ids[0] === "omni" ? Number(mode.value) : undefined,
             compare: ids.slice(1),
             enhance: enhance.checked,
+            rating: anima.hidden ? undefined : rating.value || undefined,
+            style: anima.hidden ? undefined : style() || undefined,
             ratio: ratio.value,
             seed: seed.value === "" ? undefined : Number(seed.value),
           }),
@@ -2706,16 +2842,18 @@
       if (!$("#draft-warning").hidden) saveDraft();
       setTimeout(poll, 4000);
     }
-    fetch("venice")
-      .then((r) => r.json())
-      .then((models) => {
-        venice = models;
+    Promise.all(["venice", "styles"].map((url) => fetch(url)))
+      .then((replies) => Promise.all(replies.map((r) => r.json())))
+      .then((loaded) => {
+        [venice, styles] = loaded;
       })
       .catch(() => {
-        $("#error").textContent = "Venice unavailable. Reload to retry.";
+        $("#error").textContent =
+          "Hosted models and styles did not load. Reload to retry.";
       })
       .finally(async () => {
         poll();
+        showStyles();
         showModels(["omni"]);
         savedDraft = snapshot();
         try {

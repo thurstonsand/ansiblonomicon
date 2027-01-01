@@ -108,12 +108,39 @@ FILES = {
         1562410216,
         "fb6448cadf5293b33b02d650974f6d94280f48315b237198876f0b6a75674f08",
     ),
+    "style-game": (
+        "loras/anima-style-game.safetensors",
+        183762672,
+        "bcb17ff8170ea16ab6ec099f55e422cf203b6a6f2d530d4fa48b75073967f2e6",
+    ),
+    "style-live-action": (
+        "loras/anima-style-live-action.safetensors",
+        91888513,
+        "847ed817245b7529450d8c5cb8d0adb8db73a4359eb8f0661de0faa882916f49",
+    ),
+    "style-zenless": (
+        "loras/anima-style-zenless.safetensors",
+        69389512,
+        "0fc196aeb2d364c2cc98ba7df2235572e841d465a46fdb746899896dd2bcff71",
+    ),
+    "style-ink": (
+        "loras/anima-style-ink.safetensors",
+        64560460,
+        "4e02645cf281d7c2c5e631927c7150889f6a2b0fa49d5b8877da7499c35a2d5f",
+    ),
+    "style-soft-anime": (
+        "loras/anima-style-soft-anime.safetensors",
+        138663840,
+        "f02dc80e16d069c17fa3eb09d437485c507bde0ca4db10ac94297e25e9faba90",
+    ),
 }
 
 
-def stage(model: str, steps: int, job_id: int) -> dict[str, str]:
+def stage(model: str, steps: int, job_id: int, style: str) -> dict[str, str]:
     if model.startswith("anima-"):
         needed = [model, "anima-text", "krea-vae"]
+        if f"style-{style}" in FILES:
+            needed.append(f"style-{style}")
     elif model in ("klein", "krea"):
         needed = [model, f"{model}-text", f"{model}-vae", f"{model}-snofs"]
     else:
@@ -169,4 +196,6 @@ def stage(model: str, steps: int, job_id: int) -> dict[str, str]:
 
 
 if __name__ == "__main__":
-    print(json.dumps(stage(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]))))
+    print(
+        json.dumps(stage(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]))
+    )

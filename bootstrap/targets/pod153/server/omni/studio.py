@@ -161,6 +161,59 @@ EDITORS = {
     ),
 }
 VENICE = GENERATORS | EDITORS
+RATINGS = ("safe", "sensitive", "nsfw", "explicit")
+# Anima only: name, what it looks like, words added to the prompt, adapter strength.
+# Styles with an adapter have a "style-" file in weights.py.
+STYLES = {
+    "game": (
+        "Game CG",
+        "Rendered 3D look with soft light, close to an in-game cutscene.",
+        "",
+        1.0,
+    ),
+    "live-action": (
+        "Live action",
+        "Photo-like skin, fabric and daylight, like a cosplay shoot.",
+        "",
+        1.0,
+    ),
+    "zenless": (
+        "Zenless",
+        "The cool, cel-shaded 3D look of Zenless Zone Zero.",
+        "zenlesszonezero_style",
+        1.0,
+    ),
+    "ink": (
+        "Ink",
+        "Hard ink shadows, bright highlights and watercolor backgrounds. Loses some background detail.",
+        "@aniart",
+        1.0,
+    ),
+    "soft-anime": (
+        "Soft anime",
+        "Clean, bright modern anime with smooth shading.",
+        "",
+        1.0,
+    ),
+    "sakimichan": (
+        "Sakimichan",
+        "Glossy, painted pin-up realism. An artist tag Anima already knows.",
+        "@sakimichan",
+        1.0,
+    ),
+    "wlop": (
+        "Wlop",
+        "Cool, painterly fantasy art. An artist tag Anima already knows.",
+        "@wlop",
+        1.0,
+    ),
+    "yoshida": (
+        "Yoshida",
+        "Warm, inky shading after Akihiko Yoshida, NieR's character designer. An artist tag.",
+        "@yoshida akihiko",
+        1.0,
+    ),
+}
 # Any other status is a failure, which stays in the queue until dismissed.
 SETTLED = (
     "queued",
@@ -361,6 +414,15 @@ class Studio(BaseHTTPRequestHandler):
                 for name, spec in VENICE.items()
             }
             self.send(json.dumps(models).encode(), "application/json")
+        elif self.path == "/styles":
+            self.send(
+                json.dumps({name: spec[:2] for name, spec in STYLES.items()}).encode(),
+                "application/json",
+            )
+        elif (match := re.fullmatch(r"/styles/([a-z-]+)\.jpg", self.path)) and (
+            match[1] == "none" or match[1] in STYLES
+        ):
+            self.send((HERE / f"styles/{match[1]}.jpg").read_bytes(), "image/jpeg")
         elif match := re.fullmatch(r"/jobs/([0-9]+)/events", self.path):
             with sqlite3.connect(DATABASE) as db:
                 events = [
@@ -541,6 +603,8 @@ class Studio(BaseHTTPRequestHandler):
             seed = fields.get("seed", secrets.randbelow(limit))
             enhance = fields.get("enhance", False)
             ratio = fields.get("ratio", "auto")
+            rating = fields.get("rating")
+            style = fields.get("style")
             if (
                 not isinstance(prompt, str)
                 or not 0 < len(prompt.strip()) <= prompt_limit(models)
@@ -557,6 +621,8 @@ class Studio(BaseHTTPRequestHandler):
                     )
                 )
                 or not (replaces is None or type(replaces) is int)
+                or not (rating is None or rating in RATINGS)
+                or not (style is None or (isinstance(style, str) and style in STYLES))
                 or type(seed) is not int
                 or not 0 <= seed < limit
                 or type(steps) is not int
@@ -593,7 +659,7 @@ class Studio(BaseHTTPRequestHandler):
             comparison = secrets.token_hex(12) if len(models) > 1 else None
             ids = [
                 db.execute(
-                    "INSERT INTO jobs(prompt,steps,seed,enhance,ratio,parent,model,comparison) VALUES (?,?,?,?,?,?,?,?)",
+                    "INSERT INTO jobs(prompt,steps,seed,enhance,ratio,parent,model,comparison,rating,style) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (
                         prompt.strip(),
                         steps if variant == model else allowed[variant][0],
@@ -603,6 +669,11 @@ class Studio(BaseHTTPRequestHandler):
                         parent,
                         variant,
                         comparison,
+                        *(
+                            (rating, style)
+                            if variant.startswith("anima-")
+                            else (None,) * 2
+                        ),
                     ),
                 ).lastrowid
                 for variant in models
@@ -651,6 +722,13 @@ def serve() -> None:
         "SELECT 1 FROM pragma_table_info('jobs') WHERE name='dismissed'"
     ).fetchone():
         db.execute("ALTER TABLE jobs ADD COLUMN dismissed INTEGER DEFAULT 0")
+    if not db.execute(
+        "SELECT 1 FROM pragma_table_info('jobs') WHERE name='style'"
+    ).fetchone():
+        db.executescript("""BEGIN;
+            ALTER TABLE jobs ADD COLUMN rating TEXT;
+            ALTER TABLE jobs ADD COLUMN style TEXT;
+            COMMIT;""")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS draft (
             id INTEGER PRIMARY KEY CHECK (id=1), version INTEGER NOT NULL, form TEXT NOT NULL);
@@ -758,40 +836,63 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                         (job["id"], job["comparison"]),
                     )
                 ]
-                limit = prompt_limit(models)
-                rewrite = json.loads(run("enhance.py", data=json.dumps(dict(job))))
-                prompt = rewrite["prompt"]
-                if len(prompt) > limit:
-                    original = job["prompt"]
-                    room = limit - len(original) - 1
-                    endings = re.finditer(
-                        r'[.!?][”"]?(?=\s|$)|[。\uff01\uff1f]', prompt
+                # Every Anima job in a comparison shares these, but a hosted one may lead it.
+                rating, style = db.execute(
+                    "SELECT max(rating), max(style) FROM jobs WHERE id=? OR comparison=?",
+                    (job["id"], job["comparison"]),
+                ).fetchone()
+                rewrite = json.loads(
+                    run(
+                        "enhance.py",
+                        data=json.dumps(
+                            {
+                                **dict(job),
+                                "models": models,
+                                "rating": rating,
+                                "style": style,
+                            }
+                        ),
                     )
-                    end = max((m.end() for m in endings if m.end() <= room), default=0)
-                    prompt = original + "\n" + prompt[:end] if end else original
-                    record(
-                        job["id"],
-                        "Fitted rewrite to prompt limit",
-                        generated_chars=len(rewrite["prompt"]),
-                        used_chars=len(prompt),
-                        limit=limit,
-                    )
+                )
                 if ratio == "auto" and job["parent"] is None:
                     ratio = rewrite["ratio"]
                     if ratio == "4:3" and any(
                         name in NO_FOUR_THIRDS for name in models
                     ):
                         ratio = "3:2"
-                db.execute(
-                    "UPDATE jobs SET rewritten=?, ratio=?, enhance_seconds=?, status='queued', started=NULL WHERE (id=? OR comparison=?) AND status IN ('queued','running')",
-                    (
-                        prompt,
-                        ratio,
-                        round(time.monotonic() - start, 1),
-                        job["id"],
-                        job["comparison"],
-                    ),
+                seconds = round(time.monotonic() - start, 1)
+                fitted: list[tuple[object, ...]] = []
+                for model, prompt in rewrite["prompts"].items():
+                    limit = prompt_limit([model])
+                    if len(prompt) > limit:
+                        generated = len(prompt)
+                        original = job["prompt"]
+                        room = limit - len(original) - 1
+                        endings = re.finditer(
+                            r'[.!?][”"]?(?=\s|$)|[。\uff01\uff1f]', prompt
+                        )
+                        end = max(
+                            (m.end() for m in endings if m.end() <= room), default=0
+                        )
+                        prompt = original + "\n" + prompt[:end] if end else original
+                        record(
+                            job["id"],
+                            "Fitted rewrite to prompt limit",
+                            model=model,
+                            generated_chars=generated,
+                            used_chars=len(prompt),
+                            limit=limit,
+                        )
+                    fitted.append(
+                        (prompt, ratio, seconds, job["id"], job["comparison"], model)
+                    )
+                # A crash between these would leave siblings to be rewritten again.
+                db.execute("BEGIN IMMEDIATE")
+                db.executemany(
+                    "UPDATE jobs SET rewritten=?, ratio=?, enhance_seconds=?, status='queued', started=NULL WHERE (id=? OR comparison=?) AND model=? AND status IN ('queued','running')",
+                    fitted,
                 )
+                db.execute("COMMIT")
                 return
             if ratio == "auto":
                 ratio = "1:1"
@@ -800,7 +901,13 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
             else:
                 loading = time.monotonic()
                 files = json.loads(
-                    run("weights.py", job["model"], str(job["steps"]), str(job["id"]))
+                    run(
+                        "weights.py",
+                        job["model"],
+                        str(job["steps"]),
+                        str(job["id"]),
+                        job["style"] or "",
+                    )
                 )
                 db.execute(
                     "UPDATE jobs SET load_seconds=? WHERE id=?",

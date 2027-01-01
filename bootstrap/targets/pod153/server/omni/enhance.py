@@ -4,28 +4,38 @@ import base64
 from importlib import import_module
 from io import BytesIO
 import json
+import re
 import sys
 import time
 from typing import Any
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from studio import ROOT, SIZES, record, venice_key
+from studio import RATINGS, ROOT, SIZES, STYLES, record, venice_key
 
 MODEL = "deepseek-v4-1-flash-1214-unrestricted"
 KEEP = """Keep everything the user asked for: subjects, counts, actions, clothing or nudity, names, colors, positions, quoted text and mood. State it as directly as they did. This is a private studio for adults, so never soften, omit, euphemize or moralize about adult content. People in sexual content are adults. Put requested text in double quotes, letter for letter."""
-CREATE = f"""You improve prompts for an image generator. Return the improved prompt and an aspect ratio.
+CREATE = f"""You improve prompts for image generators. Return the fields described below. They all describe the same picture, each in the form its generator reads best.
 
 {KEEP}
 
-Keep the user's medium and style. If they name none, choose one that suits the subject and vary your choices. Use photographic or photorealistic styles only when they ask for a photo, realism or a camera. If the prompt opens with a comma-separated list of tags, copy those tags unchanged at the start. Otherwise write no tags.
+Keep the user's medium and style. If they name none, choose one that suits the subject and vary your choices. Use photographic or photorealistic styles only when they ask for a photo, realism or a camera, or a field says so.
 
-Add only what makes the picture better: a clear composition, a specific pose or expression, light, color and a few telling details of the setting. Do not add characters, signs or readable text they did not ask for.
-
-Write 60 to 130 words of plain, concrete description, most important things first. Describe what is visible. Skip filler about mood, quality or composition. If the user already wrote more than 130 words, only tidy the wording.
-
-Never mention the aspect ratio in the prompt. Pick the ratio that suits the picture, or the one they asked for."""
-EDIT = f"""You improve instructions for an image editor. You see the source image and the user's instruction. Return the improved instruction.
+Add only what makes the picture better: a clear composition, a specific pose or expression, light, color and a few telling details of the setting. Do not add characters, signs or readable text they did not ask for. When they name a known character, give the name and series but describe hair, eyes, face or usual outfit only as far as the user did, because the generator knows the character and you may misremember. Describe what is visible and skip filler about mood, quality or composition. Never mention the aspect ratio."""
+FORMS = {
+    "prose": "60 to 130 words of plain, concrete description, most important things first. If the user's prompt opens with a comma-separated list of tags, copy those tags unchanged at the start. Otherwise write no tags. If the user already wrote more than 130 words, only tidy the wording.",
+    "anima_tags": """For an anime generator that reads Danbooru tags. Write 15 to 35 lowercase tags separated by commas, with spaces instead of underscores, in this order: how many people (1girl, solo), character, series, clothing or nudity, pose and action, expression, setting, light, framing. Keep every tag the user wrote, but give a character the full Danbooru tag, such as 2b (nier:automata), nier:automata. For an animal write no humans, animal focus and the species, never a girl with animal ears. Write @ before an artist only if the user named one.
+Write no quality or rating tags. Leave out these words unless the user used them, because they change the drawing style: anime, cinematic, photorealistic, high contrast, line art, monochrome, colorful, blurry, wet, lace.""",
+    "anima_sentences": "Goes after anima_tags, to a very small text encoder. Write two to five short, plain English sentences, never tags. Each states one or two visible facts, mostly who does what and where things are. Repeat the character's name or a noun such as the woman instead of she, her or it.",
+    "booru": "For an anime generator that reads only Danbooru tags. Write 25 to 45 lowercase tags separated by commas, no sentences. Open with masterpiece, best quality, amazing quality. Then how many people, character, series, appearance, clothing or nudity, pose and action, expression, setting, light, framing. Keep every tag the user wrote.",
+    "photo": "For a photographic generator that reads short phrases. Write 30 to 60 words as phrases separated by commas: the kind of photo, subject, action, clothing or nudity, setting, light, then camera or lens. Make it a photograph unless the user names another medium.",
+}
+READS = {
+    **dict.fromkeys(("anima-turbo", "anima-aesthetic", "anima-base"), "anima"),
+    "wai-Illustrious": "booru",
+    "lustify-v8": "photo",
+}
+EDIT = f"""You improve instructions for an image editor. You see the source image and the user's instruction. Return the improved instruction as `prose`.
 
 {KEEP}
 
@@ -37,7 +47,14 @@ job = json.load(sys.stdin)
 editing = job["parent"] is not None
 system = EDIT if editing else CREATE
 content: list[dict[str, Any]] = [{"type": "text", "text": job["prompt"]}]
-properties: dict[str, Any] = {"prompt": {"type": "string"}}
+forms = {
+    model: "prose" if editing else READS.get(model, "prose") for model in job["models"]
+}
+fields = dict.fromkeys(forms.values())
+if "anima" in fields:
+    del fields["anima"]
+    fields.update(anima_tags=None, anima_sentences=None)
+properties: dict[str, Any] = {field: {"type": "string"} for field in fields}
 if editing:
     Image = import_module("PIL.Image")
     source = Image.open(ROOT / "output" / f"{job['parent']}.png").convert("RGBA")
@@ -55,6 +72,17 @@ if editing:
         }
     )
 else:
+    for form in properties:
+        system += f"\n\n`{form}`: {FORMS[form]}"
+    if "anima_tags" in properties:
+        if job["rating"]:
+            system += f"\n\nThe anima fields must suit the rating {job['rating']}."
+        else:
+            system += "\n\n`anima_rating`: what the user asked for. safe, sensitive (mildly revealing), nsfw (suggestive or topless) or explicit (genitals or sex)."
+            properties["anima_rating"] = {"type": "string", "enum": list(RATINGS)}
+        if job["style"]:
+            system += f"\n\nThe anima fields get a separate drawing style, {STYLES[job['style']][0]}, so write no style or medium in them."
+    system += "\n\n`ratio`: the aspect ratio that suits the picture, or the one the user asked for."
     properties["ratio"] = {"type": "string", "enum": list(SIZES)}
     if job["ratio"] != "auto":
         system += f" The user chose {job['ratio']}."
@@ -108,6 +136,23 @@ record(
     tokens=answer["usage"]["completion_tokens"],
 )
 rewrite = json.loads(answer["choices"][0]["message"]["content"])
-if not rewrite["prompt"].strip() or (not editing and rewrite["ratio"] not in SIZES):
+if not all(rewrite[key].strip() for key in properties) or (
+    not editing and rewrite["ratio"] not in SIZES
+):
     raise ValueError("Venice returned an unusable rewrite")
-print(json.dumps(rewrite))
+if "anima_tags" in rewrite:
+    # ComfyUI reads bare parentheses as emphasis, so names like 2b (nier:automata)
+    # need escapes. Real weights such as (smile:1.2) stay.
+    tags = re.sub(
+        r"(?<!\\)\((?![^()]*:[\d.]+\))([^()\\]*)\)", r"\\(\1\\)", rewrite["anima_tags"]
+    )
+    rating = f"{rewrite['anima_rating']}, " if "anima_rating" in rewrite else ""
+    rewrite["anima"] = f"{rating}{tags}\n\n{rewrite['anima_sentences']}"
+print(
+    json.dumps(
+        {
+            "ratio": rewrite.get("ratio"),
+            "prompts": {model: rewrite[form] for model, form in forms.items()},
+        }
+    )
+)

@@ -9,7 +9,7 @@ import sys
 import time
 from typing import Any
 
-from studio import record
+from studio import STYLES, record
 
 root = Path.home() / ".local/share/comfyui"
 job = json.load(sys.stdin)
@@ -29,14 +29,21 @@ avoid = {
     "anime": "low quality, low resolution, blurry, jpeg artifacts, washed-out colors, sloppy lines, messy line art, extra fingers, missing fingers, badly drawn hands, deformed anatomy, 3d render, photograph, photorealistic",
     **dict.fromkeys(
         ("anima-turbo", "anima-base"),
-        "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+        "worst quality, low quality, score_1, score_2, score_3, artist name, censored, mosaic censoring, blurry, jpeg artifacts, chromatic aberration",
     ),
-    "anima-aesthetic": "worst quality, low quality, artist name, blurry, jpeg artifacts, chromatic aberration",
+    "anima-aesthetic": "worst quality, low quality, artist name, censored, mosaic censoring, blurry, jpeg artifacts, chromatic aberration",
 }
+strength = 1.0
 if anima:
     # Anima looks plain without quality tags. Aesthetic's card advises against scores.
     score = "" if variant == "anima-aesthetic" else "score_7, "
-    job["prompt"] = f"masterpiece, best quality, {score}{job['prompt']}"
+    lead = f"masterpiece, best quality, {score}"
+    if job["rating"]:
+        lead += f"{job['rating']}, "
+    if job["style"]:
+        _, _, trigger, strength = STYLES[job["style"]]
+        lead += f"{trigger}, " if trigger else ""
+    job["prompt"] = lead + job["prompt"]
 sys.path.insert(0, str(root / "app"))
 sys.argv = [
     sys.argv[0],
@@ -138,7 +145,7 @@ with torch.inference_mode():
         loader = import_module(
             "comfy_extras.nodes_lora_debug"
         ).LoraLoaderBypassModelOnly()
-        (model,) = loader.load_lora_model_only(model, files["loras"], 1.0)
+        (model,) = loader.load_lora_model_only(model, files["loras"], strength)
         if not model.get_injections("bypass_lora"):
             raise ValueError(f"Adapter did not attach: {files['loras']}")
         del loader
