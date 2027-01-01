@@ -20,6 +20,8 @@ UNITS = (
     "dev.mise.desktop-session.service",
     "dev.mise.desktop-browser.service",
     "dev.mise.desktop-vnc.service",
+    "dev.mise.desktop-vnc-network.service",
+    "dev.mise.desktop-phone-size.service",
     "dev.mise.chatgpt.service",
     "package-upgrade.path",
     "dev.mise.1password.service",
@@ -31,6 +33,7 @@ BROWSER_UPGRADE = Path(__file__).resolve().parent / "browser-upgrade.mjs"
 RESTART_WHEN_STALE = (
     "dev.mise.claude-remote-control.service",
     "dev.mise.desktop-vnc.service",
+    "dev.mise.desktop-vnc-network.service",
 )
 # Restarting any of these restarts the desktop session, which locks 1Password.
 REPORT_WHEN_STALE = (

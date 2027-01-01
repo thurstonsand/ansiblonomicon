@@ -24,6 +24,10 @@
 "apt:pipewire-pulse" = "latest"
 "apt:wireplumber" = "latest"
 "apt:wayvnc" = "latest"
+"apt:waybar" = "latest"
+
+[bootstrap.secrets]
+pod042_desktop_vnc_password = "POD042_DESKTOP_VNC_PASSWORD"
 
 [bootstrap.hooks.post-packages]
 run = "mise -E remote-development run remote-development:waymote-streamd"
@@ -138,6 +142,31 @@ exec_start = "/usr/bin/wayvnc -g --max-fps 120 --render-cursor --unix-socket %t/
 restart = "always"
 restart_sec = "30"
 
+[bootstrap.linux.systemd.units.desktop-vnc-network]
+description = "Password-protected network VNC for the persistent pod042 desktop"
+after = ["dev.mise.desktop-session.service"]
+requires = ["dev.mise.desktop-session.service"]
+part_of = ["dev.mise.desktop-session.service"]
+environment_file = ["%t/pod042-desktop/environment"]
+exec_start_pre = ["/usr/bin/sh -c 'test -f %h/.config/wayvnc/rsa.pem || ssh-keygen -q -m pem -t rsa -b 4096 -N \"\" -f %h/.config/wayvnc/rsa.pem'"]
+exec_start = "/usr/bin/wayvnc -C %h/.config/wayvnc/network -S %t/pod042-desktop/wayvncctl-network -g --max-fps 60 --render-cursor"
+restart = "always"
+restart_sec = "30"
+# Equivalent to a Wants in desktop-session, whose own edits restart the desktop and lock 1Password.
+wanted_by = ["dev.mise.desktop-session.service"]
+
+[bootstrap.linux.systemd.units.desktop-phone-size]
+description = "Phone shape and resize buttons for the persistent pod042 desktop"
+after = ["dev.mise.desktop-vnc-network.service"]
+requires = ["dev.mise.desktop-session.service"]
+part_of = ["dev.mise.desktop-session.service"]
+environment_file = ["%t/pod042-desktop/environment"]
+exec_start = "~/.local/bin/desktop-phone-size watch"
+environment = { PATH = "/home/thurstonsand/.local/bin:/usr/local/bin:/usr/bin:/bin" }
+restart = "always"
+restart_sec = "30"
+wanted_by = ["dev.mise.desktop-session.service"]
+
 [bootstrap.linux.systemd.units.chatgpt]
 description = "ChatGPT on the persistent desktop, serving pod042 as 2B's computer"
 after = ["dev.mise.desktop-session.service"]
@@ -194,6 +223,31 @@ restart_sec = "30"
 state = "absent"
 recursive = true
 
+[bootstrap.directories."/home/thurstonsand/.config/wayvnc"]
+owner = "thurstonsand"
+group = "thurstonsand"
+mode = "0700"
+
+# Not wayvnc's default name, which the SSH-only listener would also read.
+[bootstrap.files."/home/thurstonsand/.config/wayvnc/network"]
+content = '''
+address=0.0.0.0
+port=5900
+enable_auth=true
+username=thurstonsand
+password={{ secret(name="pod042_desktop_vnc_password") }}
+rsa_private_key_file=/home/thurstonsand/.config/wayvnc/rsa.pem
+'''
+template = true
+owner = "thurstonsand"
+group = "thurstonsand"
+mode = "0600"
+
+[bootstrap.directories."/home/thurstonsand/.config/waybar"]
+owner = "thurstonsand"
+group = "thurstonsand"
+mode = "0755"
+
 [bootstrap.directories."/home/thurstonsand/.config/labwc"]
 owner = "thurstonsand"
 group = "thurstonsand"
@@ -245,6 +299,9 @@ mode = "0755"
 "/home/thurstonsand/.local/bin/waymote-gateway" = { source = "remote-development/desktop/waymote-gateway", mode = "symlink" }
 "/home/thurstonsand/.local/bin/waymote-streamd" = { source = "/home/thurstonsand/.local/libexec/waymote/waymote-streamd", mode = "symlink" }
 "/home/thurstonsand/.local/bin/desktop-chromium" = { source = "remote-development/desktop/desktop-chromium", mode = "symlink" }
+"/home/thurstonsand/.local/bin/desktop-phone-size" = { source = "remote-development/desktop/desktop-phone-size", mode = "symlink" }
+"/home/thurstonsand/.config/waybar/phone.jsonc" = { source = "remote-development/desktop/waybar-phone.jsonc", mode = "symlink" }
+"/home/thurstonsand/.config/waybar/style.css" = { source = "remote-development/desktop/waybar.css", mode = "symlink" }
 "/home/thurstonsand/.local/bin/desktop-session" = { source = "remote-development/desktop/desktop-session", mode = "symlink" }
 "/home/thurstonsand/.config/chromium-desktop/NativeMessagingHosts/com.openai.codexextension.json" = { source = "/home/thurstonsand/.config/chromium/NativeMessagingHosts/com.openai.codexextension.json", mode = "symlink" }
 "/home/thurstonsand/.config/chromium-desktop/NativeMessagingHosts/com.1password.1password.json" = { source = "remote-development/desktop/1password-native-messaging.json", mode = "symlink" }

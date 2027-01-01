@@ -1,0 +1,10 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 40,
+  "modules-right": ["custom/wide", "custom/tall", "custom/text"],
+  // Resizing between press and release leaves GTK holding the pressed button, which then takes every later click.
+  "custom/wide": { "format": "Wide", "tooltip": false, "on-click-release": "desktop-phone-size wide" },
+  "custom/tall": { "format": "Tall", "tooltip": false, "on-click-release": "desktop-phone-size tall" },
+  "custom/text": { "format": "Text size", "tooltip": false, "on-click-release": "desktop-phone-size text" }
+}

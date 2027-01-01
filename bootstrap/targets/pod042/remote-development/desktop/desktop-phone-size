@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Shapes the desktop for the iPhone Duo; VNC apps on phones cannot ask for a size. `watch` applies the
+# last choice at each phone login and shows the phone bar, whose buttons run the other commands.
+set -euo pipefail
+desktop="$XDG_RUNTIME_DIR/pod042-desktop"
+choice="$desktop/phone-size"
+bar="$HOME/.config/waybar/phone.jsonc"
+
+shape=wide scale=1.5
+[ ! -f "$choice" ] || read -r shape scale <"$choice"
+
+apply() {
+  local mode=1902x1338
+  [ "$shape" = wide ] || mode=1338x1902
+  wlr-randr --output HEADLESS-1 --custom-mode "$mode@60Hz" --scale "$scale"
+  echo "$shape $scale" >"$choice"
+}
+
+case "${1:?watch, apply, wide, tall or text}" in
+  wide | tall) shape=$1; apply ;;
+  text) [ "$scale" = 2 ] && scale=1.5 || scale=2; apply ;;
+  watch)
+    wayvncctl --json --wait --reconnect --socket "$desktop/wayvncctl-network" event-receive |
+      while read -r event; do
+        case "$(jq -r '"\(.method) \(.params.connection_count)"' <<<"$event")" in
+          "client-connected "*)
+            # wayvnc 0.9.1 can segfault when the output resizes as it starts capturing for a new client.
+            sleep 1
+            "$0" apply
+            pgrep -fx "waybar -c $bar" >/dev/null || waybar -c "$bar" &
+            ;;
+          "client-disconnected 0" | wayvnc-shutdown*) pkill -fx "waybar -c $bar" || : ;;
+        esac
+      done
+    ;;
+  apply) apply ;;
+  *) exit 2 ;;
+esac

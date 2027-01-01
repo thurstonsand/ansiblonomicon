@@ -269,6 +269,7 @@ def run_local(capability: str | None, check_mode: bool) -> None:
             "doppelclaude",
             "hermes",
             "observability",
+            "remote-development",
         )
     ):
         secrets: list[str] = list(CONTAINER_SECRETS) if "containers" in selected else []
@@ -278,6 +279,8 @@ def run_local(capability: str | None, check_mode: bool) -> None:
             secrets.append("HEALTHCHECKS_API_KEY")
         if "sharing" in selected:
             secrets.append("SAMBA_MEDIA_PASSWORD")
+        if "remote-development" in selected:
+            secrets.append("POD042_DESKTOP_VNC_PASSWORD")
         if "doppelclaude" in selected:
             secrets.extend(
                 secret
