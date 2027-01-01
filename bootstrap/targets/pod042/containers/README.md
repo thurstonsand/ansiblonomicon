@@ -6,9 +6,32 @@ Docker plus one compose project per stack under `/etc/ansiblonomicon/containers/
 
 UniFi points <https://omni.thurstons.house> at pod042. Caddy admits only Bunker and YoRHa, not Lunar Tear guests. On pod153, Caddy accepts only pod042 on `10.10.10.53:8189` and forwards to Omni on loopback. There's no public DNS record or tunnel route.
 
+## Hermes
+
+`mise pod042 hermes` runs one [Hermes Agent](https://github.com/NousResearch/hermes-agent) gateway that serves the `thurston`, `marianne` and `guest` profiles; see [design 28](../../../../docs/designs/28-hermes-voice-assistant.md). `thurston` is Hermes's `default` profile with a display name. Data lives under `/mnt/black-box/docker/hermes`, with the other profiles in `profiles/<name>`.
+
+The image adds the Claude Code CLI and Nous's Claude subscription plugin to the upstream image, so turns draw on the Claude plan behind `CLAUDE_CODE_OAUTH_TOKEN`. Don't add an Anthropic API key or use Hermes's own Anthropic sign-in; both bill outside the plan.
+
+`stacks/hermes/managed/config.yaml` applies to every profile, and Hermes refuses to change the keys it sets, such as the model. `guest` is declared entirely in this repo: its persona, its tools, and in `mise.hermes.toml` the shared-room entities it can control. Everything else belongs to the person using the profile.
+
+People sign in at <https://hermes.thurstons.house> through the Cloudflare Access application in `terraform/cloudflare/hermes.tf`, whose client ID is in `managed/config.yaml`. Anyone it admits can open every profile. The voice bridge signs in with `HERMES_SESSION_TOKEN` instead, which has the same access.
+
+On a new data directory, create the remaining profile state once:
+
+```sh
+docker exec hermes-hermes-1 hermes profile rename default Thurston
+docker exec hermes-hermes-1 hermes profile create marianne
+# Hides the unused Anthropic sign-in, which otherwise reports the plan's token as expired.
+for p in default marianne guest; do docker exec hermes-hermes-1 hermes -p $p auth remove anthropic 1; done
+```
+
+Speech-to-text uses ElevenLabs in every profile. Each person picks their own voice in their profile's settings.
+
+The container shares the `hermes` network with `cloudflared` alone, because agents run shell commands and apps on `ingress` accept requests from any neighbour. The ingress project owns the network and pins `cloudflared` to `10.42.251.2`, the one proxy Hermes trusts. Recreate `cloudflared` after changing that network, because Compose reattaches it without the pinned address.
+
 ## Images built here
 
-`nextdns-pause`, `pon-monitor` and `torrent`'s `mam-updater` are built on pod042. Every containers reconcile runs `docker compose up --build` on each stack whose compose file has a `build:` section, because mise starts a build only when the Compose configuration changes. Docker's cache makes that a no-op until the source, a lockfile or a base image changes; `pull: true` checks for a newer base image each time. A new built stack needs `build:` with `pull: true` and nothing else.
+`hermes`, `nextdns-pause`, `pon-monitor` and `torrent`'s `mam-updater` are built on pod042. Every containers reconcile runs `docker compose up --build` on each stack whose compose file has a `build:` section, because mise starts a build only when the Compose configuration changes. Docker's cache makes that a no-op until the source, a lockfile or a base image changes; `pull: true` checks for a newer base image each time. A new built stack needs `build:` with `pull: true` and nothing else.
 
 ## PON monitor shutdown
 

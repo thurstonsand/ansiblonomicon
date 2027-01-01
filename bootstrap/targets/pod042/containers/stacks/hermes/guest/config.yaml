@@ -1,0 +1,28 @@
+platform_toolsets:
+  cli: [homeassistant, no_mcp]
+agent:
+  # Bot Chats and default plugins add these whatever platform_toolsets says.
+  disabled_toolsets: [project, catalog, mobile_device]
+# Hermes writes everything from here down itself. Keeping its values stops reconciles undoing them.
+plugins:
+  enabled:
+    - google
+    - hermes-mobile-app-connector
+    - homeassistant
+    - qqbot
+    - weixin
+  disabled: []
+_default_plugins_installed:
+  - google
+  - hermes-mobile-app-connector
+  - qqbot
+  - weixin
+known_plugin_toolsets:
+  acp:
+    - homeassistant
+  webhook:
+    - homeassistant
+_left_core_scoped:
+  - homeassistant
+_left_core_installed:
+  - homeassistant

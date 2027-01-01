@@ -1,0 +1,118 @@
+[bootstrap.secrets]
+hermes_cerebras_api_key = "CEREBRAS_API_KEY"
+hermes_claude_oauth_token = "CLAUDE_CODE_OAUTH_TOKEN"
+hermes_elevenlabs_api_key = "ELEVENLABS_API_KEY"
+hermes_homeassistant_api_key = "HOMEASSISTANT_API_KEY"
+hermes_session_token = "HERMES_SESSION_TOKEN"
+
+# The image runs Hermes as this UID and owns everything under its data directory.
+[bootstrap.groups.hermes]
+gid = 10000
+
+[bootstrap.users.hermes]
+uid = 10000
+group = "hermes"
+home = "/mnt/black-box/docker/hermes"
+shell = "/usr/sbin/nologin"
+create_home = false
+
+[bootstrap.directories."/mnt/black-box/docker/hermes"]
+owner = "hermes"
+group = "hermes"
+mode = "0700"
+
+[bootstrap.directories."/mnt/black-box/docker/hermes/profiles"]
+owner = "hermes"
+group = "hermes"
+mode = "0700"
+
+[bootstrap.directories."/mnt/black-box/docker/hermes/profiles/guest"]
+owner = "hermes"
+group = "hermes"
+mode = "0700"
+
+[bootstrap.directories."/etc/ansiblonomicon/containers/hermes"]
+owner = "root"
+group = "root"
+mode = "0700"
+
+[bootstrap.directories."/etc/ansiblonomicon/containers/hermes/managed"]
+owner = "root"
+group = "root"
+mode = "0755"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/hermes/managed/config.yaml"]
+source = "containers/stacks/hermes/managed/config.yaml"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/hermes/managed/.env"]
+content = '''
+CEREBRAS_API_KEY='{{ secret(name="hermes_cerebras_api_key") }}'
+ELEVENLABS_API_KEY='{{ secret(name="hermes_elevenlabs_api_key") }}'
+HA_ASSIST_TOKEN='{{ secret(name="hermes_homeassistant_api_key") }}'
+'''
+template = true
+owner = "hermes"
+group = "hermes"
+mode = "0400"
+
+[bootstrap.files."/mnt/black-box/docker/hermes/profiles/guest/config.yaml"]
+source = "containers/stacks/hermes/guest/config.yaml"
+owner = "hermes"
+group = "hermes"
+mode = "0600"
+
+[bootstrap.files."/mnt/black-box/docker/hermes/profiles/guest/SOUL.md"]
+source = "containers/stacks/hermes/guest/SOUL.md"
+owner = "hermes"
+group = "hermes"
+mode = "0600"
+
+[bootstrap.files."/mnt/black-box/docker/hermes/profiles/guest/.env"]
+content = '''
+HASS_URL='https://ha.thurstons.house'
+HASS_TOKEN='{{ secret(name="hermes_homeassistant_api_key") }}'
+# Shared rooms only: no locks, garage, thermostats, bedrooms or bathrooms.
+HASS_ENTITY_ALLOWLIST='light.living_room_lights,select.living_room_lighting,light.breakfast_nook,light.screened_porch_lights,select.screened_porch_lighting,light.basement,light.basement_entryway,light.basement_under_kitchen,light.basement_under_living_room,light.basement_under_main_bedroom,media_player.kitchen_homeview,weather.forecast_home'
+'''
+template = true
+owner = "hermes"
+group = "hermes"
+mode = "0600"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/hermes/Dockerfile"]
+source = "containers/stacks/hermes/Dockerfile"
+owner = "root"
+group = "root"
+mode = "0644"
+
+[bootstrap.files."/etc/ansiblonomicon/containers/hermes/compose.yaml"]
+source = "containers/stacks/hermes/compose.yaml"
+owner = "root"
+group = "root"
+mode = "0600"
+
+# Hermes reads some settings only at startup, so the service's label carries the hash of its files.
+[bootstrap.files."/etc/ansiblonomicon/containers/hermes/.env"]
+content = '''
+CLAUDE_CODE_OAUTH_TOKEN='{{ secret(name="hermes_claude_oauth_token") }}'
+HERMES_DASHBOARD_SESSION_TOKEN='{{ secret(name="hermes_session_token") }}'
+HERMES_FILES={{ [config_root, "containers/stacks/hermes/managed/config.yaml"] | join_path | hash_file(len=16) }}-{{ [config_root, "containers/stacks/hermes/guest/config.yaml"] | join_path | hash_file(len=16) }}
+'''
+template = true
+owner = "root"
+group = "root"
+mode = "0600"
+
+[bootstrap.compose.hermes]
+project_dir = "/etc/ansiblonomicon/containers/hermes"
+files = ["compose.yaml"]
+env_files = [".env"]
+project_name = "hermes"
+state = "running"
+sudo = true
+wait = true
+wait_timeout = 300
+remove_orphans = true

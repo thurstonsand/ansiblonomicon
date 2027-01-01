@@ -60,6 +60,8 @@ CAPABILITIES = (
     "repositories",
     "storage",
     "alerting",
+    # mise applies Compose projects in reverse, and containers creates the network hermes joins.
+    "hermes",
     "containers",
     "maintenance",
     "monitoring",
@@ -228,8 +230,9 @@ def run_local(capability: str | None, check_mode: bool) -> None:
         "terminal-tools-plugins",
         "roam",
     }
-    if "doppelclaude" in selected or "observability" in selected:
+    if any(item in selected for item in ("doppelclaude", "hermes", "observability")):
         run_command(["findmnt", "--mountpoint", "/mnt/black-box/docker"])
+    if "doppelclaude" in selected or "observability" in selected:
         run_command(["sudo", "-n", "docker", "network", "inspect", "ingress"])
     bootstrap_capabilities = tuple(
         item for item in selected if item not in root_capabilities
@@ -264,6 +267,7 @@ def run_local(capability: str | None, check_mode: bool) -> None:
             "containers",
             "sharing",
             "doppelclaude",
+            "hermes",
             "observability",
         )
     ):
@@ -281,6 +285,18 @@ def run_local(capability: str | None, check_mode: bool) -> None:
                     *CLIENT_API_KEY_SECRETS,
                     "CLAUDE_CODE_OAUTH_TOKEN",
                     "DOPPELCLAUDE_OPENCODE_ENVIRONMENT_HEADING",
+                )
+                if secret not in secrets
+            )
+        if "hermes" in selected:
+            secrets.extend(
+                secret
+                for secret in (
+                    "CEREBRAS_API_KEY",
+                    "CLAUDE_CODE_OAUTH_TOKEN",
+                    "ELEVENLABS_API_KEY",
+                    "HERMES_SESSION_TOKEN",
+                    "HOMEASSISTANT_API_KEY",
                 )
                 if secret not in secrets
             )
@@ -415,7 +431,7 @@ def run_local(capability: str | None, check_mode: bool) -> None:
                 ]
             )
     else:
-        if capability not in ("doppelclaude", "observability"):
+        if capability not in ("doppelclaude", "hermes", "observability"):
             run_command(
                 [
                     "mise",

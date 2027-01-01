@@ -54,8 +54,11 @@ resource "unifi_client" "google_nest_hub" {
 }
 
 resource "unifi_client" "thurston_office_satellite1" {
-  mac            = "7c:0c:5f:52:e7:60"
-  name           = "Satellite1 - Thurston Office"
+  mac      = "7c:0c:5f:52:e7:60"
+  name     = "Satellite1 - Thurston Office"
+  fixed_ip = "10.10.40.166"
+  # Left to choose, it hops to the farther access point and drops its connections each time.
+  fixed_ap_mac   = "94:2a:6f:2c:cb:25"
   allow_existing = true
 }
 

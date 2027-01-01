@@ -50,6 +50,8 @@ services:
       ingress: {}
       crypt:
         ipv4_address: 10.42.250.2
+      hermes:
+        ipv4_address: 10.42.251.2
 
   ddclient:
     image: lscr.io/linuxserver/ddclient:latest
@@ -78,6 +80,15 @@ networks:
     ipam:
       config:
         - subnet: 10.42.250.0/29
+  # Hermes agents run shell commands, so they stay off ingress, where apps trust their neighbours.
+  hermes:
+    name: hermes
+    ipam:
+      config:
+        - subnet: 10.42.251.0/28
+          gateway: 10.42.251.1
+          # Hermes trusts cloudflared's address as its proxy, so no other container may be given it.
+          ip_range: 10.42.251.8/29
   ingress:
     name: ingress
     external: true
