@@ -22,6 +22,12 @@ Claude Code uses the long-lived `CLAUDE_CODE_OAUTH_TOKEN`, as Pi does in the ter
 
 OpenCode Zen comes from `models.json`, which reads its key from Pi's `~/.pi/agent/auth.json` at each request. Nothing else in that file reaches Roam: sign in to ChatGPT once under **Models → Add provider**.
 
+### ChatGPT's sign-in
+
+OpenAI ends this sign-in 30 days after its last renewal, and Roam renews it only when a request uses it. On pod042, the daily `scripts/reconcile-or-fix` therefore runs `roam.py renew-sign-in`, which has Roam ask GPT-6 Luna for one word. If that fails, the failure agent signs in again or, when it cannot, notifies Thurston. A manual `mise pod042` does not run it.
+
+To sign in again, open Roam at `http://127.0.0.1:8799` in the desktop Chromium on pod042, which reaches the sign-in's callback on `127.0.0.1:1455`. Choose **Settings → Global → Model provider → OpenAI → Sign in again** and finish on OpenAI's page. Keep the existing provider: sessions name it by ID. Then run `uv run --script bootstrap/capabilities/roam/roam.py renew-sign-in` to confirm.
+
 ## MCP servers
 
 Executor is an MCP server in the Ansiblonomicon project, made once in Roam. Every session in that project gets it, on any machine, with one sign-in.
@@ -32,12 +38,12 @@ Cloudflare runs through the project's Executor connection. Link the Cloudflare a
 
 ## Plugins
 
-| Plugin                                               | Source                                                                                                                        |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | the latest npm release of each, installed in `~/.cache/ansiblonomicon/roam`                                                   |
-| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs                                       |
-| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                                                      |
-| Bunker                                               | [`plugin/`](plugin/): the SSH machines `pi.json` can't declare, the global model in projects, compaction, and sign-in renewal |
+| Plugin                                               | Source                                                                                                                                |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Doppelclaude, Pi Permissions, Pi Sessions, Worktrees | the latest npm release of each, installed in `~/.cache/ansiblonomicon/roam`                                                           |
+| Librarian                                            | the npm package agent-harness installs for Pi, which `~/.local/bin/librarian` also runs                                               |
+| Pilot                                                | agent-harness, in `~/.config/pi/plugins`                                                                                              |
+| Bunker                                               | [`plugin/`](plugin/): the SSH machines `pi.json` can't declare, the global model in projects, compaction, and ChatGPT sign-in renewal |
 
 To add one, extend `PACKAGES` in `roam.py` if it is on npm, or else `SOURCES`. Each reconcile installs the packages' latest releases, so a plugin change reaches Roam once it is released. npm installs them because installed Roam builds bundle none: `pi-roam plugin install npm:…` fails there with "npm isn't available to this Pi".
 

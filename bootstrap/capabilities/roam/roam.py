@@ -12,6 +12,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -26,7 +27,9 @@ MODELS = CAPABILITY.parent / "agent-harness/models.yml"
 CONFIG = HOME / ".config/pi/server/default"
 PI_ROAM = HOME / ".local/bin/pi-roam"
 UNIT = "dev.mise.roam.service"
+SOCKET = HOME / ".local/share/pi/pis/default/server.sock"
 READY_TIMEOUT = 180
+RENEW_TIMEOUT = 300
 
 CACHE = HOME / ".cache/ansiblonomicon/roam"
 # Installed Roam builds bundle no npm, so they refuse npm sources; Roam loads these from node_modules as folders.
@@ -262,12 +265,34 @@ def ready() -> None:
         raise SystemExit("Pi Roam did not take every setting in its config files.")
 
 
+def renew_sign_in() -> None:
+    """Has Roam send one ChatGPT request, which renews its sign-in or says why it cannot."""
+    luna = yaml.safe_load(MODELS.read_text())["models"]["openai"]["gpt_luna"]
+    request = {
+        "kind": "command",
+        "name": "renew-sign-in",
+        "args": {"model": luna["version"]},
+    }
+    with socket.socket(socket.AF_UNIX) as server:
+        server.settimeout(RENEW_TIMEOUT)
+        server.connect(str(SOCKET))
+        server.sendall(json.dumps(request).encode() + b"\n")
+        with server.makefile() as reply:
+            answer = json.loads(reply.readline())
+    if answer["kind"] != "answer":
+        raise SystemExit(f"Roam's ChatGPT sign-in was not renewed: {answer}")
+    print(f"Roam's ChatGPT sign-in works: {', '.join(answer['value'])}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("prepare", "apply"))
+    parser.add_argument("action", choices=("prepare", "apply", "renew-sign-in"))
     parser.add_argument("--check", action="store_true")
     arguments = parser.parse_args()
-    (prepare if arguments.action == "prepare" else apply)(arguments.check)
+    if arguments.action == "renew-sign-in":
+        renew_sign_in()
+    else:
+        (prepare if arguments.action == "prepare" else apply)(arguments.check)
 
 
 if __name__ == "__main__":

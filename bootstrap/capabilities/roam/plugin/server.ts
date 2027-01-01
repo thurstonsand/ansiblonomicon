@@ -7,8 +7,6 @@ import {
   defineFacet,
   idOf,
   type PiRoamPrincipal,
-  PluginError,
-  reportError,
   sleep,
   ThingsList,
   until,
@@ -17,15 +15,14 @@ import {
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { builtInKindOf, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { makeThing, thingAs, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, ServerCommands, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { SshHost } from "@earendil-works/pi-roam/v1/ssh";
 import { bunker } from "./plugin.ts";
+import { OpenAI, renewSignIns } from "./sign-in.ts";
 
 const SSH_MACHINES = ["pod153"];
 const DAY = 24 * 60 * 60 * 1000;
-const OpenAI = builtInKindOf("openai")!;
 
 /** The context window Codex gives each model on the ChatGPT plan, from the list it last fetched. */
 function codexWindows(): Map<string, number> {
@@ -97,30 +94,12 @@ export default defineFacet((host) => {
     });
   });
 
-  // Roam renews a sign-in only when a request uses it, and OpenAI ends one left 30 days without a renewal.
-  contribute(host, bunker.id("sign-ins"), (self) => {
-    const asProvider = thingAs(self, ModelProvider);
-    self.onLive(async (ctx) => {
-      const things = await ctx.get(Things, {});
-      const workspace = await things.pi({}, ctx);
-      const models = await ctx.get(SessionModels, { workspace, agents: "new" });
-      await until(models.complete, (complete) => complete, ctx);
-      for (;;) {
-        for (const thing of models.providers.value) {
-          const provider = await asProvider({ workspace, thing }, ctx);
-          try {
-            if (provider.info.value.method === "oauth") await provider.authorize!({}, ctx);
-          } catch (error) {
-            ctx.abortSignal?.throwIfAborted();
-            // Roam renews a provider with model overrides, as `codex-windows` gives ChatGPT, only for a model request.
-            if (error instanceof PluginError && error.code === "pi.providers.needs-model") continue;
-            reportError(`bunker: ${provider.info.value.providerName}'s sign-in was not renewed`, error, ctx);
-          } finally {
-            provider.release();
-          }
-        }
-        await sleep(DAY, ctx);
-      }
+  contribute(host, bunker.id("renew-sign-in"), (self) => {
+    const runtime = self.registry(ServerRuntime);
+    self.contribute(ServerCommands, {
+      name: "renew-sign-in",
+      run: (context, args) =>
+        runtime.value.host.root((ctx) => renewSignIns(args, runtime.value, ctx), context),
     });
   });
 

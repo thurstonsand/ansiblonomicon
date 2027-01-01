@@ -14,6 +14,8 @@ from typing import TextIO
 REPO = Path(__file__).resolve().parents[1]
 LOG = Path.home() / ".local/state/ansiblonomicon/reconcile.log"
 DRIVE_ALERTS = Path("/var/lib/drive-alerts")
+ROAM = REPO / "bootstrap/capabilities/roam/roam.py"
+HOST = socket.gethostname().split(".", 1)[0]
 LOCK = "bootstrap/capabilities/neovim/files/lazy-lock.json"
 # A step that waits on something nobody will answer, such as a denied privacy check, hangs
 # forever; once the output goes this long without a write it is killed and handed to the
@@ -153,13 +155,18 @@ def drive_alerts(log: TextIO) -> int:
 def run_reconcile() -> int:
     LOG.parent.mkdir(parents=True, exist_ok=True)
     with LOG.open("w") as log:
-        # OpenAI ends Pi's ChatGPT login after 30 days without a renewal, and Pi's check renews it.
+        # OpenAI ends a ChatGPT login after 30 days without a renewal. Pi's check renews Pi's, and
+        # Roam on pod042 keeps one of its own.
         # Claude's ends after about 28 days whatever happens, so its check only warns.
         # Last, so a login that needs Thurston holds nothing else up.
         return (
             reconcile(log)
             or drive_alerts(log)
             or run(log, "pi", "auth", "check", "--provider", "openai")
+            or (
+                HOST == "pod042"
+                and run(log, "uv", "run", "--script", str(ROAM), "renew-sign-in")
+            )
             or run(log, str(REPO / "scripts/claude-login"), "check")
         )
 
@@ -167,11 +174,10 @@ def run_reconcile() -> int:
 def main() -> int:
     if sys.argv[1:] == ["pull"]:
         return pull(sys.stdout)
-    host = socket.gethostname().split(".", 1)[0]
     when = time.strftime("%Y-%m-%d %H:%M %Z")
     status = run_reconcile()
     prompt = PROMPT.format(
-        host=host,
+        host=HOST,
         status=status,
         when=when,
         log=LOG,
@@ -188,11 +194,11 @@ def main() -> int:
         [
             "amp",
             "--executor",
-            f"runner:{host}",
+            f"runner:{HOST}",
             "--runner-dir",
             str(REPO),
             "--title",
-            f"{host} reconcile failed",
+            f"{HOST} reconcile failed",
             "--no-archive-after-execute",
             "-x",
             prompt,
