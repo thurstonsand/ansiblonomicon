@@ -176,17 +176,21 @@ def ask(attempt: int) -> dict[str, Any] | None:
         prompt_tokens=answer["usage"]["prompt_tokens"],
         tokens=answer["usage"]["completion_tokens"],
     )
-    fields = json.loads(
-        (answer["choices"][0]["message"]["content"] or "").strip() or "{}"
-    )
-    usable = all(fields.get(key, "").strip() for key in properties) and (
-        "ratio" not in properties or fields["ratio"] in SIZES
-    )
+    # A quotation mark in the text can break the JSON, or end its field early,
+    # just after a space.
+    try:
+        fields = json.loads(answer["choices"][0]["message"]["content"] or "")
+    except json.JSONDecodeError:
+        return None
+    usable = all(
+        fields.get(key, "").strip() and not fields[key].endswith(" ")
+        for key in properties
+    ) and ("ratio" not in properties or fields["ratio"] in SIZES)
     return fields if usable else None
 
 
-# About one answer in forty comes back with a blank field.
-rewrite = ask(1) or ask(2)
+# About one answer in forty has a blank field, and one edit in twenty is cut off.
+rewrite = ask(1) or ask(2) or ask(3)
 if rewrite is None:
     raise ValueError("Venice returned an unusable rewrite")
 if "anima_tags" in rewrite:
