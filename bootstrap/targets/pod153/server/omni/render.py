@@ -194,9 +194,13 @@ with torch.inference_mode():
             model,
             job["seed"],
             steps,
-            {35: 5.0, 30: 4.5, 25: 3.0, 10: 1.0, 8: 1.0, 4: 1.0}[steps],
+            # A higher strength makes Anima edits flat and oversaturated.
+            1.0
+            if anima and editing
+            else {35: 5.0, 30: 4.5, 25: 3.0, 10: 1.0, 8: 1.0, 4: 1.0}[steps],
             "er_sde"
             if variant in ("omni", "anima-aesthetic", "anima-base")
+            and not (anima and editing)
             else "euler",
             "simple",
             positive,

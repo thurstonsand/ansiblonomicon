@@ -1830,7 +1830,7 @@
       "anima-turbo": [
         "Anima Turbo v1.2",
         "circlestone-labs/Anima",
-        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text. Edits run through AnimaEdit in under a minute and redraw the picture in Anima’s style.",
+        "Anima Turbo draws anime and illustration in about 30 seconds. Use it to try ideas quickly. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Weak at realism and long text. Edits run through AnimaEdit in under a minute, but can flatten shadows. Base edits better.",
       ],
       "anima-aesthetic": [
         "Anima Aesthetic v1.1",
@@ -1840,7 +1840,7 @@
       "anima-base": [
         "Anima Base v1.0",
         "circlestone-labs/Anima",
-        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags.",
+        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Edits run through AnimaEdit and keep shadows and small details better than Turbo. They take 2 to 3 minutes and work best with Enhance prompt on.",
       ],
       klein: [
         "FLUX.2 Klein 9B",
@@ -1857,7 +1857,7 @@
       [clip.duration.replace("s", " s"), clip.resolution?.toLowerCase()]
         .filter(Boolean)
         .join(" ");
-    const localEditors = ["omni", "noct", "anime", "anima-turbo"];
+    const localEditors = ["omni", "noct", "anime", "anima-turbo", "anima-base"];
     const choices = $("#choices");
     const boxes = () => [...choices.querySelectorAll("[type=checkbox]")];
     // Kept when the style list failed to load, so saving the draft keeps it too.
@@ -2148,7 +2148,7 @@
         origin ??= byId.get(id)?.model;
         const paired = venice[`${origin}-edit`]
           ? `${origin}-edit`
-          : origin?.startsWith("anima-")
+          : origin === "anima-aesthetic"
             ? "anima-turbo"
             : origin;
         showModels([

@@ -833,6 +833,7 @@ class Studio(BaseHTTPRequestHandler):
                 "noct": (25,),
                 "anime": (25,),
                 "anima-turbo": (10,),
+                "anima-base": (30,),
                 **dict.fromkeys(EDITORS if parent is not None else GENERATORS, (0,)),
             }
             if animate:
@@ -843,7 +844,6 @@ class Studio(BaseHTTPRequestHandler):
                         "klein": (4,),
                         "krea": (8,),
                         "anima-aesthetic": (30,),
-                        "anima-base": (30,),
                     }
                 )
             models = [model]
