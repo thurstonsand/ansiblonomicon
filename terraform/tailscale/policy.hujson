@@ -20,7 +20,7 @@
 		},
 		{
 			"action": "check",
-			"src":    ["thurstonsand@gmail.com"],
+			"src":    ["thurstonsand@gmail.com", "thurstonsand@passkey"],
 			"dst":    ["tag:pod042", "tag:pod153"],
 			"users":  ["thurstonsand"],
 		},
