@@ -1840,7 +1840,7 @@
       "anima-base": [
         "Anima Base v1.0",
         "circlestone-labs/Anima",
-        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Edits run through AnimaEdit and keep shadows and small details better than Turbo. They take 2 to 3 minutes and work best with Enhance prompt on.",
+        "Anima Base is the untuned original, with the widest range of styles. It takes about 3½ minutes. Put @ before an artist name to borrow a style. Write English sentences or Danbooru-style tags. Studio adds the quality tags. Edits run through AnimaEdit and keep shadows and small details better than Turbo. They take 2 to 4 minutes and always use Enhance prompt.",
       ],
       klein: [
         "FLUX.2 Klein 9B",
@@ -1941,8 +1941,19 @@
     }
     clipLength.onchange = clipHeight.onchange = loadPrices;
     input.oninput = updateCount;
+    let enhanceChoice;
+    // The prompt is a finished rewrite, so it must not be rewritten again.
+    let exact = false;
     function updateSet() {
       const ids = selected();
+      // Short instructions make Anima Base miss part of the edit.
+      const forced =
+        source != null && !animating && !exact && ids.includes("anima-base");
+      if (forced && !enhance.disabled) {
+        enhanceChoice = enhance.checked;
+        enhance.checked = true;
+      } else if (!forced && enhance.disabled) enhance.checked = enhanceChoice;
+      enhance.disabled = forced;
       const paid = ids.map((id) => venice[id]).filter(Boolean);
       const cents = Number(
         paid.reduce((sum, item) => sum + item[1], 0).toFixed(3),
@@ -1959,7 +1970,7 @@
         ? priceError ||
           "Each model gets the same picture and motion. Lengths and sizes vary by model."
         : source
-          ? "Same reference and optional rewrite for every editor. Venice edits do not use a seed."
+          ? `Same reference and ${forced ? "rewrite for every editor. Anima Base edits always use Enhance prompt." : "optional rewrite for every editor."} Venice edits do not use a seed.`
           : "One seed for the whole set. Enhance prompt writes a version to suit each kind of model.";
       mode.hidden = !ids.includes("omni");
       anima.hidden =
@@ -2110,6 +2121,7 @@
     }
     function selectSource(id, restoring = false, origin, animate = false) {
       revise();
+      exact = false;
       if (animating) clipModels = selected();
       const switched = animating !== animate;
       animating = id != null && animate;
@@ -2196,7 +2208,8 @@
         steps: mode.value,
         ratio: ratio.disabled ? lastRatio : ratio.value,
         seed: seed.value,
-        enhance: enhance.checked,
+        enhance: enhance.disabled ? enhanceChoice : enhance.checked,
+        exact,
         rating: rating.value,
         style: style(),
         comparison: $("#comparison").open,
@@ -2256,6 +2269,7 @@
       if (source != null) selectSource(null, true);
       if (input.value !== saved.prompt) input.value = saved.prompt;
       seed.value = saved.seed;
+      enhance.disabled = false;
       enhance.checked = saved.enhance;
       ratio.value = saved.ratio;
       mode.value = saved.steps;
@@ -2271,6 +2285,7 @@
       prices = {};
       selectSource(saved.source, true, undefined, saved.animating ?? false);
       revise(saved.revising);
+      exact = saved.exact ?? false;
       showModels(saved.models);
       $("#comparison").open = saved.comparison;
     }
@@ -2612,6 +2627,8 @@
       if (job.model === "omni") mode.value = job.steps;
       if (job.parent == null && job.model.startsWith("anima-")) setAnima(job);
       seed.value = job.seed;
+      exact = !expand;
+      enhance.disabled = false;
       enhance.checked = expand;
       if (job.parent == null) ratio.value = job.ratio;
       updateSet();
