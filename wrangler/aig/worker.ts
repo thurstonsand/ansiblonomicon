@@ -53,7 +53,7 @@ function getRequestCategory(pathname: string): RequestCategory {
 }
 
 // For reference, these paths go DIRECT to origin (not through AI Gateway):
-// /v0/management/*     - CLIProxyAPI management API
+// /v8/management/*     - CLIProxyAPI management API
 // /v1internal:*        - Internal Gemini CLI (localhost-only proxy)
 // /anthropic/callback  - OAuth callbacks
 // /codex/callback

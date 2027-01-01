@@ -245,7 +245,7 @@ def poll_codex(cpa_base_url: str, fnox_host: Path) -> dict[str, Any]:
     try:
         key = _read_cpa_management_key(fnox_host)
         auth_headers = {"Authorization": f"Bearer {key}"}
-        auth_files = _fetch_json(f"{base}/v0/management/auth-files", auth_headers)
+        auth_files = _fetch_json(f"{base}/v8/management/credentials", auth_headers)
         codex_auth: dict[str, Any] | None = None
         for raw_entry in _as_list(auth_files.get("files")):
             entry = _as_dict(raw_entry)
@@ -276,7 +276,7 @@ def poll_codex(cpa_base_url: str, fnox_host: Path) -> dict[str, Any]:
             if isinstance(account_id, str) and account_id.strip():
                 call_headers["Chatgpt-Account-Id"] = account_id.strip()
         proxy_res = _fetch_json(
-            f"{base}/v0/management/api-call",
+            f"{base}/v8/management/requests/api-call",
             {**auth_headers, "Content-Type": "application/json"},
             body={
                 "auth_index": codex_auth["auth_index"],
