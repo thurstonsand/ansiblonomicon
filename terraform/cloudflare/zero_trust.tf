@@ -75,6 +75,7 @@ resource "cloudflare_zero_trust_access_policy" "usage_access" {
   include = [
     { email = { email = "thurstonsand@gmail.com" } },
     { email = { email = "williamjsandberg@gmail.com" } },
+    { email = { email = "maggiesandberg@gmail.com" } },
   ]
 
   lifecycle {
