@@ -44,7 +44,7 @@ A capability is a `mise.<capability>.toml` under `bootstrap/targets/<host>/`, se
 
 ## Executor
 
-This repo’s Executor MCP covers messages (Beeper), Google Workspace, Apple Photos and Reminders, Home Assistant, NextDNS, Prusa (including nurb CAD and PrusaLink), Colab, anypod, Maps and Nausea’s navigation, Readwise Reader, and parcel tracking.
+Personal services and devices, such as messages, mail, photos, reminders, and the house, are behind this repo’s Executor MCP.
 
 Start with Executor’s `skills({})` for guides and `search` for operations. For work in another harness, use Amp (Puck and orbs) or T3 Code through Executor. Use native tools within the current harness and for routine web research. Use Parallel, Firecrawl, or X only when explicitly requested.
 
