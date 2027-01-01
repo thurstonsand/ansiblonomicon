@@ -133,6 +133,31 @@ FILES = {
         138663840,
         "f02dc80e16d069c17fa3eb09d437485c507bde0ca4db10ac94297e25e9faba90",
     ),
+    "style-raytraced": (
+        "loras/anima-style-raytraced.safetensors",
+        183601960,
+        "80dfeea4933699da599b8ea09913643f60406968f373c9294281470fcbb09d9c",
+    ),
+    "style-semi-real": (
+        "loras/anima-style-semi-real.safetensors",
+        92001256,
+        "53918d75ced3ef7cbc5b8f1ecabbd61757eb5308e4b225ecb95aa1f961e46a94",
+    ),
+    "style-dramatic": (
+        "loras/anima-style-dramatic.safetensors",
+        138663784,
+        "d27d2c74bf32222fb3df4515e14a45ab996a59cff3d53e4abfa0f8ed5922399a",
+    ),
+    "style-tv-anime": (
+        "loras/anima-style-tv-anime.safetensors",
+        138797072,
+        "ba91ec8114daa8c9e95442ef15be5f40aa66f06f62ac8f245870021c219e058c",
+    ),
+    "style-flat": (
+        "loras/anima-style-flat.safetensors",
+        91879600,
+        "4f40e5cf2d8c3093f7a5e105a51afebc679dff519743118f897e289275effede",
+    ),
 }
 
 

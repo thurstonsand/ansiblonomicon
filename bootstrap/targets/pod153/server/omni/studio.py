@@ -171,6 +171,18 @@ STYLES = {
         "",
         1.0,
     ),
+    "raytraced": (
+        "Raytraced",
+        "Realistic 3D render with deep shadows and visible skin grain. Darker than Game CG.",
+        "@lllsuperlllcgi, 3d",
+        0.7,
+    ),
+    "semi-real": (
+        "Semi-real",
+        "Polished CG between anime and realism, with glossy light on skin and fabric.",
+        "@neoanime",
+        1.0,
+    ),
     "live-action": (
         "Live action",
         "Photo-like skin, fabric and daylight, like a cosplay shoot.",
@@ -187,6 +199,24 @@ STYLES = {
         "Ink",
         "Hard ink shadows, bright highlights and watercolor backgrounds. Loses some background detail.",
         "@aniart",
+        1.0,
+    ),
+    "dramatic": (
+        "Dramatic",
+        "Strong golden backlight and deep shadow. Changes the light more than the drawing.",
+        "s1_dram",
+        1.0,
+    ),
+    "tv-anime": (
+        "TV anime",
+        "Crisp lines and bright cel color, like a frame from a show.",
+        "",
+        0.6,
+    ),
+    "flat": (
+        "Flat",
+        "Muted, flat cel shading with little shine.",
+        "",
         1.0,
     ),
     "soft-anime": (
