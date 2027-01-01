@@ -43,7 +43,11 @@ export default async ({ send, run, sleep, shot, logs }) => {
       await click('#all-off');
       assert.deepEqual(await run('calls.pop()'), {domain:'light', service:'turn_off', data:{entity_id:['light.garage_opener_light']}});
       await run(`q('dialog[open]').close(); testCard.hass = {...normal, states:{...normal.states, [openerLight.entity_id]:openerLight}}`);
-      await run(`window.clearDoor = testCard.hass; testCard.hass = {...clearDoor, states:{...clearDoor.states,
+      await run(`window.clearDoor = testCard.hass; testCard.hass = {...clearDoor, states:{...clearDoor.states, 'lock.foyer_front_door': {...normal.states['lock.foyer_front_door'], state:'unlocked'}}}`);
+      assert.equal(await run(`q('[data-topic=doors] small').textContent`), '1 unlocked');
+      await run(`testCard.hass = {...testCard.hass, states:{...testCard.hass.states, 'binary_sensor.front_door_contact': {...normal.states['binary_sensor.front_door_contact'], state:'on'}}}`);
+      assert.equal(await run(`q('[data-topic=doors] small').textContent`), '1 open');
+      await run(`testCard.hass = {...clearDoor, states:{...clearDoor.states,
         'event.front_door_doorbell_motion': {state:new Date().toISOString(), attributes:{event_type:'camera_person'}},
         'binary_sensor.front_door_contact': {state:'off', last_changed:new Date(Date.now()-60000).toISOString()},
         'input_button.front_door_package': {state:new Date().toISOString()}}}`);

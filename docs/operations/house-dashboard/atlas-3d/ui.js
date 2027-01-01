@@ -63,25 +63,32 @@ export function overlay(app) {
   const kind = (id) => id.split(".")[0], device = (id) => anchors.find((a) => a.key === id), of = (...kinds) => anchors.filter((a) => a.device && kinds.includes(kind(a.key))).map((a) => a.key), home = (id) => rooms[device(id).room]?.name;
   const SAYS = { locked: "Locked", unlocked: "Unlocked", closed: "Closed", open: "Open", opening: "Opening", closing: "Closing", docked: "Docked", cleaning: "Cleaning", playing: "Playing", idle: "Off", off: "Off", on: "On", clear: "Nobody there", person: "Someone is there", package: "Package waiting", complete: "Charged", charging: "Charging", disconnected: "Unplugged" };
   const says = (id) => { const s = states[id], n = app.active.get(id); return kind(id) === "climate" ? `${s.current_temperature}°${s.action === "idle" ? "" : `, ${n?.text.toLowerCase() ?? s.action}`}` : n?.alert ? n.text.replace(/^.* (\w+)$/, (_, w) => w[0].toUpperCase() + w.slice(1)) : (SAYS[s.state] ?? s.state); };
-  const lit = () => Object.keys(rooms).filter(app.lit), alerts = () => [...app.active.values()].filter((n) => n.alert);
+  const lit = () => Object.keys(rooms).filter(app.lit);
   const some = (list) => list.map((id) => app.active.get(id)).filter(Boolean);
   const incomplete = (ids) => app.ha && (!ids.length || ids.some((id) => !app.ha.available(id)));
   const TOPICS = {
-    lights: { name: "Lights", icon: BULB, value: () => {
+    lights: { name: "Lights", status: () => {
       const n = lit().length;
-      return n ? `${n} rooms on` : incomplete(Object.values(rooms).flatMap((r) => r.lights)) ? "Unknown" : "All off";
+      return { icon: BULB, tone: n ? "on" : "", value: n ? `${n} rooms on` : incomplete(Object.values(rooms).flatMap((r) => r.lights)) ? "Unknown" : "All off" };
     }, shows: (a) => !a.device && !a.storey && rooms[a.room].lights.length },
-    climate: { name: "Climate", icon: svg("heat"), value: () => { const t = of("climate").filter((id) => !app.ha || app.ha.available(id)).map((id) => states[id].current_temperature).filter(Number.isFinite); return t.length ? [...new Set([Math.min(...t), Math.max(...t)])].join("–") + "°" : "Unavailable"; }, shows: (a) => kind(a.key) === "climate" },
-    doors: { name: "Doors", icon: svg("locked"), value: () => {
-      const ids = of("lock", "cover");
-      if (incomplete([...ids, "binary_sensor.front_door_contact", "binary_sensor.basement_door_contact"])) return "Unknown";
-      const n = ids.filter((id) => app.active.has(id)).length;
-      return n ? `${n} open` : "Secure";
+    climate: { name: "Climate", status: () => {
+      const t = of("climate").filter((id) => !app.ha || app.ha.available(id)).map((id) => states[id].current_temperature).filter(Number.isFinite);
+      return { icon: svg("thermometer"), value: t.length ? [...new Set([Math.min(...t), Math.max(...t)])].join("–") + "°" : "Unavailable" };
+    }, shows: (a) => kind(a.key) === "climate" },
+    doors: { name: "Doors", status: () => {
+      const contacts = ["binary_sensor.front_door_contact", "binary_sensor.basement_door_contact"], covers = of("cover"), locks = of("lock");
+      const open = contacts.filter((id) => states[id].state === "on").length + covers.filter((id) => states[id].state === "open").length;
+      if (open) return { icon: svg("ajar"), value: `${open} open`, tone: "alert" };
+      const alerts = some([...locks, ...covers]);
+      if (incomplete([...contacts, ...covers, ...locks])) return { icon: svg("unknown"), value: "Unknown", tone: alerts.some(({ entity }) => app.ha.available(entity)) ? "alert" : "" };
+      if (!alerts.length) return { icon: svg("locked"), value: "Secure" };
+      if (alerts.every(({ entity }) => states[entity].state === "unlocked")) return { icon: svg("unlocked"), value: `${alerts.length} unlocked`, tone: "alert" };
+      return { icon: svg("unknown"), value: "Check", tone: "alert" };
     }, shows: (a) => ["lock", "cover", "camera"].includes(kind(a.key)) },
-    devices: { name: "Devices", icon: svg("media"), value: () => {
+    devices: { name: "Devices", status: () => {
       const ids = of("media_player", "vacuum", "switch", "sensor"), fans = Object.values(rooms).flatMap((r) => r.controls.map((c) => c.entity).filter((id) => kind(id) === "fan"));
       const n = some(ids).length + fans.filter((id) => states[id].state === "on").length;
-      return n ? `${n} running` : incomplete([...ids, ...fans]) ? "Unknown" : "All idle";
+      return { icon: svg("devices"), value: n ? `${n} running` : incomplete([...ids, ...fans]) ? "Unknown" : "All idle" };
     }, shows: (a) => ["media_player", "vacuum", "switch", "sensor"].includes(kind(a.key)) },
   };
   const ICONS = { lock: (s) => (s.state === "locked" ? "locked" : "unlocked"), cover: () => "cover", camera: () => "camera", media_player: () => "media", vacuum: () => "robot", switch: () => "switch", sensor: () => "charge", climate: () => "heat" };
@@ -299,7 +306,10 @@ export function overlay(app) {
   const pins = (a) => (TOPICS[topic] ?? TOPICS.lights).shows(a);
   let drawn = "";
   function draw() {
-    const html = `${floorButton()}<div class="body">${Object.entries(TOPICS).map(([k, { icon, name, value }]) => `<button data-topic="${k}" class="topic ${k === "doors" && alerts().length ? "alert" : ""} ${k === "lights" && lit().length ? "on" : ""}" aria-expanded="${topic === k}">${icon}<span>${name}<small>${value()}</small></span></button>`).join("")}</div>`;
+    const html = `${floorButton()}<div class="body">${Object.entries(TOPICS).map(([k, { name, status }]) => {
+      const { icon, value, tone = "" } = status();
+      return `<button data-topic="${k}" class="topic ${tone}" aria-expanded="${topic === k}">${icon}<span>${name}<small>${value}</small></span></button>`;
+    }).join("")}</div>`;
     if (html === drawn) return;
     const restore = rememberFocus(bar);
     drawn = html; bar.innerHTML = html;
