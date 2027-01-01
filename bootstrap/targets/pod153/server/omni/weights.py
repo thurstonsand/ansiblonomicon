@@ -28,6 +28,26 @@ FILES = {
         7256784368,
         "817cabab9bc08551bdb6398181ce713d0bd416820174022c1a9e25d42524e2e7",
     ),
+    "anima-turbo": (
+        "diffusion_models/anima-turbo-v1.2.safetensors",
+        4182230656,
+        "61399914175858db09b03f329a93193277a8e682077695b5ee006c12fb22be21",
+    ),
+    "anima-aesthetic": (
+        "diffusion_models/anima-aesthetic-v1.1.safetensors",
+        4182230656,
+        "3c1868387a3a1ff504bbb87c33678321965ead381fcf87afbd0264daa600c082",
+    ),
+    "anima-base": (
+        "diffusion_models/anima-base-v1.0.safetensors",
+        4182218328,
+        "bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e",
+    ),
+    "anima-text": (
+        "text_encoders/qwen_3_06b_base.safetensors",
+        1192135096,
+        "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
+    ),
     "qwen-text": (
         "text_encoders/qwen3vl_8b_bf16.safetensors",
         17534334616,
@@ -92,11 +112,13 @@ FILES = {
 
 
 def stage(model: str, steps: int, job_id: int) -> dict[str, str]:
-    family = model if model in ("klein", "krea") else "qwen"
-    needed = [model, f"{family}-text", f"{family}-vae"]
-    if family != "qwen":
-        needed.append(f"{family}-snofs")
-    elif model == "omni" and steps in (4, 8):
+    if model.startswith("anima-"):
+        needed = [model, "anima-text", "krea-vae"]
+    elif model in ("klein", "krea"):
+        needed = [model, f"{model}-text", f"{model}-vae", f"{model}-snofs"]
+    else:
+        needed = [model, "qwen-text", "qwen-vae"]
+    if model == "omni" and steps in (4, 8):
         needed.append(f"turbo-{steps}")
     names: dict[str, str] = {}
     with TemporaryDirectory(dir=ROOT) as staging:

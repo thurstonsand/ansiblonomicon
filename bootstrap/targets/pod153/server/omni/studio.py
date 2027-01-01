@@ -507,7 +507,15 @@ class Studio(BaseHTTPRequestHandler):
                 **dict.fromkeys(EDITORS if parent is not None else GENERATORS, (0,)),
             }
             if parent is None:
-                allowed.update(klein=(4,), krea=(8,))
+                allowed.update(
+                    {
+                        "klein": (4,),
+                        "krea": (8,),
+                        "anima-turbo": (10,),
+                        "anima-aesthetic": (30,),
+                        "anima-base": (30,),
+                    }
+                )
             models = [model]
             for other in cast(list[object], extra):
                 if (

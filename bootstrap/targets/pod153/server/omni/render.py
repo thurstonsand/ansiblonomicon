@@ -17,12 +17,26 @@ steps = job["steps"]
 width, height = job["size"]
 variant = job["model"]
 files = job["files"]
-encoder = {"klein": "flux2", "krea": "krea2"}.get(variant, "qwen_image")
+anima = variant.startswith("anima-")
+encoder = (
+    "stable_diffusion"
+    if anima
+    else {"klein": "flux2", "krea": "krea2"}.get(variant, "qwen_image")
+)
 avoid = {
     "omni": " " if steps == 35 else "",
     "noct": "artifacts, gpt-image, washed-out colors, low quality, low resolution, AI slop, deviantart, sloppy lines, rough sketch, blurry, indistinct, missing fingers, badly drawn hands, wrong number of fingers",
     "anime": "low quality, low resolution, blurry, jpeg artifacts, washed-out colors, sloppy lines, messy line art, extra fingers, missing fingers, badly drawn hands, deformed anatomy, 3d render, photograph, photorealistic",
+    **dict.fromkeys(
+        ("anima-turbo", "anima-base"),
+        "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+    ),
+    "anima-aesthetic": "worst quality, low quality, artist name, blurry, jpeg artifacts, chromatic aberration",
 }
+if anima:
+    # Anima looks plain without quality tags. Aesthetic's card advises against scores.
+    score = "" if variant == "anima-aesthetic" else "score_7, "
+    job["prompt"] = f"masterpiece, best quality, {score}{job['prompt']}"
 sys.path.insert(0, str(root / "app"))
 sys.argv = [
     sys.argv[0],
@@ -78,6 +92,8 @@ with torch.inference_mode():
     if encoder != "qwen_image":
         (positive,) = nodes.CLIPTextEncode().encode(clip, job["prompt"])
         negative = positive
+        if anima:
+            (negative,) = nodes.CLIPTextEncode().encode(clip, avoid[variant])
         if variant == "klein":
             flux2 = import_module("comfy_extras.nodes_flux")
             (latent,) = flux2.EmptyFlux2LatentImage.execute(width, height).result
@@ -153,8 +169,10 @@ with torch.inference_mode():
             model,
             job["seed"],
             steps,
-            {35: 5.0, 25: 3.0, 8: 1.0, 4: 1.0}[steps],
-            "er_sde" if variant == "omni" else "euler",
+            {35: 5.0, 30: 4.5, 25: 3.0, 10: 1.0, 8: 1.0, 4: 1.0}[steps],
+            "er_sde"
+            if variant in ("omni", "anima-aesthetic", "anima-base")
+            else "euler",
             "simple",
             positive,
             negative,
