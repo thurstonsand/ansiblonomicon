@@ -173,6 +173,7 @@ resource "unifi_client" "prusa_buddy3d_camera" {
   mac              = "6c:d5:52:d0:9f:bc"
   name             = "Prusa Buddy3D Camera"
   fixed_ip         = "10.10.40.216"
+  fixed_ap_mac     = unifi_device.u7_pro_max.mac
   local_dns_record = "prusa-camera"
   allow_existing   = true
 }
