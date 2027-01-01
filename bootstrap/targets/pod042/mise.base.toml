@@ -133,7 +133,9 @@ mode = "0755"
 [bootstrap.files."/etc/mise/host-tools.toml"]
 content = '''
 [tools]
-fnox = "latest"
+# fnox 1.60.0 and later are signed from `main`, which mise refuses until a release includes jdx/mise#18152. Return to
+# plain "latest" once it does.
+fnox = { version = "latest", workflow = ["release.yml", "release.yml@refs/heads/main"] }
 op = "latest"
 "aqua:tmux/tmux-builds" = "latest"
 '''
