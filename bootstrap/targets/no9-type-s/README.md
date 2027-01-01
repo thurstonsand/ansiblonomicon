@@ -14,6 +14,10 @@ T3 Code uses Omarchy's self-updating Nightly AppImage at `~/.local/share/t3code/
 
 Agents drive this desktop with hypruse and web pages with Browse; [Desktop automation](../../capabilities/agent-harness/README.md#desktop-automation) covers the setup and the known limits.
 
+**pod042 Desktop** and **pod153 Desktop** use the same Tailscale addresses at home and away. After reconciliation on a fresh 9S install, enroll once with `sudo tailscale up --operator="$USER" --accept-dns=false --accept-routes=false --shields-up`. Leave Tailscale connected; it can carry desktop traffic directly over the home LAN. If pod042 needs SSH reauthentication, run `ssh pod042-ts` in a terminal and follow its sign-in link before opening the launcher again.
+
+**pod153 Desktop** uses Pippin, which resizes the Mac's virtual display with the window at Retina scale. Press **Ctrl+Alt+G** to toggle capture so Hyprland passes Super shortcuts to the Mac.
+
 `omarchy-config` declares the NetworkManager Wi-Fi profiles as templated keyfiles with fnox passphrases, so a reconcile reverts changes made through `nmcli` or the network panel.
 
 The unlock screen, login screen, and startup cover share one logo, [`omarchy/splash/Logo.qml`](omarchy/splash/Logo.qml), tinted by the theme's `splash_accent`. The unlock screen keeps the logo and colors its boot image was built with, so after a theme switch run `mise omarchy -t omarchy-config` to update it.

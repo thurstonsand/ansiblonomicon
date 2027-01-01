@@ -30,12 +30,18 @@ rust = "present"
 squashfs-tools = "present"
 superwhisper-bin = "present"
 sushi = "absent"
+tailscale = "present"
 tigervnc = "present"
 tinyxxd = "present"
 wev = "present"
 xournalpp = "absent"
 zed = "present"
 zsh-autosuggestions = "absent"
+
+# Pippin's source build uses libclang and links against FFmpeg and ALSA.
+alsa-lib = "present"
+clang = "present"
+ffmpeg = "present"
 
 # Kdenlive used to retain these optional libraries; pinentry-qt and qv4l2 link them directly.
 kguiaddons = "present"

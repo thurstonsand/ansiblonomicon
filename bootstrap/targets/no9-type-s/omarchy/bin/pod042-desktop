@@ -18,7 +18,7 @@ socket="$XDG_RUNTIME_DIR/pod042-desktop.sock"
 read -r width height scale < <(hyprctl monitors -j | jq -r '.[] | select(.focused) | "\(.width) \(.height) \(.scale)"')
 
 # The last client controls the shared output size. Preserve the 120 Hz capture cadence.
-ssh -T -f -o ExitOnForwardFailure=yes -o StreamLocalBindUnlink=yes -L "$socket:$desktop/wayvnc.sock" pod042 \
+ssh -T -f -o ExitOnForwardFailure=yes -o StreamLocalBindUnlink=yes -L "$socket:$desktop/wayvnc.sock" pod042-ts \
   "set -a; . $desktop/environment; $focus wlr-randr --output HEADLESS-1 --custom-mode ${width}x${height}@120Hz --scale $scale && exec sleep 10"
 
 audio_ssh=
@@ -37,7 +37,7 @@ trap 'exit 129' HUP
 if [ "$audio" = 1 ]; then
   audio_dir=$(mktemp -d "$XDG_RUNTIME_DIR/pod042-audio.XXXXXX")
   mkfifo "$audio_dir/pcm"
-  ssh -T pod042 "set -a; . $desktop/environment; exec parec --raw --device=pod042-desktop.monitor --format=s16le --rate=48000 --channels=2 --latency-msec=50" >"$audio_dir/pcm" &
+  ssh -T pod042-ts "set -a; . $desktop/environment; exec parec --raw --device=pod042-desktop.monitor --format=s16le --rate=48000 --channels=2 --latency-msec=50" >"$audio_dir/pcm" &
   audio_ssh=$!
   paplay --raw --format=s16le --rate=48000 --channels=2 --latency-msec=50 --client-name=pod042-desktop <"$audio_dir/pcm" &
   audio_player=$!

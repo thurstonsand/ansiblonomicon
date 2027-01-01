@@ -6,6 +6,8 @@ disable_tools = ["amp"]
 # Antigravity CLI. The vendor installer appends PATH lines to every shell profile; this does not.
 agy = "latest"
 bun = "latest"
+# Pippin ships source only; use the release tested against pod153's Screen Sharing.
+"cargo:jonesy827/pippin" = "tag:v0.2.0"
 fnox = "latest"
 go = "latest"
 gofumpt = "latest"

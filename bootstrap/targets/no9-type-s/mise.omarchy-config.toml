@@ -37,6 +37,10 @@ scope = "user"
 state = "stopped"
 enabled = false
 
+[bootstrap.services.tailscaled]
+enabled = true
+state = "running"
+
 [bootstrap.files."/etc/sudoers.d/ansiblonomicon"]
 source = "omarchy/sudoers.d/ansiblonomicon"
 owner = "root"
