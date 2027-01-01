@@ -1,9 +1,11 @@
 """Persistent image jobs for the prompt page and local API clients."""
 
 import base64
+from collections.abc import Iterable
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 import contextlib
 import fcntl
+from functools import lru_cache
 from http.client import HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import import_module
@@ -22,7 +24,9 @@ import sys
 import threading
 import time
 import traceback
-from typing import cast
+from typing import Any, cast
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 ROOT = Path.home() / ".local/share/comfyui"
 DATABASE = ROOT / "studio.sqlite3"
@@ -160,7 +164,123 @@ EDITORS = {
         "Frontier",
     ),
 }
+# Animate one image: 480, 720 and 1080 map to the sizes each model offers.
+VIDEOS: dict[str, tuple[str, int, str, str, str, Iterable[int], dict[int, str]]] = {
+    "minimax-h3-chili-image-to-video": (
+        "MiniMax H3 Chili",
+        7000,
+        "anonymized",
+        "MiniMax H3 Chili allows adult content and adds sound. Venice recommends it for adult video. It renders at 768p only.",
+        "Unrestricted",
+        range(4, 16),
+        {720: "768P"},
+    ),
+    "ovi-image-to-video": (
+        "Ovi",
+        2500,
+        "private",
+        "Ovi is Character.AI's open audio and video model, served unrestricted. It renders fast, adds sound and always makes 5 seconds.",
+        "Unrestricted",
+        (5,),
+        {},
+    ),
+    "wan-2-2-enhanced-image-to-video": (
+        "Wan 2.2 Enhanced",
+        2500,
+        "anonymized",
+        "Wan 2.2 Enhanced is Alibaba's Wan 2.2 set up for unrestricted video. It has no sound and makes 5 or 8 seconds.",
+        "Unrestricted",
+        (5, 8),
+        {480: "480p", 720: "720p"},
+    ),
+    "wan-2-7-enhanced-image-to-video": (
+        "Wan 2.7 Enhanced",
+        2500,
+        "anonymized",
+        "Wan 2.7 Enhanced is the newer unrestricted Wan, with sound and up to 1080p.",
+        "Unrestricted",
+        (5, 10, 15),
+        {720: "720p", 1080: "1080p"},
+    ),
+    "longcat-distilled-image-to-video": (
+        "LongCat Distilled",
+        2500,
+        "private",
+        "LongCat Distilled is the fast version of Meituan's open LongCat-Video, and the cheapest here. It has no sound.",
+        "Private",
+        (5, 10, 15, 20, 30),
+        {720: "720p"},
+    ),
+    "grok-imagine-1-5-lite-image-to-video": (
+        "Grok Imagine 1.5 Lite",
+        4096,
+        "private",
+        "Grok Imagine 1.5 Lite is Venice's pick for quick, cheap drafts, with sound.",
+        "Private",
+        range(1, 16),
+        {480: "480p", 720: "720p", 1080: "1080p"},
+    ),
+    "minimax-h3-max-turbo-image-to-video": (
+        "MiniMax H3 Max Turbo",
+        10000,
+        "private",
+        "MiniMax H3 Max Turbo is the faster, half-price version of MiniMax H3 Max, with stereo sound.",
+        "Private",
+        range(5, 16),
+        {480: "480P", 720: "768P", 1080: "1080P"},
+    ),
+    "kling-v4-5-preview-image-to-video": (
+        "Kling 4.5 Preview",
+        52000,
+        "anonymized",
+        "Kling 4.5 Preview is Kling's newest model, with sound. It offers 480p or 1080p.",
+        "Frontier",
+        range(3, 46),
+        {480: "480p", 1080: "1080p"},
+    ),
+    "happywan-prime-image-to-video": (
+        "HappyWan Prime",
+        25000,
+        "anonymized",
+        "HappyWan Prime makes long clips of up to 45 seconds, with sound.",
+        "Frontier",
+        range(2, 46),
+        {480: "480p", 720: "720p", 1080: "1080p"},
+    ),
+    "veo3.1-full-image-to-video": (
+        "Veo 3.1",
+        2500,
+        "anonymized",
+        "Veo 3.1 is Google's full-quality video model. Studio turns its sound off, which halves the price. It makes 4, 6 or 8 seconds.",
+        "Frontier",
+        (4, 6, 8),
+        {720: "720p", 1080: "1080p"},
+    ),
+    "seedance-2-6-image-to-video-basic": (
+        "Seedance 2.6",
+        15000,
+        "anonymized",
+        "Seedance 2.6 is ByteDance's newest cinematic model, with sound. It is the most expensive here. Venice may ask for consent on its site before animating faces.",
+        "Frontier",
+        range(4, 31),
+        {720: "720p", 1080: "1080p"},
+    ),
+}
+# Fields that only some video models accept.
+VIDEO_EXTRAS = {
+    "happywan-prime-image-to-video": {"aspect_ratio": "adaptive"},
+    "veo3.1-full-image-to-video": {"audio": False},
+}
 VENICE = GENERATORS | EDITORS
+# Words every new image from a model needs, whether or not its prompt was enhanced:
+# an opening that shows the prompt already has them, then the words.
+# Anima's depend on its version and settings, so render.py adds those.
+LEADS = {
+    "anime": ("an anime", "An anime illustration. "),
+    "wai-Illustrious": ("masterpiece", "masterpiece, best quality, amazing quality, "),
+}
+LENGTHS = (5, 10)
+HEIGHTS = (480, 720, 1080)
 RATINGS = ("safe", "sensitive", "nsfw", "explicit")
 # Anima only: name, what it looks like, words added to the prompt, adapter strength.
 # Styles with an adapter have a "style-" file in weights.py.
@@ -257,7 +377,61 @@ SETTLED = (
 
 
 def prompt_limit(models: list[str]) -> int:
-    return min([8000, *(VENICE[name][2] for name in models if name in VENICE)])
+    limits = {name: spec[2] for name, spec in VENICE.items()}
+    limits |= {name: spec[1] for name, spec in VIDEOS.items()}
+    return min(
+        [
+            8000,
+            *(
+                limits[name] - len(LEADS.get(name, ("", ""))[1])
+                for name in models
+                if name in limits
+            ),
+        ]
+    )
+
+
+def final_prompt(job: sqlite3.Row) -> str:
+    prompt = job["rewritten"] or job["prompt"]
+    opening, lead = LEADS.get(job["model"], ("", ""))
+    if job["parent"] is not None or prompt.lower().startswith(opening):
+        return prompt
+    return lead + prompt
+
+
+# Cached by the hour, because Venice changes prices.
+@lru_cache(maxsize=512)
+def quote(model: str, seconds: int, height: int, hour: int) -> dict[str, Any] | None:
+    _, _, _, _, _, lengths, sizes = VIDEOS[model]
+    length = min((n for n in lengths if n >= seconds), default=max(lengths))
+    clip: dict[str, Any] = {"duration": f"{length}s"}
+    if sizes:
+        size = max((n for n in sizes if n <= height), default=min(sizes))
+        clip["resolution"] = sizes[size]
+    request = Request(
+        "https://api.venice.ai/api/v1/video/quote",
+        json.dumps({"model": model, **clip, **VIDEO_EXTRAS.get(model, {})}).encode(),
+        {"Content-Type": "application/json", "User-Agent": "omni"},
+    )
+    try:
+        with urlopen(request, timeout=20) as response:
+            return {**clip, "cents": round(json.load(response)["quote"] * 100, 1)}
+    except HTTPError as error:
+        # Venice retires models often, so the studio hides the ones it cannot price.
+        if error.code in (400, 404):
+            return None
+        raise
+
+
+def quotes(
+    models: Iterable[str], seconds: int, height: int
+) -> dict[str, dict[str, Any]]:
+    hour = int(time.time() // 3600)
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        found = {
+            name: pool.submit(quote, name, seconds, height, hour) for name in models
+        }
+        return {name: clip for name, job in found.items() if (clip := job.result())}
 
 
 def dismiss(db: sqlite3.Connection, job_id: int) -> int:
@@ -440,10 +614,30 @@ class Studio(BaseHTTPRequestHandler):
             self.send((HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/venice":
             models = {
-                name: (*spec, name not in NO_FOUR_THIRDS)
+                name: (
+                    *spec[:2],
+                    prompt_limit([name]),
+                    *spec[3:],
+                    name not in NO_FOUR_THIRDS,
+                )
                 for name, spec in VENICE.items()
             }
+            models |= {
+                name: (title, 0, limit, privacy, "video", about, group, True)
+                for name, (title, limit, privacy, about, group, _, _) in VIDEOS.items()
+            }
             self.send(json.dumps(models).encode(), "application/json")
+        elif match := re.fullmatch(r"/videos/([0-9]+)s/([0-9]+)p", self.path):
+            seconds, height = map(int, match.groups())
+            if seconds not in LENGTHS or height not in HEIGHTS:
+                self.send_error(404)
+                return
+            try:
+                clips = quotes(VIDEOS, seconds, height)
+            except OSError:
+                self.send_error(502, "Venice did not return prices")
+                return
+            self.send(json.dumps(clips).encode(), "application/json")
         elif self.path == "/styles":
             self.send(
                 json.dumps({name: spec[:2] for name, spec in STYLES.items()}).encode(),
@@ -476,6 +670,8 @@ class Studio(BaseHTTPRequestHandler):
                 jobs = [
                     dict(
                         row,
+                        remote=None,
+                        clip=json.loads(row["clip"]) if row["clip"] else None,
                         cancel=f"jobs/{row['id']}"
                         if row["status"] in ("queued", "running", "preparing")
                         else None,
@@ -488,6 +684,8 @@ class Studio(BaseHTTPRequestHandler):
                     )
                 ]
             self.send(json.dumps(jobs).encode(), "application/json")
+        elif match := re.fullmatch(r"/([0-9]+)\.mp4", self.path):
+            self.send_clip(ROOT / "output" / f"{match[1]}.mp4")
         elif match := re.fullmatch(r"/([0-9]+)\.(png|jpg)", self.path):
             path = ROOT / "output" / f"{match[1]}.png"
             if not path.is_file():
@@ -505,6 +703,36 @@ class Studio(BaseHTTPRequestHandler):
             self.send(thumbnail.getvalue(), "image/jpeg", cache=cache)
         else:
             self.send_error(404)
+
+    def send_clip(self, path: Path) -> None:
+        if not path.is_file():
+            self.send_error(404)
+            return
+        data = path.read_bytes()
+        size = len(data)
+        # Safari plays video only from servers that answer byte ranges.
+        wanted = re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", self.headers.get("Range", ""))
+        first, last = 0, size - 1
+        if wanted and wanted[1]:
+            first = int(wanted[1])
+            last = min(int(wanted[2] or last), last)
+        elif wanted and wanted[2]:
+            first = max(0, size - int(wanted[2]))
+        if first > last:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        self.send_response(206 if wanted else 200)
+        if wanted:
+            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Type", "video/mp4")
+        self.send_header("Content-Length", str(last - first + 1))
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+        self.end_headers()
+        self.wfile.write(data[first : last + 1])
 
     def upload(self) -> None:
         if self.headers.get_content_type() != "image/png":
@@ -592,6 +820,7 @@ class Studio(BaseHTTPRequestHandler):
             fields = cast(dict[str, object], data)
             prompt = fields.get("prompt")
             parent = fields.get("parent")
+            animate = fields.get("animate", False)
             replaces = fields.get("replaces")
             model = fields.get("model", "omni")
             if not isinstance(model, str):
@@ -606,7 +835,9 @@ class Studio(BaseHTTPRequestHandler):
                 "anima-turbo": (10,),
                 **dict.fromkeys(EDITORS if parent is not None else GENERATORS, (0,)),
             }
-            if parent is None:
+            if animate:
+                allowed = dict.fromkeys(VIDEOS, (0,))
+            elif parent is None:
                 allowed.update(
                     {
                         "klein": (4,),
@@ -626,7 +857,7 @@ class Studio(BaseHTTPRequestHandler):
                 models.append(other)
             if model not in allowed:
                 raise ValueError
-            hosted = [name for name in models if name in VENICE]
+            hosted = [name for name in models if name in VENICE or name in VIDEOS]
             choices = allowed[model]
             steps = fields.get("steps", choices[0])
             limit = 10**9 if hosted and parent is None else 2**32
@@ -635,9 +866,16 @@ class Studio(BaseHTTPRequestHandler):
             ratio = fields.get("ratio", "auto")
             rating = fields.get("rating")
             style = fields.get("style")
+            length = fields.get("length", LENGTHS[0])
+            height = fields.get("height", HEIGHTS[1])
             if (
                 not isinstance(prompt, str)
-                or not 0 < len(prompt.strip()) <= prompt_limit(models)
+                or len(prompt.strip()) > prompt_limit(models)
+                # With enhancement on, the rewriter can choose the motion itself.
+                or not (prompt.strip() or (animate and enhance))
+                or (animate and parent is None)
+                or length not in LENGTHS
+                or height not in HEIGHTS
                 or not isinstance(enhance, bool)
                 or not isinstance(ratio, str)
                 or (ratio != "auto" and ratio not in SIZES)
@@ -666,7 +904,7 @@ class Studio(BaseHTTPRequestHandler):
             if (
                 parent is not None
                 and not db.execute(
-                    "SELECT 1 FROM jobs WHERE id=? AND status IN ('ready','blurred by Venice')",
+                    "SELECT 1 FROM jobs WHERE id=? AND clip IS NULL AND status IN ('ready','blurred by Venice')",
                     (parent,),
                 ).fetchone()
             ):
@@ -684,12 +922,22 @@ class Studio(BaseHTTPRequestHandler):
                     ):
                         self.send_error(413, "Reference outside Venice limits")
                         return
+            clips: dict[str, dict[str, Any]] = {}
+            if animate:
+                try:
+                    clips = quotes(models, cast(int, length), cast(int, height))
+                except OSError:
+                    self.send_error(502, "Venice did not return prices")
+                    return
+                if len(clips) < len(models):
+                    self.send_error(400, "Venice no longer offers one of these models")
+                    return
             if replaces is not None:
                 dismiss(db, replaces)
             comparison = secrets.token_hex(12) if len(models) > 1 else None
             ids = [
                 db.execute(
-                    "INSERT INTO jobs(prompt,steps,seed,enhance,ratio,parent,model,comparison,rating,style) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    "INSERT INTO jobs(prompt,steps,seed,enhance,ratio,parent,model,comparison,clip,rating,style) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         prompt.strip(),
                         steps if variant == model else allowed[variant][0],
@@ -699,6 +947,11 @@ class Studio(BaseHTTPRequestHandler):
                         parent,
                         variant,
                         comparison,
+                        json.dumps(
+                            {**clips[variant], "length": length, "height": height}
+                        )
+                        if animate
+                        else None,
                         *(
                             (rating, style)
                             if variant.startswith("anima-") and parent is None
@@ -759,6 +1012,14 @@ def serve() -> None:
             ALTER TABLE jobs ADD COLUMN rating TEXT;
             ALTER TABLE jobs ADD COLUMN style TEXT;
             COMMIT;""")
+    if not db.execute(
+        "SELECT 1 FROM pragma_table_info('jobs') WHERE name='clip'"
+    ).fetchone():
+        # clip holds what was ordered and its price, remote Venice's ID for the job.
+        db.executescript("""BEGIN;
+            ALTER TABLE jobs ADD COLUMN clip TEXT;
+            ALTER TABLE jobs ADD COLUMN remote TEXT;
+            COMMIT;""")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS draft (
             id INTEGER PRIMARY KEY CHECK (id=1), version INTEGER NOT NULL, form TEXT NOT NULL);
@@ -798,7 +1059,7 @@ def finish_cancel(db: sqlite3.Connection, job_id: int) -> None:
     checkpoints = ROOT / "checkpoints" / str(job_id)
     if checkpoints.exists():
         shutil.rmtree(checkpoints)
-    for suffix in ("png", "part"):
+    for suffix in ("png", "part", "mp4"):
         (ROOT / "output" / f"{job_id}.{suffix}").unlink(missing_ok=True)
     db.execute(
         "UPDATE jobs SET status='cancelled' WHERE id=? AND status='cancelling'",
@@ -810,7 +1071,7 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
     with sqlite3.connect(DATABASE, autocommit=True) as db:
         start = time.monotonic()
         ratio = job["ratio"]
-        prompt = job["rewritten"] or job["prompt"]
+        prompt = final_prompt(job)
         rewriting = job["enhance"] and not job["rewritten"]
 
         def run(script: str, *args: str, data: str = "") -> str:
@@ -905,6 +1166,8 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                             (m.end() for m in endings if m.end() <= room), default=0
                         )
                         prompt = original + "\n" + prompt[:end] if end else original
+                        if not prompt:
+                            raise ValueError("No sentence of the motion fits")
                         record(
                             job["id"],
                             "Fitted rewrite to prompt limit",
@@ -926,7 +1189,11 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 return
             if ratio == "auto":
                 ratio = "1:1"
-            if job["model"] in VENICE:
+            if job["model"] in VIDEOS:
+                status = run(
+                    "video.py", data=json.dumps({**dict(job), "prompt": prompt})
+                ).strip()
+            elif job["model"] in VENICE:
                 status = run("studio.py", "venice", str(job["id"])).strip()
             else:
                 loading = time.monotonic()
@@ -970,7 +1237,7 @@ def run_job(job: sqlite3.Row, lock: int) -> None:
                 -signal.SIGKILL,
             ):
                 db.execute(
-                    """UPDATE jobs SET status=CASE WHEN status='running' AND steps=0 AND (enhance=0 OR rewritten IS NOT NULL)
+                    """UPDATE jobs SET status=CASE WHEN status='running' AND steps=0 AND remote IS NULL AND (enhance=0 OR rewritten IS NOT NULL)
                         THEN 'interrupted' ELSE 'queued' END, started=NULL WHERE id=? AND status IN ('running','preparing')""",
                     (job["id"],),
                 )
@@ -1020,7 +1287,11 @@ def work() -> None:
                     if blurred and str(blurred[0]).lower() == "true"
                     else "ready"
                 )
-            elif not job["steps"] and not (job["enhance"] and not job["rewritten"]):
+            elif (
+                not job["steps"]
+                and not job["remote"]
+                and not (job["enhance"] and not job["rewritten"])
+            ):
                 status = "interrupted"
             record(job["id"], "Worker recovery", action=status)
             db.execute(
@@ -1030,7 +1301,7 @@ def work() -> None:
 
         active: dict[int, tuple[Future[None], bool]] = {}
         rewrites: dict[int, str] = {}
-        slots_limit = max(len(GENERATORS), len(EDITORS))
+        slots_limit = len(GENERATORS) + len(VIDEOS)
         with ThreadPoolExecutor(max_workers=1 + slots_limit) as pool:
             while True:
                 for job_id, (future, _) in list(active.items()):
@@ -1086,7 +1357,7 @@ if __name__ == "__main__":
         print(
             venice(
                 job,
-                job["rewritten"] or job["prompt"],
+                final_prompt(job),
                 "1:1"
                 if job["ratio"] == "auto" and job["parent"] is None
                 else job["ratio"],
