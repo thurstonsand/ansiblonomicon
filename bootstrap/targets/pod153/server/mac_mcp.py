@@ -43,6 +43,8 @@ RETIRED_BEEPER_FILES_PLIST = (
 # shows its own copy, so the serve is built from the release's source, page included.
 NURB_REPO = "https://github.com/Shpigford/nurb"
 NURB = HOME / ".local/share/nurb"
+# A real directory: nurb's sandbox compares real paths, so a build worker started through a
+# symlink is refused its own modules.
 NURB_ENV = NURB / "env"
 # What the desktop app provisions the engine on.
 NURB_PYTHON = "3.13"
@@ -118,8 +120,8 @@ def installed_nurb() -> str | None:
 
 
 def install_nurb(version: str) -> None:
-    env = NURB / version
-    python = env / "bin/python"
+    staged = NURB / ".env.new"
+    python = staged / "bin/python"
     with tempfile.TemporaryDirectory(prefix="ansiblonomicon-nurb.") as tmp:
         source = Path(tmp) / "nurb"
         subprocess.run(
@@ -172,10 +174,11 @@ def install_nurb(version: str) -> None:
                 "venv",
                 "--quiet",
                 "--clear",
+                "--relocatable",
                 "--python",
                 NURB_PYTHON,
                 "--managed-python",
-                env,
+                staged,
             ],
             check=True,
         )
@@ -197,13 +200,12 @@ def install_nurb(version: str) -> None:
             ],
             check=True,
         )
-    staged = NURB_ENV.with_name(".env.new")
-    staged.unlink(missing_ok=True)
-    staged.symlink_to(version)
-    staged.replace(NURB_ENV)
-    for old in NURB.iterdir():
-        if old.is_dir() and not old.is_symlink() and old.name != version:
-            shutil.rmtree(old)
+    retired = NURB / ".env.old"
+    shutil.rmtree(retired, ignore_errors=True)
+    if NURB_ENV.exists():
+        NURB_ENV.rename(retired)
+    staged.rename(NURB_ENV)
+    shutil.rmtree(retired, ignore_errors=True)
 
 
 def fetch_json(url: str) -> list[dict[str, str]]:
