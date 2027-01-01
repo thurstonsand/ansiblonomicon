@@ -70,7 +70,6 @@ TIME_MACHINE_SKIPPED = [
         ".local/share/nurb",
         ".local/share/pinefall-audio",
         ".local/share/claude",
-        ".local/share/cursor-agent",
         ".codex/packages",
         ".local/share/nvim/lazy",
         ".local/share/nvim/mason",
