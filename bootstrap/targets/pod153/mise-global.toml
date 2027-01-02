@@ -3,7 +3,9 @@
 # Antigravity CLI. The vendor installer appends PATH lines to every shell profile; this does not.
 agy = "latest"
 bun = "latest"
-fnox = "latest"
+# fnox 1.60.0 and later are signed from `main`, which mise refuses until a release includes jdx/mise#18152. Return to
+# plain "latest" once it does.
+fnox = { version = "latest", workflow = ["release.yml", "release.yml@refs/heads/main"] }
 go = "latest"
 gofumpt = "latest"
 golangci-lint = "latest"

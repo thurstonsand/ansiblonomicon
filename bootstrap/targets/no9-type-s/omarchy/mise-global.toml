@@ -8,7 +8,9 @@ agy = "latest"
 bun = "latest"
 # Pippin ships source only; use the release tested against pod153's Screen Sharing.
 "cargo:jonesy827/pippin" = "tag:v0.2.0"
-fnox = "latest"
+# fnox 1.60.0 and later are signed from `main`, which mise refuses until a release includes jdx/mise#18152. Return to
+# plain "latest" once it does.
+fnox = { version = "latest", workflow = ["release.yml", "release.yml@refs/heads/main"] }
 go = "latest"
 gofumpt = "latest"
 golangci-lint = "latest"
