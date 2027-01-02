@@ -22,7 +22,7 @@ node = "26.15.1"
 stylua = "2.7.0"
 opentofu = "1.13.13"
 gcloud = "596.0.2"
-hk = "2.18.0"
+hk = "2.19.0"
 biome = "2.6.12"
 # hk's check and fix hooks run arbitre, which runs shellcheck over every `run:` script. Renovate
 # does not know mise's `arbitre` shorthand, so the backend is spelled out.
