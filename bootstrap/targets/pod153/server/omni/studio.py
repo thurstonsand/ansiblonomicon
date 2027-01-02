@@ -364,6 +364,7 @@ STYLES = {
         1.0,
     ),
 }
+UNDO_SECONDS = 60
 # Any other status is a failure, which stays in the queue until dismissed.
 SETTLED = (
     "queued",
@@ -439,6 +440,30 @@ def dismiss(db: sqlite3.Connection, job_id: int) -> int:
         f"UPDATE jobs SET dismissed=1 WHERE id=? AND status NOT IN ({','.join('?' * len(SETTLED))})",
         (job_id, *SETTLED),
     ).rowcount
+
+
+def delete(db: sqlite3.Connection, job_id: int) -> int:
+    return db.execute(
+        """UPDATE jobs SET dismissed=1, deleted=unixepoch() WHERE id=? AND NOT dismissed
+        AND status IN ('ready','blurred by Venice','cancelled')
+        AND NOT EXISTS (SELECT 1 FROM jobs AS child WHERE child.parent=jobs.id
+            AND child.status IN ('queued','preparing','running','cancelling'))""",
+        (job_id,),
+    ).rowcount
+
+
+# The row stays: edits still need its prompt, and browsers cache files by job ID.
+def purge() -> None:
+    with sqlite3.connect(DATABASE) as db:
+        # Locks out a restore until the files are gone.
+        db.execute("BEGIN IMMEDIATE")
+        for (job_id,) in db.execute(
+            "SELECT id FROM jobs WHERE dismissed AND deleted < unixepoch() - ?",
+            (UNDO_SECONDS,),
+        ).fetchall():
+            for suffix in ("png", "mp4"):
+                (ROOT / "output" / f"{job_id}.{suffix}").unlink(missing_ok=True)
+            db.execute("UPDATE jobs SET deleted=NULL WHERE id=?", (job_id,))
 
 
 def record(job_id: int, event: str, **metrics: object) -> None:
@@ -679,8 +704,10 @@ class Studio(BaseHTTPRequestHandler):
                         if row["status"] not in SETTLED
                         else None,
                     )
+                    # Deleted originals stay listed, because their edits lead back to them.
                     for row in db.execute(
-                        """SELECT jobs.*, (SELECT max(rowid) FROM events WHERE job=jobs.id) AS revision FROM jobs WHERE NOT dismissed ORDER BY id DESC"""
+                        """SELECT jobs.*, (SELECT max(rowid) FROM events WHERE job=jobs.id) AS revision FROM jobs
+                        WHERE NOT dismissed OR id IN (SELECT parent FROM jobs) ORDER BY id DESC"""
                     )
                 ]
             self.send(json.dumps(jobs).encode(), "application/json")
@@ -804,6 +831,21 @@ class Studio(BaseHTTPRequestHandler):
                 changed = dismiss(db, int(match[1]))
             self.send(b"", "text/plain", 200 if changed else 409)
             return
+        if match := re.fullmatch(r"/jobs/([0-9]+)/(delete|restore)", self.path):
+            with sqlite3.connect(DATABASE) as db:
+                if match[2] == "delete":
+                    changed = delete(db, int(match[1]))
+                else:
+                    changed = db.execute(
+                        "UPDATE jobs SET dismissed=0, deleted=NULL WHERE id=? AND deleted IS NOT NULL",
+                        (match[1],),
+                    ).rowcount
+            if changed and match[2] == "delete":
+                timer = threading.Timer(UNDO_SECONDS + 2, purge)
+                timer.daemon = True
+                timer.start()
+            self.send(b"", "text/plain", 200 if changed else 409)
+            return
         if self.path != "/jobs":
             self.send_error(404)
             return
@@ -904,7 +946,7 @@ class Studio(BaseHTTPRequestHandler):
             if (
                 parent is not None
                 and not db.execute(
-                    "SELECT 1 FROM jobs WHERE id=? AND clip IS NULL AND status IN ('ready','blurred by Venice')",
+                    "SELECT 1 FROM jobs WHERE id=? AND clip IS NULL AND NOT dismissed AND status IN ('ready','blurred by Venice')",
                     (parent,),
                 ).fetchone()
             ):
@@ -1020,6 +1062,11 @@ def serve() -> None:
             ALTER TABLE jobs ADD COLUMN clip TEXT;
             ALTER TABLE jobs ADD COLUMN remote TEXT;
             COMMIT;""")
+    if not db.execute(
+        "SELECT 1 FROM pragma_table_info('jobs') WHERE name='deleted'"
+    ).fetchone():
+        # When it was deleted, until its files are gone.
+        db.execute("ALTER TABLE jobs ADD COLUMN deleted INTEGER")
     db.executescript("""
         CREATE TABLE IF NOT EXISTS draft (
             id INTEGER PRIMARY KEY CHECK (id=1), version INTEGER NOT NULL, form TEXT NOT NULL);
@@ -1040,6 +1087,7 @@ def serve() -> None:
             INSERT INTO events(job,event,metrics) VALUES(new.id,'Rewrite ready',json_object('seconds',new.enhance_seconds,'chars',length(new.rewritten),'ratio',new.ratio));
         END;
     """)
+    purge()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     while True:
         READY.clear()

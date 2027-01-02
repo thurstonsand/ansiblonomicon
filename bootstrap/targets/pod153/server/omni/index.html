@@ -944,6 +944,7 @@
     }
     #error,
     .cancel,
+    .delete,
     .cancel-error {
       color: #ffb599;
     }
@@ -1251,6 +1252,26 @@
     html:has(#viewer[open]) {
       overflow: hidden;
       scrollbar-gutter: stable;
+    }
+    #undo {
+      position: fixed;
+      z-index: 5;
+      left: 50%;
+      translate: -50%;
+      bottom: max(20px, env(safe-area-inset-bottom));
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin: 0;
+      padding: 8px 8px 8px 18px;
+      border: 1px solid #596044;
+      border-radius: 14px;
+      background: #24271e;
+      font: 500 15px system-ui;
+      white-space: nowrap;
+    }
+    #undo[hidden] {
+      display: none;
     }
     #viewer {
       width: 100%;
@@ -1578,6 +1599,9 @@
       </nav>
       <div></div>
     </dialog>
+    <p id="undo" role="status" hidden>
+      <span></span><button type="button">Undo</button>
+    </p>
     <template id="group"
       ><section class="batch">
         <div class="batch-head">
@@ -1612,6 +1636,7 @@
             ><button class="reuse">Reuse prompt</button>
             <button class="dismiss" hidden>Dismiss</button>
             <button class="cancel" hidden>Cancel</button>
+            <button class="delete" hidden>Delete</button>
           </footer>
           <small class="cancel-error" role="alert" hidden></small>
           <details class="trace">
@@ -2098,17 +2123,24 @@
       updateSet();
     }
 
+    const gone = (id) => !!byId.get(id)?.dismissed;
     function lineage(container, id) {
-      if (container.lastChild?.hash === `#job${id}`) return;
+      const chain = [];
+      for (; id != null; id = byId.get(id)?.parent) chain.push(id);
+      const key = chain.map((id) => id + (gone(id) ? "x" : "")).join();
+      if (container.dataset.chain === key) return;
+      container.dataset.chain = key;
       container.replaceChildren();
-      while (id != null) {
-        const link = document.createElement("a");
-        link.href = "#job" + id;
-        link.target = "_blank";
+      for (const id of chain) {
+        const link = document.createElement(gone(id) ? "s" : "a");
         link.textContent = "#" + id;
+        if (gone(id)) link.title = "Deleted";
+        else {
+          link.href = "#job" + id;
+          link.target = "_blank";
+        }
         if (container.firstChild) container.prepend(" → ");
         container.prepend(link);
-        id = byId.get(id)?.parent;
       }
     }
     let revising;
@@ -2335,8 +2367,8 @@
         });
         if (res.status !== 201) throw Error();
         const { id } = await res.json();
-        selectSource(id, false, undefined, animating);
         await refresh();
+        selectSource(id, false, undefined, animating);
       } catch (err) {
         upload.textContent = label;
         $("#error").textContent =
@@ -2649,7 +2681,6 @@
     function newCard(job) {
       const card = $("#item").content.firstElementChild.cloneNode(true);
       lineage(card.querySelector(".lineage"), job.id);
-      card.querySelector(".reuse").hidden = job.model === "upload";
       card.querySelector(".excerpt").textContent =
         job.prompt || "Motion chosen by Studio";
       card.classList.toggle("edited", job.parent != null);
@@ -2664,6 +2695,7 @@
       const why = job.dismiss ? reason(job, name) : "";
       card.querySelector(".reason").textContent = why;
       const again = card.querySelector(".reuse");
+      again.hidden = uploaded || gone(job.parent);
       again.textContent = job.dismiss
         ? "Edit prompt and resubmit"
         : "Reuse prompt";
@@ -2713,6 +2745,11 @@
           .join(" · ");
       if (viewing && job.rewritten && !card.querySelector(".rewrite"))
         card.querySelector(".trace").before(rewritePanel(job));
+      const retouch = card.querySelector(".rewrite button");
+      if (retouch) retouch.hidden = gone(job.parent);
+      const remove = card.querySelector(".delete");
+      remove.hidden = !hasImage(job) && job.status !== "cancelled";
+      remove.onclick = () => removeJob(job, remove, card);
       const running = job.status === "running" || job.status === "preparing";
       trace(card.querySelector(".trace"), job, running);
       if (job.load_seconds >= 1)
@@ -2798,15 +2835,69 @@
         card.querySelector("footer").append(download);
       }
     }
+    const undo = $("#undo");
+    let undoTimer;
+    function offerUndo(text, action) {
+      clearTimeout(undoTimer);
+      undo.hidden = false;
+      undo.querySelector("span").textContent = text;
+      const button = undo.querySelector("button");
+      button.hidden = !action;
+      button.onclick = action;
+      undoTimer = setTimeout(() => (undo.hidden = true), action ? 20000 : 5000);
+    }
+    async function removeJob(job, button, card) {
+      const warning = card.querySelector(".cancel-error");
+      button.disabled = true;
+      warning.hidden = true;
+      try {
+        const response = await fetch(`jobs/${job.id}/delete`, {
+          method: "POST",
+        });
+        if (response.status === 409) {
+          warning.textContent =
+            "An edit or clip is still being made from this. Wait for it or cancel it first.";
+          warning.hidden = false;
+          return;
+        }
+        if (!response.ok) throw Error();
+        if (viewing?.id === job.id) {
+          if (siblings().length > 1) step(1);
+          else leaveViewer();
+        }
+        await refresh();
+        offerUndo(`Deleted #${job.id}`, async () => {
+          offerUndo("Restoring…");
+          const restored = await fetch(`jobs/${job.id}/restore`, {
+            method: "POST",
+          }).catch(() => {});
+          offerUndo(
+            restored?.ok
+              ? `Restored #${job.id}`
+              : `Could not restore #${job.id}`,
+          );
+          await refresh();
+        });
+      } catch {
+        warning.textContent = "Could not delete this. Try again.";
+        warning.hidden = false;
+      } finally {
+        button.disabled = false;
+      }
+    }
     let ideas = [],
       openIdea,
+      shownImages = new Set(),
       viewing,
       listTop;
     // An idea is every image from the same prompt, plus all edits of them.
+    function rootOf(job) {
+      while (job.parent != null) job = byId.get(job.parent);
+      return job;
+    }
     function groupIdeas(jobs) {
       const groups = Map.groupBy(jobs, (job) => {
-        let root = job;
-        while (root.parent != null) root = byId.get(root.parent);
+        const root = rootOf(job);
         return root.model === "upload" ? root.id : root.prompt;
       });
       return [...groups.values()]
@@ -2814,7 +2905,7 @@
           const images = all.filter(hasImage).reverse();
           return {
             id: all[0].id,
-            prompt: all[0].prompt,
+            prompt: rootOf(all[0]).prompt,
             // The order the grid shows and the viewer steps through.
             images: [
               ...images.filter((j) => j.parent == null),
@@ -2870,7 +2961,16 @@
       );
     }
     function showIdea(id) {
-      const idea = ideas.find((i) => i.id === id && i.latest);
+      let idea = ideas.find((i) => i.id === id && i.latest);
+      // Deleting or restoring an idea's first image changes the idea's ID.
+      if (!idea && id === openIdea) {
+        idea = ideas.find((i) => i.images.some((j) => shownImages.has(j.id)));
+        if (idea) {
+          if (location.hash === `#idea${id}`)
+            history.replaceState(null, "", `#idea${idea.id}`);
+          openIdea = idea.id;
+        }
+      }
       if (idea?.id !== openIdea) {
         const returning = !idea;
         if (openIdea == null) listTop = byId.size ? scrollY : undefined;
@@ -2884,6 +2984,7 @@
     }
     function fillIdea(idea) {
       $("#idea h3").textContent = idea.prompt;
+      shownImages = new Set(idea.images.map((j) => j.id));
       cards($("#versions"), idea.images);
       $("#missing").hidden = !idea.missing.length;
       $("#missing summary").textContent =
@@ -2897,10 +2998,14 @@
       viewing = job;
       if (!job) {
         viewer.querySelector("video")?.pause();
-        return viewer.close();
+        viewer.close();
+        viewer.after(undo);
+        return;
       }
       viewer.classList.toggle("single", siblings().length < 2);
       cards(viewer.querySelector(":scope > div"), [job]);
+      // An open dialog blocks clicks on everything outside it.
+      if (undo.parentElement !== viewer) viewer.append(undo);
       if (!viewer.open) viewer.showModal();
     }
     const under = () => (openIdea == null ? "#results" : `#idea${openIdea}`);
@@ -2957,7 +3062,8 @@
     };
     function route() {
       const [, kind, id] = location.hash.match(/^#(idea|job)(\d+)$/) ?? [];
-      const job = kind === "job" ? byId.get(Number(id)) : undefined;
+      const found = kind === "job" ? byId.get(Number(id)) : undefined;
+      const job = found?.dismissed ? undefined : found;
       if (kind === "idea") showIdea(Number(id));
       else if (location.hash === "#results") showIdea();
       else showIdea(openIdea);
@@ -2978,9 +3084,16 @@
       try {
         const response = await fetch("jobs");
         if (!response.ok) throw Error();
-        const jobs = await response.json();
+        const listed = await response.json();
         if (n !== serial) return;
-        byId = new Map(jobs.map((job) => [job.id, job]));
+        byId = new Map(listed.map((job) => [job.id, job]));
+        const jobs = listed.filter((job) => !job.dismissed);
+        if (source && (gone(source) || !byId.has(source))) {
+          $("#error").textContent =
+            `Image #${source} was deleted, so it is no longer selected.`;
+          selectSource(null, true);
+          saveForm();
+        }
         if (source) lineage($("#reference .lineage"), source);
         if (revising && !byId.has(revising.id)) {
           revise();
