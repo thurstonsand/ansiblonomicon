@@ -12,13 +12,13 @@ function homeScenes(hass, area) {
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function globals({ states, config, house, openRoom, send, targets, live, more, refresh, lights: controls }) {
+export function globals({ states, config, house, openRoom, send, targets, live, available, more, refresh, lights: controls }) {
   const { override, lamps = [] } = config, rooms = config.floors.flatMap((f) => f.rooms);
   const lights = () => [...new Set([...Object.values(house.rooms).flatMap((r) => r.lights), ...lamps.map((l) => l.entity)])];
   const on = (id) => states[id]?.state === "on";
   const ready = (id) => ["on", "off"].includes(states[id]?.state);
   const doors = rooms.filter((r) => /^(lock|cover)\./.test(r.entity));
-  const unsecured = () => doors.filter(({ entity }) => entity.startsWith("lock.")
+  const unsecured = () => doors.filter(({ entity }) => available(entity)).filter(({ entity }) => entity.startsWith("lock.")
     ? states[entity]?.state === "unlocked" : ["open", "opening"].includes(states[entity]?.state));
   if (!live) {
     states[override] ??= { state: "off" };

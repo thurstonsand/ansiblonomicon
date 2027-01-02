@@ -100,6 +100,13 @@ let current, previous;
 export function indicator(home, x, y, w, h, rgb, intensity) {
   return { home, x: x + w / 2, y: y + h / 2, w: w / 2, h: h / 2, rgb, power: 1.5 * intensity, lift: 22 };
 }
+/** The filled glass and the hotter line at its leading edge. */
+export function litBar(home, { x, y, w, h }, at, press, pieces, color) {
+  const length = at * w, piece = length / pieces, on = Math.min(1, at * 100 / 3);
+  if (on < 0.01) return [];
+  const body = Array.from({ length: pieces }, (_, i) => ({ x: x + (i + 0.5) * piece, y: y + h / 2, w: piece / 2, h: h / 2, rgb: color(at * (i + 0.5) / pieces), power: on * (0.22 + 0.8 * at) * (1 + 0.35 * press) * share(piece), home }));
+  return [...body, { x: x + Math.max(2, length - 7), y: y + h / 2, w: 1.5, h: h * 0.3, rgb: color(at).map((v) => v * 0.8 + 51), power: on * (0.12 + 1.6 * press), lift: LIFT * 1.4, home }];
+}
 export const redraw = () => current?.draw();
 function watchDensity() {
   matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener("change", () => {

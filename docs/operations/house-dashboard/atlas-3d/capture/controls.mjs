@@ -5,7 +5,6 @@ export default async ({ open, run, tap, settle, expect, send }) => {
   const choose = async (key) => { await run(`(() => { const s = document.querySelector("#style"); s.value = "${key}"; s.dispatchEvent(new Event("change")); })()`); await settle(); };
   const at = (q) => J(`(({ left, top, width, height }) => [left + width / 2, top + height / 2])(document.querySelector('${q}').getBoundingClientRect())`);
   await open("still=1&view=main&hour=19&awake", 1280, 800); await run("localStorage.clear()");
-  expect("the real page has no testing drawer", await run(`getComputedStyle(document.querySelector("#tune")).display`), "none");
   await run(`[...document.querySelectorAll(".tag.device")].find((e) => e.textContent === "71°").click()`); await settle();
   expect("the thermostat tag opens its room", await run("atlas.room"), "foyer"); expect("with the dial showing", await run(`!!document.querySelector(".dial")`), true);
   await click("[aria-label=Warmer]"); expect("plus warms by a degree", await state("temperature"), 72); expect("and the heat comes on", await state("action"), "heating");
@@ -43,5 +42,4 @@ export default async ({ open, run, tap, settle, expect, send }) => {
     for (let i = 1; i <= 10; i++) await touch("touchMove", [a[0] + ((b[0] - a[0]) * i) / 10, a[1]]);
     await touch("touchEnd"); await settle(); const got = await level(); expect(`a finger dragging ${from * 100} to ${to * 100}, got ${got}`, near(got, to * 100), true);
   }
-  await open("still=1&test", 1280, 800); await click("#tune"); expect("the test link opens the drawer", await run(`document.querySelector("#preview").classList.contains("open")`), true);
 };

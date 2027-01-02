@@ -915,6 +915,10 @@ float wave = mix(0.55 * drop(vPos.xy * vec2(7.0, 3.0)) + 0.45 * drop(vPos.xy * v
     this.group.add(mesh);
     // what hangs on a wall or ceiling goes with it: shown only in the open room, and not while its wall is lowered
     const room = this.modeled.get(f.room), x = (min.x + max.x) / 2 / FT, z = (min.z + max.z) / 2 / FT, picture = f.icon === "mdi:image-frame", [west, east, north, south] = room?.edges ?? [];
+    if (f.icon === "mdi:coach-lamp") this.updates.push(() => {
+      const u = this.uniforms;
+      mesh.visible = u.cut.value >= high || u.focus.value * room.uniforms.inFocus.value * u.sides.value.z > 0.5;
+    });
     const hung = room && (picture || low > 71 * FT) && { room, well: low > room.rise * FT, wall: picture ? 3 : [x - west, east - x, z - north, south - z].findIndex((gap) => gap < 10) };
     // a string's globes each bloom in their own color
     const blooms = f.glare ? (globes ? f.bulbs : [[f.x, f.y, f.high]]).map(([x, z, y], i) => ({ at: [x * FT, y * FT, z * FT], size: [f.glare, f.glare], glow: { value: new THREE.Color() }, zone: globes && f.zones[i] })) : paper && !hung ? [{ at: [f.x * FT, (low + high) / 2, f.y * FT], size: [(max.x - min.x) / 2 + 1.9, (high - low) / 2 + 1.65], glow }] : [];

@@ -15,10 +15,14 @@
   .row { position:relative; isolation:isolate; transition:--c0 .35s,--c1 .35s,--c2 .35s,--c3 .35s,--c4 .35s,--glow .35s; }
   .dims { display:grid; grid-template-columns:1fr 64px; gap:8px; } .swatches { grid-column:1/-1; }
   .card { position:relative; height:84px; cursor:ew-resize; touch-action:pan-y; border-radius:20px; overflow:hidden; background:var(--well); box-shadow:var(--edge); transition:box-shadow .35s; }
+}
+:is([data-controls=cards],.secure) {
   .fill { position:absolute; inset:0; background:linear-gradient(90deg,var(--c0),var(--c1),var(--c2),var(--c3),var(--c4)); color:#15191b; clip-path:inset(0 calc(100% - 100%*var(--at)) 0 0); pointer-events:none; }
   /* the light's end: a bright line in the glass, hotter while held */
   .fill::after { content:""; position:absolute; top:20%; bottom:20%; left:calc(100%*var(--at) - 8.5px); width:3px; border-radius:2px; background:#fff; opacity:calc(.6 + .4*var(--press,0)); box-shadow:0 0 calc(3px + 5px*var(--press,0)) #fff,0 0 calc(18px*var(--press,0)) calc(3px*var(--press,0)) rgb(255 255 255/.75); }
   .fill::before { content:""; position:absolute; inset:0; background:linear-gradient(rgb(255 255 255/.5),transparent 9%,transparent 88%,rgb(255 255 255/.22)); }
+}
+[data-controls=cards] {
   .marks i { position:absolute; bottom:0; width:1px; height:7px; background:color-mix(in srgb,currentColor 38%,transparent); }
   .marks i::after { content:""; position:absolute; inset:0 -.5px; border-radius:1px; background:color-mix(in srgb,var(--tip) 55%,var(--hot)); box-shadow:0 0 5px 1px var(--tip); opacity:var(--lit,0); } .fill .marks i::after { background:#fff; box-shadow:0 0 5px 1px #fff,0 0 12px 3px rgb(255 255 255/.7); }
   .face { position:absolute; inset:0; padding:9px 16px 0; pointer-events:none; } .face b { display:block; font-size:36px; line-height:1.08; font-weight:300; letter-spacing:-.03em; font-variant-numeric:tabular-nums; } .face span { font-size:14px; } .card > .face { color:var(--muted); transition:color .3s; } .row.on .card > .face { color:var(--fg); }

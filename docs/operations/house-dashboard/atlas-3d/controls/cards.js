@@ -3,7 +3,7 @@ import { svg } from "../icons.js";
 import { FINGER, TAP, embers, near, passed, springs } from "../motion.js";
 import { single } from "../pointers.js";
 import { dial } from "./dial.js";
-import { LIFT, indicator, lighting, share } from "./light.js";
+import { indicator, lighting, litBar } from "./light.js";
 import { panel } from "./picker.js";
 
 export const name = "Cards";
@@ -63,7 +63,11 @@ function card(item, act, small) {
   const set = (value, how) => {
     if (range.disabled) return;
     act.dim(id, value);
-    brightness(value); el.classList.toggle("on", value > 0); fill.to({ level: (value / 255) * 100 }, how); tint();
+    brightness(value); el.classList.toggle("on", value > 0);
+    const next = { level: (value / 255) * 100 };
+    if (how === FINGER) fill.put(next);
+    else fill.to(next, how);
+    tint();
   };
   const settle = (value) => !range.disabled && act.settle(id, value);
   if (power) power.onclick = () => act.toggle(id);
@@ -130,13 +134,7 @@ function card(item, act, small) {
     light = lighting;
     home = light.glass(bar);
     if (power) light.glass(power);
-    const PIECES = small ? 4 : 8;
-    light.source(() => {
-      const { x, y, w, h } = light.place(bar), at = was / 100, length = at * w, piece = length / PIECES, on = Math.min(1, was / 3), tip = color.at(at);
-      if (on < 0.01) return [];
-      const body = Array.from({ length: PIECES }, (_, i) => ({ x: x + (i + 0.5) * piece, y: y + h / 2, w: piece / 2, h: h / 2, rgb: color.at((at * (i + 0.5)) / PIECES), power: on * (0.22 + 0.8 * at) * (1 + 0.35 * press) * share(piece), home }));
-      return [...body, { x: x + Math.max(2, length - 7), y: y + h / 2, w: 1.5, h: h * 0.3, rgb: tip.map((v) => v * 0.8 + 51), power: on * (0.12 + 1.6 * press), lift: LIFT * 1.4, home }];
-    });
+    light.source(() => litBar(home, light.place(bar), was / 100, press, small ? 4 : 8, color.at));
   }
   update(item);
   return { el, update, tint, wire };

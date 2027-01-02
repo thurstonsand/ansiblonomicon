@@ -1,9 +1,10 @@
 // The interface laid over the house with ?ui: a light switch in each room and a bar that opens a sheet on any subject. What stands on the house is pinned to its place there, is chosen only once the view rests, and fades rather than moves.
 import { render } from "./controls/cards.js";
 import { lightRange } from "./controls/picker.js";
-import { indicator, lighting } from "./controls/light.js";
+import { indicator, lighting, litBar } from "./controls/light.js";
 import { svg } from "./icons.js";
 import { consume, single } from "./pointers.js";
+import { EASE } from "./motion.js";
 import "./ui.css";
 
 const HOLD = 450;
@@ -23,6 +24,7 @@ export function overlay(app) {
   const panel = stage.querySelector("#panel"), tools = stage.querySelector("#tools");
   tools.insertAdjacentHTML("afterbegin", `<button id="directory">Rooms</button><button id="home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg></button>`);
   const directory = tools.querySelector("#directory");
+  const motion = () => !app.still && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   directory.onclick = () => show("rooms", undefined, directory);
   tools.querySelector("#home").onclick = () => app.setView("main");
   const short = (id) => rooms[id].lightName ?? rooms[id].name.replace(/^(Main|Second) Floor /, "");
@@ -45,7 +47,7 @@ export function overlay(app) {
   });
   function updateSpeaker(cancelled = false) {
     if (!speaker.open) return;
-    const s = states[app.pod], ready = !app.ha || app.ha.available(app.pod), playing = s.state === "playing";
+    const s = states[app.pod], ready = app.available(app.pod), playing = s.state === "playing";
     const status = !ready ? "Unavailable" : playing ? "Playing" : s.state === "paused" ? "Paused" : "Not playing";
     speaker.querySelector("strong").textContent = ready && s.media_title || status;
     speaker.querySelector("small").textContent = ready && s.media_title ? [s.media_artist, status].filter(Boolean).join(" · ") : home(app.pod);
@@ -65,7 +67,7 @@ export function overlay(app) {
   const says = (id) => { const s = states[id], n = app.active.get(id); return kind(id) === "climate" ? `${s.current_temperature}°${s.action === "idle" ? "" : `, ${n?.text.toLowerCase() ?? s.action}`}` : n?.alert ? n.text.replace(/^.* (\w+)$/, (_, w) => w[0].toUpperCase() + w.slice(1)) : (SAYS[s.state] ?? s.state); };
   const lit = () => Object.keys(rooms).filter(app.lit);
   const some = (list) => list.map((id) => app.active.get(id)).filter(Boolean);
-  const incomplete = (ids) => app.ha && (!ids.length || ids.some((id) => !app.ha.available(id)));
+  const incomplete = (ids) => (app.ha && !ids.length) || ids.some((id) => !app.available(id));
   const TOPICS = {
     lights: { name: "Lights", status: () => {
       const n = lit().length;
@@ -77,17 +79,19 @@ export function overlay(app) {
     }, shows: (a) => kind(a.key) === "climate" },
     doors: { name: "Doors", status: () => {
       const contacts = ["binary_sensor.front_door_contact", "binary_sensor.basement_door_contact"], covers = of("cover"), locks = of("lock");
-      const open = contacts.filter((id) => states[id].state === "on").length + covers.filter((id) => states[id].state === "open").length;
+      const open = contacts.filter((id) => states[id].state === "on").length + covers.filter((id) => app.available(id) && states[id].state === "open").length;
       if (open) return { icon: svg("ajar"), value: `${open} open`, tone: "alert" };
+      for (const [id, request] of requests) if (request.timer) return { icon: svg(kind(id) === "lock" ? "door" : "cover"), value: "Pending" };
       const alerts = some([...locks, ...covers]);
-      if (incomplete([...contacts, ...covers, ...locks])) return { icon: svg("unknown"), value: "Unknown", tone: alerts.some(({ entity }) => app.ha.available(entity)) ? "alert" : "" };
+      if (incomplete([...contacts, ...covers, ...locks])) return { icon: svg("unknown"), value: "Unknown", tone: alerts.some(({ entity }) => app.available(entity)) ? "alert" : "" };
+      if (requests.size) return { icon: svg("unknown"), value: "Check", tone: "alert" };
       if (!alerts.length) return { icon: svg("locked"), value: "Secure" };
       if (alerts.every(({ entity }) => states[entity].state === "unlocked")) return { icon: svg("unlocked"), value: `${alerts.length} unlocked`, tone: "alert" };
       return { icon: svg("unknown"), value: "Check", tone: "alert" };
     }, shows: (a) => ["lock", "cover", "camera"].includes(kind(a.key)) },
     devices: { name: "Devices", status: () => {
       const ids = of("media_player", "vacuum", "switch", "sensor"), fans = Object.values(rooms).flatMap((r) => r.controls.map((c) => c.entity).filter((id) => kind(id) === "fan"));
-      const n = some(ids).length + fans.filter((id) => states[id].state === "on").length;
+      const n = some(ids.filter(app.available)).length + fans.filter((id) => app.available(id) && states[id].state === "on").length;
       return { icon: svg("devices"), value: n ? `${n} running` : incomplete([...ids, ...fans]) ? "Unknown" : "All idle" };
     }, shows: (a) => ["media_player", "vacuum", "switch", "sensor"].includes(kind(a.key)) },
   };
@@ -95,22 +99,46 @@ export function overlay(app) {
 
   // ---- the sheet, opened by whichever button asks for it. Lights come as rooms side by side: the lit ones with their lamps, the dark ones as one short line.
   const rowsOf = (key) => anchors.filter((a) => a.device && TOPICS[key].shows(a)).map(({ key: id, room }) => {
-    const k = kind(id), n = app.active.get(id), ready = !app.ha || app.ha.available(id);
+    const k = kind(id), n = app.active.get(id), ready = app.available(id);
     const open = () => {
       if (k === "camera" || k === "vacuum") return app.tapDevice(id);
       if (id === app.pod || (app.ha && (!ready || k !== "climate"))) return app.more(id);
       if (topic) visit(room);
       else app.more(id);
     };
-    const canFlip = ready && VERB[k] && (k !== "lock" || ["locked", "unlocked"].includes(states[id].state));
-    return { id, room, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: ready ? text(says(id)) : "Unavailable", icon: svg(ICONS[k](states[id])), on: !!n, alert: !!n?.alert, open, flip: canFlip && (() => app.tapDevice(id)) };
+    const door = k === "lock" || k === "cover", state = states[id].state;
+    const request = requests.get(id);
+    if (k === "lock" && request?.timer) {
+      const ajar = n?.icon === "door";
+      return { id, room, door, name: states[id].name, say: ajar ? "Door open" : "", icon: svg(request.expected[0]), on: true, alert: ajar };
+    }
+    const canFlip = ready && VERB[k] && (k !== "lock" || ["locked", "unlocked"].includes(state));
+    const icon = door && (!ready || (k === "lock" && !canFlip)) ? "unknown" : ICONS[k](states[id]);
+    const status = !ready ? "Unavailable" : k === "lock" ? SAYS[state] ?? state : says(id);
+    const say = n?.icon === "door" ? `Door open · ${status}` : status;
+    return { id, room, door, name: k === "climate" ? home(id) : k === "cover" ? "Garage door" : states[id].name, say: text(say), icon: svg(icon), on: !!n, alert: !!n?.alert, open, flip: canFlip && (() => door ? commandDoor(id) : app.tapDevice(id)) };
   });
   const VERB = { lock: (s) => (s === "locked" ? "Unlock" : "Lock"), cover: (s) => (s === "closed" ? "Open" : s.endsWith("ing") ? "Stop" : "Close"), switch: (s) => (s === "on" ? "Turn off" : "Turn on"), media_player: (s) => (s === "playing" ? "Pause" : "Play") };
-  function command(r, sheetRow = false) {
-    if (!r.flip) return "";
+  function deviceRow(r, sheetRow, subtitle) {
+    const request = requests.get(r.id);
+    const busy = request?.timer && !request.travel;
+    const status = busy && request.moving === r.say ? "In progress" : r.say;
+    const error = request?.error && `<span class="failed">${request.error}</span>`;
+    const detail = [subtitle, status, error].filter(Boolean).join(" · ");
+    const info = `<i>${error ? svg("unknown") : r.icon}</i><span>${text(r.name)}<small>${detail}</small></span>`;
+    const attr = `data-${sheetRow ? 'flip' : 'command'}="${r.id}"`;
+    if (r.door && (!r.flip || busy)) {
+      return `<button class="pane secure" ${busy ? `${attr} aria-disabled="true" aria-busy="true"` : `disabled data-offline="${r.id}"`}><div>${info}${busy ? `<b>${request.label}…</b>` : ""}</div></button>`;
+    }
+    const details = `<button class="pane" data-${sheetRow ? "open" : "details"}="${r.id}">${info}</button>`;
+    if (!r.flip) return details;
     const verb = VERB[kind(r.id)](states[r.id].state), room = rooms[r.room]?.name;
-    const label = `${verb} ${r.name}${room && !r.name.includes(room) ? ` in ${room}` : ""}`;
-    return `<button ${sheetRow ? 'class="pane flip" data-flip' : 'data-command'}="${r.id}" aria-label="${text(label).replaceAll('"', '&quot;')}">${verb}</button>`;
+    const hold = verb === "Open" || verb === "Unlock";
+    const label = `${hold ? "Hold to " : ""}${verb} ${r.name}${room && !r.name.includes(room) ? ` in ${room}` : ""}${request?.error ? ` · ${request.error}` : ""}`;
+    const key = `${attr} aria-label="${text(label).replaceAll('"', '&quot;')}"`;
+    if (!r.door) return `${details}<button class="pane flip" ${key}>${verb}</button>`;
+    const face = `${info}<b>${hold ? 'Hold to ' + verb.toLowerCase() : verb}</b>`;
+    return `<button class="pane secure" ${key} ${hold ? 'data-confirm' : ''}><div>${face}</div><div class="fill" aria-hidden="true">${face}</div></button>`;
   }
   const groups = { media_player: "Media", vacuum: "Cleaning", switch: "Appliances", sensor: "Car", climate: "Thermostats", camera: "Front porch", cover: "Garage", lock: "Locks" };
   const inRoom = (r, room) => r.room === room || device(r.id).also === room;
@@ -118,7 +146,10 @@ export function overlay(app) {
     const rows = rowsOf(key).filter((r) => !room || inRoom(r, room));
     const group = (title, members, extra = "") => {
       if (!members.length && !extra) return "";
-      return `<section class="group"><h3>${text(title)}</h3><ul>${members.map((r) => `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}"><button class="pane" data-${room ? "details" : "open"}="${r.id}"><i></i>${r.icon}<span>${text(r.name)}<small>${!room && key !== "devices" && home(r.id) && !r.name.includes(home(r.id)) ? text(home(r.id)) + " · " : ""}${r.say}</small></span></button>${command(r, !room)}</li>`).join("")}</ul>${extra}</section>`;
+      return `<section class="group"><h3>${text(title)}</h3><ul>${members.map((r) => {
+        const subtitle = !room && key !== "devices" && home(r.id) && !r.name.includes(home(r.id)) ? text(home(r.id)) : "";
+        return `<li class="${r.on ? "on" : ""} ${r.alert ? "alert" : ""}">${deviceRow(r, !room, subtitle)}</li>`;
+      }).join("")}</ul>${extra}</section>`;
     };
     if (key === "devices" && !room) return byFloor((ids, floor) => {
       const lost = rows.filter((r) => !r.room && device(r.id).floor === floor);
@@ -159,10 +190,23 @@ export function overlay(app) {
   function glow(light, panes, color) {
     if (!light) return;
     for (const pane of panes) {
-      const home = light.glass(pane), lamp = pane.querySelector("i");
+      const secure = pane.matches(".secure"), lamp = pane.querySelector("i");
+      const glass = () => charge?.button === pane && charge.completed ? charge.bounds : light.place(pane);
+      const home = light.glass(secure ? glass : pane);
+      if (secure) light.source(() => {
+        if (charge?.button !== pane) return [];
+        const { x, y, w, h } = glass();
+        if (charge.completed) return [indicator(home, x, y, w, h, [255, 205, 122], charge.power * 1.8)];
+        return litBar(home, glass(), charge.progress, charge.press, 8, (at) => [255, 165 + 62 * at, 73 + 85 * at]);
+      });
       if (lamp && !pane.dataset.scene) light.source(() => {
-        if (!pane.closest(".on")) return [];
+        const flash = charge?.completed && charge.button === pane;
+        if (!flash && !pane.closest(".on")) return [];
         const { x, y } = light.place(pane);
+        if (flash) {
+          const icon = lamp.querySelector("svg").getBoundingClientRect(), box = pane.getBoundingClientRect();
+          return [indicator(home, x + icon.x - box.x, y + icon.y - box.y, icon.width, icon.height, color(pane), 1 + charge.power)];
+        }
         return [indicator(home, x + lamp.offsetLeft, y + lamp.offsetTop, lamp.offsetWidth, lamp.offsetHeight, color(pane), 1)];
       });
     }
@@ -172,7 +216,7 @@ export function overlay(app) {
     const active = document.activeElement;
     if (!box.contains(active)) return;
     const lamp = active.closest("[data-lamp]");
-    const selector = lamp ? `[data-lamp="${CSS.escape(lamp.dataset.lamp)}"] :is(input, button)` : Object.entries(active.dataset).map(([key, value]) => `[data-${key}="${CSS.escape(value)}"]`).join("") || ".floor";
+    const selector = lamp ? `[data-lamp="${CSS.escape(lamp.dataset.lamp)}"] :is(input, button)` : Object.entries(active.dataset).filter(([key]) => key !== "confirm").map(([key, value]) => `[data-${key}="${CSS.escape(value)}"]`).join("") || ".floor";
     const fallback = active.dataset.flip ?? active.dataset.command;
     return () => (box.querySelector(selector) ?? (fallback && box.querySelector(`[data-open="${fallback}"], [data-details="${fallback}"]`)) ?? box.querySelector(".shut"))?.focus({ preventScroll: true });
   }
@@ -192,7 +236,7 @@ export function overlay(app) {
       const restore = rememberFocus(sheet);
       const title = within ? short(within) : topic === "rooms" ? "Rooms" : topic === "floor" ? FLOORS[app.view] : TOPICS[topic].name;
       sheet.innerHTML = `<header><button class="shut" ${within ? "data-back" : "data-shut"} aria-label="Back">${BACK}</button><h2>${text(title)}</h2></header><div data-controls="cards">${html}</div>`;
-      const host = sheet.lastChild, panes = [...host.querySelectorAll(".pane")];
+      const host = sheet.lastChild, panes = host.querySelectorAll(".pane");
       if (items.length) controls = render(host.querySelector("[data-levels]"), offered, app.act);
       else { const light = lighting(host); controls = { light, tint() { if (topic === "lights") hues(); } }; }
       if (!items.length) glow(controls.light, panes, (pane) => pane.closest(".alert") ? [255, 92, 70] : [255, 190, 110]);
@@ -210,14 +254,14 @@ export function overlay(app) {
       }
       host.scrollTop = top;
       const row = (id) => rowsOf(topic).find((r) => r.id === id), each = (what, then) => { for (const b of sheet.querySelectorAll(`[data-${what}]`)) b.onclick = () => then(b.dataset[what], b); };
-      each("shut", () => show());
+      each("shut", back);
       each("back", back);
       each("collapse", () => expand());
       each("expand", (id) => expand(id));
       each("individual", (id) => expand(id, !unfolded));
       each("fan", (id) => app.act.toggle(id));
       each("open", (id) => { row(id).open(); if (topic && !stage.querySelector(".device-detail[open]")) show(); });
-      each("flip", (id) => row(id).flip());
+      each("flip", (id, b) => { if (!b.hasAttribute("aria-busy")) row(id).flip(); });
       each("room", (id) => visit(id));
       each("home", (id) => app.toggleRoom(id));
       each("scene", (key, b) => app.act.scene(key, b.dataset.in));
@@ -252,11 +296,153 @@ export function overlay(app) {
     query = "";
     if (!topic) { sheet.replaceChildren(); controls = undefined; roomCards?.claim?.(); }
     fill(); draw(); rethink();
+    for (const animation of sheet.getAnimations()) animation.cancel();
+    if (topic && !previous && motion()) {
+      const rail = getComputedStyle(bar.querySelector(".floors")).flexDirection === "column";
+      const from = anchor === directory ? "translateY(-10px)" : rail ? `translateX(${document.body.classList.contains("rail-left") ? -10 : 10}px)` : "translateY(10px)";
+      sheet.animate([{ transform: from, opacity: 0.5 }, { transform: "none", opacity: 1 }], { duration: 200, easing: EASE });
+    }
     if (topic) { opener = anchor; sheet.querySelector(".shut").focus(); }
     else if (previous) (opener ?? bar.querySelector(previous === "floor" ? '[aria-current="true"]' : `[data-topic="${previous}"]`))?.focus();
   }
-  // holding a room on the sheet opens its lamps; so does a right click, or the keyboard's menu key
-  function cancelHold() { clearTimeout(wait?.timer); wait = undefined; }
+  const CONFIRM = 500;
+  const requests = new Map();
+  const actions = {
+    Unlock: ["unlock", "Unlocking", ["unlocked"]], Lock: ["lock", "Locking", ["locked"]],
+    Open: ["open_cover", "Opening", ["open"]], Close: ["close_cover", "Closing", ["closed"]],
+    Stop: ["stop_cover", "Stopping", ["open", "closed"]],
+  };
+  function feedback(id, failed, start) {
+    if (!motion()) return;
+    const button = (topic ? sheet : panel).querySelector(`[data-flip="${id}"],[data-command="${id}"],[data-offline="${id}"]`);
+    if (!button) return;
+    if (!failed) return ignite(button, true, start);
+    button.firstElementChild.animate([
+      {}, { background: "#a12820", boxShadow: "inset 0 0 0 2px #ff9584, 0 0 24px #ff412aaf", offset: .32 }, {},
+    ], { duration: 490, iterations: 2, easing: "ease-in-out" });
+  }
+  async function commandDoor(id) {
+    const previous = requests.get(id);
+    if ((previous?.timer && !previous.travel) || !app.available(id)) return;
+    clearTimeout(previous?.timer);
+    const domain = kind(id), state = states[id].state;
+    const [service, label, expected] = actions[VERB[domain](state)];
+    const request = { label, expected, state, moving: label.toLowerCase(), updated: states[id].last_updated };
+    const fail = (error) => {
+      if (requests.get(id) !== request) return;
+      clearTimeout(request.timer);
+      requests.set(id, { error, state: states[id].state, updated: states[id].last_updated });
+      draw(); fill(); focusRoom();
+      feedback(id, true);
+    };
+    request.timer = setTimeout(() => fail("Not confirmed"), domain === "cover" ? 30000 : 15000);
+    requests.set(id, request);
+    draw(); fill(); focusRoom();
+    if (domain === "lock") feedback(id, false);
+    try { await (app.ha ? app.ha.send(domain, service, { entity_id: id }) : app.tapDevice(id, true)); }
+    catch { fail("Command failed"); }
+  }
+  function reports() {
+    const effects = [];
+    for (const [id, request] of requests) {
+      const { state, last_updated } = states[id];
+      if (request.error) {
+        if (app.available(id) && (state !== request.state || last_updated !== request.updated)) requests.delete(id);
+        continue;
+      }
+      if (app.available(id) && state === request.state && !request.inMotion) continue;
+      if (app.available(id) && state === request.moving) {
+        request.inMotion = true;
+        request.travel = kind(id) === "cover";
+        continue;
+      }
+      clearTimeout(request.timer);
+      requests.delete(id);
+      if (app.available(id) && request.expected.includes(state)) {
+        if (kind(id) === "cover") effects.push([id, false]);
+        else if (charge?.completed && (charge.button.dataset.flip ?? charge.button.dataset.command) === id) effects.push([id, false, charge.start]);
+      } else {
+        if (app.available(id)) requests.set(id, { error: "Not confirmed", state, updated: last_updated });
+        else if (kind(id) === "lock") requests.set(id, { error: `Last: ${SAYS[request.state]} · Not confirmed`, state: request.state, updated: request.updated });
+        effects.push([id, true]);
+      }
+    }
+    return effects;
+  }
+  let charge;
+  function extinguish() {
+    if (!charge) return;
+    const { button, frame, light } = charge;
+    charge = undefined;
+    cancelAnimationFrame(frame);
+    button.classList.remove("charged", "complete");
+    button.style.removeProperty("--at");
+    button.style.removeProperty("--press");
+    if (button.dataset.command) {
+      light?.release();
+      if (!topic) roomCards?.claim?.();
+    } else light?.shine();
+  }
+  function ignite(button, completed, start = performance.now()) {
+    extinguish();
+    const row = button.closest("ul"), light = button.dataset.command ? lighting(row) : controls.light;
+    if (button.dataset.command) glow(light, row.querySelectorAll("button"), () => [255, 190, 110]);
+    button.classList.add(completed ? "complete" : "charged");
+    if (completed) for (const animation of button.getAnimations({ subtree: true })) animation.currentTime = performance.now() - start;
+    charge = { button, light, completed, start };
+    function frame() {
+      if (charge?.button !== button) return;
+      const elapsed = performance.now() - start, animate = motion();
+      if (!button.isConnected || (completed && (!animate || elapsed >= 960))) return extinguish();
+      if (completed) {
+        charge.power = 4.6 * (1 - elapsed / 960) ** 2;
+        if (light) {
+          const { x, y, w, h, r } = light.place(button);
+          const face = button.firstElementChild.getBoundingClientRect();
+          charge.bounds = { x: x + (w - face.width) / 2, y: y + (h - face.height) / 2, w: face.width, h: face.height, r };
+        }
+      } else {
+        const t = Math.min(1, elapsed / CONFIRM);
+        charge.progress = animate ? .04 + .96 * t : .5;
+        charge.press = animate ? .55 + 2.2 * t ** 4 : 1;
+        button.style.setProperty("--press", charge.press);
+        button.style.setProperty("--at", charge.progress);
+      }
+      light?.draw();
+      if (animate) charge.frame = requestAnimationFrame(frame);
+    }
+    frame();
+  }
+  function cancelHold() {
+    clearTimeout(wait?.timer);
+    if (wait?.button && charge?.button === wait.button) extinguish();
+    if (wait?.deferred) queueMicrotask(() => { fill(); focusRoom(); });
+    wait = undefined;
+  }
+  function confirm(button, pointer) {
+    cancelHold();
+    const id = pointer?.pointerId;
+    const key = button.dataset.flip ?? button.dataset.command, state = states[key].state;
+    const timer = setTimeout(() => {
+      const { x, y } = wait;
+      cancelHold();
+      if (id != null && !button.contains(document.elementFromPoint(x, y))) return;
+      if (!button.isConnected || !button.getClientRects().length || states[key].state !== state) return;
+      commandDoor(key);
+    }, CONFIRM);
+    wait = { button, id, timer, key, state, x: pointer?.clientX, y: pointer?.clientY };
+    ignite(button, false);
+  }
+  for (const type of ["resize", "scroll"]) addEventListener(type, () => { if (wait?.button && wait.id != null) cancelHold(); }, true);
+  stage.addEventListener("click", (e) => { if (e.target.closest("[data-confirm]")) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  stage.addEventListener("keydown", (e) => {
+    if (![" ", "Enter"].includes(e.key)) return;
+    if (e.repeat && e.target.matches("[data-command],[data-flip]")) return e.preventDefault();
+    if (!e.target.matches("[data-confirm]")) return;
+    e.preventDefault();
+    confirm(e.target);
+  });
+  for (const type of ["keyup", "focusout", "blur"]) addEventListener(type, () => { if (type === "blur" || (wait?.button && wait.id == null)) cancelHold(); });
   function expand(id, detail = false, lamp) {
     cancelHold();
     const old = within;
@@ -277,6 +463,19 @@ export function overlay(app) {
   }
   const holdable = "[data-home], [data-expand], [data-fixture], .small[data-lamp]";
   stage.addEventListener("pointerdown", (e) => {
+    const button = e.target.closest(".secure");
+    if (button && single(e) && !e.button) {
+      // HA can replace the row before pointerup. Never click the new action underneath.
+      consume(e.pointerId);
+      stage.setPointerCapture(e.pointerId);
+      if (button.disabled || button.hasAttribute("aria-busy")) return;
+      const key = button.dataset.flip ?? button.dataset.command;
+      if (kind(key) === "cover" && !button.hasAttribute("data-confirm")) {
+        wait = { button, id: e.pointerId, key, state: states[key].state };
+        return;
+      }
+      return confirm(button, e);
+    }
     const el = e.target.closest(holdable);
     if (!el || !single(e) || e.button) return;
     const timer = setTimeout(() => {
@@ -286,17 +485,40 @@ export function overlay(app) {
     }, HOLD);
     wait = { id: e.pointerId, x: e.clientX, y: e.clientY, timer };
   });
-  stage.addEventListener("pointermove", (e) => { if (wait?.id === e.pointerId && Math.hypot(e.clientX - wait.x, e.clientY - wait.y) >= 6) { consume(e.pointerId); cancelHold(); } });
-  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) addEventListener(type, (e) => { if (wait?.id === e.pointerId) cancelHold(); });
-  stage.addEventListener("contextmenu", (e) => { const el = e.target.closest(holdable); if (el) { e.preventDefault(); if (e.pointerType !== "touch") lamps(el); } });
+  stage.addEventListener("pointermove", (e) => {
+    if (wait?.id !== e.pointerId) return;
+    if (wait.button) { wait.x = e.clientX; wait.y = e.clientY; }
+    if (wait.button ? !wait.button.contains(document.elementFromPoint(e.clientX, e.clientY)) : Math.hypot(e.clientX - wait.x, e.clientY - wait.y) >= 6) { consume(e.pointerId); cancelHold(); }
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) addEventListener(type, (e) => {
+    if (wait?.id !== e.pointerId) return;
+    const { button, key, state } = wait;
+    cancelHold();
+    if (type !== "pointerup" || !button || button.hasAttribute("data-confirm")) return;
+    if (states[key].state === state && button.contains(document.elementFromPoint(e.clientX, e.clientY))) commandDoor(key);
+  });
+  stage.addEventListener("contextmenu", (e) => {
+    const el = e.target.closest(holdable);
+    if (el || e.target.closest(".secure")) e.preventDefault();
+    if (el && e.pointerType !== "touch") lamps(el);
+  });
+  let pressed;
+  function release() { pressed?.classList.remove("pressing"); pressed = null; }
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) addEventListener(type, release);
   addEventListener("pointerdown", (e) => {
+    release();
     cancelHold();
     if (touch) lift();
     if (!single(e) || stage.querySelector(".device-detail[open]")) return;
+    if (!e.button) {
+      pressed = e.target.closest(":is(#tools,#panel header,#bar,#sheet) button:enabled");
+      pressed?.classList.add("pressing");
+    }
     if (!e.target.closest("#sheet, #bar, #directory") && topic) show();
   }, { capture: true });
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (stage.querySelector("#preview.open")) { e.stopImmediatePropagation(); return stage.querySelector("#done").click(); }
     const detail = stage.querySelector(".device-detail[open]");
     if (detail || topic || app.room) { e.stopImmediatePropagation(); detail ? detail.close("back") : back(); }
   });
@@ -430,7 +652,7 @@ export function overlay(app) {
   }
   function fans(only, directory = false) {
     const buttons = Object.entries(rooms).flatMap(([id, r]) => only && id !== only ? [] : r.controls.filter((c) => kind(c.entity) === "fan").map(({ name, entity }) => {
-      const on = states[entity].state === "on", ready = !app.ha || app.ha.available(entity);
+      const on = states[entity].state === "on", ready = app.available(entity);
       return `<button data-fan="${entity}" aria-pressed="${on}" ${ready ? "" : "disabled"}>${svg("power")}${text(only ? name : `${r.name} · ${name}`)}<small>${ready ? on ? "On" : "Off" : "Unavailable"}</small></button>`;
     }));
     if (directory) return buttons.join("");
@@ -446,6 +668,56 @@ export function overlay(app) {
     app.setView(floorOf(app.room));
   }
   let roomCards, layout, markers = [];
+  let drag;
+  panel.addEventListener("pointerdown", (e) => {
+    if (individual || !single(e) || e.button || !e.target.closest("#handle")) return;
+    if (e.pointerType === "touch") consume(e.pointerId);
+    drag = { id: e.pointerId, handle: e.target.closest("#handle"), start: e.clientY, y: e.clientY, time: e.timeStamp, open: expanded, top: panel.firstElementChild.getBoundingClientRect().top };
+  });
+  addEventListener("pointermove", (e) => {
+    if (drag?.id !== e.pointerId) return;
+    const dy = e.clientY - drag.start;
+    if (!drag.header) {
+      if (Math.abs(dy) < 6) return;
+      consume(e.pointerId);
+      panel.setPointerCapture(e.pointerId);
+      expanded = true;
+      focusRoom();
+      drag.header = panel.firstElementChild;
+      drag.body = panel.lastElementChild;
+      for (const el of [drag.header, drag.body]) for (const a of el.getAnimations()) a.cancel();
+      drag.range = panel.offsetHeight - drag.header.offsetHeight;
+      drag.offset = drag.top - drag.header.getBoundingClientRect().top;
+    }
+    drag.speed = (e.clientY - drag.y) / Math.max(1, e.timeStamp - drag.time);
+    drag.time = e.timeStamp;
+    drag.y = e.clientY;
+    drag.shift = Math.max(0, Math.min(drag.range, drag.offset + dy));
+    drag.header.style.transform = `translateY(${drag.shift}px)`;
+    drag.body.style.transform = drag.header.style.transform;
+    drag.body.style.clipPath = `inset(0 0 ${drag.shift}px)`;
+  });
+  function drop(e) {
+    if (!drag || (e.type !== "blur" && e.type !== "pointerdown" && e.pointerId !== drag.id)) return;
+    const d = drag;
+    drag = null;
+    if (!d.header) {
+      if (e.type === "pointerup" && e.pointerType === "touch" && d.handle.contains(document.elementFromPoint(e.clientX, e.clientY))) d.handle.click();
+      return;
+    }
+    const fling = e.timeStamp - d.time < 100 && Math.abs(d.speed) > .55;
+    expanded = e.type !== "pointerup" ? d.open : fling ? d.speed < 0 : d.shift < d.range / 2;
+    if (expanded) {
+      if (motion()) {
+        const timing = { duration: 200, easing: EASE };
+        d.header.animate([{ transform: d.header.style.transform }, { transform: "none" }], timing);
+        d.body.animate([{ transform: d.body.style.transform, clipPath: d.body.style.clipPath }, { transform: "none", clipPath: "inset(0)" }], timing);
+      }
+      d.header.style.transform = d.body.style.transform = d.body.style.clipPath = "";
+    } else focusRoom();
+    rethink(); app.reframe();
+  }
+  for (const type of ["pointerdown", "pointerup", "pointercancel", "blur"]) addEventListener(type, drop, type === "pointerdown");
   function inspect(id, showLights = true) {
     individual = showLights;
     expanded = true;
@@ -474,6 +746,8 @@ export function overlay(app) {
     const html = heading + (open ? `<div class="room-body"><section class="group">${individual ? picks : lighting}<div data-controls="cards"></div></section><div class="devices"></div></div>` : "");
     if (layout !== html) {
       const before = panel.firstElementChild?.getBoundingClientRect().top;
+      const outgoing = !open && motion() && panel.querySelector(".room-body");
+      const height = outgoing && outgoing.offsetHeight;
       const restore = rememberFocus(panel);
       panel.innerHTML = layout = html;
       panel.querySelector("#back").onclick = back;
@@ -506,11 +780,16 @@ export function overlay(app) {
         markers.push({ el, key: f.entity, floor: r.floor, x: f.x, z: f.y, h: f.height });
       }
       const header = panel.firstElementChild;
-      if (before != null && !app.still && !matchMedia("(prefers-reduced-motion:reduce)").matches) requestAnimationFrame(() => {
-        if (!header.isConnected) return;
-        const delta = before - header.getBoundingClientRect().top, timing = { duration: 360, easing: "cubic-bezier(.22,.9,.23,1)" };
+      if (before != null && !drag && !app.still && !matchMedia("(prefers-reduced-motion:reduce)").matches) requestAnimationFrame(() => {
+        if (!header.isConnected || drag?.header) return;
+        const delta = before - header.getBoundingClientRect().top, timing = { duration: delta > 0 ? 260 : 200, easing: EASE };
         header.animate([{ transform: `translateY(${delta}px)` }, { transform: "none" }], timing);
-        if (delta > 0) header.nextElementSibling?.animate([{ clipPath: `inset(${delta}px 0 0)` }, { clipPath: "inset(0)" }], timing);
+        if (outgoing && delta < 0) {
+          outgoing.inert = true;
+          outgoing.style.cssText = `position:absolute; top:calc(100% + 6px); width:100%; height:${height}px`;
+          panel.append(outgoing);
+          outgoing.animate([{ transform: `translateY(${delta}px)`, clipPath: `inset(0 0 ${Math.max(0, height + delta)}px)` }, { transform: "none", clipPath: "inset(0 0 100%)" }], timing).onfinish = () => outgoing.remove();
+        } else if (delta > 0) header.nextElementSibling?.animate([{ transform: `translateY(${delta}px)`, clipPath: `inset(0 0 ${delta}px)` }, { transform: "none", clipPath: "inset(0)" }], timing);
       });
       restore?.();
     } else roomCards?.update(offered);
@@ -526,7 +805,8 @@ export function overlay(app) {
     const restore = rememberFocus(devices);
     devices.innerHTML = devices.dataset.layout = markup || (!items.length && !lights.length ? '<p class="empty">Nothing to control here yet.</p>' : "");
     for (const row of [...rowsOf("doors"), ...rowsOf("devices")].filter((r) => inRoom(r, id))) {
-      devices.querySelector(`[data-details="${row.id}"]`).onclick = row.open;
+      const details = devices.querySelector(`[data-details="${row.id}"]`);
+      if (details) details.onclick = row.open;
       if (row.flip) devices.querySelector(`[data-command="${row.id}"]`).onclick = row.flip;
     }
     for (const b of devices.querySelectorAll("[data-fan]")) b.onclick = () => app.act.toggle(b.dataset.fan);
@@ -535,6 +815,7 @@ export function overlay(app) {
   const pinKey = (id) => `atlas:pin:${window.atlasHost?.hass.user.id ?? "preview"}:${id}`;
   return {
     place, back, visit,
+    doors: () => show("doors"),
     speaker() {
       const restore = rememberFocus(topic ? sheet : panel);
       speaker.returnValue = "";
@@ -552,6 +833,7 @@ export function overlay(app) {
       else app.setView(rooms[id].floor, id, { selected: light });
     },
     enter(id, entry) {
+      drag = null;
       stage.querySelector(".device-detail[open]")?.close();
       if (topic) show();
       for (const a of markers) a.el.remove();
@@ -565,7 +847,14 @@ export function overlay(app) {
     refresh() {
       stale = true;
       updateSpeaker();
-      draw(); fill(); focusRoom();
+      const effects = reports();
+      draw();
+      if (wait?.button && app.available(wait.key) && states[wait.key].state === wait.state) wait.deferred = true;
+      else {
+        if (wait?.button) cancelHold();
+        fill(); focusRoom();
+        for (const effect of effects) feedback(...effect);
+      }
       ring();
     },
     tint() { roomCards?.tint(); controls?.tint(); if (performance.now() - ringed > 2000) ring(); },

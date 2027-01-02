@@ -47,13 +47,23 @@ Keep reported, pending and unavailable states distinct. A missing report cannot 
 
 Use Hanken Grotesk in Atlas and the system face in native HA. Start with the [page tokens](index.html) and the [generated HA theme](../house-atlas-theme.yaml). Copied City is the light palette and City Ruins the dark one. Let the house supply the color behind neutral frosted panes. Use strong foreground text for names and values, quieter text for context, amber for light, cool blue for cooling and warm red for heat or a warning. Pair color with words, shape or a selection mark. Check both palettes over bright windows and a dark room, then in grayscale.
 
-Light comes from the visible fill, tick, bead or icon. Its shape, hue and intensity determine what reaches the rim and neighboring panes. Use the [shared lighting](controls/light.js) with the host’s actual geometry. On grab, brighten the source without changing its size. Keep the face, hit area and glow together through scroll, resize and external updates. Redirect motion from its current position and honor reduced motion without delaying the final state.
+Light comes from the visible fill, tick, bead or icon. Its shape, hue and intensity determine what reaches the rim and neighboring panes. Use the [shared lighting](controls/light.js) with the host’s actual geometry. Keep the face, hit area and glow together through scroll, resize and external updates.
+
+Brighten the button or the part of the control under the finger on contact without changing its size. For a tap, act on release. During a drag, keep the displayed value, fill and glow at the finger without easing. Save springs for taps, release and external changes.
+
+Hold anywhere on a lock or garage row for 500 ms to unlock or open. Keep the sweep linear and build the light toward its leading edge. A tap can lock, close or stop. Move the rim, face and glow together over a fixed target. A new press interrupts the rebound immediately.
+
+On a lock, flash and rebound once when the command goes out. Show the destination icon with “Locking…” or “Unlocking…” until the bolt reports back. Only a report can establish “Secure”. If the command fails, pulse red twice and leave a question mark with the failure and last known state. Keep Stop available during garage travel and wait for the end of travel to rebound. With reduced motion, keep the same hold time and use steady highlights and text instead of flashes and movement.
+
+Move a panel as one piece from a clear origin. Dismiss it faster than it opens. Let the next action interrupt the motion and redirect it from its current position. Honor reduced motion without delaying the final state.
 
 HA owns its drawer, Settings, more-info dialogs, navigation and service calls. Decorate native controls only under the Atlas theme. Attach pointer-transparent lighting to the content that scrolls, leaving fixed shortcuts fixed. If HA changes its markup or refuses another graphics context, the native controls still need to work. Check theme changes, opening and closing dialogs, editor preview, leaving House and returning. Restore navigation on exit. Keep the [classic map](../README.md) usable independently of 3D startup.
 
 ## Fit the usable screen
 
 Choose the rail, sheet and camera insets together from available space. A short wide screen can spare a side; a tall screen can spare the bottom. Account for HA chrome, safe areas and floating browser controls once. Keep a panel on one side of a reported fold and keep the ordinary layout usable without segment information. Recheck when the inset changes even if width doesn’t.
+
+Keep controls where the user reached for them. Reserve space for changing labels, counts and status messages so a late report doesn’t move the next button. If the action under a finger changes or disappears, cancel the press.
 
 Aim for 44 × 44 CSS pixels of usable touch area. A smaller glyph can have a larger target. Check where taps land between neighbors. Fit the present Lights overview without a scroll. When content grows, let it scroll before clipping labels or shrinking targets. Test a small and a regular phone, Duo cover, inner portrait and landscape, split view on both sides, tablet and desktop. Rotate with a sheet open. Inspect the first, middle and last rows on the device: perfectly aligned rows can still be under the browser buttons.
 
@@ -65,7 +75,9 @@ Try that route on a disconnected fixture, using the accessibility tree and keybo
 
 ## Review the change where it shows
 
-Use the [capture runner](README.md#checking-it) with the matching module below. Compare before and after at the same camera, light and viewport. For motion, show video including the interruption or reversal. Keep private references out of review material.
+Use the [capture runner](README.md#checking-it) with the matching module below. Compare before and after at the same camera, light and viewport. For motion, show video including the interruption or reversal. Reverse a drag without pausing and check that the value, fill and glow change direction with the finger. Dismiss a panel while it opens and tap the next control immediately. Keep private references out of review material.
+
+On the disconnected fixture, hold a button down while a report makes the row above it wrap. Check that the button stays put and release acts once. Repeat with the button’s own action changing from Unlock to Lock before release. Neither command should fire.
 
 | Change                 | Start here                                                                                     | Also check                                                                                            |
 | ---------------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |

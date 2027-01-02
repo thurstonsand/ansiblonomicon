@@ -204,10 +204,68 @@ export default async ({ send, run, sleep, shot, logs }) => {
     await click('[data-scene="script.living_room_tokyo"]');
     assert.deepEqual(await run('calls.at(-1)'), { domain: "script", service: "turn_on", data: { entity_id: "script.living_room_tokyo" } });
     await click("[data-topic=doors]");
-    await click('[data-open="lock.foyer_front_door"]');
-    assert.equal(await run("calls.at(-1).type"), "hass-more-info");
+    const hold = async selector => {
+      await run(`q('${selector}').focus()`);
+      for (const type of ["keyDown", "keyUp"]) {
+        await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+        if (type === "keyDown") await sleep(650);
+      }
+    };
+    if (!process.env.ATLAS_STATES) {
+      const lock = '[data-flip="lock.basement_door"]';
+      const report = state => run(`testCard.hass = {...testCard.hass, states: {...testCard.hass.states, 'lock.basement_door': {...normal.states['lock.basement_door'], state:'${state}'}}}; 0`);
+      await click(lock);
+      assert.equal(await run('calls.filter(c=>c.domain).length'), 2);
+      await hold(lock);
+      assert.deepEqual(await run('calls.pop()'), {domain:'lock',service:'unlock',data:{entity_id:'lock.basement_door'}});
+      assert.match(await run(`q('${lock}').innerText`), /Unlocking…/);
+      const rebound = () => run(`q('${lock}').firstElementChild.getAnimations().find(a=>a.effect.getKeyframes().some(k=>k.transform?.includes('scale')))?.currentTime ?? -1`);
+      assert.ok(await rebound() >= 0);
+      await report('unlocking');
+      assert.equal(await run(`q('${lock}').getAttribute('aria-busy')`), 'true');
+      assert.equal(await run(`q('[data-topic=doors] small').textContent`), 'Pending');
+      await click(lock);
+      assert.equal(await run('calls.filter(c=>c.domain).length'), 2);
+      await report('unavailable');
+      assert.equal(await run(`!!q('${lock}') || !!q('.complete')`), false);
+      assert.match(await run(`q('#sheet').innerText`), /Basement Door\s+Unavailable · Last: Locked · Not confirmed/);
+      await report('locked');
+      assert.equal(await run(`q('[data-topic=doors] small').textContent`), 'Check');
+      await run(`window.sendService = testCard.hass.callService; testCard.hass.callService = async () => { throw Error('Rejected'); }; 0`);
+      await hold(lock);
+      assert.match(await run(`q('${lock}').innerText`), /Locked · Command failed/);
+      assert.ok(await run(`q('${lock}').getAnimations({subtree:true}).some(a=>a.effect.getTiming().iterations===2)`));
+      await run(`testCard.hass.callService = sendService; 0`);
+      await hold(lock);
+      assert.equal(await run('calls.pop().service'), 'unlock');
+      const elapsed = await rebound();
+      await report('unlocked');
+      assert.ok(elapsed >= 0 && await rebound() >= elapsed);
+      assert.equal(await run(`q('${lock}').getAttribute('aria-label')`), 'Lock Basement Door');
+      const press = async () => {
+        const point = await run(`(() => {const r=q('${lock}').getBoundingClientRect();return {x:r.x+50,y:r.y+24,id:1}})()`);
+        await touch('touchStart', point);
+        await sleep(100);
+        assert.ok(await run(`q('${lock} .fill').offsetWidth > 0`));
+      };
+      await press();
+      await run(`testCard.hass = {...testCard.hass, states:{...testCard.hass.states,'binary_sensor.front_door_contact':{...normal.states['binary_sensor.front_door_contact'],state:'on'}}};0`);
+      await touch('touchEnd');
+      assert.deepEqual(await run('calls.pop()'), {domain:'lock',service:'lock',data:{entity_id:'lock.basement_door'}});
+      await report('locked');
+      assert.match(await run(`q('#sheet').innerText`), /Door open · Locked/);
+      await press();
+      await report('unlocked');
+      await sleep(550);
+      await touch('touchEnd');
+      assert.deepEqual(await run('calls.filter(c=>c.domain==="lock")'), []);
+      await run(`testCard.hass = {...testCard.hass,states:{...testCard.hass.states,'binary_sensor.front_door_contact':normal.states['binary_sensor.front_door_contact']}};0`);
+      await report('locked');
+    }
+    await click('[data-shut]');
     await click("#house-tools");
     await sleep(350); await shot("ha-house");
+    assert.equal(await run('!!q("#compare") || !!q("#tune")?.offsetWidth'), false);
     await run('q("dialog[open]").close()');
     if (!process.env.ATLAS_STATES) {
       for (const connected of [true, false]) {
@@ -224,14 +282,29 @@ export default async ({ send, run, sleep, shot, logs }) => {
       }
       await run('testCard.hass = {...testCard.hass, connected:true}');
     }
-    for (const [room, entity, service] of [["foyer", "lock.foyer_front_door", "unlock"], ["garage", "cover.garage_door", "toggle"], ["kitchen", "switch.espresso_machine_power", "toggle"]]) {
+    for (const [room, entity, service] of [["foyer", "lock.foyer_front_door", "unlock"], ["garage", "cover.garage_door", "open_cover"], ["kitchen", "switch.espresso_machine_power", "toggle"]]) {
       await run(`w.atlas.setView('main', '${room}'); w.atlas.aimed().then(()=>0)`);
       await click('#handle');
       await sleep(900);
       if (room === "foyer") assert.equal(await run('q("[data-details]").dataset.details'), "camera.front_porch");
       await shot(`ha-${room}`);
-      await click(`[data-command="${entity}"]`);
+      await (room === "kitchen" ? click : hold)(`[data-command="${entity}"]`);
       assert.deepEqual(await run('calls.at(-1)'), { domain: entity.split(".")[0], service, data: { entity_id: entity } });
+      if (room === 'garage') {
+        const garage = '[data-command="cover.garage_door"]';
+        const report = state => run(`testCard.hass = {...testCard.hass, states:{...testCard.hass.states,'cover.garage_door':{...testCard.hass.states['cover.garage_door'],state:'${state}'}}};0`);
+        await report('opening');
+        assert.match(await run(`q('${garage}').innerText`), /Opening.*Stop/s);
+        assert.equal(await run(`!!q('.complete')`), false);
+        await click(garage);
+        assert.deepEqual(await run('calls.pop()'), {domain:'cover',service:'stop_cover',data:{entity_id:entity}});
+        await report('open');
+        assert.ok(await run(`q('${garage}').firstElementChild.getAnimations().some(a=>a.effect.getKeyframes().some(k=>k.transform?.includes('scale')))`));
+        await click(garage);
+        assert.equal(await run('calls.pop().service'), 'close_cover');
+        await report('closing');
+        assert.match(await run(`q('${garage}').innerText`), /Closing.*Stop/s);
+      }
     }
     await run('w.atlas.setView("main"); testCard.hass = {...testCard.hass, connected:false}');
     await click("[data-topic=doors]");

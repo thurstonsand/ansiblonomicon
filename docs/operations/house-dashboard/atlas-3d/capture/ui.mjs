@@ -9,34 +9,61 @@ export default async ({ open, shot, tap, run, settle, sleep, send, expect, logs 
     await start(w, h);
     await shot(`ui-${size}`);
     if (size === "duo") {
+      await run(`document.querySelector('#house-tools').click()`);
+      expect("House exposes Test mode", await run(`!!document.querySelector('#house-desk[open] #tune')?.offsetWidth`), true);
+      await run(`document.querySelector('#tune').click()`);
+      expect("Test mode shows weather controls", await run(`!!document.querySelector('#hour').offsetWidth`), true);
+      await run(`document.querySelector('#done').click()`);
       const button = `document.querySelector('.tag.room.show[aria-label="Living Room lights"]')`;
       await run(`${button}.focus()`);
       for (const pressed of [false, true]) {
         for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : "" });
         expect("Enter toggles the room lights without navigating", [await lit("living_room"), await run(`${button}.getAttribute('aria-pressed')`), await run("atlas.room")].join(), `${pressed},${pressed},`);
       }
-      const [x, y] = await pin("Living Room"), [otherX, otherY] = await pin("Main Bedroom");
-      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }, { x: otherX, y: otherY, id: 2 }] });
-      await touch("touchEnd");
-      await touch("touchStart", x, y);
-      await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-      await sleep(600);
-      expect("overlapping and cancelled touches leave no tap or hold", await run(`JSON.stringify([atlas.lit("living_room"), atlas.lit("main_bedroom"), document.querySelector("#sheet").hidden, document.querySelectorAll(".held").length])`), "[true,true,true,0]");
+      await open("view=main&hour=19.5&ui", w, h, true);
       await run(`document.querySelector("[data-topic=doors]").click()`);
+      await sleep(250);
       expect("opening the sheet focuses Back", await run(`document.activeElement.matches("[data-shut]")`), true);
+      const filling = (key) => run(`document.querySelector('[data-flip="${key}"] .fill').getClientRects().length > 0`);
+      for (const [key, state] of [["lock.foyer_front_door", "locked"], ["cover.garage_door", "closed"]]) {
+        const [left, top, width, height] = await box(`[data-flip="${key}"]`);
+        await touch("touchStart", left + width / 2, top + height / 2);
+        await sleep(250);
+        expect(`holding ${key} lights the button`, await filling(key), true);
+        await touch("touchEnd");
+        await sleep(350);
+        expect(`releasing halfway leaves ${key} alone`, await on(key), state);
+      }
+      await run(`document.querySelector('[data-flip="lock.foyer_front_door"]').focus(); document.activeElement.click()`);
+      expect("a stray click cannot unlock the door", await on("lock.foyer_front_door"), "locked");
+      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await sleep(600);
+      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      expect("the same door stays focused and names its new action", await run(`document.activeElement.getAttribute("aria-label")`), "Lock Front Door in Foyer");
+      const [left, top, width, height] = await box('[data-flip="lock.foyer_front_door"]');
+      await touch("touchStart", left + width / 3, top + height / 2);
+      expect("pressing during the bounce starts a fresh fill", await filling("lock.foyer_front_door"), true);
+      await sleep(600);
+      expect("holding again relocks before release", await on("lock.foyer_front_door"), "locked");
+      await touch("touchEnd");
+      expect("lifting does not undo the second hold", await on("lock.foyer_front_door"), "locked");
+      await touch("touchStart", left + width / 3, top + height / 2);
+      await sleep(600);
+      await touch("touchEnd");
       await run(`(() => {
-        const close = document.querySelector("[data-shut]"), unlock = document.querySelector('[data-flip="lock.foyer_front_door"]');
+        const close = document.querySelector("[data-shut]"), lock = document.querySelector('[data-flip="lock.foyer_front_door"]');
         const fire = (el, type, pointerId) => el.dispatchEvent(new PointerEvent(type, { pointerId, pointerType: "touch", isPrimary: pointerId === 1, bubbles: true, detail: type === "click" ? 1 : 0 }));
         fire(close, "pointerdown", 1);
-        fire(unlock, "pointerdown", 2);
+        fire(lock, "pointerdown", 2);
         fire(close, "pointerup", 1);
-        fire(unlock, "pointerup", 2);
-        fire(unlock, "lostpointercapture", 2);
-        fire(unlock, "click", 2);
+        fire(lock, "pointerup", 2);
+        fire(lock, "lostpointercapture", 2);
+        fire(lock, "click", 2);
       })()`);
-      expect("a click after overlapping buttons lose capture cannot unlock the door", await on("lock.foyer_front_door"), "locked");
-      await run(`document.querySelector('[data-flip="lock.foyer_front_door"]').focus(); document.activeElement.click()`);
-      expect("the same door stays focused and names its new action", await run(`document.activeElement.getAttribute("aria-label")`), "Lock Front Door in Foyer");
+      expect("overlapping touches cannot relock the door", await on("lock.foyer_front_door"), "unlocked");
+      await touch("touchStart", left + width / 3, top + height / 2);
+      await touch("touchEnd");
+      expect("a quick tap still relocks", await on("lock.foyer_front_door"), "locked");
       await run(`document.querySelector("[data-shut]").click()`);
       expect("closing the sheet returns to its opener", await run(`document.activeElement.dataset.topic`), "doors");
       await start(w, h);
@@ -129,5 +156,14 @@ export default async ({ open, shot, tap, run, settle, sleep, send, expect, logs 
     const locations = () => run(`Array.from(document.querySelectorAll('.storey-list')).map(f => f.firstChild.textContent+':'+Array.from(f.querySelectorAll('[data-open^="vacuum."]')).map(b=>b.dataset.open)).join()`);
     expect("robots appear under their floors", await locations(), "Main:vacuum.main_floor_matic,Second:vacuum.second_floor_matic");
   }
+  // Chromium sometimes stops forwarding touch events after touchCancel, even across navigation.
+  await start(951, 649);
+  const [x, y] = await pin("Living Room"), [otherX, otherY] = await pin("Main Bedroom");
+  await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }, { x: otherX, y: otherY, id: 2 }] });
+  await touch("touchEnd");
+  await touch("touchStart", x, y);
+  await send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await sleep(600);
+  expect("overlapping and cancelled touches leave no tap or hold", await run(`JSON.stringify([atlas.lit("living_room"), atlas.lit("main_bedroom"), document.querySelector("#sheet").hidden, document.querySelectorAll(".held").length])`), "[true,true,true,0]");
   expect("no errors", JSON.stringify([...new Set(logs)]), "[]");
 };

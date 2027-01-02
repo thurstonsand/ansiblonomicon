@@ -1,4 +1,4 @@
-[data-controls=cards], ha-list-item-button, .atlas-row {
+[data-controls=cards], .secure, ha-list-item-button, .atlas-row {
   --well:light-dark(rgb(255 255 255/.34),rgb(225 240 250/.06));
   --edge:inset 0 1px 0 light-dark(rgb(255 255 255/.7),rgb(230 244 250/.16)),inset 0 0 0 1px light-dark(rgb(255 255 255/.35),rgb(210 230 240/.08));
 }

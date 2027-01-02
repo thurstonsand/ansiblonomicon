@@ -72,7 +72,12 @@ export function embers(count, draw) {
       }
       if (!moving) { running.delete(self); last = undefined; }
     },
-    to(i, value) { if (goal[i] !== value) { goal[i] = value; wake(); } },
+    to(i, value) {
+      if (goal[i] === value) return;
+      goal[i] = value;
+      if (reduced.matches) { at[i] = value; draw(i, value); }
+      else wake();
+    },
     flash(i) { if (!reduced.matches) { at[i] = 1; wake(); } },
   };
   function wake() {

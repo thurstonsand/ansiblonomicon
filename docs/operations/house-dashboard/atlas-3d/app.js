@@ -290,7 +290,7 @@ function spare() {
 }
 /** The picture as it stands, laid over the scene and faded out, so a change of detail under it does not jump. */
 function veil() {
-  if (!tween && !STILL && draws) meter.timed("snapshot", cover);
+  if (!tween && !STILL && !reduced.matches && draws) meter.timed("snapshot", cover);
 }
 function cover() {
   const c = document.createElement("canvas"), { width, height } = renderer.domElement;
@@ -394,8 +394,13 @@ async function request(operation) {
 }
 function call(service, id, data = {}) {
   if (ha) return request(ha.send(...service.split("."), { entity_id: id }));
+  if (stress.late && /^(switch|media_player|fan)\./.test(id)) {
+    toast(`Waiting for ${states[id].name}`);
+    setTimeout(() => { set(id, data); refresh(); }, 2500);
+    return;
+  }
   for (const m of entityIds(id)) set(m, data);
-  toast(`Simulated ${service} · ${states[id].name}`);
+  if (!skin || !/^(lock|cover)\./.test(id)) toast(`Simulated ${service} · ${states[id].name}`);
   refresh();
 }
 const toggle = (id) => call(`${id.split(".")[0]}.turn_${isOn(id) ? "off" : "on"}`, id, { state: isOn(id) ? "off" : "on" });
@@ -547,7 +552,7 @@ function news() {
   const p = states[PORCH.entity];
   if (p.state !== "clear") say(PORCH.entity, 85, p.parcel ? "parcel" : "person", p.parcel ? "Package" : "At the door");
   if (states[CHARGE].state === "charging") say(CHARGE, 55, "charge", `Nausea ${Math.round(states["sensor.nausea_battery_level"].state)}%`);
-  return list.sort((a, b) => b.rank - a.rank);
+  return list.filter((n) => !stress.missing || !missing(n.entity) || n.icon === "door").sort((a, b) => b.rank - a.rank);
 }
 let active = new Map(), awake = 0;
 const tags = new Map(), anchors = [];
@@ -573,13 +578,16 @@ for (const id of ORDER) {
   const b = floorBounds(id, 0);
   tag(`floor-${id}`, "storey", () => setView(id), { floor: id, storey: true, x: b.getCenter(new THREE.Vector3()).x * 12, z: b.max.z * 12 + 40, h: 0 });
 }
-function tapDevice(id) {
+function tapDevice(id, confirmed = false) {
   const s = states[id], domain = id.split(".")[0];
+  if (stress.missing && missing(id)) return toast("Unavailable");
+  if (!confirmed && skin && (domain === "lock" || domain === "cover")) return skin.doors();
   if (domain === "camera") return porch.look();
   if (domain === "vacuum") return robots.open(id);
+  if (confirmed && domain === "lock" && stress.rejectLock) return new Promise((_, reject) => setTimeout(() => reject(Error("Simulated rejection")), 1400));
   if (ha && (!ha.available(id) || (domain === "lock" && !["locked", "unlocked"].includes(s.state)))) return more(id);
   if (domain === "lock") call(s.state === "locked" ? "lock.unlock" : "lock.lock", id, { state: s.state === "locked" ? "unlocked" : "locked" });
-  else if (domain === "cover") ha ? call("cover.toggle", id) : operate(id);
+  else if (domain === "cover") operate(id);
   else if (domain === "switch") call("switch.toggle", id, { state: s.state === "on" ? "off" : "on" });
   else if (domain === "media_player") call("media_player.media_play_pause", id, { state: s.state === "playing" ? (id === TV ? "off" : "idle") : "playing" });
   else if (domain === "sensor" && ha) more(id);
@@ -619,7 +627,11 @@ function placeTags() {
     a.el.classList.toggle("show", show);
   }
 }
+const stress = { missing: false, late: false, rejectLock: false };
+const missing = (id) => /^(lock|cover|switch|media_player|vacuum|sensor|fan)\./.test(id);
+const available = (id) => ha ? ha.available(id) : !stress.missing || !missing(id);
 const spotted = new THREE.Vector3(), skin = params.has("ui") ? overlay({
+  available,
   pod: POD,
   states, rooms: house.rooms, anchors, stage: $("#stage"), lit, toggleRoom, openRoom, tapDevice, setView, still: STILL, get act() { return act; }, offers, lamps: (id) => house.rooms[id].lights.map((key) => lamp(key, states[key].name)), ha, more,
   fixtures: () => floors[view].glows.map(({ fixture }) => fixture), reframe: go,
@@ -814,7 +826,7 @@ function equip(offered) {
 }
 const refresh = () => meter.timed("interface", refreshAll);
 const common = { states, config, house, anchors, send: ha?.send, targets: ha?.targets, live: !!ha, more, refresh, openRoom };
-const robots = matics({ ...common, host, setView, wake, redraw: (floor) => { if (floors[floor]?.group.visible) dirty = true; } }), desk = globals({ ...common, openRoom: skin?.visit ?? openRoom, lights: act });
+const robots = matics({ ...common, host, setView, wake, redraw: (floor) => { if (floors[floor]?.group.visible) dirty = true; } }), desk = globals({ ...common, available, openRoom: skin?.visit ?? openRoom, lights: act });
 const irrigation = sprinklers({ ...common, scene, camera, renderer, yard, redraw: () => { dirty = true; } });
 function refreshAll() {
   document.body.classList.toggle("focused", !!room);
@@ -877,7 +889,7 @@ function refreshAll() {
   dirty = true;
 }
 
-// ---- testing drawer, opened from ?test: pretend it is another hour, another sky, or that something happened
+// ---- Test mode in the standalone House menu
 const is = (id, state) => states[id].state === state;
 const flip = (id, on, off) => set(id, { state: is(id, on) ? off : on });
 const CABLE = "binary_sensor.nausea_charge_cable", TRASH = "sensor.trash_pickup_reminder", plug = (state) => { set(CABLE, { state }); set("cover.nausea_charge_port_door", { state: state === "on" ? "open" : "closed" }); };
@@ -897,7 +909,29 @@ const SIMS = {
   "Tesla away": { on: () => is("binary_sensor.garage_tesla_parked", "off"), go: () => flip("binary_sensor.garage_tesla_parked", "off", "on") },
 };
 const SKIES = { Clear: ["sunny", 0], Broken: ["partlycloudy", 45], Overcast: ["cloudy", 100], Rain: ["pouring", 100], Snow: ["snowy", 100], Storm: ["lightning-rainy", 100] };
-$("#sims").innerHTML = Object.keys(SIMS).map((n) => `<button data-sim="${n}">${n}</button>`).join("");
+const chips = (cases) => Object.keys(cases).map((n) => `<button data-sim="${n}">${n}</button>`).join("");
+$("#sims").innerHTML = chips(SIMS);
+if (!host) {
+  const name = states[TV].name;
+  const cases = {
+    "Unavailable": { on: () => stress.missing, go: () => { stress.missing = !stress.missing; } },
+    "Reject lock commands": { on: () => stress.rejectLock, go: () => { stress.rejectLock = !stress.rejectLock; } },
+    "Media & switches +2.5s": { on: () => stress.late, go: () => { stress.late = !stress.late; } },
+    "Long name": { on: () => states[TV].name !== name, go: () => { states[TV].name = states[TV].name === name ? "Living Room · The exceptionally long name of the television above the fireplace" : name; } },
+    "Alerts": { on: () => ["Front door", "Garage", "Package"].every((key) => SIMS[key].on()), go: () => {
+      const on = cases.Alerts.on();
+      for (const key of ["Front door", "Garage", "Package"]) if (SIMS[key].on() === on) SIMS[key].go();
+    } },
+  };
+  $("#preview").insertAdjacentHTML("afterbegin", `<header><strong>Test mode</strong><button id="reset">Reset</button><button id="done">Done</button></header><h3>Device reports</h3><div class="chips">${chips(cases)}</div>`);
+  const desk = $("#house-desk"), tune = $("#tune");
+  desk.querySelector("section").after(tune);
+  tune.hidden = false;
+  tune.onclick = () => { desk.close(); $("#preview").classList.add("open"); $("#done").focus(); };
+  $("#done").onclick = () => { $("#preview").classList.remove("open"); $("#house-tools").focus(); };
+  $("#reset").onclick = () => location.reload();
+  Object.assign(SIMS, cases);
+}
 $("#skies").innerHTML = Object.keys(SKIES).map((n) => `<button data-sky="${n}">${n}</button>`).join("");
 for (const b of document.querySelectorAll("[data-sim]")) b.onclick = () => { SIMS[b.dataset.sim].go(); refresh(); };
 function showPreview() {
@@ -910,8 +944,6 @@ const override = (patch) => { if (preview.live) Object.assign(preview, real, { h
 $("#hour").oninput = () => override({ hour: +$("#hour").value });
 for (const b of document.querySelectorAll("[data-sky]")) b.onclick = () => { const [condition, cloud] = SKIES[b.dataset.sky]; override({ condition, cloud }); };
 $("#live").onclick = () => { preview.live = true; showPreview(); };
-$("#tune").hidden = !params.has("test"); // the real page only ever shows the real time and weather
-$("#tune").onclick = () => $("#preview").classList.toggle("open");
 setInterval(() => {
   if (!params.has("date") && treeStands(new Date()) !== festive) location.reload(); // the tree went up or came down overnight
   if (preview.live) applySky();
