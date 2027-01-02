@@ -4,11 +4,17 @@ resource "google_project" "maps" {
   billing_account = local.billing_account
 }
 
-resource "google_project_service" "maps" {
-  for_each = toset([
-    "apikeys.googleapis.com",
+locals {
+  maps_services = toset([
+    "elevation-backend.googleapis.com",
     "mapstools.googleapis.com",
+    "routes.googleapis.com",
+    "street-view-image-backend.googleapis.com",
   ])
+}
+
+resource "google_project_service" "maps" {
+  for_each = setunion(["apikeys.googleapis.com"], local.maps_services)
 
   project = google_project.maps.project_id
   service = each.value
@@ -20,8 +26,12 @@ resource "google_apikeys_key" "maps" {
   display_name = "Executor Maps Essentials"
 
   restrictions {
-    api_targets {
-      service = "mapstools.googleapis.com"
+    dynamic "api_targets" {
+      for_each = local.maps_services
+
+      content {
+        service = api_targets.value
+      }
     }
   }
 
