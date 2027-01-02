@@ -22,6 +22,8 @@ services:
       # open-weight models that edit episodes OpenAI's content filter refuses. The host's address is
       # openai_compatible_base_url in feeds.yaml.
       OPENAI_COMPATIBLE_API_KEY: "${OPENCODE_ZEN_API_KEY:?required}"
+      # The editor looks up names it cannot settle with Parallel's search API.
+      PARALLEL_API_KEY: "${PARALLEL_API_KEY:?required}"
       PGID: "3000"
       POT_PROVIDER_URL: http://bgutil-pot-provider:4416
       PUID: "1000"

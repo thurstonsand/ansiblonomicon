@@ -35,6 +35,7 @@ nextdns_api_key = "NEXTDNS_API_KEY"
 nextdns_profile_id = "NEXTDNS_PROFILE_ID"
 openai_api_key = "OPENAI_API_KEY"
 opencode_zen_api_key = "OPENCODE_ZEN_API_KEY"
+parallel_api_key = "PARALLEL_API_KEY"
 pon_monitor_ping_url = "POD042_PON_MONITOR_PING_URL"
 prowlarr_api_key = "PROWLARR_API_KEY"
 qbittorrent_password = "QBITTORRENT_PASSWORD"
@@ -356,6 +357,7 @@ content = '''
 CLI_PROXY_API_KEY_ANYPOD="{{ secret(name="cli_proxy_api_key_anypod") }}"
 OPENAI_API_KEY="{{ secret(name="openai_api_key") }}"
 OPENCODE_ZEN_API_KEY="{{ secret(name="opencode_zen_api_key") }}"
+PARALLEL_API_KEY="{{ secret(name="parallel_api_key") }}"
 '''
 template = true
 owner = "root"
